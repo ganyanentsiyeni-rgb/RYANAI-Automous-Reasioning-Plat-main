@@ -1,11 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
-import { getDatabaseStore, loadDatabaseManifest } from '../src/config/databaseConfig.js';
+import { assertDatabaseManifestContract, getDatabaseStore, loadDatabaseManifest } from '../src/config/databaseConfig.js';
 
 const root = resolve(process.cwd());
 const manifest = loadDatabaseManifest(resolve(root, 'database.yml'));
 
 assert.equal(manifest.version, 1);
+assertDatabaseManifestContract('staging');
+assertDatabaseManifestContract('production');
 assert.equal(manifest.environments.staging.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.production.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.agent_runs.table, 'agent_runs');
