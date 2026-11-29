@@ -113,6 +113,8 @@ export async function beginOutboundCommunication(
     create: { channel: input.channel, externalAddress: input.externalAddress, ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
     // Do not mutate ownership during the conversation lookup. Ownership is claimed
     // only by the conditional update below, which fences already-owned rows.
+    // Do not mutate ownership during the conversation lookup.
+    // Ownership is claimed only by the conditional update below, which fences already-owned rows.
     update: { updatedAt: new Date() },
     select: { id: true },
   });
