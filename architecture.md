@@ -354,7 +354,16 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test fi
 
 - **Supabase PostgreSQL + pgvector** is the core relational/Auth platform. The local Compose PostgreSQL image is disposable and must never receive production data; API startup must not apply migrations.
 - **Neon PostgreSQL** is the separate audiobook database. `database.yml` declares the pooled runtime URL and distinct unpooled migration URL; its managed service is not a local Docker container.
-- **MongoDB Atlas** is the optional document store. `database.yml` declares `MONGODB_URI`, but no application-level MongoDB client lifecycle or Node runtime consumer exists yet; Atlas is not operationally connected.
+- **MongoDB Atlas** is the optional document store. `database.yml` declares optional `MONGODB_URI`; production and staging Atlas clusters are reachable through the administrative connector, but the RyanAI Node API still has no application-level MongoDB driver/client lifecycle or runtime consumer. No collections or documents were changed. Runtime integration remains an approved implementation task, not a live application capability.
 - **Redis** is cache/queue transport, not one of the three application databases. Compose, database CI, and Kubernetes manifests use Redis 7 for local/infrastructure parity.
 - Docker Compose provides local-only PostgreSQL and Redis plus API, web, MCP, and optional MCPJungle. Neon and Atlas remain external managed services and are not to be duplicated as hosted database containers.
 - Live Railway audit on 2026-11-29 found the same PostgreSQL volume mounted in both Production and Staging and the live service source pointing to a non-canonical GitHub repository. No provider settings or data were changed; deployment remains blocked pending a separately approved isolation/source repair.
+
+
+## 2026-11-29 — Neon audiobook production migration evidence
+
+The single committed migration under `prisma/audiobook/migrations/20261105093000_initial_audiobook_store` was reviewed, applied to the approved Neon audiobook project `ancient-frost-85604914` production `main` branch, and verified read-only afterward. The four expected public tables now exist: `supabase_identities`, `audiobook_projects`, `audiobook_chapters`, and `audiobook_render_jobs`. The Prisma `_prisma_migrations` ledger contains the matching migration name and SHA-256 checksum; the applied SQL was validated first on a temporary Neon branch, which was deleted after apply. No existing user documents or audiobook rows were copied, modified, or deleted. Supabase remains the identity authority; Neon stores only the opaque Supabase UUID subject. This live database evidence is separate from CI and does not authorize deployment.
+
+## 2026-11-29 — MongoDB runtime integration boundary
+
+MongoDB Atlas production and staging clusters were connected through the administrative read-only connector and their database inventories were listed. This proves connector access only, not RyanAI application connectivity. The repository still lacks the official Node `mongodb` driver in its dependency lockfile, so a production API client cannot be added safely without a reproducible dependency installation and generated lockfile. Do not hand-edit or omit the lockfile, and do not claim the API is connected. The approved scope remains connection lifecycle, ping-only readiness/health, and graceful shutdown only; no collection CRUD, document writes, data migration, or dual-write behavior is authorized.
