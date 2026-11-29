@@ -80,6 +80,14 @@ function boundedInteger(name: string, fallback: number, min: number, max: number
   return value;
 }
 
+export async function finalizeExhaustedAttachmentScans(
+  supabase: Pick<SupabaseClient<ScannerDatabase>, 'rpc'>,
+): Promise<number> {
+  const { data, error } = await supabase.rpc('finalize_ryanai_attachment_scan_exhausted_v1');
+  if (error) throw error;
+  return data ?? 0;
+}
+
 export async function scanWithClamAv(bytes: Uint8Array): Promise<ScanResult> {
   const host = required('CLAMAV_HOST');
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_ATTACHMENT_BYTES) {
@@ -234,8 +242,7 @@ export function startAttachmentScanner(): () => void {
           console.error('[attachment-scanner] quarantine purge cycle failed', error instanceof Error ? error.message : error);
         }
       }
-      const { error: exhaustedError } = await supabase.rpc('finalize_ryanai_attachment_scan_exhausted_v1');
-      if (exhaustedError) throw exhaustedError;
+      await finalizeExhaustedAttachmentScans(supabase);
 
       const { data, error } = await supabase.rpc('claim_ryanai_attachment_scan_v2');
       if (error) throw error;
