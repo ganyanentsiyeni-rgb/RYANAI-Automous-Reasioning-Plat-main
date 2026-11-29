@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
-import { assertDatabaseManifestContract, getDatabaseStore, loadDatabaseManifest } from '../src/config/databaseConfig.js';
+import { assertDatabaseManifestContract, getDatabaseStore, getDatabaseUrl, loadDatabaseManifest } from '../src/config/databaseConfig.js';
 
 const root = resolve(process.cwd());
 const manifest = loadDatabaseManifest(resolve(root, 'database.yml'));
@@ -36,5 +36,11 @@ assert.equal(getDatabaseStore('production', 'documents').adapter, 'mongodb');
 assert.equal(getDatabaseStore('production', 'documents').url_env, 'MONGODB_URI');
 assert.equal(getDatabaseStore('production', 'documents').required, false);
 assert.equal(getDatabaseStore('staging', 'documents').required, false);
+process.env.AUDIOBOOK_DATABASE_URL_UNPOOLED = 'postgresql://neon.invalid/ryanai';
+process.env.MONGODB_URI = 'mongodb://atlas.invalid/ryanai';
+assert.equal(getDatabaseUrl('production', 'audiobook', true), 'postgresql://neon.invalid/ryanai');
+assert.equal(getDatabaseUrl('production', 'documents'), 'mongodb://atlas.invalid/ryanai');
+delete process.env.AUDIOBOOK_DATABASE_URL_UNPOOLED;
+delete process.env.MONGODB_URI;
 
 console.log('database.yml contract: OK');
