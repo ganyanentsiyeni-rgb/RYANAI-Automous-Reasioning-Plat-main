@@ -8,6 +8,7 @@ const fix = process.argv.includes('--fix');
 const dryRun = process.argv.includes('--dry-run');
 const errors = [];
 const warnings = [];
+const plannedFixes = [];
 
 function walk(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -28,53 +29,100 @@ function run(command, args) {
 // src/lib/prisma.ts is a server-only singleton imported solely by src/server/*;
 // it legitimately reads DATABASE_URL and is never bundled into the web client.
 const serverOnlyLibFiles = ['/src/lib/prisma.ts', '/src/lib/prisma.test.ts'];
-const frontendFiles = walk(join(root, 'src')).filter((file) => {
-  if (!/\.(ts|tsx|css)$/i.test(file)) return false;
-  const normalized = file.split(sep).join('/');
-  if (serverOnlyLibFiles.some((serverFile) => normalized.endsWith(serverFile))) return false;
-  return normalized.includes('/src/components/') || normalized.includes('/src/pages/') || normalized.includes('/src/hooks/') || normalized.includes('/src/lib/') || normalized.endsWith('/src/main.tsx') || normalized.endsWith('/src/App.tsx');
-});
-for (const file of frontendFiles) {
-  const text = readFileSync(file, 'utf8');
-  if (/<<<<<<<|^=======$|>>>>>>>/m.test(text)) report(file, 'merge marker found');
-  if (/\[cite:\s*\d+\]/.test(text)) report(file, 'citation artifact found');
-  if (/postgres(?:ql)?:\/\/[^'"\s]+/i.test(text)) report(file, 'database URL embedded in frontend source');
-  if (/process\.env\.(DATABASE_URL|DB_PASSWORD|REDIS_PASSWORD|OPENAI_API_KEY)/.test(text)) report(file, 'server secret accessed by frontend source');
-  if (/`[^`]*\\\$\{[A-Za-z_][A-Za-z0-9_]*[^`]*`/.test(text)) warn(file, 'escaped template interpolation may produce a literal parameter');
-}
 
-const mainFile = join(root, 'src', 'main.tsx');
-if (fix && !dryRun) {
-  let text = readFileSync(mainFile, 'utf8');
-  text = text.replace(/\\\$\{filter\}/g, '${filter}').replace(/\\\$\{category\}/g, '${category}');
-  writeFileSync(mainFile, text);
-}
+function inspectSource() {
+  errors.length = 0;
+  warnings.length = 0;
 
-const typeFile = join(root, 'src', 'lib', 'types.ts');
+  const frontendFiles = walk(join(root, 'src')).filter((file) => {
+    if (!/\.(ts|tsx|css)$/i.test(file)) return false;
+    const normalized = file.split(sep).join('/');
+    if (serverOnlyLibFiles.some((serverFile) => normalized.endsWith(serverFile))) return false;
+    return normalized.includes('/src/components/') || normalized.includes('/src/pages/') ||
+      normalized.includes('/src/hooks/') || normalized.includes('/src/lib/') ||
+      normalized.endsWith('/src/main.tsx') || normalized.endsWith('/src/App.tsx');
+  });
+
+  for (const file of frontendFiles) {
+    const source = readFileSync(file, 'utf8');
+    if (/<<<<<<<|^=======$|>>>>>>>/m.test(source)) report(file, 'merge marker found');
+    if (/\[cite:\s*\d+\]/.test(source)) report(file, 'citation artifact found');
+    if (/postgres(?:ql)?:\/\/[^'"\s]+/i.test(source)) report(file, 'database URL embedded in frontend source');
+    if (/process\.env\.(DATABASE_URL|DB_PASSWORD|REDIS_PASSWORD|OPENAI_API_KEY)/.test(source)) {
+      report(file, 'server secret accessed by frontend source');
+    }
+    if (/\`[^\`]*\\\\\$\{[A-Za-z_][A-Za-z0-9_]*[^\`]*\`/.test(source)) {
+      warn(file, 'escaped template interpolation may produce a literal parameter');
+    }
+  }
+
+  const typeFile = join(root, 'src', 'lib', 'types.ts');
   const typeText = readFileSync(typeFile, 'utf8');
-const systemStatusCount = (typeText.match(/export interface SystemStatus\s*\{/g) || []).length;
-if (systemStatusCount > 1) report(typeFile, `duplicate SystemStatus declarations: ${systemStatusCount}`);
+  const systemStatusCount = (typeText.match(/export interface SystemStatus\s*\{/g) || []).length;
+  if (systemStatusCount > 1) report(typeFile, `duplicate SystemStatus declarations: ${systemStatusCount}`);
 
-const apiBase = readFileSync(join(root, 'src', 'lib', 'apiBaseUrl.ts'), 'utf8');
-if (!apiBase.includes('VITE_API_BASE_URL') || !apiBase.includes('window.location.origin')) report(join(root, 'src', 'lib', 'apiBaseUrl.ts'), 'missing API base URL fallback contract');
-const health = readFileSync(join(root, 'src', 'lib', 'platformHealth.ts'), 'utf8');
-if (!health.includes('API_ROUTES.healthPath')) report(join(root, 'src', 'lib', 'platformHealth.ts'), 'health route is not centralized');
-const auth = readFileSync(join(root, 'src', 'lib', 'authenticatedFetch.ts'), 'utf8');
-if (!auth.includes("target.pathname.startsWith('/api/')") || !auth.includes('Authorization')) report(join(root, 'src', 'lib', 'authenticatedFetch.ts'), 'authenticated API boundary is incomplete');
-const core = readFileSync(join(root, 'src', 'config', 'core.ts'), 'utf8');
-for (const route of ['/api/health', '/api/reason', '/api/reasoning/stream']) {
-  if (!core.includes(route)) report(join(root, 'src', 'config', 'core.ts'), `missing frontend route contract: ${route}`);
+  const apiBaseFile = join(root, 'src', 'lib', 'apiBaseUrl.ts');
+  const apiBase = readFileSync(apiBaseFile, 'utf8');
+  if (!apiBase.includes('VITE_API_BASE_URL') || !apiBase.includes('window.location.origin')) {
+    report(apiBaseFile, 'missing API base URL fallback contract');
+  }
+
+  const healthFile = join(root, 'src', 'lib', 'platformHealth.ts');
+  const health = readFileSync(healthFile, 'utf8');
+  if (!health.includes('API_ROUTES.healthPath')) report(healthFile, 'health route is not centralized');
+
+  const authFile = join(root, 'src', 'lib', 'authenticatedFetch.ts');
+  const auth = readFileSync(authFile, 'utf8');
+  if (!auth.includes("target.pathname.startsWith('/api/')") || !auth.includes('Authorization')) {
+    report(authFile, 'authenticated API boundary is incomplete');
+  }
+
+  const coreFile = join(root, 'src', 'config', 'core.ts');
+  const core = readFileSync(coreFile, 'utf8');
+  for (const route of ['/api/health', '/api/reason', '/api/reasoning/stream']) {
+    if (!core.includes(route)) report(coreFile, `missing frontend route contract: ${route}`);
+  }
+
+  const prismaSchema = join(root, 'prisma', 'schema.prisma');
+  try { readFileSync(prismaSchema, 'utf8'); } catch { report(prismaSchema, 'Prisma schema is missing'); }
 }
-const prismaSchema = join(root, 'prisma', 'schema.prisma');
-try { readFileSync(prismaSchema, 'utf8'); } catch { report(prismaSchema, 'Prisma schema is missing'); }
 
+function applyDeterministicFixes() {
+  const mainFile = join(root, 'src', 'main.tsx');
+  const original = readFileSync(mainFile, 'utf8');
+  const updated = original
+    .replace(/\\\\\$\{filter\}/g, '${filter}')
+    .replace(/\\\\\$\{category\}/g, '${category}');
+  if (updated !== original) {
+    plannedFixes.push(`${relative(root, mainFile)}: restore filter/category template interpolation`);
+    if (!dryRun) writeFileSync(mainFile, updated);
+  }
+}
 
-if (errors.length && !fix) {
-  console.error(errors.map((error) => `ERROR ${error}`).join('\n'));
+if (fix) applyDeterministicFixes();
+inspectSource();
+
+if (fix && dryRun) {
+  for (const item of plannedFixes) console.log(`WOULD FIX ${item}`);
+  for (const error of errors) console.error(`UNRESOLVED ${error}`);
+  for (const warning of warnings) console.warn(`WARN ${warning}`);
+  if (errors.length) {
+    console.error(`FAIL Frontend dry-run: ${errors.length} unresolved finding(s); no files changed.`);
+    process.exit(1);
+  }
+  console.log(`PASS Frontend dry-run: ${plannedFixes.length} deterministic fix(es) available; no files changed.`);
+  process.exit(0);
+}
+
+if (errors.length) {
+  for (const error of errors) console.error(`ERROR ${error}`);
+  for (const warning of warnings) console.warn(`WARN ${warning}`);
+  console.error(`FAIL Frontend Platform Maintainer: ${errors.length} unresolved finding(s).`);
   process.exit(1);
 }
-if (fix && errors.length) console.log(`FIX mode addressed deterministic frontend issues; prior findings: ${errors.length}`);
+
+for (const item of plannedFixes) console.log(`FIXED ${item}`);
 run('npm', ['run', 'typecheck']);
 run('npm', ['run', 'build:client']);
-console.log(`PASS Frontend Platform Maintainer ${fix ? 'fix' : 'audit'} validation`);
 for (const warning of warnings) console.warn(`WARN ${warning}`);
+console.log(`PASS Frontend Platform Maintainer ${fix ? 'fix' : 'audit'} validation; source findings rechecked after ${fix ? 'repair' : 'inspection'}.`);
