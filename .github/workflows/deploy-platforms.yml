@@ -39,7 +39,12 @@ concurrency:
 jobs:
   ci_cd:
     name: Re-run exact-SHA application CI/CD validation
-    if: inputs.push_deploy == 'PUSH DEPLOY'
+    if: >-
+      ${{
+        inputs.push_deploy == 'PUSH DEPLOY' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
     uses: ./.github/workflows/ci-cd.yml
     with:
       commit_sha: ${{ inputs.commit_sha }}
@@ -47,7 +52,12 @@ jobs:
   gate:
     name: Exact-SHA CI and security release gate
     needs: ci_cd
-    if: inputs.push_deploy == 'PUSH DEPLOY'
+    if: >-
+      ${{
+        inputs.push_deploy == 'PUSH DEPLOY' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     outputs:
