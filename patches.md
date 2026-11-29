@@ -1040,6 +1040,13 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The loader now parses the response once, validates HTTP status and payload shape, clears the status error on success, and retains the last known connection identity while marking the status unverified on failure.
 - Exact-SHA build and regression verification are pending; no provider configuration, credentials, production data, deployment, or PR readiness state was changed.
 
+
+## 2026-11-29 — Re-repair GitHub integration status loader
+
+- The exact-SHA API regression and AI Inspector workflows exposed a recurrence of the malformed duplicated GitHub response-parsing fragment in `PluginIntegrationsSettings`; TypeScript parsing stopped before service readiness and regression tests.
+- Replaced the loader with one response parse/validation path, retained the last known account and repository identity as unverified on failure, and clear the status error after a successful refresh.
+- Added a component regression case for a failed status refresh that checks the visible error and retained identity.
+- Verification is pending on the repair PR's exact head SHA. No provider configuration, credentials, production data, database migration, deployment, or release setting changed.
 ## 2026-11-29 — Repair regressions reintroduced after PR #1117
 
 - Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
