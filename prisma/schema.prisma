@@ -734,6 +734,7 @@ model CommunicationAttachment {
 
   @@index([ownerUserId, createdAt], map: "communication_attachments_owner_created_idx")
   @@index([communicationMessageId, createdAt], map: "communication_attachments_message_created_idx")
+  @@unique([ownerUserId, source, providerMediaId], map: "communication_attachments_provider_media_identity_key")
   @@map("communication_attachments")
   @@schema("public")
 }
