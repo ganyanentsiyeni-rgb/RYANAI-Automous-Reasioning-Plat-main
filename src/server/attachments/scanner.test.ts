@@ -1,6 +1,6 @@
 import net from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { purgeExpiredQuarantinedAttachments, quarantinePurgeCutoff, scanWithClamAv } from './scanner';
+import { finalizeExhaustedAttachmentScans, purgeExpiredQuarantinedAttachments, quarantinePurgeCutoff, scanWithClamAv } from './scanner';
 
 const originalHost = process.env.CLAMAV_HOST;
 const originalPort = process.env.CLAMAV_PORT;
@@ -36,6 +36,26 @@ async function withClamAvReply(reply: string, run: (port: number, received: Buff
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 }
+
+
+describe('exhausted attachment scan recovery', () => {
+  it('runs terminal recovery before queue claims and returns the finalized row count', async () => {
+    const rpc = vi.fn(async () => ({ data: 3, error: null }));
+    await expect(finalizeExhaustedAttachmentScans({ rpc } as never)).resolves.toBe(3);
+    expect(rpc).toHaveBeenCalledWith('finalize_ryanai_attachment_scan_exhausted_v1');
+  });
+
+  it('does not continue queue processing when terminal recovery fails', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'recovery unavailable' } }));
+    await expect(finalizeExhaustedAttachmentScans({ rpc } as never)).rejects.toEqual({ message: 'recovery unavailable' });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats an empty recovery result as no rows finalized', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    await expect(finalizeExhaustedAttachmentScans({ rpc } as never)).resolves.toBe(0);
+  });
+});
 
 describe('ClamAV INSTREAM protocol', () => {
   it('sends a length-prefixed stream and accepts a clean response', async () => {
