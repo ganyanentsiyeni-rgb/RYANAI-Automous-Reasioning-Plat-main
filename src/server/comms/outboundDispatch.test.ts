@@ -67,9 +67,6 @@ describe('outbound Comms dispatch', () => {
       channel: 'sms',
       recipient: '+27710000000',
       provider: 'twilio',
-      id: 'dispatch-1', state: 'reserved', providerMessageId: null,
-      communicationMessageId: 'message-1', agentRunId: 'run-1',
-      channel: 'sms', recipient: '+27710000000', provider: 'twilio',
     });
     await expect(reserveOutboundCommsDispatch(prisma, {
       communicationMessageId: 'message-1', agentRunId: 'run-1', channel: 'sms',
@@ -95,14 +92,6 @@ describe('outbound Comms dispatch', () => {
       idempotencyKey: 'outbound-key-0001',
       provider: 'twilio',
     })).rejects.toThrow('already bound to a different dispatch.');
-      id: 'dispatch-1', state: 'reserved', providerMessageId: null,
-      communicationMessageId: 'message-1', agentRunId: 'run-1',
-      channel: 'sms', recipient: '+27710000000', provider: 'twilio',
-    });
-    await expect(reserveOutboundCommsDispatch(prisma, {
-      communicationMessageId: 'message-1', agentRunId: 'run-1', channel: 'sms',
-      recipient: '+27710000000', idempotencyKey: 'outbound-key-0001', provider: 'resend',
-    })).rejects.toThrow(/already bound to a different dispatch/i);
   });
 
   it('moves stale in-flight dispatches to uncertain instead of retrying', async () => {
