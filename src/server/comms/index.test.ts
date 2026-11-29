@@ -316,6 +316,14 @@ describe('Comms conversation ownership', () => {
     expect(body.conversations[0].messages[0]).toMatchObject({
       status: 'accepted', deliveryStatus: 'delivered', deliveryProviderStatus: 'delivered',
     });
+    expect(prismaMock.communicationConversation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      select: expect.objectContaining({
+        messages: expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+      }),
+    }));
     expect(prismaMock.communicationConversation.updateMany).not.toHaveBeenCalled();
     expect(prismaMock.communicationMessage.updateMany).not.toHaveBeenCalled();
   });
