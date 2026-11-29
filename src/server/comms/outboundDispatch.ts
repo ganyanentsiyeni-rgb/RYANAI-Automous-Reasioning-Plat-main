@@ -278,16 +278,5 @@ export async function advanceOutboundCommsDispatchFromReceipt(
     where: { id: input.dispatchId },
     select: { id: true },
   });
-
-  const updated = await prisma.outboundCommsDispatch.updateMany({
-    where: { id: input.dispatchId, state: { in: allowedCurrentStates } },
-    data: { state: nextState, updatedAt: new Date() },
-  });
-  if (updated.count === 1) return;
-
-  const current = await prisma.outboundCommsDispatch.findUnique({
-    where: { id: input.dispatchId },
-    select: { id: true },
-  });
   if (!current) throw new Error('Outbound dispatch was not found.');
 }
