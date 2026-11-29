@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
   prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
   prismaMock.communicationConversation.findMany.mockResolvedValue([]);
-  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationConversation.findFirst.mockResolvedValue({ id: 'conversation-1', messages: [{ direction: 'inbound', body: 'Please confirm the delivery window.', status: 'received', createdAt: new Date('2026-11-05T10:00:00.000Z') }] });
   prismaMock.$executeRawUnsafe.mockResolvedValue(1);
   prismaMock.$queryRawUnsafe.mockResolvedValue([]);
@@ -114,6 +114,8 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       status: 'replied',
+      body: 'Please check my system',
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'Certainly, Sir G. Already processed.' },
     });
 
@@ -122,7 +124,8 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('Already processed.');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
+    // A replay returns the stored reply and must not write a second outbound row.
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-duplicate-1' },
     }));
   });
@@ -258,6 +261,8 @@ describe('Twilio conversational voice webhooks', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'voice-message-existing',
       status: 'replied',
+      body: 'Please check my system',
+      conversation: { channel: 'voice', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'That turn was already answered.' },
       agentRunId: 'voice-run-existing',
     });
@@ -627,7 +632,7 @@ describe('private RyanAI in-app Comms chat', () => {
 
     expect(response.statusCode).toBe(202);
     expect(response.json()).toMatchObject({
-      messageId: 'in-app-message-pending',
+      messageId: '22222222-2222-4222-8222-222222222222',
       conversationId: 'conversation-pending',
       runId: 'in-app-run-pending',
       status: 'processing',

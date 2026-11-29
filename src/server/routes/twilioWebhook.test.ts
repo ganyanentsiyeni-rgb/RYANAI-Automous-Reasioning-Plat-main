@@ -11,7 +11,10 @@ const { invoke, enqueueInboundCommunicationRun, waitForInboundCommunicationRun, 
   enqueueInboundCommunicationRun: vi.fn(),
   waitForInboundCommunicationRun: vi.fn(),
   prismaMock: {
-    communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }) },
+    communicationConversation: {
+      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     communicationMessage: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.stubEnv('COMMUNICATIONS_ENABLED', 'true');
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
   prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
+  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationMessage.findUnique.mockResolvedValue(null);
   prismaMock.communicationMessage.upsert.mockResolvedValue({});
   prismaMock.communicationMessage.update.mockResolvedValue({});
@@ -149,6 +153,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       status: 'replied',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'Certainly, Sir G. This was already handled.' },
     });
     const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
@@ -381,6 +387,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'message-1',
       status: 'processing',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: null,
       createdAt: new Date(),
       agentRunId: null,
@@ -399,6 +407,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'message-1',
       status: 'processing',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: null,
       createdAt: new Date(),
       agentRunId: 'run-1',
