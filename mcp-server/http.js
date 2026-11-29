@@ -6,6 +6,7 @@ import { verifyMcpDelegationToken } from './delegation.js';
 import {
   createPrincipalRateLimiter,
   MCP_HTTP_MAX_REQUEST_BODY_BYTES,
+  extractBearerToken,
 } from './http-guard.js';
 
 const production = process.env.NODE_ENV === 'production';
@@ -69,7 +70,7 @@ const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, async (request
     return;
   }
 
-  const bearer = /^Bearer ([^\\s]+)$/i.exec(request.headers.authorization || '')?.[1];
+  const bearer = extractBearerToken(request.headers.authorization);
   if (!bearer) {
     response.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'www-authenticate': 'Bearer' });
     response.end(JSON.stringify({ error: 'A short-lived API-issued delegated identity is required.' }));
