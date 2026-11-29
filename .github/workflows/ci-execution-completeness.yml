@@ -49,4 +49,12 @@ jobs:
           EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
         run: |
           set -euo pipefail
-          node scripts/ci/verify-ci-execution.mjs scripts/ci/required-release-checks.json "$EXPECTED_SHA" 1800
+          # PR-triggered runs can only produce the staging catalogue. The release
+          # catalogue includes main-only provider audits and is reserved for
+          # explicit main/release workflow dispatches.
+          catalog="scripts/ci/required-release-checks.json"
+          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" ]]; then
+            catalog="scripts/ci/required-staging-checks.json"
+          fi
+          echo "Using required check catalogue: $catalog"
+          node scripts/ci/verify-ci-execution.mjs "$catalog" "$EXPECTED_SHA" 1800
