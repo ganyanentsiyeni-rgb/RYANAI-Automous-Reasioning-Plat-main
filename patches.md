@@ -953,6 +953,51 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Follow-up test correction: the GitHub identity-refresh regression now clicks the GitHub card's own Refresh control, not the separate registry/connection refresh control. The latter does not invoke /api/github/status.
 - The Framer Motion test double strips animation-only props from the rendered DOM while preserving ordinary dialog props and refs.
 
+## 2026-11-28 — Comms out-of-order callback protection
+
+- Kept the monotonic outbound dispatch state authoritative when reconciling send approvals: a late `failed` receipt cannot reverse a dispatch already confirmed as `delivered`.
+- Retained append-only receipt history and latest-received callback details for operator inspection; receipt ordering remains based on provider event time when explicitly supplied, otherwise database receipt time.
+- Added callback SQL regression assertions for the delivered-dispatch guard.
+- Validation status: tests authored but not executed; exact-head CI/security verification pending. No provider dispatch, AgentRun mutation, migration, credential, deployment, or production state changed.
+
+## 2026-11-28 — Inbound Comms owner and provider-event isolation
+
+- Removed implicit owner reassignment from the channel/address conversation upsert.
+- Added a conditional ownership claim: an unowned legacy conversation can be claimed once, while a conversation already assigned to another owner cannot be transferred by an inbound webhook.
+- A globally duplicated provider event ID is accepted as a replay only when the existing message has the same owner, channel, and body. Reuse across owners, channels, or changed content is rejected.
+- Added regression coverage for owner-transfer prevention, cross-owner provider-ID collision, and changed-content collision.
+- Validation status: tests authored but not executed; exact-head CI/security verification pending. No inbound provider request, outbound reply, AgentRun mutation, migration, credential, deployment, or production state changed.
+
+## 2026-11-28 — Inbound SMS and WhatsApp reply idempotency
+
+- Bound generated WhatsApp and SMS reply-history rows to deterministic synthetic provider IDs derived from the inbound provider event ID. A webhook retry that resumes an already-completed AgentRun now upserts the same outbound history record instead of creating a second logical reply row.
+- Kept provider delivery separate: these identifiers are internal history idempotency keys and do not trigger a second provider send or claim provider acceptance.
+- Added route regression assertions for stable WhatsApp and SMS reply IDs on the completed/replay paths.
+- Validation status: tests authored but not executed. Exact-head CI/security checks remain unpassed; no provider dispatch, merge, deployment, migration, credential, or production changes were made.
+
+## 2026-11-28 — Inbound recovery avoids reclaiming linked AgentRuns
+
+- Stale inbound-message recovery now refuses to reclaim a message once its durable `agentRunId` is linked. The conditional update also requires `agentRunId: null`, so a concurrent link wins over a stale webhook retry.
+- This keeps an active or completed durable run as the recovery authority and prevents a provider replay from re-entering attachment/claim processing for a message already assigned to that run.
+- Added regression coverage for an old `processing` message with a linked run; the retry is returned as an existing event and does not attempt a lease reclaim.
+- Remaining limitation: unlinked messages still use immutable `createdAt` as their five-minute fallback lease because the current `CommunicationMessage` schema has no renewable lease field. A renewable lease needs a schema-level field and a reviewed migration; none was created or applied in this repair.
+- Validation status: tests authored but not executed; exact-head CI/security checks remain unpassed. No migration, provider dispatch, merge, deployment, credential, or production change was made.
+
+
+## 2026-11-29 — Inbound conversation ownership claim fence
+
+- Corrected the inbound conversation lookup so its upsert no longer writes the requested owner into an already-existing conversation.
+- Ownership is now changed only by the conditional claim that permits an unowned conversation or the same owner; an inbound webhook therefore cannot silently transfer a conversation from one owner to another before the ownership check runs.
+- This closes the remaining source-level gap behind the owner-transfer regression contract already covered by history.test.ts.
+- Validation status: regression test is present but has not been executed in this environment. Exact-head CI/security verification remains required. No migration, credential, provider dispatch, deployment, merge, or production change was made.
+
+
+## 2026-11-29 — Attachment recovery run-link fence
+
+- Tightened inbound `attachment_failed` recovery so it can reclaim only an unlinked `CommunicationMessage`.
+- The atomic recovery predicate now requires `agentRunId: null` for both stale-processing and attachment-retry paths, preventing a later webhook retry from re-entering attachment ingestion after a durable AgentRun has become the execution authority.
+- Added regression coverage for an `attachment_failed` email message that already has a linked AgentRun.
+- Validation status: regression test authored but not executed in this environment. Exact-head CI/security verification remains required. No migration, provider dispatch, deployment, credential, merge, or production change was made.
 ## 2026-11-28 — Preserve verified plugin adapter status during transient registry failures
 
 - Kept the last verified adapter registration visible when a subsequent plugin-registry refresh fails; the separate registry error still communicates that the latest refresh is unavailable.
@@ -994,3 +1039,28 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Removed a malformed duplicated response-parsing fragment from `PluginIntegrationsSettings` that caused TypeScript parser errors and prevented the API/UI regression workflow from reaching its tests.
 - The loader now parses the response once, validates HTTP status and payload shape, clears the status error on success, and retains the last known connection identity while marking the status unverified on failure.
 - Exact-SHA build and regression verification are pending; no provider configuration, credentials, production data, deployment, or PR readiness state was changed.
+
+## 2026-11-29 — Repair regressions reintroduced after PR #1117
+
+- Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
+- Removed the duplicate GitHub refresh-test binding, the duplicate Comms receipt conditional-write block, and the stray malformed idempotency-test fixture fragment.
+- Exact-SHA CI remains required. This repair does not merge the PR, deploy services, run production migrations, change credentials, or alter governance settings.
+
+## 2026-11-29 — Restore Comms conversation upsert update clause
+
+- Exact-head Docker logs exposed a TypeScript error in
+  `src/server/comms/history.ts`: literal escaped newlines kept the
+  `update` property inside a line comment, leaving an incomplete Prisma
+  `upsert` argument.
+- Replaced the escaped sequence with real source line breaks, restoring the
+  `updatedAt` clause without changing conversation ownership semantics.
+- Exact-head CI must verify the repair. No database migration, production
+  write, provider call, deployment, or credential change was performed.
+
+
+## 2026-11-29 — Align Twilio callback SQL with the Prisma dispatch table
+
+- PostgreSQL integration exposed a `42P01` error: the callback's approval projection queried `public.outbound_comms_dispatch`, while Prisma and the migration create `public.outbound_comms_dispatches`.
+- Updated the callback projection to use the canonical plural table name and changed the callback unit regression assertion to require that exact relation and reject the singular typo.
+- The immutable `comms_delivery_receipts` ledger, monotonic dispatch transition, and AgentRun execution state boundaries are unchanged.
+- Exact-head PostgreSQL integration and full CI/security reruns remain required; no production migration, data write, provider configuration, merge, or deployment was performed.

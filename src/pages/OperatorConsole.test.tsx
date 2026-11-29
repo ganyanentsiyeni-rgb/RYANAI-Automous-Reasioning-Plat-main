@@ -101,6 +101,7 @@ describe('Operator Console account ownership', () => {
 
     await act(async () => root.render(<OperatorConsole userId="operator-account-b" />));
     expect(container.textContent).not.toContain('Private task for account A');
+    expect(container.textContent).toContain('Loading task history');
     expect(container.textContent).toContain('Task history');
     expect(container.textContent).toContain('Loading tasks…');
 

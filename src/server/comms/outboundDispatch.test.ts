@@ -59,6 +59,14 @@ describe('outbound Comms dispatch', () => {
 
     create.mockRejectedValueOnce({ code: 'P2002' });
     findUnique.mockResolvedValueOnce({
+      id: 'dispatch-1',
+      state: 'reserved',
+      providerMessageId: null,
+      communicationMessageId: 'message-1',
+      agentRunId: 'run-1',
+      channel: 'sms',
+      recipient: '+27710000000',
+      provider: 'twilio',
       id: 'dispatch-1', state: 'reserved', providerMessageId: null,
       communicationMessageId: 'message-1', agentRunId: 'run-1',
       channel: 'sms', recipient: '+27710000000', provider: 'twilio',
