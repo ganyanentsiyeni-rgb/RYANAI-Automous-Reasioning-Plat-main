@@ -57,7 +57,7 @@ describe('private attachment Storage authorization migrations', () => {
     expect(workerLease).toContain('CREATE FUNCTION public.claim_ryanai_attachment_scan_v2()');
     expect(workerLease).toContain('CREATE FUNCTION public.finish_ryanai_attachment_scan_v2(');
     expect(scannerSource).toContain('lease_token: string');
-    expect(scannerSource.match(/p_lease_token: job\.lease_token/g)?.length).toBe(2);
+    expect(scannerSource.match(/p_lease_token: job\.lease_token/g)?.length).toBe(3);
   });
 });
 

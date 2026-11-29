@@ -74,7 +74,7 @@ export function getDatabaseStore(
 
 export function getDatabaseUrl(
   environment: string,
-  store: 'primary' | 'cache' | 'audiobook' = 'primary',
+  store: 'primary' | 'cache' | 'audiobook' | 'documents' = 'primary',
   useDirect = false,
   path = DEFAULT_MANIFEST_PATH,
 ): string | undefined {

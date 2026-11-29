@@ -1216,3 +1216,65 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Changed the preflight to execute Node inside the API container and call http://mcp-proxy:8080/mcp over the private Compose network, explicitly passing only the short-lived CI delegated token to that one process.
 - This keeps the proxy unexposed on the host and tests the intended Caddy-to-MCP route with the existing delegated JWT and Host rewrite. Enterprise registration and ACL smoke tests remain required.
 - Fix is committed to a fresh repair branch for exact-SHA CI verification. No production deployment, database migration/write, provider configuration, production credential, or governance setting was changed.
+## 2026-11-29 — Three-database and provider infrastructure audit
+
+- Extended the canonical `database.yml` contract to declare the Neon audiobook pooled/direct URL pair and the optional MongoDB Atlas document-store URI. The TypeScript manifest loader now recognizes the MongoDB adapter and validates the Supabase/PostgreSQL, Redis cache, Neon PostgreSQL, and optional Atlas declarations in staging and production. Added manifest regression assertions.
+- Aligned the duplicate Kubernetes database manifests to the Redis 7 image already used by Compose, the database CI service, and the canonical local topology. Neon and MongoDB Atlas remain managed external services; they are not to be represented as local Docker containers. The Atlas manifest is now declared, but an application-level MongoDB client lifecycle and health integration are still missing.
+- Read-only Railway inventory found Production and Staging both mount the same PostgreSQL volume ID on the same `ryanai-api` service. The service source points to `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`, not the canonical `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. This is a release-blocking data-isolation and source-of-truth mismatch. No volume, service source, or provider setting was changed.
+- Read-only Render inventory found the U2EB API, web, and canonical MCP service's latest builds failed. API/web/MCP U2EB services currently use checks-pass auto-deploy, which is not the required explicit Push Deploy-only release behavior. The inventory also contains duplicate MCP and legacy API/web services, and no `ryanai-redis-u2eb` service was returned. No Render service settings or deploys were changed.
+- Vercel's PR integration reported the workspace daily deployment API limit (>100 deployments) and a 24-hour retry window. Vercel remains minimum priority and opt-in; no retry was initiated.
+- Verification status: database manifest and Redis alignment changes are committed, but no exact-head CI run is visible yet for PR #1128; only the triage workflow was returned. The older completed workflow batch predates these repairs. MongoDB runtime integration, the Railway source/volume isolation repair, Render auto-deploy/service inventory cleanup, and fresh CI/security results remain open. No migration, deployment, merge, provider setting change, credential change, or production data mutation was performed.
+
+
+## 2026-11-29 — Post-merge database and release-documentation follow-up
+
+- Extended `getDatabaseUrl` to resolve the optional MongoDB Atlas store through the same manifest API; added fake-URI tests for Neon direct migration URL resolution and Atlas URI resolution. This is configuration support only, not a live MongoDB connection.
+- Aligned the duplicate Kubernetes database manifests to Redis 7, matching local Compose and database CI. Updated `README.md` and `architecture.md` to state the Render → Railway → Vercel priority order, Vercel opt-in minimum priority, and the current three-database/Docker boundaries.
+- Exact main merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d` has 16 workflow runs, but the required application, database, Docker, MCP, and security jobs remain pending/queued and no job logs are available yet. No pass is claimed.
+- Additional CI/CD audit found a legacy manual `production-release.yml` path that couples database migrations with a generic rollout command, plus optional AWS/Azure staging workflows. These do not belong in the exact three-provider release path and need a controlled deprecation review; no workflow was deleted or disabled in this change.
+- Follow-up branch changes after PR #1128 are not yet merged to main. No deployment, production migration, provider mutation, or credentials change was performed.
+
+
+## 2026-11-29 — Render U2EB MCP hostname reconciliation
+
+- The live Render inventory contains an existing MCP service at `ryanai-mcp-u2eb-u2eb`, while both checked-in U2EB Blueprints and the deployment-contract validator expected the extra-suffixed `ryanai-mcp-u2eb-u2eb-u2eb` hostname. Updated `render.yaml`, `render.u2eb.yaml`, and the validator to use the canonical two-suffix service name and hostname consistently.
+- Removed stale `ryanai-web-authfix` and `ryanai-web` origins from the primary Render Blueprint allowlists; only the U2EB web origin remains.
+- This is source-control alignment only. No Render Blueprint was applied and no live service, environment variable, or deployment was changed. The existing live duplicate MCP services still require a separately approved cleanup/reconciliation.
+
+
+## 2026-11-29 — Audit evidence correction and verification limitation
+
+- Correction to the earlier Render inventory note: `render.yaml` and `render.u2eb.yaml` both declare `ryanai-redis-u2eb` as a Key Value resource. The Render service-list action returned web/static services only, so its omission of the Redis resource is not proof that the live Key Value resource is missing. Its live state still needs a resource-specific read.
+- Reconciled the U2EB MCP hostname to the existing canonical two-suffix name in both Blueprints and the deployment-contract validator. Removed stale web origins from the primary Blueprint.
+- PR #1128 was merged by the repository owner at merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d`. The follow-up Redis/README/architecture/Render hostname changes on this branch are later than that merge and are not yet in main.
+- No local test execution was possible: the isolated container could not resolve github.com for a secret-excluding sparse checkout. GitHub's exact-main workflow batch remains queued/pending and has not produced job logs. Tests are authored, not reported as passing.
+
+
+## 2026-11-29 — Production database manifest contract correction
+
+- Follow-up audit found the staging `documents` store was declared as optional MongoDB Atlas, but the production environment block omitted it. Because `assertDatabaseManifestContract('production')` requires the store, the manifest test would fail before runtime integration could be assessed.
+- Added the same optional `MONGODB_URI` document-store declaration to production. This restores staging/production manifest symmetry; it does not create an Atlas connection or imply the service is live.
+- Regression assertions already check both environments' document-store optionality. Test execution remains pending.
+
+
+## 2026-11-29 — Repair exact-main CI failures from completed workflow logs
+
+- Retrieved completed GitHub Actions job logs for main SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d`. CI and frontend lint both failed on a duplicated malformed JavaScript assertion in `scripts/audit-prisma-structural-contract.mjs`, a migration contract test using `await` in a non-async callback, and a no-useless-assignment in attachment quarantine purge handling.
+- Removed the duplicated malformed assertion, made the migration-source test callback async, and refactored purge error capture to a single immutable result while preserving the Storage retry/finalization behavior.
+- The focused attachment-security job also showed its lease-token count assertion was stale after quarantine purge began passing a third per-claim token. Updated the expected call count from two to three.
+- API regression logs showed the production `documents` store was missing in the manifest, causing database contract failures and cascading 503 responses. Added the production Atlas declaration in the prior commit. The same API run exposed a stale Operator Console loading-copy assertion; updated it to match the current `Loading tasks…` UI.
+- Added `npm run test:database-config` to the full `validate` script and a dedicated staging/production manifest-contract step to the database workflow, so this manifest contract is exercised in CI rather than remaining a dormant test.
+- These changes are on the follow-up branch after PR #1128's merge; no fresh workflow batch has yet validated them. Tests are not claimed as passed. No production migration, provider change, merge, or deployment occurred.
+
+
+## 2026-11-29 — Follow-up PR verification kickoff
+
+- Opened PR #1130 against main for the exact-main lint, attachment, Operator Console, and database manifest fixes. The PR is ready for review and remains unmerged.
+- Immediately after the ready-for-review event, GitHub exposed only the triage workflow for the new head; the normal CI/database/Docker/security matrix had not yet been scheduled. A follow-up branch synchronization will be used to request the standard pull-request workflow batch.
+- The prior main run's CI and API failures remain historical diagnostics; they do not validate or invalidate the updated PR head. No merge or deployment is performed here.
+## 2026-11-29 — PA owner-scope authorization and shared delegation UI
+
+- Corrected PA capability evaluation so `ownerAuthorized` is derived from the authenticated server-side owner identity rather than being hard-coded true.
+- Internal Comms task creation and Push Deploy delegation/approval now fail closed for authenticated non-owners; Push Deploy confirmation is passed to Gen-X only for a verified owner who supplied the explicit phrase.
+- Added route regression coverage for non-owner denial and verified-owner policy context. Removed duplicate internal-Comms helper copy from the shared PA/Darkside Copilot delegation panel.
+- Validation status: source changes committed to the review branch; exact-head CI, security, typecheck, and frontend tests are pending. No provider dispatch, outbound message, merge, deployment, production mutation, credential change, or governance change occurred.

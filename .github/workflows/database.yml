@@ -70,6 +70,9 @@ jobs:
             prisma/schema.prisma > "$temp_schema"
           echo "PRISMA_PUBLIC_SCHEMA_FILE=$temp_schema" >> "$GITHUB_ENV"
 
+      - name: Test staging and production database manifest contracts
+        run: npm run test:database-config
+
       - name: Validate Prisma schemas
         run: npm run db:validate
 
