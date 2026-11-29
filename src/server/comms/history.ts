@@ -301,7 +301,7 @@ export async function claimInboundCommunication(
     if (existing.conversation?.channel !== input.channel
       || existingOwnerId !== requestedOwnerId
       || existing.body !== input.body) {
-      throw new Error('Inbound provider event ID is already bound to a different owner, channel, or message.');
+      throw new Error('Inbound provider event ID is already bound to a different owner, channel, or message.', { cause: error });
     }
 
     // A process can die after claiming a webhook but before completing it.
