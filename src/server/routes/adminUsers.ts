@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireAdmin } from './auth.js';
+import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 interface UserDirectoryQuery {
   limit?: string;
@@ -17,7 +18,7 @@ interface AuthDirectoryUser {
 
 function authAdminConfiguration() {
   const url = process.env.SUPABASE_URL?.trim();
-  const secret = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const secret = getSupabaseAdminKey();
   if (!url || !secret) return null;
   try {
     const parsed = new URL(url);
