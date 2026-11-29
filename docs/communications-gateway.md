@@ -126,7 +126,7 @@ Comms has a separate private bucket, `ryanai-comms-attachments`, and explicit `c
 
 Twilio WhatsApp/SMS media and Resend inbound email attachments are downloaded server-side after signature and owner-sender verification, validated for size/type, and stored in the private bucket. Provider media IDs make partial ingestion retries idempotent; failed Resend media ingestion is marked retryable rather than permanently consuming the webhook claim. Original provider URLs and unscanned bytes are never sent to the reasoning model. Outbound media is added to Twilio messages as short-lived signed URLs and to SMTP as bytes downloaded only after a clean scan. Voice call attachments and arbitrary media with approved WhatsApp templates are not supported.
 
-Inbound attachments require `RYANAI_OWNER_AUTH_USER_ID`, the UUID of the verified Supabase owner account. Webhooks have no user session and will not guess this ID. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are server-only requirements; never expose the service-role key in Vite/browser configuration.
+Inbound attachments require `RYANAI_OWNER_AUTH_USER_ID`, the UUID of the verified Supabase owner account. Webhooks have no user session and will not guess this ID. `SUPABASE_URL` and either `SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY` are server-only requirements; never expose either privileged key in Vite/browser configuration.
 
 This implements secure media transport and storage, not image understanding, audio transcription, video analysis or document extraction. Those remain gated on the local inference foundation and a separately reviewed scan-clean multimodal processor.
 
