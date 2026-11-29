@@ -124,7 +124,8 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('Already processed.');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
+    // A replay returns the stored reply and must not write a second outbound row.
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-duplicate-1' },
     }));
   });
