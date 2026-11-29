@@ -89,7 +89,7 @@ test('checks identity bridge, migration chronology and bootstrap parity', () => 
     agentOperations, codingQueue, queueCorrection, leaseHeartbeat, approvalBase, bootstrap,
     approvalHistory: approvalBase + ' ' + approvalFailClosed,
   });
-  assert.equal(result.counts.missing, 0);
+  assert.equal(result.counts.missing, 0, JSON.stringify(result.findings.filter((item) => item.status === 'missing'), null, 2));
   assert.equal(result.counts.structurally_wrong, 0);
   assert.equal(result.counts.matching, 15);
 });

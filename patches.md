@@ -1083,3 +1083,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Updated the callback projection to use the canonical plural table name and changed the callback unit regression assertion to require that exact relation and reject the singular typo.
 - The immutable `comms_delivery_receipts` ledger, monotonic dispatch transition, and AgentRun execution state boundaries are unchanged.
 - Exact-head PostgreSQL integration and full CI/security reruns remain required; no production migration, data write, provider configuration, merge, or deployment was performed.
+
+
+## 2026-11-29 — Post-merge CI follow-up for PR #1119
+
+- GitHub merged PR #1119 while its exact-head frontend verification and database structural-contract checks were still failing; the merge was not initiated in this continuation and no deployment was triggered.
+- Frontend failure is a stale assertion: the Operator Console renders the existing loading copy `Loading tasks…`, while the account-switch regression expected the nonexistent text `Loading task history`. Updated the assertion to match the rendered UI while retaining the privacy assertion that account A's task is removed immediately.
+- The structural migration-contract test still reports one missing finding. Improved the assertion to print the exact missing contract; the underlying migration-source mismatch remains to be identified and fixed from the diagnostic.
+- No production database, provider configuration, credentials, deployment, or governance settings were changed. All CI/security checks on the resulting exact head remain mandatory.
