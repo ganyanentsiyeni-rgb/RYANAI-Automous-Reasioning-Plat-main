@@ -982,3 +982,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Added regression coverage for an old `processing` message with a linked run; the retry is returned as an existing event and does not attempt a lease reclaim.
 - Remaining limitation: unlinked messages still use immutable `createdAt` as their five-minute fallback lease because the current `CommunicationMessage` schema has no renewable lease field. A renewable lease needs a schema-level field and a reviewed migration; none was created or applied in this repair.
 - Validation status: tests authored but not executed; exact-head CI/security checks remain unpassed. No migration, provider dispatch, merge, deployment, credential, or production change was made.
+
+
+## 2026-11-29 — Inbound conversation ownership claim fence
+
+- Corrected the inbound conversation lookup so its upsert no longer writes the requested owner into an already-existing conversation.
+- Ownership is now changed only by the conditional claim that permits an unowned conversation or the same owner; an inbound webhook therefore cannot silently transfer a conversation from one owner to another before the ownership check runs.
+- This closes the remaining source-level gap behind the owner-transfer regression contract already covered by history.test.ts.
+- Validation status: regression test is present but has not been executed in this environment. Exact-head CI/security verification remains required. No migration, credential, provider dispatch, deployment, merge, or production change was made.
