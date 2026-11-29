@@ -1056,3 +1056,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Finalization now updates only the inbound status. The AgentRun link is already persisted in the dedicated `agentRunId` column, the source marker remains untouched, and the reply remains discoverable through its deterministic `inapp-reply:<messageId>` provider identity.
 - Added a route-level assertion that finalization performs a status-only update.
 - Validation status: regression authored but not executed here. Exact-head CI/security checks remain authoritative. No migrations, production data, provider dispatch, credentials, merge, or deployment changed.
+
+
+## 2026-11-29 — Deterministic in-app reply first-write consistency
+
+- Audited concurrent in-app finalizers sharing `inapp-reply:<messageId>`.
+- `recordCommunication` already uses a unique provider identity and its upsert update deliberately omits `body`; the first persisted reply body therefore remains authoritative while retries can refresh status/metadata.
+- Added a focused history-layer regression that simulates two finalizers proposing different answer bodies and asserts the second upsert cannot replace the first.
+- No production source change was needed; this was a test-coverage gap. Regression authored but not executed here.
