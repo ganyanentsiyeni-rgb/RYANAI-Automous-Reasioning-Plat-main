@@ -1115,3 +1115,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The scanner invokes this recovery before claiming the next job. If recovery fails, the polling cycle stops before claiming work rather than proceeding with an uncertain queue state.
 - Added worker-helper regression coverage for successful recovery, empty results, and fail-closed RPC errors.
 - Migration authored but not applied. Tests authored but not executed in this environment. Existing Storage objects, scan rows, production database, credentials, provider dispatch, merge, and deployments were not changed.
+
+
+## 2026-11-29 — Coordinated attachment scanner and orphan-cleanup leases
+
+- Closed the race where orphan cleanup could delete an object while a malware scan was actively processing it. A forward-only migration adds a token-fenced, 15-minute cleanup lease and makes scanner claims exclude active cleanup leases; cleanup claims exclude active scanner leases.
+- Replaced the cleanup claim RPC with a bounded, owner/path/message-validated claim across both private attachment buckets. It preserves the seven-day default grace period, six-hour retry spacing, five-attempt ceiling, and 100-row batch cap.
+- Cleanup completion and failure now finalize through a service-role RPC requiring the exact claim token. Failed Storage removal releases the lease while retaining an error and attempt record; worker crashes leave an expiring lease for safe retry. Storage deletion continues through the Storage API and scan rows remain as audit records.
+- Added regression assertions for both bucket scopes, active-lease exclusion, token fencing, function privileges, and migration return-type compatibility. Updated the orphan-cleanup operational guide.
+- Validation status: regression tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
