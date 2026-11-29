@@ -2,7 +2,7 @@
 /**
  * Optional, non-blocking startup backup.
  * Requires BACKUP_ON_STARTUP=true, DATABASE_URL, SUPABASE_URL,
- * SUPABASE_SERVICE_ROLE_KEY and an existing private SUPABASE_BACKUP_BUCKET.
+ * SUPABASE_SECRET_KEY (preferred) or SUPABASE_SERVICE_ROLE_KEY and an existing private SUPABASE_BACKUP_BUCKET.
  * Never serializes secret values or logs credentials.
  */
 import { spawn } from "node:child_process";
@@ -35,10 +35,10 @@ function pgDump(file) {
 }
 
 async function request(url, options = {}) {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   const response = await fetch(url, {
     ...options,
-    headers: { apikey: key, Authorization: "Bearer " + key, ...(options.headers || {}) },
+    headers: { apikey: key, ...(options.headers || {}) },
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) throw new Error("Supabase Storage HTTP " + response.status + ": " + (await response.text()).slice(0, 300));
@@ -84,7 +84,7 @@ async function main() {
     log("disabled; set BACKUP_ON_STARTUP=true to enable");
     return;
   }
-  const required = ["DATABASE_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_BACKUP_BUCKET"];
+  const required = ["DATABASE_URL", "SUPABASE_URL", "SUPABASE_BACKUP_BUCKET"];\n  if (!(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) required.push("SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY");
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) {
     warn("skipped; missing environment variable(s): " + missing.join(", "));
@@ -110,7 +110,7 @@ async function main() {
       method: "POST", headers: { "Content-Type": "application/octet-stream", "x-upsert": "true" }, body: dump,
     });
 
-    const safeKeys = ["NODE_ENV", "RENDER_SERVICE_ID", "RENDER_GIT_COMMIT", "DATABASE_URL", "REDIS_URL", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "NVIDIA_API_KEY", "QWEN_API_KEY", "LOGIC_API_KEY", "OPENAI_API_KEY", "TWILIO_AUTH_TOKEN", "RESEND_API_KEY", "SMTP_PASS"];
+    const safeKeys = ["NODE_ENV", "RENDER_SERVICE_ID", "RENDER_GIT_COMMIT", "DATABASE_URL", "REDIS_URL", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NVIDIA_API_KEY", "QWEN_API_KEY", "LOGIC_API_KEY", "OPENAI_API_KEY", "TWILIO_AUTH_TOKEN", "RESEND_API_KEY", "SMTP_PASS"];
     const presence = Object.fromEntries(safeKeys.map((key) => [key, Boolean(process.env[key])]));
     const manifest = {
       format: "ryanai-startup-backup-v1",
