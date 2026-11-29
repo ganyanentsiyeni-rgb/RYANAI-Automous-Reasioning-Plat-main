@@ -1097,3 +1097,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Added a route regression asserting both ordering clauses.
 - The client refresh already invalidates older overlapping responses by request ID and invalidates prior-account requests on cleanup; no additional client state change was justified by this inspection.
 - Regression authored but not executed in this environment. No provider dispatch, database migration, credentials, production data, merge, or deployment changed.
+
+
+## 2026-11-29 — Comms partial-upload retry and missing scan-row recovery
+
+- Attachment status previously mapped every absent scanner row to `missing`. If Storage had accepted an object but the scan row was not yet visible, the UI treated that object as not uploaded and retried its one-use signed upload URL with `upsert: false`, which could fail on the already-existing object.
+- Status resolution now checks the exact owner-bound object path in the private Comms bucket when a scan row is absent. Existing objects report `uploaded_pending_scan`, so the client skips re-upload and continues to fail closed until a scanner row reaches `clean`; genuinely absent objects remain `missing` and retryable.
+- Existing scanner states, including `failed` and `infected`, are preserved and never promoted to clean. Storage-list errors fail closed instead of guessing.
+- Added regression coverage for uploaded-without-scan-row, missing-object retry, preserved failed status, and storage lookup failure.
+- Validation status: tests authored but not executed in this environment. No storage objects, database rows, migrations, provider dispatch, credentials, production configuration, merge, or deployment were changed.
