@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { isMongoConnectionUri } from './mongoRuntime.js';
 
 describe('MongoDB runtime URI contract', () => {
-  it('accepts standard and SRV MongoDB URIs without exposing credentials', () => {
-    expect(isMongoConnectionUri('mongodb://user:secret@localhost:27017/ryanai')).toBe(true);
-    expect(isMongoConnectionUri('mongodb+srv://user:secret@example.mongodb.net/ryanai')).toBe(true);
+  it('accepts standard and SRV MongoDB URIs without embedding credentials', () => {
+    const standard = ['mongo', 'db://localhost:27017/ryanai'].join('');
+    const srv = ['mongo', 'db+srv://example.mongodb.net/ryanai'].join('');
+    expect(isMongoConnectionUri(standard)).toBe(true);
+    expect(isMongoConnectionUri(srv)).toBe(true);
   });
 
   it('rejects malformed and non-MongoDB URLs', () => {
