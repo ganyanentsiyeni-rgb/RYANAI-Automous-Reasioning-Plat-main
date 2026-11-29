@@ -26,7 +26,7 @@ The corresponding endpoint/model overrides are `NVIDIA_API_ENDPOINT`/`NVIDIA_MOD
 
 **Set provider credentials on the deployed API service**, not in Vite variables or the public frontend. Never add values to Git, Docker build arguments, client-side `VITE_*` variables, issues, or chat. Restart/redeploy the API after changing runtime environment variables so the process loads them.
 
-Render is the default hosted frontend delivery provider and Railway is the default Docker/persistent-workload provider. Model-provider credentials belong only in the approved server-side runtime secret store.
+The canonical GitHub source is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. The required deployment providers are Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum). Never use the suspended former source `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`. Production release requires every required CI/security check to pass on the exact current-main SHA and explicit `PUSH DEPLOY` authorization. Model-provider credentials belong only in the approved server-side runtime secret store.
 
 ## 2. Put the admin test token on the test runner, not the API
 
