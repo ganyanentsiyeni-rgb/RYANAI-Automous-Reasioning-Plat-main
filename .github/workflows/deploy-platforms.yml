@@ -103,7 +103,7 @@ jobs:
           for attempt in $(seq 1 90); do
             gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
             gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/status" --jq '.statuses' > commit-statuses.json
-            node --test scripts/ci/require-latest-successful-commit-statuses.test.mjs
+            node --test scripts/ci/require-latest-successful-commit-statuses.node-test.mjs
             node scripts/ci/require-latest-successful-commit-statuses.mjs commit-statuses.json scripts/ci/required-release-status-contexts.json "$SHA"
             jq -s --arg suite "$current_suite" '[.[] | select((.check_suite.id | tostring) != $suite)]' check-runs.ndjson > checks.json
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs?head_sha=${SHA}&per_page=100" --jq '.workflow_runs' > workflow-runs.json
