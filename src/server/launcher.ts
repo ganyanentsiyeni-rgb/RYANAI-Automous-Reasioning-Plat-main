@@ -16,6 +16,7 @@ import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
+import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
@@ -226,6 +227,8 @@ const serviceStatus = {
 // ioredis client explicitly during graceful shutdown.
 let redisClient: Awaited<ReturnType<typeof connectRedis>> | undefined;
 let redisClientManagedByFastify = false;
+let mongoClient: MongoRuntimeClient | null = null;
+let mongoReady = false;
 
 // ============================================================================
 // API ROUTES REGISTRATION
@@ -246,8 +249,11 @@ function registerCoreRoutes() {
       apiListening: serviceStatus.api,
       agentQueueListenerReady: isAgentWorkerReady(getAgentTaskWorkerStatus()),
     });
+    const mongoConfigured = Boolean(mongoClient);
+    mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
     reply.code(readiness.ready ? 200 : 503);
     return {
+      optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
       status: readiness.ready ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
@@ -294,6 +300,7 @@ function registerCoreRoutes() {
       database: serviceStatus.database,
       redis: serviceStatus.redis,
       agentCheckpointer: serviceStatus.agentCheckpointer,
+      mongo: mongoReady,
     },
   });
   fastify.get('/livez', livenessCheck);
@@ -796,6 +803,26 @@ async function initializeDatabase() {
   }
 }
 
+async function initializeMongo() {
+  const databaseEnvironment = config.nodeEnv === 'production' ? 'production' : 'staging';
+  try {
+    mongoClient = createMongoRuntimeClient(databaseEnvironment);
+    if (!mongoClient) {
+      mongoReady = false;
+      fastify.log.info('Optional MongoDB Atlas store is not configured; continuing without document-store connectivity.');
+      return false;
+    }
+    mongoReady = await pingMongoRuntime(mongoClient, 5000);
+    if (mongoReady) fastify.log.info('Optional MongoDB Atlas document store connected (ping verified).');
+    else fastify.log.warn('Optional MongoDB Atlas document store is configured but unavailable; primary API startup remains independent.');
+    return mongoReady;
+  } catch {
+    mongoReady = false;
+    fastify.log.warn('Optional MongoDB Atlas initialization failed; URI and credentials are omitted. Primary API startup remains independent.');
+    return false;
+  }
+}
+
 async function verifyRedis() {
   console.log('⚡ Initializing Redis...');
   try {
@@ -934,6 +961,7 @@ async function start() {
     const [databaseReady, redisReady] = await Promise.all([
       initializeDatabase(),
       verifyRedis(),
+      initializeMongo(),
     ]);
 
     assertProductionDependencies(config.nodeEnv, {
@@ -1134,6 +1162,7 @@ const shutdown = async () => {
   if (dbPool) await dbPool.end();
   if (prisma) await prisma.$disconnect();
   if (audiobookPrisma) await audiobookPrisma.$disconnect();
+  if (mongoClient) await mongoClient.close();
   await fastify.close();
   await shutdownTelemetry();
   process.exit(0);
