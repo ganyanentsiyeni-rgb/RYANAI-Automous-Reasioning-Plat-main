@@ -13,8 +13,8 @@ Before a release, verify:
 5. Backups, restore procedures, monitoring, and rollback have been tested.
 
 Current status and evidence:
-- Repository: https://github.com/RyanAI-Automated/RYANAI-Automous-Reasioning-Plat
-- Workflow runs: https://github.com/RyanAI-Automated/RYANAI-Automous-Reasioning-Plat/actions
+- Repository: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
+- Workflow runs: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/actions
 - Root configuration audit: docs/ROOT_CONFIG_DEPLOYMENT_AUDIT.md
 
 Use current GitHub Actions results and hosting dashboards as the source of truth; this notice is not a release approval.

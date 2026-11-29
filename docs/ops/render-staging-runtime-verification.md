@@ -31,7 +31,8 @@ reuse, or deploy the production services.
 - Stop/restart the staging Redis instance and confirm readiness turns
   unhealthy and recovers after Redis returns.
 - Confirm the staging API's Render service points to
-  `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`.
+  `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` and the intended staging branch.
+  Never accept the suspended former source `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`.
 
 The Blueprint sets auto-deploy off. Applying it does not authorize production
 changes or a production release. Do not promote staging credentials or URLs

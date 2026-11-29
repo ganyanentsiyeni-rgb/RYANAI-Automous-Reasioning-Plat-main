@@ -4,7 +4,7 @@
 #define MyAppName "RyanAI"
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "RMN Ganyane (Pty) Ltd"
-#define MyAppURL "https://github.com/RyanAI-Automated/RYANAI-Automous-Reasioning-Plat"
+#define MyAppURL "https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main"
 #define MyAppExeName "ryan-app.exe"
 
 [Setup]
