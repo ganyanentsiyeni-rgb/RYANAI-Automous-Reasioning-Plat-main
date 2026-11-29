@@ -1323,3 +1323,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Corrected the read-only Render API audit: the live canonical U2EB API reports `autoDeployTrigger: checksPass`, not `off`. The audit now requires the CI-gated value while continuing to verify the exact repository, `main` branch, repository root, Docker context, Dockerfile, Docker command, and `/health` path.
 - Aligned both U2EB Render Blueprints, the deployment-contract validator, and readiness regression test so API, Web, and canonical MCP deploy only after CI checks pass. Production remains manual (`off`) and continues to require the explicit exact-SHA `PUSH DEPLOY` workflow.
 - No secrets, database mappings, production settings, provider service settings, or deployments were changed by this source-only repair.
+
+
+## 2026-11-29 — Apply Neon audiobook production schema and reconcile migration ledger
+
+- Applied the only committed audiobook migration, `20261105093000_initial_audiobook_store`, to Neon project `ancient-frost-85604914`, production `main` branch, after applying and validating the same SQL on a temporary child branch.
+- Verified the four expected public tables, 35 model columns, constraints and indexes. Created the Prisma migration ledger entry with the exact source migration SHA-256 checksum; a follow-up read confirmed the migration name, checksum, finished timestamp and one applied migration step.
+- The temporary migration branch was deleted. No audiobook rows, existing MongoDB collections/documents, Supabase data, credentials, or provider settings were changed.
+- MongoDB Atlas production and staging clusters were connected read-only through the admin connector and database inventories were confirmed. The RyanAI Node application remains unintegrated because the official `mongodb` driver is absent from the lockfile and this execution environment cannot reach the npm registry to generate a reproducible lockfile. Do not hand-edit dependency lock metadata. Approved implementation scope remains driver lifecycle, ping-only health/readiness, and graceful shutdown; no CRUD or document mutation.
+- Exact main SHA at the audit checkpoint was `92d4eec4564bcb950f6679e48b281f638db11ed2`: 40 Actions check-runs succeeded and 4 were skipped, while four Vercel commit-status contexts were separately failed due to a 24-hour deployment rate limit. No deploy is claimed or triggered.
