@@ -1106,3 +1106,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Existing scanner states, including `failed` and `infected`, are preserved and never promoted to clean. Storage-list errors fail closed instead of guessing.
 - Added regression coverage for uploaded-without-scan-row, missing-object retry, preserved failed status, and storage lookup failure.
 - Validation status: tests authored but not executed in this environment. No storage objects, database rows, migrations, provider dispatch, credentials, production configuration, merge, or deployment were changed.
+
+
+## 2026-11-29 — Terminal recovery for exhausted attachment scans
+
+- The durable scan claim RPC stops claiming jobs after five attempts. An object whose fifth worker lease expired could therefore remain in `scanning` indefinitely, without an actionable retry and without an explicit terminal state.
+- Added a service-role-only migration RPC that marks exhausted pending rows and expired final scanning leases as `failed`, clears stale lease credentials, records a bounded explanatory error, and returns the number of rows finalized. It never marks an object clean.
+- The scanner invokes this recovery before claiming the next job. If recovery fails, the polling cycle stops before claiming work rather than proceeding with an uncertain queue state.
+- Added worker-helper regression coverage for successful recovery, empty results, and fail-closed RPC errors.
+- Migration authored but not applied. Tests authored but not executed in this environment. Existing Storage objects, scan rows, production database, credentials, provider dispatch, merge, and deployments were not changed.
