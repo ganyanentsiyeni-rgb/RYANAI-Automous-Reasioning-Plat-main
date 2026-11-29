@@ -46,6 +46,7 @@ Apply only in a disposable/local Supabase project first, in this exact order:
 9. `20261129120000_finalize_exhausted_attachment_scans.sql`, `20261129130000_coordinate_attachment_cleanup_leases.sql`, and `20261129140000_quarantine_purge_leases.sql` — terminal recovery and coordinated cleanup leases.
 10. `20261129150000_immutable_attachment_object_generations.sql` — preserves scan history and fences replacement against active cleanup.
 11. `20261129160000_comms_attachment_identity_audit.sql` — enforces unique inbound provider-media identity and audits metadata deletion. Keep this Supabase migration paired with `prisma/migrations/20261129160000_comms_attachment_identity_audit/migration.sql` and the Prisma schema index.
+12. `20261129170000_cleanup_detached_comms_attachment_objects.sql` — makes scan-recorded Comms objects eligible for leased orphan cleanup when their metadata reservation is gone, even if the parent message remains. Keep paired with `prisma/migrations/20261129170000_cleanup_detached_comms_attachment_objects/migration.sql`.
 
 The scanner and orphan cleanup workers remain opt-in. Do not enable either worker merely because migrations are present. Malware scanning requires a private ClamAV daemon and server-only Supabase service-role credentials. Orphan cleanup independently requires server-only Supabase service-role credentials.
 
