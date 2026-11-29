@@ -9,7 +9,9 @@ CREATE INDEX IF NOT EXISTS ryanai_attachment_scans_orphan_lease_idx
   ON public.ryanai_attachment_scans (orphan_cleanup_lease_expires_at)
   WHERE orphan_purged_at IS NULL AND status <> 'infected';
 
-CREATE OR REPLACE FUNCTION public.claim_ryanai_orphan_attachment_cleanup(
+DROP FUNCTION IF EXISTS public.claim_ryanai_orphan_attachment_cleanup(timestamptz, integer);
+
+CREATE FUNCTION public.claim_ryanai_orphan_attachment_cleanup(
   p_created_before timestamptz,
   p_limit integer DEFAULT 100
 )
