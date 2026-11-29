@@ -1,3 +1,12 @@
+## 2026-11-29 — Immutable attachment object generations
+
+- Audited both private attachment buckets, Storage INSERT/UPDATE triggers, signed-upload reservation finalization, Comms metadata reservations, scan-row conflict handling, and cleanup claims.
+- Confirmed the later signed-upload migration already enqueues scans on both INSERT and UPDATE after final byte-size metadata is present; the initial INSERT-only trigger definitions are superseded by that forward migration.
+- Added a forward-only Storage guard for both buckets. Signed-upload reservation UPDATEs remain valid before a scan row exists; after scan history exists, object paths cannot be renamed or reused. Infected/purged generations and objects with active orphan/quarantine cleanup leases cannot be replaced. New bytes require a new random object path.
+- The guard locks the existing scan row before evaluating replacement eligibility, serializing Storage updates with scanner/cleanup claim transactions and preventing a cleanup worker from deleting a newly replaced object.
+- Added migration-contract regression assertions and updated attachment scanning, storage, and orphan-cleanup operational guides.
+- Validation status: tests authored but not executed; migration authored but not applied. No live Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
 ## 2026-11-29 — Comms attachment route authorization regression coverage
 
 - Audited attachment preparation, scan-status lookup, and signed-download routes. Each route checks the authenticated owner flag before accessing attachment records or private Supabase storage; helper queries additionally scope attachment rows by authenticated owner ID, bucket, and owning conversation.
