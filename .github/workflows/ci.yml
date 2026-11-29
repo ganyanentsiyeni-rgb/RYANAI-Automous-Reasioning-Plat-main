@@ -897,3 +897,19 @@ jobs:
             jq '{repo, branch, rootDir, autoDeployTrigger, serviceDetails: {dockerContext: .serviceDetails.envSpecificDetails.dockerContext, dockerfilePath: .serviceDetails.envSpecificDetails.dockerfilePath, dockerCommand: .serviceDetails.envSpecificDetails.dockerCommand, healthCheckPath: .serviceDetails.healthCheckPath}}' render-service-current.json
             exit 1
           fi
+
+  mongodb-lockfile-artifact:
+    name: Generate MongoDB dependency lockfile artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Resolve MongoDB driver lockfile without installing scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mongodb-runtime-package-lock
+          path: package-lock.json
+          if-no-files-found: error
