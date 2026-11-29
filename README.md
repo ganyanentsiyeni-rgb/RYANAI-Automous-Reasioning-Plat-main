@@ -2373,3 +2373,8 @@ The isolated MCPJungle test must source its generated CI-only `.env` file before
 ### MCPJungle gateway authentication in CI
 
 The disposable MCPJungle registry connects to RyanAI through the private Caddy proxy. Registration must use the short-lived `MCP_PROXY_DELEGATION_TOKEN` minted for the `platform_health` scope; `MCP_AUTH_TOKEN` belongs to the MCP server's own authentication boundary and is not the proxy credential. The proxy replaces the inbound Authorization header with the delegated JWT, which the MCP server validates for signature, issuer, audience, expiry, subject, role, actor type, and scope. The CI fixture must include the required `actorType` claim (`human`, `agent`, or `service`) as well as the existing short lifetime and read-only scope. The CI test keeps the two credentials separate and verifies the restricted/allowlisted MCPJungle client behavior.
+
+
+## MCPJungle gateway verification
+
+The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.

@@ -247,6 +247,7 @@ export async function advanceOutboundCommsDispatchFromReceipt(
   // Queueing and unknown provider events are evidence, not a delivery outcome.
   // Preserve the current dispatch lifecycle until the provider confirms acceptance,
   // delivery, or failure.
+  // Queueing and unknown provider events are evidence, not delivery outcomes.
   if (input.deliveryState === 'queued' || input.deliveryState === 'unknown') return;
 
   const nextState: OutboundCommsDispatchState =
@@ -263,6 +264,9 @@ export async function advanceOutboundCommsDispatchFromReceipt(
   // Apply receipt transitions atomically. A late accepted/failed callback must
   // not downgrade delivered/reconciled state; delivered evidence may supersede
   // a prior failed callback when provider events arrive out of order.
+  // Conditional update is the concurrency boundary: late non-terminal events
+  // cannot overwrite a terminal delivery/failure state. Delivered evidence may
+  // supersede failed evidence when provider callbacks arrive out of order.
   const allowedCurrentStates = nextState === 'delivered'
     ? ['reserved', 'dispatching', 'accepted', 'uncertain', 'failed', 'delivered']
     : nextState === 'failed'
