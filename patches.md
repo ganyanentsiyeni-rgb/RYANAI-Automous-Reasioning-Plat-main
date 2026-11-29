@@ -735,3 +735,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Registration now supplies the generated short-lived delegated JWT to `--bearer-token`, matching the Caddy proxy contract. The JWT remains limited to the `platform_health` scope and is generated only inside the disposable CI job. The MCP server's own token remains separate and is not passed to the proxy registration.
 - Updated Render readiness-audit tests to match the committed U2EB Blueprint: `/health` is the configured health endpoint, and `autoDeployTrigger: off` preserves the explicit Push Deploy policy. No provider setting or live deployment was changed.
 - Exact-SHA CI rerun is required; these code changes are not considered verified until the MCPJungle auth/ACL job and full required checks pass.
+
+
+## 2026-11-29 — PR CI completeness catalogue selection
+
+- The PR-triggered CI completeness workflow now validates the staging catalogue, which contains only contexts that can run on an open pull request head.
+- The main/release catalogue remains selected for explicit workflow dispatch, preserving the main-only read-only Render API audit in the release evidence set.
+- This fixes a false-negative on PR heads where the Render audit is intentionally skipped, without weakening the release catalogue or treating skipped checks as success.
+- Validation is pending on the new exact PR head; no merge, provider configuration change, database migration, or deployment is authorized by this patch.
