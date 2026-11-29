@@ -1048,6 +1048,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 
 ## 2026-11-29 — Restore Comms conversation upsert update clause
 
-- Exact-head Docker build logs exposed a TypeScript error in `src/server/comms/history.ts`: literal escaped newline characters kept the `update` property inside a line comment, so Prisma received an incomplete `upsert` argument.
-- Replaced the escaped newline sequence with real source line breaks, restoring the `updatedAt` update clause without changing conversation ownership semantics.
-- Rebuild and exact-head CI must verify the repair; no database migration, production write, provider call, deployment, or credential change was performed.
+- Exact-head Docker logs exposed a TypeScript error in
+  `src/server/comms/history.ts`: literal escaped newlines kept the
+  `update` property inside a line comment, leaving an incomplete Prisma
+  `upsert` argument.
+- Replaced the escaped sequence with real source line breaks, restoring the
+  `updatedAt` clause without changing conversation ownership semantics.
+- Exact-head CI must verify the repair. No database migration, production
+  write, provider call, deployment, or credential change was performed.
