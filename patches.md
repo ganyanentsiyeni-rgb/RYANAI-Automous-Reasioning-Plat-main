@@ -1292,3 +1292,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Internal Comms task creation and Push Deploy delegation/approval now fail closed for authenticated non-owners; Push Deploy confirmation is passed to Gen-X only for a verified owner who supplied the explicit phrase.
 - Added route regression coverage for non-owner denial and verified-owner policy context. Removed duplicate internal-Comms helper copy from the shared PA/Darkside Copilot delegation panel.
 - Validation status: source changes committed to the review branch; exact-head CI, security, typecheck, and frontend tests are pending. No provider dispatch, outbound message, merge, deployment, production mutation, credential change, or governance change occurred.
+
+
+## 2026-11-29 — Disqualify suspended Railway source repository
+
+- Corrected the deployment runbook's official source to `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` and explicitly disqualified the suspended `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat` account/repository.
+- Corrected provider policy: Render, Railway and Vercel are all required targets, prioritized Render, Railway, then Vercel. Production release remains blocked until every required CI/security check passes on the exact current-main SHA and the user explicitly authorizes `PUSH DEPLOY`.
+- Recorded the observed Railway production source mismatch and the access limitation preventing a live relink. No Railway settings, provider credentials, production data, deployments or domains were changed.
+- This is a documentation-only correction; it does not claim the live Railway source has been repaired. A live source relink and exact-commit verification remain outstanding.
