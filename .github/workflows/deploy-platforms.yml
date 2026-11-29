@@ -18,10 +18,10 @@ on:
           - PUSH DEPLOY
         default: NO
       deploy_vercel:
-        description: Opt in to the minimum-priority Vercel deployment; it runs independently of Render and Railway.
+        description: Deprecated and ignored. Vercel is a required priority-3 target whenever PUSH DEPLOY is authorized; it is never skipped.
         required: false
         type: boolean
-        default: false
+        default: true
       release_request_id:
         description: Optional PA Agent or Comms release-request reference.
         required: false
@@ -298,9 +298,9 @@ jobs:
           echo "- Runtime health: passed" >> "$GITHUB_STEP_SUMMARY"
 
   vercel:
-    name: Priority 3 — Minimum Vercel deployment (opt-in)
+    name: Priority 3 — Vercel deploy and health verification
     needs: gate
-    if: ${{ needs.gate.result == 'success' && inputs.deploy_vercel == true }}
+    if: ${{ needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 15
