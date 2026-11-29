@@ -53,7 +53,6 @@ function inspectSource() {
     }
     if (source.includes("\\${")) warn(file, "escaped template interpolation may produce a literal parameter");
     }
-  }
 
   const typeFile = join(root, 'src', 'lib', 'types.ts');
   const typeText = readFileSync(typeFile, 'utf8');
