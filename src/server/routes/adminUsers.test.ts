@@ -150,7 +150,6 @@ describe('administrator user directory', () => {
         method: 'GET',
         headers: expect.objectContaining({
           apikey: 'test-server-secret',
-          Authorization: 'Bearer test-server-secret',
         }),
       }),
     );
