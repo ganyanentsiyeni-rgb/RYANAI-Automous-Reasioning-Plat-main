@@ -1,7 +1,7 @@
 # Darkside Copilot: completion and operational milestones
 
 **Programme status:** approved for focused implementation; not yet certified operational.
-**Canonical repository:** `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`
+**Canonical repository:** `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`
 **Base reviewed:** `a7d2204bb23084b9f296503c69cf0b3ca691a6fc` (main, 2026-11-08)
 **Delivery rule:** separate feature branches and reviewable PRs; no auto-merge.
 

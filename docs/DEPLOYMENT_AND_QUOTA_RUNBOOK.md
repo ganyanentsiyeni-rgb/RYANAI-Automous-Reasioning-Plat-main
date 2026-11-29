@@ -5,7 +5,7 @@
 - **Render** is the default frontend and web/API delivery provider.
 - **Railway** is the default Docker and persistent-workload provider.
 - The sole canonical source repository is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`.
-- The former `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat` source is invalid for RyanAI and must never be used. The account is suspended; any provider still linked to it is blocked from deployment until its source is explicitly reconciled to the canonical repository.
+- The former `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` source is invalid for RyanAI and must never be used. The account is suspended; any provider still linked to it is blocked from deployment until its source is explicitly reconciled to the canonical repository.
 - Vercel is the third required deployment provider (minimum priority); it is not optional or unsupported.
 
 ## Render
@@ -34,7 +34,7 @@ Before Railway can deploy:
 5. Run exact-commit CI/security checks and staging health/smoke tests.
 6. Do not configure a production deployment target in the PR staging workflow.
 
-**Live source blocker recorded 2026-11-29:** the inspected Railway production `ryanai-api` service was linked to `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`, not the canonical repository. That source is disqualified. Do not build, redeploy, or promote from it. Railway provider access returned an insufficient-role error during follow-up inspection, so no live source relink or staging verification is claimed. The owner must reconcile the service source to the canonical repository and verify the exact commit before any authorized release.
+**Live source blocker recorded 2026-11-29:** the inspected Railway production `ryanai-api` service was linked to `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`, not the canonical repository. That source is disqualified. Do not build, redeploy, or promote from it. Railway provider access returned an insufficient-role error during follow-up inspection, so no live source relink or staging verification is claimed. The owner must reconcile the service source to the canonical repository and verify the exact commit before any authorized release.
 
 The Railway pull-request workflow is staging-only. It requires an explicit `STAGE` confirmation, an open PR whose head is the exact commit, all named CI/security checks completed successfully, and a separate Railway staging project, service, and environment with an explicit isolation confirmation. It explicitly refuses to use the existing unrelated Railway project. Queued, skipped, cancelled, missing, or failed checks are not passes.
 
