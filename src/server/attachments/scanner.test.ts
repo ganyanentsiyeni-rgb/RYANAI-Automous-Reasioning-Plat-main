@@ -135,7 +135,7 @@ describe('quarantine purge execution', () => {
     expect(quarantinePurgeMigration).toContain("interval '6 hours'");
     expect(quarantinePurgeMigration).toContain("interval '15 minutes'");
     expect(quarantinePurgeMigration).toContain('TO service_role');
-    expect(quarantinePurgeMigration).not.toMatch(/DELETE\\s+FROM\\s+storage\\.objects/i);
+    expect(quarantinePurgeMigration).not.toMatch(/DELETE\s+FROM\s+storage\.objects/i);
   });
   const originalRetention = process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS;
   afterEach(() => {
