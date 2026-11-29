@@ -26,9 +26,10 @@ The client validates the extension/MIME allowlist and common file signatures for
 3. The browser sends the original file bytes to the signed URL (not multipart form data), reports byte progress, and supports cancellation.
 4. If any file in the batch fails or is cancelled, the client attempts to remove every reserved object path. The user can retry with the retained file selection.
 5. Attachment metadata and object paths are persisted against the provisional message after successful upload. Failed persistence attempts clean up uploaded objects and the provisional message where possible.
-6. The Storage insert triggers validate quotas, validate the message/conversation path relationship, and enqueue a malware scan.
-7. Authenticated reads are allowed only for the owning user/conversation and only after the scan state is `clean`. Infected objects remain private quarantine objects until the retention worker removes their bytes through the Storage API.
-8. Downloads/previews use short-lived signed read URLs. Conversation export packages original attachment bytes in a TAR archive; import validates the archive, revalidates files, regenerates IDs/object paths, and creates a separate conversation.
+6. Storage triggers validate quotas and owner/conversation/message paths, then enqueue a malware scan when final byte-size metadata is available. Signed-upload reservation rows may be finalized by a Storage UPDATE before the scan row exists.
+7. Each object path is one immutable generation. Replacing bytes requires a new random path; a path with prior scan history cannot be reused after deletion. Infected/purged objects and objects under an active cleanup lease cannot be replaced. This preserves the original scan verdict and prevents a cleanup worker from deleting a newly uploaded replacement.
+8. Authenticated reads are allowed only for the owning user/conversation and only after the scan state is `clean`. Infected objects remain private quarantine objects until the retention worker removes their bytes through the Storage API.
+9. Downloads/previews use short-lived signed read URLs. Conversation export packages original attachment bytes in a TAR archive; import validates the archive, revalidates files, regenerates IDs/object paths, and creates a separate conversation.
 
 ## Database migration order
 
@@ -40,6 +41,10 @@ Apply only in a disposable/local Supabase project first, in this exact order:
 4. `20261031100000_attachment_quarantine_retention.sql` — infected-object retention audit state.
 5. `20261031110000_attachment_orphan_cleanup.sql` — conservative orphan cleanup queue and audit state.
 6. `20261031120000_attachment_message_path_guard.sql` — requires the message UUID to exist in the conversation named in the object path.
+7. `20261105130000_comms_secure_attachments.sql` — provisions the private Comms bucket, owner-bound metadata, and Comms Storage guards.
+8. `20261105193000_attachment_signed_upload_reservations.sql` — validates final signed-upload metadata and enqueues scans after INSERT or UPDATE.
+9. `20261129120000_finalize_exhausted_attachment_scans.sql`, `20261129130000_coordinate_attachment_cleanup_leases.sql`, and `20261129140000_quarantine_purge_leases.sql` — terminal recovery and coordinated cleanup leases.
+10. `20261129150000_immutable_attachment_object_generations.sql` — preserves scan history and fences replacement against active cleanup.
 
 The scanner and orphan cleanup workers remain opt-in. Do not enable either worker merely because migrations are present. Malware scanning requires a private ClamAV daemon and server-only Supabase service-role credentials. Orphan cleanup independently requires server-only Supabase service-role credentials.
 
@@ -51,6 +56,7 @@ Use two distinct Supabase Auth users (A and B), separate conversations, and mess
 - As B, attempt to list, download, create a signed read URL, upload with upsert to A's path, update, and remove A's object. Every operation must be denied.
 - As A, verify legitimate listing/download and signed URL access after the scan is clean.
 - Verify pending, scanning, infected, and failed objects cannot be read or signed for reading.
+- Verify a signed-upload reservation can finalize before a scan row exists; then verify a scanned path cannot be reused by INSERT, an existing infected/purged path cannot be updated, path renames are rejected, and an active orphan/quarantine cleanup lease blocks replacement.
 - Verify invalid owner/conversation/message path IDs and a message from another conversation are rejected; confirm unrelated buckets are unaffected.
 - Verify per-file, per-message, per-account and hourly quotas, including concurrent uploads and actual Storage metadata size accounting.
 - Exercise upload progress, cancel, retry, partial failure, preview, original download, conversation deletion, export, import, and byte/hash integrity at Android-sized and desktop browser viewports.
