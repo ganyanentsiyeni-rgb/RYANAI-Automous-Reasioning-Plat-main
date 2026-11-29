@@ -9,8 +9,8 @@ function providerBlock(provider) {
   const start = deploy.indexOf("\n  " + provider + ":");
   assert.notEqual(start, -1, "missing provider job: " + provider);
   const remainder = deploy.slice(start + 1);
-  const nextTopLevelJob = remainder.search(/^  [A-Za-z0-9_-]+:\s*$/m);
-  return nextTopLevelJob === -1 ? remainder : remainder.slice(0, nextTopLevelJob);
+  const nextTopLevelJob = remainder.match(/\n(?=  [A-Za-z0-9_-]+:\s*$)/m);
+  return nextTopLevelJob ? remainder.slice(0, nextTopLevelJob.index) : remainder;
 }
 
 test("Push Deploy is an explicit manual action pinned to an exact main SHA", () => {
