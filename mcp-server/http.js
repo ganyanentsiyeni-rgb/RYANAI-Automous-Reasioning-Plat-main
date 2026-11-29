@@ -3,6 +3,10 @@ import process from 'node:process';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer } from './index.js';
 import { verifyMcpDelegationToken } from './delegation.js';
+import {
+  createPrincipalRateLimiter,
+  MCP_HTTP_MAX_REQUEST_BODY_BYTES,
+} from './http-guard.js';
 
 const production = process.env.NODE_ENV === 'production';
 const host = process.env.MCP_HOST || (production ? '0.0.0.0' : '127.0.0.1');
@@ -10,6 +14,7 @@ const port = Number(process.env.MCP_PORT || process.env.PORT || 8765);
 const delegationSecret = process.env.RYANAI_MCP_DELEGATION_SECRET || '';
 const serviceToken = process.env.RYANAI_MCP_SERVICE_TOKEN || '';
 const apiBaseUrl = process.env.RYANAI_API_BASE_URL || (production ? '' : 'http://127.0.0.1:3000');
+const allowMcpRequest = createPrincipalRateLimiter();
 const allowedHosts = new Set(
   (process.env.MCP_ALLOWED_HOSTS || 'localhost,127.0.0.1,[::1]')
     .split(',')
@@ -64,14 +69,15 @@ const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, async (request
     return;
   }
 
-  const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization || '')?.[1];
+  const bearer = /^Bearer ([^\\s]+)$/i.exec(request.headers.authorization || '')?.[1];
   if (!bearer) {
     response.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'www-authenticate': 'Bearer' });
     response.end(JSON.stringify({ error: 'A short-lived API-issued delegated identity is required.' }));
     return;
   }
+  let delegatedClaims;
   try {
-    verifyMcpDelegationToken(bearer, delegationSecret);
+    delegatedClaims = verifyMcpDelegationToken(bearer, delegationSecret);
   } catch {
     response.writeHead(401, { 'content-type': 'application/json; charset=utf-8', 'www-authenticate': 'Bearer' });
     response.end(JSON.stringify({ error: 'Delegated identity is invalid or expired.' }));
@@ -91,14 +97,28 @@ const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, async (request
     return;
   }
 
+  const rate = allowMcpRequest(delegatedClaims.sub);
+  if (!rate.allowed) {
+    response.writeHead(429, {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'retry-after': String(rate.retryAfterSeconds),
+    });
+    response.end(JSON.stringify({ error: 'MCP request rate limit exceeded.' }));
+    return;
+  }
+
   const contentLength = Number(request.headers['content-length'] || 0);
-  if (contentLength > 1024 * 1024) {
+  if (contentLength > MCP_HTTP_MAX_REQUEST_BODY_BYTES) {
     response.writeHead(413, { 'content-type': 'application/json; charset=utf-8' });
     response.end(JSON.stringify({ error: 'Request body is too large' }));
     return;
   }
 
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    maxRequestBodySize: MCP_HTTP_MAX_REQUEST_BODY_BYTES,
+  });
   const server = createMcpServer({ delegatedToken: bearer, requireDelegation: true });
   try {
     await server.connect(transport);
@@ -136,4 +156,3 @@ async function shutdown(signal) {
 
 process.once('SIGINT', () => void shutdown('SIGINT'));
 process.once('SIGTERM', () => void shutdown('SIGTERM'));
-
