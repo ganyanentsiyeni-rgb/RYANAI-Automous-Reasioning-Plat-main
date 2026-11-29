@@ -555,7 +555,7 @@ describe('private RyanAI in-app Comms chat', () => {
     await app.register(commsPlugin);
     prismaMock.communicationMessage.findUnique
       .mockResolvedValueOnce({
-        id: 'in-app-message-poll',
+        id: '11111111-1111-4111-8111-111111111111',
         conversationId: 'conversation-poll',
         direction: 'inbound',
         agentRunId: 'in-app-run-poll',
@@ -604,7 +604,7 @@ describe('private RyanAI in-app Comms chat', () => {
     app.decorate('prisma', prismaMock as never);
     await app.register(commsPlugin);
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
-      id: 'in-app-message-pending',
+      id: '22222222-2222-4222-8222-222222222222',
       conversationId: 'conversation-pending',
       direction: 'inbound',
       agentRunId: 'in-app-run-pending',
