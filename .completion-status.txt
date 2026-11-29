@@ -1,6 +1,7 @@
 RYANAI PLATFORM STATUS NOTE
 Updated: 2026-10-28
-Repository: RyanAI-Automated/RYANAI-Automous-Reasioning-Plat
+Repository: ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
+Former source `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat` is retired and disqualified.
 
 IMPORTANT
 This file is a historical status note, not a production-readiness certificate.
