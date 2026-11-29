@@ -5,7 +5,7 @@
 ## Trust boundaries
 
 1. **Identity provider — Supabase Auth.** The API verifies the user's access token with Supabase Auth. Client-supplied subject, role, owner flag and approval claims are not trusted.
-2. **Control plane — RyanAI API.** The API issues a short-lived HMAC-SHA256 delegated identity only after the MCP service credential, verified Supabase user, requested read-only scopes and Gen-X policy checks pass.
+2. **Control plane — RyanAI API.** The API issues a short-lived HMAC-SHA256 delegated identity only after the MCP service credential, verified Supabase user, requested allowlisted scopes and Gen-X policy checks pass.
 3. **Protocol plane — MCP HTTP service.** The HTTP transport accepts only an API-issued bearer delegation. It verifies issuer, audience, signature, expiry, lifetime and scope, then intersects the token scopes with the operator-configured MCP allowlist.
 4. **Execution authorization — API per tool call.** Before a delegated tool executes, MCP calls `POST /api/internal/mcp/authorize` with the delegated bearer token and its server-held `x-ryanai-service-token`. The API validates the token and scope again and evaluates Gen-X for the requested capability. Denial, timeout, invalid identity or unavailable API fails closed.
 5. **Data plane — Supabase PostgreSQL/pgvector.** Application data and durable agent state remain behind the API's shared Prisma client. MCP diagnostics do not receive database credentials or direct SQL access.
@@ -21,6 +21,13 @@ The token lifetime defaults to 60 seconds and cannot exceed 120 seconds. No shel
 
 The read-only scopes remain distinct from `reasoning_request`. Any future mutating or outbound scope requires a separately reviewed authorization contract, replay protection and an approval reference.
 
+## HTTP transport protections
+
+- MCP POST bodies are capped at 1 MiB by the SDK `maxRequestBodySize` option. This applies to both declared-length and streamed/chunked bodies; the local Content-Length check is an early rejection only.
+- Authenticated MCP POST requests are limited to 120 per verified delegated subject per 60-second window. The limiter keys on the signed token subject, never on client-supplied forwarded-IP headers.
+- The in-process limiter has a bounded 10,000-subject table and is local to each MCP process. It is a per-instance guard, not a deployment-wide quota; a shared edge/API limiter is still required if a global multi-replica ceiling is needed.
+- `GET /health` remains outside the delegated MCP request limit for platform health probes. It exposes only service liveness, not tool execution.
+
 ## Runtime configuration contract
 
 Names only; this change does not create or modify credentials.
@@ -34,7 +41,7 @@ Names only; this change does not create or modify credentials.
 - `MCP_ALLOWED_ORIGINS`: exact browser origins; empty by default.
 - `RYANAI_MCP_ENABLED_TOOLS`: operator allowlist, intersected with the delegated user's scope.
 
-Production HTTP startup fails when the API origin, service credential or delegation secret is missing. A deployed host must be explicitly allowlisted. No Render service, environment variable or deployment is changed by this PR.
+Production HTTP startup fails when the API origin, service credential or delegation secret is missing. A deployed host must be explicitly allowlisted. No provider setting, environment variable or deployment is changed by this PR.
 
 ## STDIO boundary
 
@@ -51,6 +58,7 @@ STDIO is a local process transport, not a remotely exposed HTTP endpoint. It rem
 ## Verification required before release
 
 - API TypeScript build and MCP syntax/test suite at the exact PR head.
+- Regression tests for per-principal HTTP rate-limit windows, bounded limiter state and body-limit configuration; SDK transport enforces the 1 MiB cap for chunked bodies.
 - API route tests for service authentication, delegated identity, scope mismatch, expiry and per-call Gen-X denial.
 - MCP tests for invalid signatures, expiry, scope filtering, API denial and API timeout.
 - Exact-head CodeQL, secret scanning, dependency/container scans and SBOM.
@@ -59,7 +67,6 @@ STDIO is a local process transport, not a remotely exposed HTTP endpoint. It rem
 
 Queued, skipped, missing or provider-blocked checks are not passing evidence.
 
-
 ## Canonical registry alignment — 25 November 2026
 
-The API-issued MCP delegation scopes are now checked against the canonical registry in `src/mcp/canonical-tool-registry.json` at module load. Each delegated scope must resolve to a canonical tool with the expected capability identifier and required audit metadata. This prevents the API delegation contract from silently drifting away from the MCP tool catalogue. A new or renamed delegated capability must update the canonical registry and its regression tests before it can execute.
+The API-issued MCP delegation scopes are checked against the canonical registry in `src/mcp/canonical-tool-registry.json` at module load. Each delegated scope must resolve to a canonical tool with the expected capability identifier and required audit metadata. This prevents the API delegation contract from silently drifting away from the MCP tool catalogue. A new or renamed delegated capability must update the canonical registry and its regression tests before it can execute.
