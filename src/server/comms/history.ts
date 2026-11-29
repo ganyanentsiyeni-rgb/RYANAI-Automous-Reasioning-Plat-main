@@ -111,7 +111,9 @@ export async function beginOutboundCommunication(
   const conversation = await prisma.communicationConversation.upsert({
     where: { channel_externalAddress: { channel: input.channel, externalAddress: input.externalAddress } },
     create: { channel: input.channel, externalAddress: input.externalAddress, ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
-    // Do not mutate ownership during the conversation lookup. Ownership is claimed\n    // only by the conditional update below, which fences already-owned rows.\n    update: { updatedAt: new Date() },
+    // Do not mutate ownership during the conversation lookup.
+    // Ownership is claimed only by the conditional update below, which fences already-owned rows.
+    update: { updatedAt: new Date() },
     select: { id: true },
   });
   try {
@@ -299,7 +301,7 @@ export async function claimInboundCommunication(
     if (existing.conversation?.channel !== input.channel
       || existingOwnerId !== requestedOwnerId
       || existing.body !== input.body) {
-      throw new Error('Inbound provider event ID is already bound to a different owner, channel, or message.');
+      throw new Error('Inbound provider event ID is already bound to a different owner, channel, or message.', { cause: error });
     }
 
     // A process can die after claiming a webhook but before completing it.
