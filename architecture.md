@@ -343,3 +343,8 @@ The current AgentRun approval default is `pending`. The earlier `approved` defau
 ### Plugin integration status refresh failure handling (2026-11-28)
 
 The GitHub integration status loader performs one response parse and validates both the HTTP result and the returned status shape. A successful refresh clears the prior status error. A failed refresh preserves the last known connection identity while marking the status as unverified and exposing the refresh error; it does not silently present stale data as freshly verified. This is a UI-state contract and does not change provider authorization, credentials, or connection configuration.
+
+
+### MCPJungle upstream version and proxy authentication preflight (2026-11-29)
+
+The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test first sends a harmless Streamable HTTP initialize request through the Caddy proxy and requires HTTP 200, proving the short-lived delegated JWT reaches the MCP server and passes Host/auth checks before the gateway's registration flow runs. A failure captures proxy and MCP server logs without printing the JWT. Enterprise registration and client ACL tests remain required; the upstream static-bearer/OAuth fallback issue is not assumed fixed by the version bump.

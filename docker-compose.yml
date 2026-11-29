@@ -291,7 +291,7 @@ services:
 
   mcpjungle:
     profiles: [mcp-gateway]
-    image: ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG:-0.4.6}
+    image: ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG:-0.4.7}
     container_name: ryanai-mcpjungle
     environment:
       DATABASE_URL: postgres://mcpjungle:${MCPJUNGLE_DB_PASSWORD:?Set MCPJUNGLE_DB_PASSWORD in .env}@mcpjungle-db:5432/mcpjungle?sslmode=disable
