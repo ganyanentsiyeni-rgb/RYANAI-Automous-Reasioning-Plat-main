@@ -59,3 +59,10 @@ export function createPrincipalRateLimiter({
     return { allowed: true, remaining: limit - entry.count };
   };
 }
+
+/** Extract a single RFC-style Bearer credential without accepting whitespace. */
+export function extractBearerToken(authorization) {
+  return typeof authorization === 'string'
+    ? /^Bearer ([^\s]+)$/i.exec(authorization)?.[1]
+    : undefined;
+}
