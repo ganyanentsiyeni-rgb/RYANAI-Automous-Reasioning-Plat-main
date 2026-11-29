@@ -2370,3 +2370,8 @@ The isolated MCPJungle test must source its generated CI-only `.env` file before
 ### MCPJungle gateway authentication in CI
 
 The disposable MCPJungle registry connects to RyanAI through the private Caddy proxy. Registration must use the short-lived `MCP_PROXY_DELEGATION_TOKEN` minted for the `platform_health` scope; `MCP_AUTH_TOKEN` belongs to the MCP server's own authentication boundary and is not the proxy credential. The proxy replaces the inbound Authorization header with the delegated JWT, which the API validates for signature, expiry, audience, and scope. The CI test keeps the two credentials separate and verifies the restricted/allowlisted MCPJungle client behavior.
+
+
+## 2026-11-29 CI catalogue alignment
+
+Pull-request CI completeness uses the staging check catalogue, while explicit main/release validation uses the release catalogue. This keeps main-only provider audits in the release gate without falsely failing a PR because a main-only audit was not scheduled. Both catalogues still require exact-SHA successful completion of every listed context.
