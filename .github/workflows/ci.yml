@@ -883,7 +883,7 @@ jobs:
           desired='
             .repo == "https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main" and
             .branch == "main" and
-            .rootDir == "." and
+            ((.rootDir // "") == "" or .rootDir == ".") and
             .autoDeployTrigger == "off" and
             .serviceDetails.envSpecificDetails.dockerContext == "." and
             .serviceDetails.envSpecificDetails.dockerfilePath == "./Dockerfile.api" and
