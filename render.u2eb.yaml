@@ -49,6 +49,8 @@ projects:
                 sync: false
               - key: SUPABASE_PUBLISHABLE_KEY
                 sync: false
+              - key: SUPABASE_SECRET_KEY
+                sync: false
               # MCP credentials are manually managed and must match the MCP service.
               - key: RYANAI_MCP_DELEGATION_SECRET
                 sync: false
