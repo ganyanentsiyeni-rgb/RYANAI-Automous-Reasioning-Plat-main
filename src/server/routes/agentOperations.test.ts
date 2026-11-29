@@ -160,6 +160,11 @@ describe('agent operations routes', () => {
   });
 
   it('passes verified owner authority and explicit confirmation into Gen-X for owner scopes', async () => {
+    genx.evaluateGenXSecurityEvent.mockImplementation((event: { ownerAuthorized?: boolean; ownerConfirmed?: boolean; action: string }) =>
+      event.ownerAuthorized && (event.action !== 'CREATE' || event.ownerConfirmed)
+        ? { decision: 'ALLOW', ruleId: 'GX-OWNER-TEST', reason: 'Verified owner test policy.', severity: 'HIGH' }
+        : { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Human approval required.', severity: 'HIGH' },
+    );
     paService.createPADelegation.mockResolvedValue({
       delegation: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', createdAt: new Date('2026-11-08T00:00:00.000Z') },
       run: { id: 'run-1' },
