@@ -1,5 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { COMMS_ATTACHMENT_BUCKET, getCommsAttachmentScanStates } from './attachments';
+
+const attachmentIdentityMigration = readFileSync(
+  new URL('../../../supabase/migrations/20261129160000_comms_attachment_identity_audit.sql', import.meta.url),
+  'utf8',
+);
+const attachmentPrismaSchema = readFileSync(
+  new URL('../../../prisma/schema.prisma', import.meta.url),
+  'utf8',
+);
 
 function makeStorage(options: {
   scans?: Array<{ object_name: string; status: string }>;
@@ -60,5 +70,26 @@ describe('Comms attachment scan state recovery', () => {
     await expect(getCommsAttachmentScanStates(storage.client, [
       { id: 'attachment-1', objectName: 'owner/conversation/message/photo.png' },
     ])).rejects.toThrow('storage unavailable');
+  });
+});
+
+
+describe('Comms attachment metadata lifecycle contract', () => {
+  it('enforces one provider media identity per owner and source at the database layer', () => {
+    expect(attachmentIdentityMigration).toContain(
+      'communication_attachments_provider_media_identity_key',
+    );
+    expect(attachmentIdentityMigration).toContain(
+      'ON public.communication_attachments(owner_user_id, source, provider_media_id)',
+    );
+    expect(attachmentPrismaSchema).toContain(
+      '@@unique([ownerUserId, source, providerMediaId], map: "communication_attachments_provider_media_identity_key")',
+    );
+  });
+
+  it('retains a metadata_removed audit event when reservation metadata is deleted', () => {
+    expect(attachmentIdentityMigration).toContain("'metadata_removed'");
+    expect(attachmentIdentityMigration).toContain('AFTER DELETE ON public.communication_attachments');
+    expect(attachmentIdentityMigration).toContain('OLD.object_name');
   });
 });
