@@ -63,7 +63,7 @@ Production gets no `migrate deploy` or `migrate resolve` from this PR.
 **Reconciliation steps (read-only until approved):**
 
 1. Fetch each live service's repository, branch, root directory, Dockerfile path, health path, and auto-deploy setting using read-only `GET` calls on the Render API. Diff against `render.yaml`.
-2. Confirm the repository URL on each service is `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat` and not another fork or the other RyanAI repository.
+2. Confirm the repository URL on each service is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` and not another fork or the other RyanAI repository.
 3. Produce a drift table: field, live value, `render.yaml` value, recommended direction.
 4. Recommend setting live auto-deploy to match the file (`off`) as a manual dashboard change by the owner. Do not run a Blueprint sync, since it can create or modify resources, including the Key Value instance.
 5. Leave the legacy `RYANAI-Automous-Reasioning-Plat` service alone.
