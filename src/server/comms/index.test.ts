@@ -114,6 +114,8 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       status: 'replied',
+      body: 'Please check my system',
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'Certainly, Sir G. Already processed.' },
     });
 
@@ -258,6 +260,8 @@ describe('Twilio conversational voice webhooks', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'voice-message-existing',
       status: 'replied',
+      body: 'Please check my system',
+      conversation: { channel: 'voice', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'That turn was already answered.' },
       agentRunId: 'voice-run-existing',
     });
@@ -627,7 +631,7 @@ describe('private RyanAI in-app Comms chat', () => {
 
     expect(response.statusCode).toBe(202);
     expect(response.json()).toMatchObject({
-      messageId: 'in-app-message-pending',
+      messageId: '22222222-2222-4222-8222-222222222222',
       conversationId: 'conversation-pending',
       runId: 'in-app-run-pending',
       status: 'processing',

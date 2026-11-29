@@ -153,6 +153,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       status: 'replied',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: { reply: 'Certainly, Sir G. This was already handled.' },
     });
     const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
@@ -385,6 +387,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'message-1',
       status: 'processing',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: null,
       createdAt: new Date(),
       agentRunId: null,
@@ -403,6 +407,8 @@ describe('Twilio webhook provider authentication', () => {
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'message-1',
       status: 'processing',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       metadata: null,
       createdAt: new Date(),
       agentRunId: 'run-1',
