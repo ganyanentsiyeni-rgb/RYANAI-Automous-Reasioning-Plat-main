@@ -10,7 +10,6 @@ environments:
     primary:
       adapter: postgresql
       url_env: DATABASE_URL
-      direct_url_env: DIRECT_URL
       schema: public
       required_tables:
         - users
@@ -44,7 +43,6 @@ environments:
     primary:
       adapter: postgresql
       url_env: DATABASE_URL
-      direct_url_env: DIRECT_URL
       schema: public
       required_tables:
         - users
