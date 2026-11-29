@@ -146,7 +146,7 @@ integration('Comms Twilio status callback with disposable PostgreSQL', () => {
     });
 
     const first = await sendCallback();
-    expect(first.statusCode).toBe(202);
+    expect(first.statusCode, `Valid Twilio callback response: ${first.body}`).toBe(202);
     expect(first.json()).toEqual({ accepted: true, state: 'delivered' });
 
     // AgentRun/message execution state is not overwritten by a delivery callback.

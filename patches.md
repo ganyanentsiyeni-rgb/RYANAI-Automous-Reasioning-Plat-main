@@ -1047,3 +1047,27 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Added a direct Streamable HTTP initialize preflight through the Caddy proxy before Enterprise registration. It asserts HTTP 200 and emits proxy/MCP server diagnostics on failure, separating delegated-token/host routing faults from MCPJungle's registration/OAuth fallback behavior.
 - The preflight does not bypass delegated authentication or expose a credential. It uses the short-lived CI-only delegated token already injected by the proxy.
 - MCPJungle registration and ACL checks remain mandatory; this is diagnostic hardening, not a claim that upstream issue #289 is fixed. Exact-SHA CI must prove the behavior.
+## 2026-11-29 — Repair regressions reintroduced after PR #1117
+
+- Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
+- Removed the duplicate GitHub refresh-test binding, the duplicate Comms receipt conditional-write block, and the stray malformed idempotency-test fixture fragment.
+- Exact-SHA CI remains required. This repair does not merge the PR, deploy services, run production migrations, change credentials, or alter governance settings.
+
+## 2026-11-29 — Restore Comms conversation upsert update clause
+
+- Exact-head Docker logs exposed a TypeScript error in
+  `src/server/comms/history.ts`: literal escaped newlines kept the
+  `update` property inside a line comment, leaving an incomplete Prisma
+  `upsert` argument.
+- Replaced the escaped sequence with real source line breaks, restoring the
+  `updatedAt` clause without changing conversation ownership semantics.
+- Exact-head CI must verify the repair. No database migration, production
+  write, provider call, deployment, or credential change was performed.
+
+
+## 2026-11-29 — Align Twilio callback SQL with the Prisma dispatch table
+
+- PostgreSQL integration exposed a `42P01` error: the callback's approval projection queried `public.outbound_comms_dispatch`, while Prisma and the migration create `public.outbound_comms_dispatches`.
+- Updated the callback projection to use the canonical plural table name and changed the callback unit regression assertion to require that exact relation and reject the singular typo.
+- The immutable `comms_delivery_receipts` ledger, monotonic dispatch transition, and AgentRun execution state boundaries are unchanged.
+- Exact-head PostgreSQL integration and full CI/security reruns remain required; no production migration, data write, provider configuration, merge, or deployment was performed.
