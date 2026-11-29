@@ -536,12 +536,12 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const ownerUserId = request.authUser.id;
     const conversations = await fastify.prisma.communicationConversation.findMany({
       where: { ownerUserId },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: limit,
       select: {
         id: true, channel: true, externalAddress: true, updatedAt: true,
         messages: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 30,
           select: {
             id: true, direction: true, body: true, status: true,
