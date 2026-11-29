@@ -44,6 +44,8 @@ BEGIN
         RAISE EXCEPTION 'An attachment under cleanup lease cannot be replaced'
           USING ERRCODE = '55000';
       END IF;
+      RAISE EXCEPTION 'An attachment generation with scan history cannot be replaced; allocate a new object path'
+        USING ERRCODE = '55000';
     END IF;
     RETURN NEW;
   END IF;
