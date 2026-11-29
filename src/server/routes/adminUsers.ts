@@ -86,7 +86,6 @@ export const adminUsersRoutes: FastifyPluginAsync = async (fastify) => {
             method: 'GET',
             headers: {
               apikey: adminConfig.secret,
-              Authorization: 'Bearer ' + adminConfig.secret,
               Accept: 'application/json',
             },
             signal: AbortSignal.timeout(5000),
