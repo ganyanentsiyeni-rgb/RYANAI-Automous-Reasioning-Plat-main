@@ -1356,4 +1356,22 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 
 - The exact-main CI deployment-contract validator reported 90/91 checks: the base `.env.example` contained two non-secret local MCP defaults (`MCP_ALLOWED_HOSTS` and `RYANAI_MCP_ENABLED_TOOLS`) despite its explicit names-only contract.
 - Cleared those two sample values while retaining the variable names and explanatory comments. Runtime Compose defaults and the dedicated `.env.u2eb.example` overlay remain unchanged; no credentials, provider settings, or live environment values were modified.
-- This repair is isolated on `fix/ci-env-example-names-only`. The focused contract test and full CI/security checks must pass on the exact PR head before merge. No deployment or production change was performed.
+- Merged to canonical `main` in PR #1162 as `057cdab348dcbbd2ab7b5a1559e6e80e91153f58`. The focused names-only validation passed on the PR head.
+- At the latest exact-main observation, 6 of 26 Actions check-runs had succeeded, 8 were in progress, 9 queued, and 3 skipped; no completed Actions check-run failure was present. Four Vercel commit statuses separately failed due to the provider deployment rate limit. The complete release gate therefore remains blocked.
+- No Render, Railway, or Vercel deployment was triggered; no production change, database operation, credential change, provider setting change, or governance change was performed.
+
+
+## 2026-11-29 — Reconcile provider release contract with Push Deploy workflow
+
+- Audited `.github/workflows/deploy-platforms.yml` on canonical main. After the exact-SHA CI/security gate succeeds and the explicit `PUSH DEPLOY` dispatch is authorized, it defines three independent mandatory jobs: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
+- The legacy `deploy_vercel` dispatch input is explicitly deprecated and ignored; Vercel is never skipped. Updated README and architecture summaries that incorrectly described Vercel as opt-in so documentation now matches executable workflow behavior.
+- Provider jobs depend only on the shared gate, not on each other; a provider failure therefore does not block attempts to the other two. No dispatch, deployment, provider setting, credential, production, database, or governance change was made.
+
+
+## 2026-11-29 — Read-only provider runtime audit and blockers
+
+- Render U2EB API, web, and MCP services are connected to the canonical GitHub repository on `main`, use `autoDeployTrigger: checksPass`, and are not suspended. Their latest attempted deployments on commit `4b96c25820f27fe8a5881cb42e2d6b45f54e07fb` all ended `build_failed`; Render event history identifies `pipeline_minutes_exhausted` for all three. The current free-plan build-minute exhaustion prevents a code-side repair or new image build. No paid upgrade or deploy retry was attempted.
+- Railway project `RyanAI` exposes one service, `ryanai-api`. Its staging source is the obsolete `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`, not canonical `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. Its production and staging environments both mount the same `postgres-volume`; other PostgreSQL/Redis volumes are unattached. Both latest environment deployments are failed. Staging logs report PA API=true while database=false, Redis=false, checkpointer=false, and agentWorker=false; MCP and Neon audiobook DB are not configured.
+- A staging-only, staged (not live) source correction to canonical `main` was attempted under the previously authorized staging-only scope. Railway rejected the request with `account suspended`; no source change was staged or applied. No volume, environment, production source, credential, or deployment was changed. The shared PostgreSQL volume is a data-isolation risk and must not be detached, remounted, or altered without a separately reviewed migration/backup plan.
+- Vercel's runtime diagnostics could not be queried because the connected-account operation rejected the team link; four GitHub commit-status contexts continue to report deployment rate limiting. No Vercel deployment was attempted.
+- This audit is diagnostic evidence only. It does not establish a live healthy runtime. Required next gates are: resolve Render free-plan build-minute exhaustion without a paid upgrade, restore Railway account access and review database-volume isolation before any staging source apply, restore authorized Vercel team diagnostics/access, then complete exact-SHA CI/security and explicit Push Deploy authorization before deployment.
