@@ -1,6 +1,12 @@
 import net from 'node:net';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finalizeExhaustedAttachmentScans, purgeExpiredQuarantinedAttachments, quarantinePurgeCutoff, scanWithClamAv } from './scanner';
+
+const quarantinePurgeMigration = readFileSync(
+  new URL('../../../supabase/migrations/20261129140000_quarantine_purge_leases.sql', import.meta.url),
+  'utf8',
+);
 
 const originalHost = process.env.CLAMAV_HOST;
 const originalPort = process.env.CLAMAV_PORT;
@@ -120,6 +126,17 @@ describe('quarantine retention policy', () => {
 
 
 describe('quarantine purge execution', () => {
+  it('defines bounded, token-fenced service-role claims for both private buckets', () => {
+    expect(quarantinePurgeMigration).toContain("s.status = 'infected'");
+    expect(quarantinePurgeMigration).toContain("'ryanai-attachments', 'ryanai-comms-attachments'");
+    expect(quarantinePurgeMigration).toContain('FOR UPDATE SKIP LOCKED');
+    expect(quarantinePurgeMigration).toContain('LEAST(GREATEST(COALESCE(p_limit, 25), 1), 25)');
+    expect(quarantinePurgeMigration).toContain('s.quarantine_purge_lease_token = p_lease_token');
+    expect(quarantinePurgeMigration).toContain("interval '6 hours'");
+    expect(quarantinePurgeMigration).toContain("interval '15 minutes'");
+    expect(quarantinePurgeMigration).toContain('TO service_role');
+    expect(quarantinePurgeMigration).not.toMatch(/DELETE\\s+FROM\\s+storage\\.objects/i);
+  });
   const originalRetention = process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS;
   afterEach(() => {
     if (originalRetention === undefined) delete process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS;
