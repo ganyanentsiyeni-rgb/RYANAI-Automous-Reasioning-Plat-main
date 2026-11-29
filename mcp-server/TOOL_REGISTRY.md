@@ -20,9 +20,13 @@ The registry is fail-closed:
 
 ## Current boundary
 
-This is the first control-plane increment, not a complete enterprise gateway. The allowlist is operator-managed process configuration and applies to the MCP service as a whole. It does not yet provide per-user delegated identity, per-tool OAuth scopes, dynamic registry administration, protocol translation to arbitrary downstream services, or policy decisions through OPA. Do not treat the shared MCP bearer token as an end-user identity.
+The Streamable HTTP transport uses short-lived API-issued delegated identities, not a shared end-user bearer token. The API verifies the Supabase-authenticated user, issues only allowlisted scopes, and re-evaluates Gen-X authorization for each tool call. The service-to-API credential and HMAC signing secret are separate secrets held by the MCP service and API.
 
-The existing HTTP transport authentication and host/origin checks remain in place. Keep the MCP listener loopback-bound unless a separately reviewed deployment configures a strong `MCP_AUTH_TOKEN` and a narrow `MCP_ALLOWED_HOSTS` allowlist.
+The delegated HTTP scope map currently includes the four read-only diagnostic/catalogue tools and the separate `reasoning_route` capability. Reasoning is an external provider request, not a read-only action: it requires an explicit `reasoning_request` scope and passes through the API provider gateway, Gen-X checks, provider configuration and model allowlist. The MCP process does not hold provider credentials.
+
+The communications tools `comms_policy_read` and `comms_draft_prepare` are present in the canonical registry/runtime but are not mapped to delegated HTTP scopes. They are therefore not exposed by the delegated HTTP transport. Draft preparation never dispatches. Do not infer that registry presence or operator enablement grants delegated execution.
+
+STDIO remains a separately managed trusted local-process boundary; protect it with OS permissions. Do not treat stdio access as proof of remote delegated HTTP authorization.
 
 ## Validation
 
