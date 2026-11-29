@@ -1343,3 +1343,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - TruffleHog completed successfully on the merged SHA after the earlier branch scan found two unverified pattern matches. No scanner suppression or bypass was added.
 - At the observation checkpoint, the merged SHA had 35 Actions check-runs: 7 successful, 3 skipped, 16 queued, and 4 in progress. Four separate Vercel commit-status contexts reported deployment-rate-limit failures. This is not a passed release gate.
 - No Render, Railway, or Vercel deployment was triggered; no Atlas collection/document was modified; no credential or provider setting was changed. Runtime Mongo connectivity remains unverified pending a separately authorized deployment and health check.
+
+
+## 2026-11-29 — Repair stale MCP readiness regression reference
+
+- Updated `src/uiReadinessClaims.test.ts` after the retired, unregistered `src/api/mcpRoute.ts` was removed. The test now asserts that the API launcher explicitly marks the legacy MCP route unavailable and directs callers to the dedicated Streamable HTTP MCP service at `/mcp`.
+- This preserves the intended fail-closed/readiness contract without restoring dead code or implying a live MCP connection from static configuration.
+- Validation is pending on the repair branch; no merge, deployment, production change, database operation, or credential change was performed.
