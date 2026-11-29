@@ -1,3 +1,10 @@
+## 2026-11-29 — Required SBOM check on documentation-only changes
+
+- Audited exact-SHA release contexts on `d7bf7758b27ee54449663f8e8e20ec723e4f3ddb`. The commit changed only documentation, and the SBOM workflow's `paths-ignore` excluded `docs/**` and Markdown files even though `Generate & Upload SBOMs` is a required release context.
+- Removed those path exclusions for push and pull-request events so the required SBOM producer runs for documentation-only changes as well.
+- Updated the README audit baseline with the observed check state and the separate Render read-only audit dependency.
+- Validation status: workflow edit and documentation committed to a focused repair branch; GitHub Actions validation has not yet run for this branch. No merge, deployment, production change, database migration, or governance change.
+
 ## 2026-11-29 — Push Deploy workflow revision pinning
 
 - Restricted the reusable CI/CD validation and exact-SHA release-gate jobs to workflow dispatches from `main` where the workflow revision SHA exactly equals the requested release SHA. This prevents a non-main or stale workflow revision from supplying release-gate logic for a different main commit.
