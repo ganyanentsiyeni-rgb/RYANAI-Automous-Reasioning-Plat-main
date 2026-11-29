@@ -1073,3 +1073,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Added a pending-run regression asserting the endpoint returns HTTP 202 with the linked run and does not fabricate or persist a reply before completion.
 - The UI's background poll and the send flow can overlap briefly, but backend finalization is protected by the deterministic reply identity and first-write body behavior; no production code change was justified by this audit.
 - Regression tests are authored but not executed in this environment. No database migration, provider dispatch, credentials, production data, merge, or deployment changed.
+
+
+## 2026-11-29 — Deterministic Comms history ordering
+
+- The conversation history endpoint previously ordered conversations only by updatedAt and messages only by createdAt. Equal timestamps therefore left row order dependent on database query plans, which could make the UI timeline appear to reorder between refreshes.
+- Added stable ID tie-breakers to both orderings: conversations by updatedAt descending then ID descending; messages by createdAt descending then ID descending before the API reverses the selected message window into chronological display order.
+- Added a route regression asserting both ordering clauses.
+- The client refresh already invalidates older overlapping responses by request ID and invalidates prior-account requests on cleanup; no additional client state change was justified by this inspection.
+- Regression authored but not executed in this environment. No provider dispatch, database migration, credentials, production data, merge, or deployment changed.
