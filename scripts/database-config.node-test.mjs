@@ -10,6 +10,10 @@ assertDatabaseManifestContract('staging');
 assertDatabaseManifestContract('production');
 assert.equal(manifest.environments.staging.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.production.primary.url_env, 'DATABASE_URL');
+assert.equal(manifest.environments.staging.primary.direct_url_env, undefined,
+  'Supabase primary datasource uses its verified Session Pooler DATABASE_URL only');
+assert.equal(manifest.environments.production.primary.direct_url_env, undefined,
+  'Supabase primary datasource uses its verified Session Pooler DATABASE_URL only');
 assert.equal(manifest.agent_runs.table, 'agent_runs');
 assert.equal(manifest.agent_runs.schema, 'public');
 [
