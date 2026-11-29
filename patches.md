@@ -1242,3 +1242,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Reconciled the U2EB MCP hostname to the existing canonical two-suffix name in both Blueprints and the deployment-contract validator. Removed stale web origins from the primary Blueprint.
 - PR #1128 was merged by the repository owner at merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d`. The follow-up Redis/README/architecture/Render hostname changes on this branch are later than that merge and are not yet in main.
 - No local test execution was possible: the isolated container could not resolve github.com for a secret-excluding sparse checkout. GitHub's exact-main workflow batch remains queued/pending and has not produced job logs. Tests are authored, not reported as passing.
+
+
+## 2026-11-29 — Production database manifest contract correction
+
+- Follow-up audit found the staging `documents` store was declared as optional MongoDB Atlas, but the production environment block omitted it. Because `assertDatabaseManifestContract('production')` requires the store, the manifest test would fail before runtime integration could be assessed.
+- Added the same optional `MONGODB_URI` document-store declaration to production. This restores staging/production manifest symmetry; it does not create an Atlas connection or imply the service is live.
+- Regression assertions already check both environments' document-store optionality. Test execution remains pending.
