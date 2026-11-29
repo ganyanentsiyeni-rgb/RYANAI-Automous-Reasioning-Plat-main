@@ -1150,3 +1150,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Corrected malformed/duplicated test fragments in the integration settings and outbound dispatch regression suites; preserved the original Prisma collision error as the cause of the domain-level Comms conflict.
 - Added failure detail to the structural migration-contract assertion so the next exact-SHA run identifies the specific mismatched migration invariant instead of reporting only a count.
 - Validation status: these changes are committed to the audit branch; no local test runner was available in this session. The previously completed workflow batch is for the pre-repair SHA and is diagnostic only. Fresh exact-SHA CI/security evidence is still required. No migration was applied, no production database or Storage data was changed, and no merge or deployment was performed.
+
+
+## 2026-11-29 — Exact-head CI verification kickoff
+
+- Opened follow-up PR #1128 against main after the earlier audit PR had already merged at its older SHA. The new PR is ready for review and remains unmerged.
+- The initial PR-created event produced only the pull-request-target triage run; the normal pull-request CI matrix had not appeared at the first two checks. A follow-up branch synchronization is being used to request fresh workflow execution against the current exact head.
+- Vercel's GitHub integration explicitly reported `api-deployments-free-per-day` (more than 100 deployments; retry window 24 hours). Vercel is therefore blocked independently of code correctness; no deployment retries or provider deployments were initiated.
+- Render and Railway have not been triggered. The exact-SHA Push Deploy workflow remains gated on all required CI/security checks and an explicit Push Deploy choice. No merge, production migration, credential change, or provider dispatch occurred.
