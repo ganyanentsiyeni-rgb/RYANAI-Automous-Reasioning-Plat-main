@@ -53,6 +53,8 @@ jobs:
           REDIS_PASSWORD: ci-only-redis-password
           JWT_SECRET: ci_only_secret_at_least_32_characters_long
           MCP_AUTH_TOKEN: ci-only-mcp-token
+          RYANAI_MCP_SERVICE_TOKEN: ci_only_mcp_service_token_1234567890_abcdefgh
+          RYANAI_MCP_DELEGATION_SECRET: ci_only_mcp_delegation_secret_1234567890_abcdefgh
           MCP_PROXY_DELEGATION_TOKEN: ci-only-delegation-placeholder
           MCPJUNGLE_DB_PASSWORD: ci-only-mcpjungle-db-password
           CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-placeholder
