@@ -1259,3 +1259,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - API regression logs showed the production `documents` store was missing in the manifest, causing database contract failures and cascading 503 responses. Added the production Atlas declaration in the prior commit. The same API run exposed a stale Operator Console loading-copy assertion; updated it to match the current `Loading tasks…` UI.
 - Added `npm run test:database-config` to the full `validate` script and a dedicated staging/production manifest-contract step to the database workflow, so this manifest contract is exercised in CI rather than remaining a dormant test.
 - These changes are on the follow-up branch after PR #1128's merge; no fresh workflow batch has yet validated them. Tests are not claimed as passed. No production migration, provider change, merge, or deployment occurred.
+
+
+## 2026-11-29 — Follow-up PR verification kickoff
+
+- Opened PR #1130 against main for the exact-main lint, attachment, Operator Console, and database manifest fixes. The PR is ready for review and remains unmerged.
+- Immediately after the ready-for-review event, GitHub exposed only the triage workflow for the new head; the normal CI/database/Docker/security matrix had not yet been scheduled. A follow-up branch synchronization will be used to request the standard pull-request workflow batch.
+- The prior main run's CI and API failures remain historical diagnostics; they do not validate or invalidate the updated PR head. No merge or deployment is performed here.
