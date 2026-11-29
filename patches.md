@@ -1333,3 +1333,13 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The lockfile was generated successfully on a GitHub-hosted runner using npm 11 / Node 24 and committed to the PR branch. Resolved driver version is 6.22.0 under the declared `^6.20.0` range. The temporary CI lockfile helper is being removed; normal exact-head validation must now confirm the lockfile and implementation.
 - The MongoDB API integration is not yet merged or deployed. Atlas production/staging cluster access was verified through read-only connector inventory only. No credentials were printed or changed.
 - The audit checkpoint main SHA remains `92d4eec4564bcb950f6679e48b281f638db11ed2`: 40 successful Actions check-runs and 4 skipped; four Vercel commit-status contexts separately failed due to a deployment rate limit. No release is authorized or claimed.
+
+
+## 2026-11-29 — PR #1152 merged; deployment and exact-SHA validation remain pending
+
+- PR #1152, `Add optional MongoDB Atlas runtime connectivity`, is recorded as merged to canonical `main` at `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`.
+- The merged code adds the official MongoDB Node driver (lockfile resolved to 6.22.0), resolves the optional URI through `database.yml`, initializes the client without making MongoDB a required startup dependency, performs bounded ping-only health/readiness checks, and closes the client on graceful shutdown.
+- The integration does not implement collection CRUD, document writes, migrations, dual writes, or data movement. Administrative connector inventory of production/staging Atlas is not proof that the RyanAI API runtime can authenticate/connect.
+- TruffleHog completed successfully on the merged SHA after the earlier branch scan found two unverified pattern matches. No scanner suppression or bypass was added.
+- At the observation checkpoint, the merged SHA had 35 Actions check-runs: 7 successful, 3 skipped, 16 queued, and 4 in progress. Four separate Vercel commit-status contexts reported deployment-rate-limit failures. This is not a passed release gate.
+- No Render, Railway, or Vercel deployment was triggered; no Atlas collection/document was modified; no credential or provider setting was changed. Runtime Mongo connectivity remains unverified pending a separately authorized deployment and health check.
