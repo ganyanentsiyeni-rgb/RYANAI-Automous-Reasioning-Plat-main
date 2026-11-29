@@ -307,3 +307,8 @@ The MCPJungle runtime smoke workflow now explicitly sources its generated, dispo
 ### MCPJungle upstream identity boundary
 
 MCPJungle's upstream registration points at the private Caddy MCP proxy and must store the short-lived RyanAI delegation JWT as its static bearer token. This is distinct from `MCP_AUTH_TOKEN`, which authenticates the MCP server directly. Caddy replaces the gateway's inbound Authorization header with the delegated token; the API then enforces JWT signature, audience, expiry, and tool scope. CI generates the delegated token with only `platform_health` permission and never promotes this test credential to a hosted environment.
+
+
+### PR versus release CI completeness catalogues (2026-11-29)
+
+The exact-SHA completeness workflow selects `required-staging-checks.json` for `pull_request` events because main-only provider audits cannot execute on PR heads. Explicit workflow dispatch continues to use `required-release-checks.json`, retaining the Render API configuration audit in the release evidence contract. The verifier still requires every selected context to complete successfully on the exact candidate SHA; this selection does not convert skipped checks into passes.
