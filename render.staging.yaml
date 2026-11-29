@@ -33,6 +33,8 @@ projects:
                 sync: false
               - key: SUPABASE_PUBLISHABLE_KEY
                 sync: false
+              - key: SUPABASE_SECRET_KEY
+                sync: false
               - key: REDIS_URL
                 fromService:
                   name: ryanai-redis-staging
