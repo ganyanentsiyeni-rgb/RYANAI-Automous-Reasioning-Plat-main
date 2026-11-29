@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { assessStructuralContract, assessMigrationSourceContracts } from './audit-prisma-structural-contract.mjs';
 
 test('classifies absent tables, columns, indexes, foreign keys, triggers and Auth function as missing', () => {
@@ -60,6 +61,15 @@ test('does not mistake intentionally absent handoff updated_at for a defect', ()
 });
 
 test('checks identity bridge, migration chronology and bootstrap parity', () => {
+  const [agentOperations, codingQueue, approvalBase, queueCorrection, leaseHeartbeat, approvalFailClosed, bootstrap] = await Promise.all([
+    readFile(new URL('../prisma/migrations/20261030120000_agent_operations/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../prisma/migrations/20261104120000_isolated_coding_task_queue/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../prisma/migrations/20261102235000_engineering_evidence_workbench/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../prisma/migrations/20261108120000_correct_pending_reasoning_queue_classification/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../prisma/migrations/20261121120000_agent_run_lease_heartbeat/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../prisma/migrations/20261122100000_fail_closed_agent_run_approval/migration.sql', import.meta.url), 'utf8'),
+    readFile(new URL('../supabase/migrations/20261122000000_prisma_runtime_schema_bootstrap.sql', import.meta.url), 'utf8'),
+  ]);
   const agentOperations = '"id" TEXT NOT NULL, "user_id" TEXT NOT NULL, "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "completed_at" TIMESTAMP(3), agent_runs_user_id_fkey FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE, "input" TEXT NOT NULL, "started_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, agent_handoffs_run_id_started_at_idx, agent_handoffs_run_id_fkey FOREIGN KEY ("run_id") REFERENCES "agent_runs"("id") ON DELETE CASCADE ON UPDATE CASCADE, "status" TEXT NOT NULL, agent_brain_health_brain_key';
   const codingQueue = "id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES public.users(id) ON DELETE CASCADE, workbench_run_id TEXT NOT NULL REFERENCES public.agent_runs(id) ON DELETE CASCADE, approval_id TEXT NOT NULL, plan_hash TEXT NOT NULL, base_commit_sha TEXT NOT NULL, proposed_diff_hash TEXT NOT NULL, agent TEXT NOT NULL, prompt TEXT NOT NULL, workspace_key TEXT NOT NULL, locked_at TIMESTAMPTZ(6), lease_expires_at TIMESTAMPTZ(6), next_attempt_at TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(), cancel_requested_at TIMESTAMPTZ(6), created_at TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ(6) NOT NULL DEFAULT NOW(), completed_at TIMESTAMPTZ(6), coding_tasks_status_next_attempt_idx coding_tasks_status_lease_expiry_idx coding_tasks_user_created_idx coding_tasks_workbench_run_idx WHERE approval_status = 'pending' OR plan_snapshot IS NOT NULL OR proposed_diff_hash IS NOT NULL;";
   const approvalBase = "ADD COLUMN IF NOT EXISTS approval_status TEXT NOT NULL DEFAULT 'approved', ADD COLUMN approved_at TIMESTAMP(3), ADD COLUMN cancel_requested_at TIMESTAMP(3);";
@@ -79,7 +89,7 @@ test('checks identity bridge, migration chronology and bootstrap parity', () => 
     agentOperations, codingQueue, queueCorrection, leaseHeartbeat, approvalBase, bootstrap,
     approvalHistory: approvalBase + ' ' + approvalFailClosed,
   });
-  assert.equal(result.counts.missing, 0);
+  assert.equal(result.counts.missing, 0, JSON.stringify(result.findings.filter((item) => item.status === 'missing'), null, 2));
   assert.equal(result.counts.structurally_wrong, 0);
   assert.equal(result.counts.matching, 15);
 });

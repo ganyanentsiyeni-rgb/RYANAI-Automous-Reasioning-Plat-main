@@ -1158,3 +1158,53 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The initial PR-created event produced only the pull-request-target triage run; the normal pull-request CI matrix had not appeared at the first two checks. A follow-up branch synchronization is being used to request fresh workflow execution against the current exact head.
 - Vercel's GitHub integration explicitly reported `api-deployments-free-per-day` (more than 100 deployments; retry window 24 hours). Vercel is therefore blocked independently of code correctness; no deployment retries or provider deployments were initiated.
 - Render and Railway have not been triggered. The exact-SHA Push Deploy workflow remains gated on all required CI/security checks and an explicit Push Deploy choice. No merge, production migration, credential change, or provider dispatch occurred.
+## 2026-11-29 — Repair CI syntax blockers and align migration parity regression
+
+- Repaired malformed conditional-write syntax in `src/server/comms/outboundDispatch.ts` so receipt transitions compile and retain the intended atomic state guard.
+- Removed the duplicate `refresh` binding in the GitHub integration regression test.
+- Changed the migration parity regression fixture to read the canonical five Prisma migration sources and the canonical bootstrap snapshot directly, eliminating drift between hand-copied test fixtures and the sources the audit is intended to compare.
+- These are source/test repairs only; no provider calls, production database writes, migrations, credentials, deployment or governance settings were changed.
+## 2026-11-29 — MCPJungle 0.4.7 and delegated-auth preflight
+
+- Updated the optional Compose gateway image default and isolated CI fixture from MCPJungle 0.4.6 to 0.4.7, the upstream latest release, which includes Go module security updates.
+- Added a direct Streamable HTTP initialize preflight through the Caddy proxy before Enterprise registration. It asserts HTTP 200 and emits proxy/MCP server diagnostics on failure, separating delegated-token/host routing faults from MCPJungle's registration/OAuth fallback behavior.
+- The preflight does not bypass delegated authentication or expose a credential. It uses the short-lived CI-only delegated token already injected by the proxy.
+- MCPJungle registration and ACL checks remain mandatory; this is diagnostic hardening, not a claim that upstream issue #289 is fixed. Exact-SHA CI must prove the behavior.
+## 2026-11-29 — Re-repair GitHub integration status loader
+
+- The exact-SHA API regression and AI Inspector workflows exposed a recurrence of the malformed duplicated GitHub response-parsing fragment in `PluginIntegrationsSettings`; TypeScript parsing stopped before service readiness and regression tests.
+- Replaced the loader with one response parse/validation path, retained the last known account and repository identity as unverified on failure, and clear the status error after a successful refresh.
+- Added a component regression case for a failed status refresh that checks the visible error and retained identity.
+- Verification is pending on the repair PR's exact head SHA. No provider configuration, credentials, production data, database migration, deployment, or release setting changed.
+## 2026-11-29 — Repair regressions reintroduced after PR #1117
+
+- Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
+- Removed the duplicate GitHub refresh-test binding, the duplicate Comms receipt conditional-write block, and the stray malformed idempotency-test fixture fragment.
+- Exact-SHA CI remains required. This repair does not merge the PR, deploy services, run production migrations, change credentials, or alter governance settings.
+
+## 2026-11-29 — Restore Comms conversation upsert update clause
+
+- Exact-head Docker logs exposed a TypeScript error in
+  `src/server/comms/history.ts`: literal escaped newlines kept the
+  `update` property inside a line comment, leaving an incomplete Prisma
+  `upsert` argument.
+- Replaced the escaped sequence with real source line breaks, restoring the
+  `updatedAt` clause without changing conversation ownership semantics.
+- Exact-head CI must verify the repair. No database migration, production
+  write, provider call, deployment, or credential change was performed.
+
+
+## 2026-11-29 — Align Twilio callback SQL with the Prisma dispatch table
+
+- PostgreSQL integration exposed a `42P01` error: the callback's approval projection queried `public.outbound_comms_dispatch`, while Prisma and the migration create `public.outbound_comms_dispatches`.
+- Updated the callback projection to use the canonical plural table name and changed the callback unit regression assertion to require that exact relation and reject the singular typo.
+- The immutable `comms_delivery_receipts` ledger, monotonic dispatch transition, and AgentRun execution state boundaries are unchanged.
+- Exact-head PostgreSQL integration and full CI/security reruns remain required; no production migration, data write, provider configuration, merge, or deployment was performed.
+
+
+## 2026-11-29 — Post-merge CI follow-up for PR #1119
+
+- GitHub merged PR #1119 while its exact-head frontend verification and database structural-contract checks were still failing; the merge was not initiated in this continuation and no deployment was triggered.
+- Frontend failure is a stale assertion: the Operator Console renders the existing loading copy `Loading tasks…`, while the account-switch regression expected the nonexistent text `Loading task history`. Updated the assertion to match the rendered UI while retaining the privacy assertion that account A's task is removed immediately.
+- The structural migration-contract test still reports one missing finding. Improved the assertion to print the exact missing contract; the underlying migration-source mismatch remains to be identified and fixed from the diagnostic.
+- No production database, provider configuration, credentials, deployment, or governance settings were changed. All CI/security checks on the resulting exact head remain mandatory.

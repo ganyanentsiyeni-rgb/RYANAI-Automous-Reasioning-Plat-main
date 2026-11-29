@@ -177,8 +177,6 @@ function PluginIntegrationsSettingsContent({
     } catch (cause) {
       if (requestId === githubRequestId.current) {
         setGithubStatusError(cause instanceof Error ? cause.message : 'GitHub status is unavailable.');
-        // Retain the last verified account and repository identity, but mark
-        // the current connection status unverified until a refresh succeeds.
         setGithubStatus((current) => ({
           status: 'unverified',
           connected: current.connected,
