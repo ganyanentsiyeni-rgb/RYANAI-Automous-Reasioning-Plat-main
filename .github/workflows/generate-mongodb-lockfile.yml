@@ -3,6 +3,12 @@ on:
   push:
     branches:
       - fix/mongodb-runtime-lifecycle
+  pull_request:
+    branches:
+      - main
+    paths:
+      - package.json
+      - .github/workflows/generate-mongodb-lockfile.yml
 permissions:
   contents: read
 jobs:
