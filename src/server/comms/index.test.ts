@@ -439,6 +439,63 @@ describe('private RyanAI in-app Comms chat', () => {
     }));
   });
 
+  it('replays a completed in-app AgentRun without enqueueing another run or creating another logical reply', async () => {
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique
+      .mockResolvedValueOnce({
+        id: 'in-app-message-existing',
+        status: 'replied',
+        metadata: { source: 'comms_in_app' },
+        agentRunId: 'in-app-run-existing',
+        body: 'RyanAI, can you hear me?',
+        conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      })
+      .mockResolvedValueOnce({
+        metadata: { source: 'comms_in_app', agentRunId: 'in-app-run-existing' },
+        conversationId: 'conversation-existing',
+      })
+      .mockResolvedValueOnce({
+        id: 'in-app-reply-existing',
+        body: 'The persisted answer.',
+        status: 'response_generated',
+        createdAt: new Date('2026-11-29T07:00:00.000Z'),
+      });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({
+      completed: true, answer: 'The persisted answer.',
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/comms/chat',
+      payload: { message: 'RyanAI, can you hear me?', idempotencyKey: 'in-app-chat-request-0001' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      messageId: 'in-app-message-existing',
+      conversationId: 'conversation-existing',
+      runId: 'in-app-run-existing',
+      status: 'replied',
+      replayed: true,
+      reply: { id: 'in-app-reply-existing', body: 'The persisted answer.' },
+    });
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'in-app-run-existing', '11111111-1111-4111-8111-111111111111', 8_000,
+    );
+    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      where: { providerMessageId: 'inapp-reply:in-app-message-existing' },
+    }));
+  });
+
   it('does not expose the private chat endpoint to non-owners', async () => {
     const app = Fastify();
     apps.push(app);
