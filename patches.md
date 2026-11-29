@@ -1124,3 +1124,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Cleanup completion and failure now finalize through a service-role RPC requiring the exact claim token. Failed Storage removal releases the lease while retaining an error and attempt record; worker crashes leave an expiring lease for safe retry. Storage deletion continues through the Storage API and scan rows remain as audit records.
 - Added regression assertions for both bucket scopes, active-lease exclusion, token fencing, function privileges, and migration return-type compatibility. Updated the orphan-cleanup operational guide.
 - Validation status: regression tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
+
+## 2026-11-29 — Leased per-object quarantine retention purge
+
+- Replaced the unleased read-then-delete query with a service-role claim RPC that uses row locks and SKIP LOCKED, a 25-object batch cap, per-object 15-minute lease tokens, six-hour retry spacing, and a five-attempt ceiling across both private attachment buckets.
+- The worker now deletes each eligible infected object separately through the Storage API and finalizes that exact scan row with its claim token. A failed Storage deletion records a bounded error and releases the lease; a failed audit finalization leaves the lease to expire so the operation can be retried idempotently. The infected scan record is retained as audit evidence.
+- Added regression coverage for migration scope/privileges/lease fencing, one-object-at-a-time deletion, partial failures, finalization failures, claim RPC failure, and invalid retention configuration. Updated the malware-scanning operations guide and migration order.
+- Validation status: tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
