@@ -195,7 +195,8 @@ jobs:
       - name: Deploy each configured Render service at the exact SHA
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_IDS: ${{ vars.RENDER_SERVICE_IDS }}
+          # Accept the existing repository secret and the preferred non-sensitive Actions variable.
+          RENDER_SERVICE_IDS: ${{ vars.RENDER_SERVICE_IDS || secrets.RENDER_SERVICE_IDS }}
           RENDER_HEALTH_URLS: ${{ vars.RENDER_HEALTH_URLS }}
           DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
         run: |
