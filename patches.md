@@ -1,3 +1,12 @@
+## 2026-11-29 — Supabase server-key migration compatibility
+
+- Added a shared server-only Supabase admin-key resolver that prefers `SUPABASE_SECRET_KEY` and falls back to legacy `SUPABASE_SERVICE_ROLE_KEY` during migration. Publishable/anon keys are never accepted as privileged credentials.
+- Aligned attachment scanning and orphan cleanup, Comms private storage/readiness, Studio artifact storage, audiobook API/worker, administrative user lookup, backup storage, and activation preflight with the same key precedence.
+- Direct Storage/Auth admin REST calls send the API key in the `apikey` header without incorrectly treating the opaque new secret key as a JWT bearer token.
+- Updated Render U2EB/staging blueprints, Docker Compose, production environment example, shared provider-variable inventory, and operational runbooks. Secret values were not read, copied, rotated, or changed.
+- Added resolver regression tests for new-key precedence, legacy fallback, missing-key fail-closed behavior, and rejection of publishable keys.
+- Validation status: tests authored but not executed here; PR CI/security evidence is required. No production deployment, database migration, provider secret mutation, merge, or live service change.
+
 ## 2026-11-29 — Immutable attachment object generations
 
 - Audited both private attachment buckets, Storage INSERT/UPDATE triggers, signed-upload reservation finalization, Comms metadata reservations, scan-row conflict handling, and cleanup claims.

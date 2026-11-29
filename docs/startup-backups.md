@@ -12,7 +12,7 @@ server starts. It is disabled unless `BACKUP_ON_STARTUP=true`.
    - `DATABASE_URL`: PostgreSQL direct connection URL suitable for `pg_dump`
      (prefer the direct database connection, not a transaction-mode pooler).
    - `SUPABASE_URL`: project URL.
-   - `SUPABASE_SERVICE_ROLE_KEY`: server-side secret only; never expose it to
+   - `SUPABASE_SECRET_KEY` (preferred) or legacy `SUPABASE_SERVICE_ROLE_KEY`: server-side secret only; never expose either key to
      the browser, commit it, or include it in logs.
    - `SUPABASE_BACKUP_BUCKET`: name of the existing private destination bucket.
 3. Optional: set `RYANAI_BACKUP_STORAGE_BUCKETS` to a comma-separated list of

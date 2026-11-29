@@ -2,6 +2,7 @@ import { areCommunicationAttachmentsEnabled } from './featureFlags.js';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { PrismaClient } from '@prisma/client';
 import { Buffer } from 'node:buffer';
+import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 export const COMMS_ATTACHMENT_BUCKET = 'ryanai-comms-attachments';
 export const COMMS_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
@@ -56,7 +57,7 @@ export function validateCommsAttachmentDescriptors(files:readonly CommsAttachmen
   }
 }
 export function createCommsStorageAdmin():SupabaseClient {
-  const url=process.env.SUPABASE_URL?.trim(),key=process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const url=process.env.SUPABASE_URL?.trim(),key=getSupabaseAdminKey();
   if(!url||!key)throw new Error('Private Comms attachment storage is not configured.');
   return createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
 }

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { requireSupabaseAdminKey } from '../supabaseAdmin.js';
 
 export const STUDIO_ARTIFACT_BUCKET = 'ryanai-studio-artifacts';
 const MAX_ARTIFACT_BYTES = 25 * 1024 * 1024;
@@ -13,7 +14,7 @@ function required(name: string): string {
 let storageClient: SupabaseClient | null = null;
 function storage(): SupabaseClient {
   if (!storageClient) {
-    storageClient = createClient(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'), {
+    storageClient = createClient(required('SUPABASE_URL'), requireSupabaseAdminKey(), {
       auth: { persistSession: false, autoRefreshToken: false },
     });
   }

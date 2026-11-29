@@ -15,7 +15,7 @@ This worker is an opt-in, separately deployed background process. It does not ru
    - `OPENAI_API_KEY` — server-only TTS credential. Rendering may incur provider usage charges.
    - `SUPABASE_URL` — existing Supabase project URL.
    - `SUPABASE_PUBLISHABLE_KEY` — existing server-side key used by the API to verify Supabase Auth sessions.
-   - `SUPABASE_SERVICE_ROLE_KEY` — server-only storage credential. Never expose it to frontend code or logs.
+   - `SUPABASE_SECRET_KEY` — preferred server-only storage credential; `SUPABASE_SERVICE_ROLE_KEY` remains a migration fallback. Never expose either key to frontend code or logs.
 5. Run `npm run db:audiobook:generate` after changing `prisma/audiobook/schema.prisma`.
 6. Start a dedicated worker process with `npm run worker:audiobook`.
 

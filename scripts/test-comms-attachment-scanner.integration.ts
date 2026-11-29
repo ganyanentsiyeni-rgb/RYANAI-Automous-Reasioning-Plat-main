@@ -106,7 +106,7 @@ async function waitForScanResults(
 
 async function main(): Promise<void> {
   const supabaseUrl = required('SUPABASE_URL');
-  const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey = process.env.SUPABASE_SECRET_KEY?.trim() || required('SUPABASE_SERVICE_ROLE_KEY');
   required('DATABASE_URL');
 
   process.env.COMMUNICATIONS_ENABLED = 'true';

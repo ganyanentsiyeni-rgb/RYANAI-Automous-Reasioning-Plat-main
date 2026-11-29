@@ -27,7 +27,8 @@ Kind comes from `render.yaml`: `secret` means `sync: false` (set in the dashboar
 | `AUDIOBOOK_DATABASE_URL_UNPOOLED` | secret | Per environment. Never share. | no |
 | `SUPABASE_ANON_KEY` | secret | Same secret from one manager, entered separately in each dashboard. Not in staging unless staging has its own. | no |
 | `SUPABASE_PUBLISHABLE_KEY` | secret | Same secret from one manager, entered separately in each dashboard. Not in staging unless staging has its own. | no |
-| `SUPABASE_SERVICE_ROLE_KEY` | secret | Same secret from one manager, entered separately in each dashboard. Not in staging unless staging has its own. | no |
+| `SUPABASE_SECRET_KEY` | secret | Preferred server-side Supabase key; enter separately per provider/environment. | no |
+| `SUPABASE_SERVICE_ROLE_KEY` | secret | Legacy fallback during migration; retain only while consumers still need it. | no |
 | `COMMUNICATIONS_ENABLED` | value | Shared value. Keep identical on both providers. | no |
 | `COMMUNICATION_ATTACHMENTS_ENABLED` | value | Shared value. Keep identical on both providers. | no |
 | `ATTACHMENT_SCANNER_ENABLED` | value | Shared value. Keep identical on both providers. | yes |

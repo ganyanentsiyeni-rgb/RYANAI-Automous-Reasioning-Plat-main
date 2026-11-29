@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createStudioArtifactDownloadUrl, STUDIO_ARTIFACT_BUCKET, storeStudioArtifact } from '../src/server/engineering/studioArtifactStorage.ts';
 const required = name => { const value=process.env[name]?.trim(); if(!value) throw new Error(name+' is required for disposable local Supabase tests.'); return value; };
-const url=required('SUPABASE_URL'), serviceKey=required('SUPABASE_SERVICE_ROLE_KEY'), anonKey=required('SUPABASE_ANON_KEY');
+const url=required('SUPABASE_URL'), serviceKey=(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || required('SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY')), anonKey=required('SUPABASE_ANON_KEY');
 const service=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
 const email='studio-storage-'+randomUUID()+'@example.invalid', password=randomUUID()+'Aa1!';
 const userResult=await service.auth.admin.createUser({email,password,email_confirm:true});

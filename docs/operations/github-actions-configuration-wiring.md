@@ -22,7 +22,7 @@ Canonical names take precedence over compatibility aliases. The generic RyanAI m
 ## Security boundaries
 
 - Provider credentials stay server-side. Never rename them to `VITE_*`, put them in frontend build arguments, or serialize them in API/MCP responses.
-- `VITE_SUPABASE_PUBLISHABLE_KEY` and the Supabase URL are public client configuration; the Supabase secret/service-role key is server-only.
+- `VITE_SUPABASE_PUBLISHABLE_KEY` and the Supabase URL are public client configuration; `SUPABASE_SECRET_KEY` is the preferred server-only privileged key, with `SUPABASE_SERVICE_ROLE_KEY` retained only as a migration fallback.
 - `VITE_GOOGLE_API_KEY` has no confirmed source consumer in the current codebase. Do not expose it to browser bundles until a documented browser-side Google API integration and strict API-key referrer/API restrictions exist. Prefer server-side `GOOGLE_API_KEY` if a server integration is added.
 - `TINYFISH_API_KEY` and the generic `ENDPOINT` entry have no confirmed consumer/contract in the current source snapshot. Do not alias either to an unrelated provider or service. Identify the owning integration and endpoint semantics before wiring.
 - `AWS_ENDPOINT_URL_S3` is not consumed by the optional ECS deploy workflow. It belongs to an S3-compatible application/storage client, not the ECS deployment command. It remains pending until that client/configuration is identified.

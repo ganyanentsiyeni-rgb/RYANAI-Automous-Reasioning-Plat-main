@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyReply } from 'fastify'
 import { requireUser } from './auth.js';
 import { isRyanLanguage } from '../../shared/languages.js';
 import { ensureSupabaseIdentity } from '../audiobookIdentityBridge.js';
+import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 const BUCKET = 'ryanai-audiobooks';
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer', 'verse']);
@@ -49,7 +50,7 @@ function jobSummary(job: { id: string; status: string; progress: unknown; error:
 
 function getStorage() {
   const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  const key = getSupabaseAdminKey();
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
@@ -137,7 +138,7 @@ export const audiobookProjectRoutes: FastifyPluginAsync = async (fastify) => {
     const db = getAudiobookDatabase(fastify, reply);
     if (!db) return;
     if (!process.env.OPENAI_API_KEY?.trim()) return reply.code(503).send({ error: 'Audiobook rendering is not configured on this server.' });
-    if (!process.env.SUPABASE_URL?.trim() || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return reply.code(503).send({ error: 'Private audiobook storage is not configured on this server.' });
+    if (!process.env.SUPABASE_URL?.trim() || !getSupabaseAdminKey()) return reply.code(503).send({ error: 'Private audiobook storage is not configured on this server.' });
     const project = await db.audiobookProject.findFirst({
       where: { id: request.params.projectId, userId }, include: { chapters: { orderBy: { position: 'asc' } } },
     });

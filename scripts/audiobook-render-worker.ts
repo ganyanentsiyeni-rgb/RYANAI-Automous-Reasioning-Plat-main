@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { createAudiobookPrismaClient } from '../src/server/audiobookPrisma.js';
 import { getLanguageName, isRyanLanguage } from '../src/shared/languages.js';
+import { requireSupabaseAdminKey } from '../src/server/supabaseAdmin.js';
 
 const BUCKET = 'ryanai-audiobooks';
 const VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'onyx', 'nova', 'sage', 'shimmer', 'verse']);
@@ -201,7 +202,7 @@ async function run() {
   prisma = createAudiobookPrismaClient(databaseUrl);
   const apiKey = required('OPENAI_API_KEY');
   const storageUrl = required('SUPABASE_URL');
-  const serviceRoleKey = required('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey = requireSupabaseAdminKey();
   const storage = createClient(storageUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: bucket, error: bucketError } = await storage.storage.getBucket(BUCKET);
   if (bucketError || !bucket || bucket.public) {

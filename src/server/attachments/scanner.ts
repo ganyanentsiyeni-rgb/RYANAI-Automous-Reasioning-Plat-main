@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import net from 'node:net';
 import { validateCommsFileSignature } from '../comms/attachments.js';
+import { requireSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type ScanJob = { bucket_id: string; object_name: string; attempt: number; lease_token: string };
 type ScanResult = 'clean' | 'infected';
@@ -211,7 +212,7 @@ export async function purgeExpiredQuarantinedAttachments(
 }
 
 export function startAttachmentScanner(): () => void {
-  const supabase = createClient<ScannerDatabase>(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'), {
+  const supabase = createClient<ScannerDatabase>(required('SUPABASE_URL'), requireSupabaseAdminKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   let stopped = false;

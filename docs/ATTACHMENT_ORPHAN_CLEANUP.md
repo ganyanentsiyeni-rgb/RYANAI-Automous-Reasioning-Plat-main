@@ -24,7 +24,7 @@ Set `ATTACHMENT_ORPHAN_CLEANUP_ENABLED=true` only after applying the private att
 
 - `ATTACHMENT_ORPHAN_GRACE_DAYS` (default 7; 1–90)
 - `ATTACHMENT_ORPHAN_CLEANUP_INTERVAL_MS` (default 21600000; 60000–86400000)
-- Requires server-only `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+- Requires server-only `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (preferred) or legacy `SUPABASE_SERVICE_ROLE_KEY`.
 - Does not require ClamAV and does not enable malware scanning.
 
 Back up database and object storage before rollout. Confirm retention/legal requirements, verify that referenced objects are never selected, and test deletion and retry behavior in staging. Do not run cleanup against production until these checks pass.

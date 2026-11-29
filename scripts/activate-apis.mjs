@@ -69,7 +69,7 @@ export function configurationReport(config) {
   }));
 
   const integrations = {
-    supabase: { status: present(config, 'SUPABASE_URL') && (present(config, 'SUPABASE_SERVICE_ROLE_KEY') || present(config, 'SUPABASE_ANON_KEY')) ? 'configured_unverified' : 'missing_credentials' },
+    supabase: { status: present(config, 'SUPABASE_URL') && (present(config, 'SUPABASE_SECRET_KEY') || present(config, 'SUPABASE_SERVICE_ROLE_KEY') || present(config, 'SUPABASE_PUBLISHABLE_KEY') || present(config, 'SUPABASE_ANON_KEY')) ? 'configured_unverified' : 'missing_credentials' },
     github: { status: present(config, 'RYANAI_GITHUB_TOKEN') ? 'configured_unverified' : 'missing_credentials' },
     jarvis: { status: config.JARVIS_SYNC_ENABLED === 'true' ? (present(config, 'JARVIS_BASE_URL') && present(config, 'JARVIS_API_TOKEN') ? 'configured_unverified' : 'blocked_missing_credentials') : 'disabled' },
     mcpjungle: { status: present(config, 'MCPJUNGLE_DB_PASSWORD') ? 'configured_unverified' : 'disabled' },

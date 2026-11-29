@@ -16,7 +16,7 @@ This runbook defines a controlled acceptance exercise for a **new, disposable Su
 1. Disposable Supabase project with Auth and private Storage.
 2. Two independent Auth users A and B, each with separate conversations/messages.
 3. Private ClamAV daemon reachable only from the staging API/worker network.
-4. Staging-only server environment: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS`, scanner and cleanup flags/intervals. Never expose service-role credentials in frontend variables or browser storage.
+4. Staging-only server environment: `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (preferred) or legacy `SUPABASE_SERVICE_ROLE_KEY`, `CLAMAV_HOST`, `CLAMAV_PORT`, `CLAMAV_TIMEOUT_MS`, scanner and cleanup flags/intervals. Never expose service-role credentials in frontend variables or browser storage.
 5. Synthetic clean PDF, EICAR test fixture (not live malware), malformed/oversized files, and hash fixture.
 6. Desktop Chromium and Android browser/device test capability.
 

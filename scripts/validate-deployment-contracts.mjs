@@ -249,6 +249,7 @@ const checks = [
   ['Render does not override the API Docker command', !renderApi?.dockerCommand],
   ['Render does not run automatic Prisma migrations during API deployment', !renderApi?.preDeployCommand && !render.includes('prisma migrate deploy')],
   ['Render requires the exact protected Supabase Session Pooler hostname', isSyncFalse(renderApi, 'SUPABASE_SESSION_POOLER_HOST', renderConfig) && !/aws-[^\s]+\.pooler\.supabase\.com/.test(render)],
+  ['Render U2EB, standalone U2EB, and staging expose a manual server-only Supabase secret-key slot', isSyncFalse(renderApi, 'SUPABASE_SECRET_KEY', renderConfig) && isSyncFalse(u2ebStandaloneServices.find((service) => service.name === 'ryanai-api-u2eb'), 'SUPABASE_SECRET_KEY', u2ebStandaloneConfig) && isSyncFalse(stagingApi, 'SUPABASE_SECRET_KEY', stagingConfig)],
   ['Render restores the optional pooled audiobook database setting', !productionEnvironment || isSyncFalse(renderApi, 'AUDIOBOOK_DATABASE_URL', renderConfig)],
   ['Render restores the optional direct audiobook migration database setting', !productionEnvironment || isSyncFalse(renderApi, 'AUDIOBOOK_DATABASE_URL_UNPOOLED', renderConfig)],
   ['Render keeps communications disabled by default', isFalse(renderApi, 'COMMUNICATIONS_ENABLED', renderConfig)],

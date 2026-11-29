@@ -50,7 +50,8 @@ Set these on the worker service independently. Render services do not inherit an
 | `DATABASE_URL` | Copy the verified API database connection through the secret-entry flow; never commit its value |
 | `SUPABASE_URL` | Existing Supabase project URL |
 | `SUPABASE_SESSION_POOLER_HOST` | Exact host copied from the Supabase Connect panel; do not guess |
-| `SUPABASE_SERVICE_ROLE_KEY` | Secret-entry flow only; never commit or print |
+| `SUPABASE_SECRET_KEY` | Preferred server-side secret; secret-entry flow only; never commit or print |
+| `SUPABASE_SERVICE_ROLE_KEY` | Legacy fallback only during key migration |
 | `STUDIO_WORKER_ENABLED` | Keep `false` until explicit production activation approval |
 | `STUDIO_WORKER_POLL_MS` | `2500` |
 | `STUDIO_WORKER_CONCURRENCY` | `1` |
@@ -60,7 +61,7 @@ The worker uses Prisma through the same validated Supabase Session Pooler resolv
 ## Remaining activation blockers
 
 - The staged Railway service is not a live service until the staging patch is explicitly accepted.
-- The existing Railway API service's variable-name inventory does not include `SUPABASE_SERVICE_ROLE_KEY`. The worker's artifact storage implementation requires it. Do not invent, copy into source control, or expose this credential; an owner must enter it through Railway's secret UI after verifying the correct Supabase project.
+- The existing Railway API service's variable-name inventory must include `SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY`. The worker's artifact storage implementation accepts either. Do not invent, copy into source control, or expose this credential; an owner must enter it through Railway's secret UI after verifying the correct Supabase project.
 - Confirm the private Supabase Storage bucket `ryanai-studio-artifacts` and its owner-scoped access policies before enabling task execution.
 - Verify the staged `DATABASE_URL` and `SUPABASE_URL` references resolve to the intended staging resources.
 - Render worker provisioning remains a paid alternative and is not selected.
