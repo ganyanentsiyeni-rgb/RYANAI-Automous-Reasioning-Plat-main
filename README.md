@@ -1,17 +1,17 @@
 # RyanAI — Autonomous Reasoning Platform
 
-## Documentation and execution baseline — 21 November 2026
+## Documentation and execution baseline — 29 November 2026
 
 > This addendum is the current operational correction to older historical notes below. Where a dated historical paragraph conflicts with this baseline, use the newer exact-commit evidence and the owning workflow/runbook.
 
-- **Verified repository main at documentation start:** `daf185b348917e5c63f1b0b33917a65d9faabb25` (PR #652, Comms Prisma relation/migration-history reconciliation). This is a repository snapshot, not a claim that every workflow or deployment is green.
+- **Verified repository main at audit checkpoint:** `ce7e06b422a791518a404e5104a01bc4ec1b5d2d` (merge of PR #1128). The exact-SHA CI/security workflows are still running; this is not a claim that CI or deployment is green.
 - **Comms execution model:** inbound admission is durable and idempotent; a crash while an operation is `in_flight` must recover through an explicit uncertain/provider-reconciled path. AgentRun execution state is distinct from append-only provider delivery receipts. A callback may update dispatch/delivery projections but must not rewrite the AgentRun or message execution state as if delivery were execution.
 - **Comms schema:** PR #652 removed duplicate legacy Comms Prisma model declarations and reconciled relations against committed migration history. Migration ownership and replay order remain authoritative; do not use schema push or rewrite historical migrations as a shortcut.
-- **Deployment CI topology:** CI/release evidence must cover **Railway (primary gate), Render, Vercel, and MCP/MCP servers**. Each target needs an exact-head workflow result, provider deployment identifier, and runtime/health evidence. A queued, skipped, cancelled, missing, or provider-blocked job is not a pass. A successful build is not proof of deployment. No auto-merge.
+- **Deployment CI topology:** exact-head CI/security evidence covers UI, API, MCP, database, Docker images, and security. Production providers are **Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum, opt-in)**. MCP has separate build, authentication, and health gates; it is not a fourth deployment provider. A queued, skipped, cancelled, missing, or provider-blocked check is not a pass. A successful build is not proof of deployment. No auto-merge.
 - **Release controls:** focused repair branches and PRs are permitted. Human review and required CI/security checks remain mandatory. Production deployment, production database migrations, secret changes, paid upgrades, and production infrastructure mutations remain separately approval-gated.
 - **Communications safety:** provider configuration is not sender verification or delivery. Live WhatsApp/SMS/voice/email requires valid provider callbacks/signature checks, verified owner and destination, and explicit test authorization. Never publish credentials or claim delivery without provider evidence.
 - **Documentation ownership:** README is the entry point; `AGENTS.md` is the engineering contract; `agent.md` and `RyanAI.agent.skills.md` define agent operating/skill boundaries; `test.md` defines verification; `RyanAI architecture, security and patches.md` records architecture and safe patch rules; `RyanAI Documents.md` is the canonical index. Detailed source, migrations, workflow files, and runbooks override summaries.
-- **Current hosting responsibility mapping:** Railway is the primary release gate and persistent-workload target; Render and Vercel are independent CI/deployment targets in the release topology; MCP and MCP servers have their own build, authentication, discovery, and health gates. The precise service-to-provider mapping must be read from the current workflow and service configuration, not inferred from this summary.
+- **Current hosting responsibility mapping:** Render is priority 1, Railway priority 2, and Vercel priority 3/minimum. The governed Push Deploy workflow runs Render and Railway as independent provider jobs after the common exact-SHA gate; Vercel runs independently only when explicitly opted in. MCP services have separate build, authentication, discovery, and health gates. The live service inventory must be audited separately from repository configuration.
 
 
 RyanAI is an AI-assisted, human-governed engineering and operations platform. It brings together conversational assistance, agent orchestration, model routing, durable memory, software workspaces, communications, audiobook production, quantitative research, and operational controls behind authenticated APIs and reviewable workflows.
@@ -34,7 +34,7 @@ The shared control plane covers internal Comms work as well as deployment orches
 
 `PUSH DEPLOY` is the explicit release trigger. The release workflow requires an exact 40-character candidate SHA and first requires the exact-SHA CI/CD and security gate to pass. Missing, queued, skipped, cancelled, stale, provider-blocked, or failed checks do not count as passed.
 
-After the gate passes, **Render, Railway, and Vercel run as independent deployment jobs**. One provider failure must not silently prevent the other two from being attempted. Each provider records its own deployment identifier/status, source SHA, and runtime health result. The release is successful only when all three providers independently verify successfully.
+After the gate passes, **Render and Railway run as independent high-priority deployment jobs**. Vercel is minimum priority and runs independently only when the dispatch explicitly opts in. One provider failure must not prevent attempts to the other selected providers. Each attempted provider records its deployment identifier/status, source SHA, and runtime health result. Release success requires all mandatory providers, plus Vercel when opted in, to verify successfully.
 
 PA may be governed to trigger and monitor this workflow. The deployment receipt records workflow dispatch acceptance separately from completed provider deployment; a queued PA receipt is not a deployment success. The durable internal Comms task receives the release outcome. No documentation or UI action alone authorizes production deployment.
 
@@ -136,7 +136,7 @@ Capability-scoped tools <-------------------+
     +---- communication providers
     +---- isolated research workers
 
-Persistence: Supabase PostgreSQL + pgvector for core relational data; Neon PostgreSQL for separately scoped audiobook data; MongoDB Atlas as the third intended database; and Redis for cache/queue transport. The current repository snapshot does not yet show an application-level MongoDB client/consumer, so Atlas connectivity remains unverified.
+Persistence: Supabase PostgreSQL + pgvector for core relational data; Neon PostgreSQL for separately scoped audiobook data; MongoDB Atlas as the optional third document store; and Redis for cache/queue transport. `database.yml` declares the Neon pooled/direct URL pair and optional `MONGODB_URI` store. MongoDB still lacks an application-level client lifecycle and runtime consumer, so Atlas connectivity remains unverified.
 ~~~
 
 ### Authority boundaries
@@ -150,9 +150,9 @@ Persistence: Supabase PostgreSQL + pgvector for core relational data; Neon Postg
 
 ### Hosting and deployment boundaries
 
-The repository contains Render, Railway, and Vercel deployment configuration. The checked-in Render Blueprint describes web and API services; railway.json describes a Docker API service and health check; the Vercel project is a required third deployment target. These files are configuration contracts, not proof that a deployment is active or healthy.
+The repository contains Render, Railway, and Vercel deployment configuration. The checked-in Render Blueprint describes web and API services; railway.json describes a Docker API service and health check; Vercel is the minimum-priority third deployment target. These files are configuration contracts, not proof that a deployment is active or healthy.
 
-RyanAI releases target all three platforms: Railway, Render, and Vercel. The protected `Deploy Platforms via CI` workflow requires an explicit `PUSH_DEPLOY` dispatch, the exact current `main` SHA, and successful exact-head CI/security checks. All three provider jobs are mandatory; a missing credential or failed provider job fails the release. A successful image build is not proof that any platform deployed or passed runtime health.
+RyanAI releases target exactly three production providers: Render, Railway, and Vercel. The `Push Deploy - Render, Railway, and Vercel` workflow requires the explicit `PUSH DEPLOY` choice, the exact current `main` SHA, and successful exact-head CI/security checks. Render and Railway are the mandatory high-priority attempts; Vercel is minimum priority and opt-in. The provider jobs run independently and record their own health evidence. A successful image build is not proof that any platform deployed or passed runtime health.
 
 ### RyanAI Hybrid OS v1
 

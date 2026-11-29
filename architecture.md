@@ -30,7 +30,7 @@ The governed deployment sequence is:
 2. The release request identifies the exact 40-character candidate SHA.
 3. The workflow confirms that SHA is the current main commit.
 4. All required CI/CD and security checks for that exact SHA must complete successfully.
-5. Only then do the Render, Railway, and Vercel jobs start.
+5. Only then do the Render and Railway high-priority jobs start; Vercel starts independently only when explicitly opted in.
 6. The three provider jobs are independent.
 7. Each provider records deployment identity/status, source SHA, and runtime health.
 8. The durable internal Comms task reports the separate outcomes.
@@ -39,9 +39,9 @@ One provider's result never substitutes for another provider's result.
 
 ## 4. Provider independence
 
-Render, Railway, and Vercel are mandatory release targets for this control plane. A failure or provider block is reported against that provider while the other provider jobs remain independently eligible after the common gate.
+The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is opt-in through the explicit `deploy_vercel` input. A provider failure or quota block is reported against that provider and must not suppress attempts to the other selected providers.
 
-The overall release is successful only when all required provider deployment and health checks succeed.
+The overall release is successful only when Render and Railway, plus Vercel when opted in, complete their own deployment and runtime health checks.
 
 ## 5. Comms message routing
 
@@ -307,7 +307,7 @@ through an explicitly authorized provider change.
 The CI completeness workflow resolves the candidate commit differently by trigger: pull requests use `github.event.pull_request.head.sha`; manually dispatched runs use the selected workflow SHA. It validates the 40-character SHA, checks out that exact commit, and supplies the same value to the required-context verifier. This avoids comparing check runs attached to a PR head with GitHub's synthetic merge commit. The verifier still requires every catalogued context to complete successfully on that exact SHA; this workflow change is not release certification.
 ## Render U2EB explicit push authorization
 
-The primary Render U2EB blueprint must set `autoDeployTrigger: off` for API, Web, and MCP. CI success is a prerequisite, not deployment authorization. A provider deployment requires the separate explicit PUSH DEPLOY request and exact-SHA release gate. The API liveness health check is `/health`. Blueprint changes are source-only until reviewed, merged after required checks pass, and deliberately applied through an authorized provider operation; editing the blueprint does not imply that live Render settings have changed.
+The primary Render U2EB blueprint must set `autoDeployTrigger: off` for API, Web, and MCP. CI success is a prerequisite, not deployment authorization. A provider deployment requires the separate explicit PUSH DEPLOY request and exact-SHA release gate. The API liveness health check is `/health`. Blueprint changes are source-only until reviewed, merged after required checks pass, and deliberately applied through an authorized provider operation; editing the blueprint does not imply that live Render settings have changed. The 2026-11-29 live audit found the U2EB API, web, and MCP services still set to checks-pass auto-deploy; this does not satisfy the explicit Push Deploy-only contract and remains an uncorrected provider-side drift.
 
 
 ## 2026-11-28 — MCPJungle CI authentication boundary
@@ -348,3 +348,13 @@ The GitHub integration status loader performs one response parse and validates b
 ### MCPJungle upstream version and proxy authentication preflight (2026-11-29)
 
 The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test first sends a harmless Streamable HTTP initialize request through the Caddy proxy and requires HTTP 200, proving the short-lived delegated JWT reaches the MCP server and passes Host/auth checks before the gateway's registration flow runs. A failure captures proxy and MCP server logs without printing the JWT. Enterprise registration and client ACL tests remain required; the upstream static-bearer/OAuth fallback issue is not assumed fixed by the version bump.
+
+
+## 2026-11-29 — Three database and Docker boundaries
+
+- **Supabase PostgreSQL + pgvector** is the core relational/Auth platform. The local Compose PostgreSQL image is disposable and must never receive production data; API startup must not apply migrations.
+- **Neon PostgreSQL** is the separate audiobook database. `database.yml` declares the pooled runtime URL and distinct unpooled migration URL; its managed service is not a local Docker container.
+- **MongoDB Atlas** is the optional document store. `database.yml` declares `MONGODB_URI`, but no application-level MongoDB client lifecycle or Node runtime consumer exists yet; Atlas is not operationally connected.
+- **Redis** is cache/queue transport, not one of the three application databases. Compose, database CI, and Kubernetes manifests use Redis 7 for local/infrastructure parity.
+- Docker Compose provides local-only PostgreSQL and Redis plus API, web, MCP, and optional MCPJungle. Neon and Atlas remain external managed services and are not to be duplicated as hosted database containers.
+- Live Railway audit on 2026-11-29 found the same PostgreSQL volume mounted in both Production and Staging and the live service source pointing to a non-canonical GitHub repository. No provider settings or data were changed; deployment remains blocked pending a separately approved isolation/source repair.

@@ -60,7 +60,7 @@ test('does not mistake intentionally absent handoff updated_at for a defect', ()
   assert.equal(result.findings.find((item) => item.object === 'column public.agent_handoffs.updated_at')?.status, 'matching');
 });
 
-test('checks identity bridge, migration chronology and bootstrap parity', () => {
+test('checks identity bridge, migration chronology and bootstrap parity', async () => {
   const [agentOperations, codingQueue, approvalBase, queueCorrection, leaseHeartbeat, approvalFailClosed, bootstrap] = await Promise.all([
     readFile(new URL('../prisma/migrations/20261030120000_agent_operations/migration.sql', import.meta.url), 'utf8'),
     readFile(new URL('../prisma/migrations/20261104120000_isolated_coding_task_queue/migration.sql', import.meta.url), 'utf8'),
