@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createPrincipalRateLimiter,
+  extractBearerToken,
   MCP_HTTP_MAX_REQUEST_BODY_BYTES,
   MCP_HTTP_RATE_LIMIT,
   MCP_HTTP_RATE_WINDOW_MS,
@@ -35,4 +36,12 @@ test('principal limiter rejects empty identities and bounds tracked principals',
 test('production limiter defaults are aligned with the transport contract', () => {
   assert.equal(MCP_HTTP_RATE_LIMIT, 120);
   assert.equal(MCP_HTTP_RATE_WINDOW_MS, 60_000);
+});
+
+test('bearer extraction accepts JWT-safe characters including s and rejects whitespace', () => {
+  assert.equal(extractBearerToken('Bearer abc.signed.token_123-'), 'abc.signed.token_123-');
+  assert.equal(extractBearerToken('bearer abcdef'), 'abcdef');
+  assert.equal(extractBearerToken('Bearer token with-space'), undefined);
+  assert.equal(extractBearerToken('Basic abcdef'), undefined);
+  assert.equal(extractBearerToken(undefined), undefined);
 });
