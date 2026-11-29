@@ -56,6 +56,7 @@ describe('attachment object generation immutability', () => {
     expect(attachmentGenerationMigration).toContain('FOR UPDATE');
     expect(attachmentGenerationMigration).toContain('An infected or purged attachment generation cannot be replaced');
     expect(attachmentGenerationMigration).toContain('An attachment under cleanup lease cannot be replaced');
+    expect(attachmentGenerationMigration).toContain('An attachment generation with scan history cannot be replaced; allocate a new object path');
     expect(attachmentGenerationMigration).toContain('Attachment path has prior scan history; allocate a new object path');
     expect(attachmentGenerationMigration).toContain('OLD.name <> NEW.name');
     expect(attachmentGenerationMigration).not.toMatch(/DELETE\\s+FROM\\s+public\\.ryanai_attachment_scans/i);
