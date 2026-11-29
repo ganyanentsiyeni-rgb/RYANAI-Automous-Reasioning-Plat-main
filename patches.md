@@ -1039,3 +1039,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Removed a malformed duplicated response-parsing fragment from `PluginIntegrationsSettings` that caused TypeScript parser errors and prevented the API/UI regression workflow from reaching its tests.
 - The loader now parses the response once, validates HTTP status and payload shape, clears the status error on success, and retains the last known connection identity while marking the status unverified on failure.
 - Exact-SHA build and regression verification are pending; no provider configuration, credentials, production data, deployment, or PR readiness state was changed.
+
+
+## 2026-11-29 — MCPJungle 0.4.7 and delegated-auth preflight
+
+- Updated the optional Compose gateway image default and isolated CI fixture from MCPJungle 0.4.6 to 0.4.7, the upstream latest release, which includes Go module security updates.
+- Added a direct Streamable HTTP initialize preflight through the Caddy proxy before Enterprise registration. It asserts HTTP 200 and emits proxy/MCP server diagnostics on failure, separating delegated-token/host routing faults from MCPJungle's registration/OAuth fallback behavior.
+- The preflight does not bypass delegated authentication or expose a credential. It uses the short-lived CI-only delegated token already injected by the proxy.
+- MCPJungle registration and ACL checks remain mandatory; this is diagnostic hardening, not a claim that upstream issue #289 is fixed. Exact-SHA CI must prove the behavior.
