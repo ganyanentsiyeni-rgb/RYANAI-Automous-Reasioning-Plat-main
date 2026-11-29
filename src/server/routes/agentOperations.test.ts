@@ -33,7 +33,7 @@ beforeAll(async () => {
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
     const role = request.headers['x-test-role'];
-    (request as unknown as { authUser: unknown }).authUser = id ? { id: String(id), role: role === 'admin' ? 'admin' : 'user' } : null;
+    (request as unknown as { authUser: unknown }).authUser = id ? { id: String(id), role: role === 'admin' ? 'admin' : 'user', isOwner: request.headers['x-test-owner'] === 'true' } : null;
   });
   await app.register(agentOperationsRoutes);
 });
@@ -138,6 +138,48 @@ describe('agent operations routes', () => {
       capabilities: ['repository.inspect', 'patch.propose'],
     }));
     expect(genx.evaluateGenXSecurityEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects internal Comms and deployment scopes for authenticated non-owners', async () => {
+    const commsResponse = await app.inject({
+      method: 'POST',
+      url: '/api/agent/ops/pa/delegations',
+      headers: { 'x-test-user': 'user-1' },
+      payload: { objective: 'Create an internal Comms task for this objective.', capabilities: ['comms.task.create'] },
+    });
+    const deployResponse = await app.inject({
+      method: 'POST',
+      url: '/api/agent/ops/pa/delegations',
+      headers: { 'x-test-user': 'user-1' },
+      payload: { objective: 'PUSH DEPLOY after all checks pass.', capabilities: ['deployment.execute', 'comms.task.create'] },
+    });
+    expect(commsResponse.statusCode).toBe(403);
+    expect(deployResponse.statusCode).toBe(403);
+    expect(paService.createPADelegation).not.toHaveBeenCalled();
+    expect(genx.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
+  });
+
+  it('passes verified owner authority and explicit confirmation into Gen-X for owner scopes', async () => {
+    genx.evaluateGenXSecurityEvent.mockImplementation((event: { ownerAuthorized?: boolean; ownerConfirmed?: boolean; action: string }) =>
+      event.ownerAuthorized && (event.action !== 'CREATE' || event.ownerConfirmed)
+        ? { decision: 'ALLOW', ruleId: 'GX-OWNER-TEST', reason: 'Verified owner test policy.', severity: 'HIGH' }
+        : { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Human approval required.', severity: 'HIGH' },
+    );
+    paService.createPADelegation.mockResolvedValue({
+      delegation: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', createdAt: new Date('2026-11-08T00:00:00.000Z') },
+      run: { id: 'run-1' },
+    });
+    paService.approvePADelegation.mockResolvedValue(true);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/agent/ops/pa/delegations',
+      headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
+      payload: { objective: 'PUSH DEPLOY after all required CI and security checks pass.', capabilities: ['deployment.execute', 'comms.task.create'] },
+    });
+    expect(response.statusCode).toBe(202);
+    expect(genx.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      principal: 'owner-1', ownerAuthorized: true, ownerConfirmed: true,
+    }));
   });
 
   it('denies PA capabilities that Gen-X marks as arbitrary execution', async () => {

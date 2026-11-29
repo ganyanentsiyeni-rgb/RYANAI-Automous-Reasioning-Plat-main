@@ -1208,3 +1208,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Frontend failure is a stale assertion: the Operator Console renders the existing loading copy `Loading tasks…`, while the account-switch regression expected the nonexistent text `Loading task history`. Updated the assertion to match the rendered UI while retaining the privacy assertion that account A's task is removed immediately.
 - The structural migration-contract test still reports one missing finding. Improved the assertion to print the exact missing contract; the underlying migration-source mismatch remains to be identified and fixed from the diagnostic.
 - No production database, provider configuration, credentials, deployment, or governance settings were changed. All CI/security checks on the resulting exact head remain mandatory.
+
+
+## 2026-11-29 — PA owner-scope authorization and shared delegation UI
+
+- Corrected PA capability evaluation so `ownerAuthorized` is derived from the authenticated server-side owner identity rather than being hard-coded true.
+- Internal Comms task creation and Push Deploy delegation/approval now fail closed for authenticated non-owners; Push Deploy confirmation is passed to Gen-X only for a verified owner who supplied the explicit phrase.
+- Added route regression coverage for non-owner denial and verified-owner policy context. Removed duplicate internal-Comms helper copy from the shared PA/Darkside Copilot delegation panel.
+- Validation status: source changes committed to the review branch; exact-head CI, security, typecheck, and frontend tests are pending. No provider dispatch, outbound message, merge, deployment, production mutation, credential change, or governance change occurred.

@@ -30,13 +30,13 @@ function policyEnvironment(): 'development' | 'staging' | 'production' {
   return process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
 }
 
-function evaluatePADelegationCapabilities(principal: string, capabilities: PADelegationCapability[], objective: string) {
+function evaluatePADelegationCapabilities(principal: string, capabilities: PADelegationCapability[], objective: string, ownerAuthorized: boolean) {
   return capabilities.map((capability) => {
     const policy = PA_CAPABILITY_POLICY[capability];
     const decision = evaluateGenXSecurityEvent({
       agentId: 'ryanai-pa', principal, toolName: policy.toolName, action: policy.action,
       target: 'pa:' + policy.target, environment: policyEnvironment(), actorType: 'human',
-      ownerAuthorized: true, ownerConfirmed: /\bPUSH\s+DEPLOY\b/i.test(objective),
+      ownerAuthorized, ownerConfirmed: ownerAuthorized && /\bPUSH\s+DEPLOY\b/i.test(objective),
     });
     return { capability, decision: decision.decision, ruleId: decision.ruleId, reason: decision.reason };
   });
@@ -65,7 +65,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.body.capabilities.includes('deployment.execute') && !/\bPUSH\s+DEPLOY\b/i.test(request.body.objective)) {
       return reply.code(400).send({ error: 'Deployment requests must contain the exact explicit phrase PUSH DEPLOY.' });
     }
-    const decisions = evaluatePADelegationCapabilities(user.id, request.body.capabilities, request.body.objective);
+    const requiresOwner = request.body.capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required for internal Comms and deployment capabilities.' });
+    const decisions = evaluatePADelegationCapabilities(user.id, request.body.capabilities, request.body.objective, user.isOwner === true);
     const denied = decisions.find((item) => item.decision === 'DENY');
     if (denied) return reply.code(403).send({ error: 'Gen-X denied a requested PA capability.', ruleId: denied.ruleId, capability: denied.capability });
     try {
@@ -137,7 +139,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (reasoningPolicy.decision !== 'ALLOW') {
       return reply.code(403).send({ error: 'Gen-X denied reasoning-provider access for this delegation.', ruleId: reasoningPolicy.ruleId });
     }
-    const decisions = evaluatePADelegationCapabilities(user.id, capabilities, delegation.objective);
+    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
+    const decisions = evaluatePADelegationCapabilities(user.id, capabilities, delegation.objective, user.isOwner === true);
     const denied = decisions.find((item) => item.decision === 'DENY');
     if (denied) return reply.code(403).send({ error: 'Gen-X denied a requested PA capability.', ruleId: denied.ruleId, capability: denied.capability });
     try {
