@@ -121,83 +121,89 @@ describe('quarantine retention policy', () => {
 
 describe('quarantine purge execution', () => {
   const originalRetention = process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS;
-
   afterEach(() => {
     if (originalRetention === undefined) delete process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS;
     else process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS = originalRetention;
   });
 
-  function makeStorageStub(options: { removeError?: { message: string } } = {}) {
+  function makeClient(jobs: Array<{ id: number; bucket_id: string; object_name: string; lease_token: string }>, removeErrors: Record<number, { message: string }> = {}, finalizeErrors: Record<number, { message: string }> = {}) {
     const removed: Array<{ bucket: string; paths: string[] }> = [];
+    const rpc = vi.fn(async (name: string, args?: Record<string, unknown>) => {
+      if (name === 'claim_ryanai_quarantine_purge_v1') return { data: jobs, error: null };
+      if (name === 'finish_ryanai_quarantine_purge_v1') {
+        const id = Number(args?.p_id);
+        return { data: null, error: finalizeErrors[id] ?? null };
+      }
+      return { data: null, error: { message: 'unexpected RPC' } };
+    });
     return {
+      rpc,
       removed,
-      storage: {
-        from(bucket: string) {
-          return {
-            async remove(paths: string[]) {
-              removed.push({ bucket, paths });
-              return { error: options.removeError ?? null };
-            },
-          };
-        },
-      },
+      storage: { from(bucket: string) { return { async remove(paths: string[]) {
+        const id = jobs.find((job) => job.bucket_id === bucket && job.object_name === paths[0])?.id;
+        removed.push({ bucket, paths });
+        return { error: id === undefined ? null : removeErrors[id] ?? null };
+      } }; } },
     };
   }
 
-  function makeQueryStub(candidates: Array<{ bucket_id: string; object_name: string }>, updateError: { message: string } | null = null) {
-    const updates: Array<Record<string, unknown>> = [];
-    class QueryStub {
-      private operation: 'select' | 'update' = 'select';
-      select() { this.operation = 'select'; return this; }
-      update(values: Record<string, unknown>) { this.operation = 'update'; updates.push(values); return this; }
-      in() { return this; }
-      eq() { return this; }
-      is() { return this; }
-      lt() { return this; }
-      order() { return this; }
-      limit() { return this; }
-      then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
-        return Promise.resolve(this.operation === 'select'
-          ? { data: candidates, error: null }
-          : { data: null, error: updateError }).then(resolve, reject);
-      }
-    }
-    return { client: { from: (_table: string) => new QueryStub() }, updates };
-  }
+  const jobs = [
+    { id: 11, bucket_id: 'ryanai-comms-attachments', object_name: 'owner/conversation/message/file-a', lease_token: 'lease-a' },
+    { id: 12, bucket_id: 'ryanai-attachments', object_name: 'owner/conversation/message/file-b', lease_token: 'lease-b' },
+  ];
 
-  it('removes only expired infected objects through Storage and persists the purge audit marker', async () => {
+  it('claims a bounded batch and removes each expired infected object separately with token-fenced audit', async () => {
     process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS = '30';
-    const candidates = [
-      { bucket_id: 'ryanai-comms-attachments', object_name: 'user/conversation/message/file-a' },
-      { bucket_id: 'ryanai-comms-attachments', object_name: 'user/conversation/message/file-b' },
-    ];
-    const query = makeQueryStub(candidates);
-    const storage = makeStorageStub();
-    const client = Object.assign({}, query.client, { storage: storage.storage }) as never;
-
-    await expect(purgeExpiredQuarantinedAttachments(client, new Date('2026-11-05T12:00:00.000Z'))).resolves.toBe(2);
-    expect(storage.removed).toEqual([{ bucket: 'ryanai-comms-attachments', paths: candidates.map((item) => item.object_name) }]);
-    expect(query.updates).toEqual([{ purged_at: '2026-11-05T12:00:00.000Z' }]);
+    const client = makeClient(jobs);
+    await expect(purgeExpiredQuarantinedAttachments(client as never, new Date('2026-11-05T12:00:00.000Z'))).resolves.toBe(2);
+    expect(client.rpc).toHaveBeenNthCalledWith(1, 'claim_ryanai_quarantine_purge_v1', {
+      p_scanned_before: '2026-10-06T12:00:00.000Z', p_limit: 25,
+    });
+    expect(client.removed).toEqual([
+      { bucket: jobs[0].bucket_id, paths: [jobs[0].object_name] },
+      { bucket: jobs[1].bucket_id, paths: [jobs[1].object_name] },
+    ]);
+    expect(client.rpc).toHaveBeenNthCalledWith(2, 'finish_ryanai_quarantine_purge_v1', {
+      p_id: 11, p_lease_token: 'lease-a', p_purged: true, p_error: null,
+    });
+    expect(client.rpc).toHaveBeenNthCalledWith(3, 'finish_ryanai_quarantine_purge_v1', {
+      p_id: 12, p_lease_token: 'lease-b', p_purged: true, p_error: null,
+    });
   });
 
-  it('does not mark objects purged when Storage removal fails', async () => {
-    const query = makeQueryStub([{ bucket_id: 'ryanai-attachments', object_name: 'owner/conversation/file' }]);
-    const storage = makeStorageStub({ removeError: { message: 'storage unavailable' } });
-    const client = Object.assign({}, query.client, { storage: storage.storage }) as never;
-
-    await expect(purgeExpiredQuarantinedAttachments(client, new Date('2026-11-05T12:00:00.000Z'))).resolves.toBe(0);
-    expect(storage.removed).toHaveLength(1);
-    expect(query.updates).toHaveLength(0);
+  it('finalizes individual Storage failures without marking them purged and continues other objects', async () => {
+    const client = makeClient(jobs, { 11: { message: 'storage unavailable' } });
+    await expect(purgeExpiredQuarantinedAttachments(client as never, new Date('2026-11-05T12:00:00.000Z'))).resolves.toBe(1);
+    expect(client.rpc).toHaveBeenNthCalledWith(2, 'finish_ryanai_quarantine_purge_v1', {
+      p_id: 11, p_lease_token: 'lease-a', p_purged: false, p_error: 'storage unavailable',
+    });
+    expect(client.rpc).toHaveBeenNthCalledWith(3, 'finish_ryanai_quarantine_purge_v1', {
+      p_id: 12, p_lease_token: 'lease-b', p_purged: true, p_error: null,
+    });
   });
 
-  it('rejects invalid retention configuration before querying storage', async () => {
+  it('leaves a failed finalization lease to expire for safe retry', async () => {
+    const client = makeClient([jobs[0]], {}, { 11: { message: 'database unavailable' } });
+    await expect(purgeExpiredQuarantinedAttachments(client as never, new Date('2026-11-05T12:00:00.000Z'))).resolves.toBe(0);
+    expect(client.rpc).toHaveBeenCalledWith('finish_ryanai_quarantine_purge_v1', {
+      p_id: 11, p_lease_token: 'lease-a', p_purged: true, p_error: null,
+    });
+  });
+
+  it('fails closed when the durable claim RPC fails', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'claim unavailable' } }));
+    const client = { rpc, storage: { from: vi.fn() } };
+    await expect(purgeExpiredQuarantinedAttachments(client as never, new Date('2026-11-05T12:00:00.000Z')))
+      .rejects.toEqual({ message: 'claim unavailable' });
+    expect(client.storage.from).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid retention configuration before claiming work', async () => {
     process.env.ATTACHMENT_QUARANTINE_RETENTION_DAYS = '0';
-    const query = makeQueryStub([]);
-    const storage = makeStorageStub();
-    const client = Object.assign({}, query.client, { storage: storage.storage }) as never;
-
-    await expect(purgeExpiredQuarantinedAttachments(client, new Date('2026-11-05T12:00:00.000Z')))
+    const rpc = vi.fn();
+    const client = { rpc, storage: { from: vi.fn() } };
+    await expect(purgeExpiredQuarantinedAttachments(client as never, new Date('2026-11-05T12:00:00.000Z')))
       .rejects.toThrow('ATTACHMENT_QUARANTINE_RETENTION_DAYS must be an integer between 1 and 3650.');
-    expect(storage.removed).toHaveLength(0);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
