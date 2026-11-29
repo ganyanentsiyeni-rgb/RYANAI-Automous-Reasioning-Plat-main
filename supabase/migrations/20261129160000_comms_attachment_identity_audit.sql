@@ -1,6 +1,20 @@
 -- Make provider media identity concurrency-safe and retain metadata deletion history.
 -- Multiple webhook retries can race between findFirst and create; the unique index
 -- is the database authority for one provider media ID per owner/source.
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.communication_attachments
+    WHERE provider_media_id IS NOT NULL
+    GROUP BY owner_user_id, source, provider_media_id
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate Comms provider media identities exist; reconcile metadata before applying the uniqueness migration';
+  END IF;
+END;
+$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS communication_attachments_provider_media_identity_key
   ON public.communication_attachments(owner_user_id, source, provider_media_id);
 
