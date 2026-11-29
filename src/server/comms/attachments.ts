@@ -145,7 +145,26 @@ export async function storeInboundCommsAttachment(prisma:PrismaClient,input:{own
   if(!msg||msg.conversationId!==input.conversationId||msg.conversation.ownerUserId!==input.ownerUserId)throw new Error('Inbound attachment has no verified owner-bound message.');
   const id=crypto.randomUUID(),name=safeCommsFileName(input.fileName,mime),objectName=input.ownerUserId+'/'+input.conversationId+'/'+input.messageId+'/'+id+'-'+name;
   const storage=createCommsStorageAdmin();
-  await prisma.communicationAttachment.create({data:{id,communicationMessageId:input.messageId,ownerUserId:input.ownerUserId,bucketId:COMMS_ATTACHMENT_BUCKET,objectName,fileName:name,mimeType:mime,size:BigInt(bytes.length),source:input.source,...(input.providerMediaId?{providerMediaId:input.providerMediaId}:{})}});
+  try {
+    await prisma.communicationAttachment.create({data:{id,communicationMessageId:input.messageId,ownerUserId:input.ownerUserId,bucketId:COMMS_ATTACHMENT_BUCKET,objectName,fileName:name,mimeType:mime,size:BigInt(bytes.length),source:input.source,...(input.providerMediaId?{providerMediaId:input.providerMediaId}:{})}});
+  } catch (error) {
+    // Concurrent webhook retries can both pass the initial lookup. The database
+    // unique key chooses one reservation; the loser reuses it only for the same
+    // owner/source/provider ID and message, never for a different message.
+    if (input.providerMediaId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      const existing = await prisma.communicationAttachment.findFirst({
+        where: { providerMediaId: input.providerMediaId, ownerUserId: input.ownerUserId, source: input.source },
+        select: { id: true, communicationMessageId: true, fileName: true, mimeType: true, size: true },
+      });
+      if (existing) {
+        if (existing.communicationMessageId !== input.messageId) {
+          throw new Error('Provider attachment ID is already bound to another communication message.');
+        }
+        return { id: existing.id, name: existing.fileName, mimeType: existing.mimeType, size: Number(existing.size) };
+      }
+    }
+    throw error;
+  }
   const {error}=await storage.storage.from(COMMS_ATTACHMENT_BUCKET).upload(objectName,bytes,{contentType:mime,cacheControl:'60',upsert:false});
   if(error){await prisma.communicationAttachment.delete({where:{id}});throw new Error(error.message||'Unable to store provider attachment.');}
   return {id,name,mimeType:mime,size:bytes.length};
