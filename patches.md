@@ -1218,3 +1218,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Read-only Render inventory found the U2EB API, web, and canonical MCP service's latest builds failed. API/web/MCP U2EB services currently use checks-pass auto-deploy, which is not the required explicit Push Deploy-only release behavior. The inventory also contains duplicate MCP and legacy API/web services, and no `ryanai-redis-u2eb` service was returned. No Render service settings or deploys were changed.
 - Vercel's PR integration reported the workspace daily deployment API limit (>100 deployments) and a 24-hour retry window. Vercel remains minimum priority and opt-in; no retry was initiated.
 - Verification status: database manifest and Redis alignment changes are committed, but no exact-head CI run is visible yet for PR #1128; only the triage workflow was returned. The older completed workflow batch predates these repairs. MongoDB runtime integration, the Railway source/volume isolation repair, Render auto-deploy/service inventory cleanup, and fresh CI/security results remain open. No migration, deployment, merge, provider setting change, credential change, or production data mutation was performed.
+
+
+## 2026-11-29 — Post-merge database and release-documentation follow-up
+
+- Extended `getDatabaseUrl` to resolve the optional MongoDB Atlas store through the same manifest API; added fake-URI tests for Neon direct migration URL resolution and Atlas URI resolution. This is configuration support only, not a live MongoDB connection.
+- Aligned the duplicate Kubernetes database manifests to Redis 7, matching local Compose and database CI. Updated `README.md` and `architecture.md` to state the Render → Railway → Vercel priority order, Vercel opt-in minimum priority, and the current three-database/Docker boundaries.
+- Exact main merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d` has 16 workflow runs, but the required application, database, Docker, MCP, and security jobs remain pending/queued and no job logs are available yet. No pass is claimed.
+- Additional CI/CD audit found a legacy manual `production-release.yml` path that couples database migrations with a generic rollout command, plus optional AWS/Azure staging workflows. These do not belong in the exact three-provider release path and need a controlled deprecation review; no workflow was deleted or disabled in this change.
+- Follow-up branch changes after PR #1128 are not yet merged to main. No deployment, production migration, provider mutation, or credentials change was performed.
