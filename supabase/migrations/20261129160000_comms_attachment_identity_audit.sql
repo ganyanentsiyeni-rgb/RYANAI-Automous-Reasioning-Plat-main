@@ -2,8 +2,7 @@
 -- Multiple webhook retries can race between findFirst and create; the unique index
 -- is the database authority for one provider media ID per owner/source.
 CREATE UNIQUE INDEX IF NOT EXISTS communication_attachments_provider_media_identity_key
-  ON public.communication_attachments(owner_user_id, source, provider_media_id)
-  WHERE provider_media_id IS NOT NULL;
+  ON public.communication_attachments(owner_user_id, source, provider_media_id);
 
 CREATE OR REPLACE FUNCTION public.audit_ryanai_comms_attachment_metadata_delete()
 RETURNS trigger
