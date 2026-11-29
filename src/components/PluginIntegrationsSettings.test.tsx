@@ -53,6 +53,25 @@ describe('Plugin integrations centre', () => {
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/github/status', { headers: { Accept: 'application/json' } }, 'user-a');
   });
 
+  it('surfaces GitHub status refresh failures without losing the last verified identity', async () => {
+    let statusReads = 0;
+    api.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/github/status') {
+        statusReads += 1;
+        return statusReads === 1
+          ? { ok: true, json: async () => ({ status: 'connected', connected: true, account: { login: 'ryanai-owner' }, repository: { fullName: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main' } }) }
+          : { ok: false, json: async () => ({ error: 'GitHub status temporarily unavailable.' }) };
+      }
+      return { ok: true, json: async () => url === '/api/plugins/registry' ? { providers: [] } : { connections: [] } };
+    });
+    await mount();
+    await vi.waitFor(() => expect(container.textContent).toContain('Connected · repository access verified'));
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Refresh') ?? null);
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain('GitHub status temporarily unavailable.'));
+    expect(container.textContent).toContain('@ryanai-owner');
+    expect(container.textContent).toContain('Verified repository: ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main');
+  });
+
   it('starts GitHub OAuth only through the trusted GitHub authorization host', async () => {
     api.authenticatedFetch.mockImplementation(async (url: string) => ({
       ok: true,
