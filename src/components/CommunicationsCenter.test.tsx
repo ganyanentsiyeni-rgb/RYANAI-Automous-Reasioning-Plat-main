@@ -342,4 +342,25 @@ status: 'configuration_snapshot',
     expect(comms.sendCommsMessage).not.toHaveBeenCalled();
   });
 
+  it('discards conversation intelligence results that resolve after an account switch', async () => {
+    let releaseAssist!: (value: { operation: string; output: string; sourceMessageCount: number }) => void;
+    comms.assistCommsConversation.mockImplementationOnce(() => new Promise((resolve) => { releaseAssist = resolve; }));
+    await render();
+    const summarize = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Summarize'));
+    await act(async () => summarize?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(comms.assistCommsConversation).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'summarize',
+      conversationId: 'conversation-whatsapp',
+    }), 'synthetic-user-a');
+
+    await act(async () => root.render(<CommunicationsCenter userId="synthetic-user-b" />));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('client@example.com')));
+
+    await act(async () => {
+      releaseAssist({ operation: 'summarize', output: 'PRIVATE ACCOUNT A INTELLIGENCE', sourceMessageCount: 1 });
+    });
+    expect(container.textContent).not.toContain('PRIVATE ACCOUNT A INTELLIGENCE');
+    expect(container.textContent).not.toContain('Communications intelligence is unavailable.');
+  });
+
 });
