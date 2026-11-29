@@ -21,7 +21,7 @@ The API Dockerfile now exposes a separate `studio-worker` build target whose ent
 
 ## Artifact storage
 
-The new Supabase migration creates a private `ryanai-studio-artifacts` bucket limited to JSON, plain text and Markdown with a 25 MiB object limit and owner-folder RLS. The migration is committed for review only; it has not been applied. The worker uses the existing server-side `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` variables only when explicitly enabled. Artifact metadata is written to the Studio tables after upload.
+The new Supabase migration creates a private `ryanai-studio-artifacts` bucket limited to JSON, plain text and Markdown with a 25 MiB object limit and owner-folder RLS. The migration is committed for review only; it has not been applied. The worker uses the existing server-side `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (preferred), with `SUPABASE_SERVICE_ROLE_KEY` as a migration fallback, only when explicitly enabled. Artifact metadata is written to the Studio tables after upload.
 
 ## Explicit limits
 
