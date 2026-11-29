@@ -5,7 +5,7 @@
 
 ## 1. Canonical target
 
-- Repository: `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`
+- Repository: `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`
 - Branch: `main`
 - Intended Render topology from `render.yaml`:
   - Static frontend built from repository root with `npm run build:web`, published from `dist`.
