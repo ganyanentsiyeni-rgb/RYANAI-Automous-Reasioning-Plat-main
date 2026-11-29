@@ -315,7 +315,8 @@ export async function claimInboundCommunication(
         where: {
           id: existing.id,
           status: existing.status,
-          ...(leaseExpired ? { agentRunId: null, createdAt: { lte: new Date(Date.now() - INBOUND_PROCESSING_LEASE_MS) } } : {}),
+          agentRunId: null,
+          ...(leaseExpired ? { createdAt: { lte: new Date(Date.now() - INBOUND_PROCESSING_LEASE_MS) } } : {}),
         },
         data: {
           status: input.status ?? 'processing',
