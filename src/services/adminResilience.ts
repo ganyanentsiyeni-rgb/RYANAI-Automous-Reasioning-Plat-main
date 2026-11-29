@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { resolveConnectionUrls } from '../server/startupConfig.js';
+import { getSupabaseAdminKey } from '../server/supabaseAdmin.js';
 
 function resolvedSourceDatabaseUrl(): string {
   if (!process.env.DATABASE_URL?.trim()) {
@@ -46,7 +47,7 @@ export interface BackupResult {
 
 function storageConfig() {
   const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
+  const key = getSupabaseAdminKey();
   const bucket = process.env.SUPABASE_BACKUP_BUCKET?.trim();
   if (!url || !key || !bucket) return null;
   try {
