@@ -1,3 +1,10 @@
+## 2026-11-29 — Comms attachment route authorization regression coverage
+
+- Audited attachment preparation, scan-status lookup, and signed-download routes. Each route checks the authenticated owner flag before accessing attachment records or private Supabase storage; helper queries additionally scope attachment rows by authenticated owner ID, bucket, and owning conversation.
+- Added a route regression proving a non-owner receives HTTP 403 for all three attachment operations before attachment preparation can inspect a message record.
+- Confirmed signed download URLs are issued only after owner-bound record checks and a clean scanner state; the download endpoint uses a 60-second URL lifetime. Conversation history returns attachment display metadata and scan state, not storage object names or signed URLs.
+- Validation status: regression authored but not executed in this environment. No storage policy, provider credentials, database, dispatch, merge, or deployment change.
+
 ## 2026-11-29 — Comms async account-session isolation
 
 - Extended account-switch invalidation beyond inbox refreshes to conversation intelligence, in-app and external message submission, attachment preparation/status/upload sequences, owner-approval checks, PhoneLink notification completion, and attachment-download URL resolution.
