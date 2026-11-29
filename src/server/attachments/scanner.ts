@@ -4,6 +4,7 @@ import { validateCommsFileSignature } from '../comms/attachments.js';
 
 type ScanJob = { bucket_id: string; object_name: string; attempt: number; lease_token: string };
 type ScanResult = 'clean' | 'infected';
+type QuarantinePurgeJob = { id: number; bucket_id: string; object_name: string; lease_token: string };
 
 type ScannerDatabase = {
   public: {
@@ -36,6 +37,8 @@ type ScannerDatabase = {
     };
     Views: Record<string, never>;
     Functions: {
+      claim_ryanai_quarantine_purge_v1: { Args: { p_scanned_before: string; p_limit: number }; Returns: QuarantinePurgeJob[] };
+      finish_ryanai_quarantine_purge_v1: { Args: { p_id: number; p_lease_token: string; p_purged: boolean; p_error: string | null }; Returns: undefined };
       finalize_ryanai_attachment_scan_exhausted_v1: {
         Args: Record<string, never>;
         Returns: number;
@@ -151,12 +154,9 @@ export function quarantinePurgeCutoff(now: Date, retentionDays: number): string 
   return new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/**
- * Permanently removes old infected objects via the Storage API, retaining the
- * scan row as an audit record. Never deletes storage.objects rows directly.
- */
+/** Claims and purges infected bytes one object at a time; scan rows remain audit records. */
 export async function purgeExpiredQuarantinedAttachments(
-  supabase: SupabaseClient<ScannerDatabase>,
+  supabase: Pick<SupabaseClient<ScannerDatabase>, 'rpc' | 'storage'>,
   now = new Date(),
 ): Promise<number> {
   const retentionDays = boundedInteger(
@@ -166,55 +166,46 @@ export async function purgeExpiredQuarantinedAttachments(
     3650,
   );
   const cutoff = quarantinePurgeCutoff(now, retentionDays);
-  const { data: candidates, error: queryError } = await supabase
-    .from('ryanai_attachment_scans')
-    .select('bucket_id, object_name')
-    .in('bucket_id', ['ryanai-attachments', 'ryanai-comms-attachments'])
-    .eq('status', 'infected')
-    .is('purged_at', null)
-    .lt('scanned_at', cutoff)
-    .order('scanned_at', { ascending: true })
-    .limit(QUARANTINE_PURGE_BATCH_SIZE);
-  if (queryError) throw queryError;
-  if (!candidates?.length) return 0;
-
+  const { data, error } = await supabase.rpc('claim_ryanai_quarantine_purge_v1', {
+    p_scanned_before: cutoff,
+    p_limit: QUARANTINE_PURGE_BATCH_SIZE,
+  });
+  if (error) throw error;
+  const jobs = (data as QuarantinePurgeJob[] | null) ?? [];
   let purged = 0;
-  const buckets = new Map<string, string[]>();
-  for (const candidate of candidates) {
-    const paths = buckets.get(candidate.bucket_id) ?? [];
-    paths.push(candidate.object_name);
-    buckets.set(candidate.bucket_id, paths);
-  }
 
-  for (const [bucketId, paths] of buckets) {
-    const { error: removeError } = await supabase.storage.from(bucketId).remove(paths);
+  for (const job of jobs) {
+    let removeError: { message: string } | null = null;
+    try {
+      const result = await supabase.storage.from(job.bucket_id).remove([job.object_name]);
+      removeError = result.error;
+    } catch (error) {
+      removeError = { message: error instanceof Error ? error.message : 'Unknown Storage removal failure' };
+    }
+
+    const { error: finalizeError } = await supabase.rpc('finish_ryanai_quarantine_purge_v1', {
+      p_id: job.id,
+      p_lease_token: job.lease_token,
+      p_purged: !removeError,
+      p_error: removeError?.message.slice(0, 300) ?? null,
+    });
+    if (finalizeError) {
+      // Keep the lease until expiry; retry is idempotent if Storage already removed the bytes.
+      console.error('[attachment-scanner] quarantine purge finalization failed', {
+        id: job.id,
+        message: finalizeError.message,
+      });
+      continue;
+    }
     if (removeError) {
       console.error('[attachment-scanner] quarantined object purge failed', {
-        bucketId,
-        count: paths.length,
+        id: job.id,
+        bucketId: job.bucket_id,
         message: removeError.message,
       });
       continue;
     }
-
-    const { error: auditError } = await supabase
-      .from('ryanai_attachment_scans')
-      .update({ purged_at: now.toISOString() })
-      .eq('bucket_id', bucketId)
-      .in('object_name', paths)
-      .eq('status', 'infected')
-      .is('purged_at', null);
-    if (auditError) {
-      // Object deletion succeeded; the remaining null marker causes a safe,
-      // idempotent retry. Do not log object paths or signed URLs.
-      console.error('[attachment-scanner] unable to persist quarantine purge audit', {
-        bucketId,
-        count: paths.length,
-        message: auditError.message,
-      });
-      continue;
-    }
-    purged += paths.length;
+    purged += 1;
   }
   return purged;
 }
