@@ -1,3 +1,13 @@
+## 2026-11-29 — Comms attachment metadata idempotency and audit
+
+- Audited Comms reservation, inbound Twilio/Resend persistence, Storage upload, scan-state lookup, signed download, and metadata deletion paths.
+- Found inbound provider-media identity was guarded by a read-before-create lookup only. Concurrent webhook retries could both pass that lookup because `provider_media_id` had no database uniqueness constraint.
+- Added a unique database key across owner, source, and provider media ID, represented in both the Prisma schema/migration and Supabase migration. The nullable identity keeps ordinary outbound uploads unaffected.
+- Made the losing concurrent inbound reservation reuse the winning metadata row only when it belongs to the same message; cross-message reuse remains rejected.
+- Added a metadata-delete audit trigger so cleanup of failed/cancelled reservations and message cascades retain a durable `metadata_removed` event with the object path and provider identity.
+- Added regression assertions for the unique identity and deletion audit contract; documented the paired migration order and staging checks.
+- Validation status: tests authored but not executed; Prisma/Supabase migrations authored but not applied. No live provider media, Storage objects, production database, credentials, provider dispatch, merge, or deployment changed. Exact-SHA CI/security checks remain unconfirmed.
+
 ## 2026-11-29 — Immutable attachment object generations
 
 - Audited both private attachment buckets, Storage INSERT/UPDATE triggers, signed-upload reservation finalization, Comms metadata reservations, scan-row conflict handling, and cleanup claims.
