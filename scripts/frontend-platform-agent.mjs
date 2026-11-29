@@ -91,8 +91,8 @@ function applyDeterministicFixes() {
   const mainFile = join(root, 'src', 'main.tsx');
   const original = readFileSync(mainFile, 'utf8');
   const updated = original
-    .replace(/\\\\\$\{filter\}/g, '${filter}')
-    .replace(/\\\\\$\{category\}/g, '${category}');
+    .replaceAll("\\${filter}", "${filter}")
+    .replaceAll("\\${category}", "${category}");
   if (updated !== original) {
     plannedFixes.push(`${relative(root, mainFile)}: restore filter/category template interpolation`);
     if (!dryRun) writeFileSync(mainFile, updated);
