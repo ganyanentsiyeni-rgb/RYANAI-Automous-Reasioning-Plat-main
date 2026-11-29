@@ -725,6 +725,28 @@ describe('Comms feature gates', () => {
     expect(status.json().enabled).toBe(false);
   });
 
+  it('rejects non-owner attachment preparation, status, and download before touching storage', async () => {
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.addHook('onRequest', async (request) => {
+      request.authUser = { id: '22222222-2222-4222-8222-222222222222', role: 'user', isOwner: false, pluginPreferences: {} };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+
+    const [prepare, status, download] = await Promise.all([
+      app.inject({ method: 'POST', url: '/api/comms/attachments/prepare', payload: {}, headers: { 'content-type': 'application/json' } }),
+      app.inject({ method: 'GET', url: '/api/comms/attachments/status?ids=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+      app.inject({ method: 'GET', url: '/api/comms/attachments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/download' }),
+    ]);
+
+    expect(prepare.statusCode).toBe(403);
+    expect(status.statusCode).toBe(403);
+    expect(download.statusCode).toBe(403);
+    expect(prismaMock.communicationMessage.findUnique).not.toHaveBeenCalled();
+  });
+
   it('blocks outbound dispatch with a clear 503 while keeping the route registered', async () => {
     vi.stubEnv('COMMUNICATIONS_ENABLED', 'false');
     const response = await send('/api/comms/send', '', {});
