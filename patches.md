@@ -1,3 +1,11 @@
+## 2026-11-29 — Comms async account-session isolation
+
+- Extended account-switch invalidation beyond inbox refreshes to conversation intelligence, in-app and external message submission, attachment preparation/status/upload sequences, owner-approval checks, PhoneLink notification completion, and attachment-download URL resolution.
+- Each asynchronous action captures the active account-session generation and checks it after awaited work and before updating component state. Catch/finally paths are also session-guarded so a late rejection or completion from account A cannot overwrite account B's errors, notices, busy indicators, attachments, approval state, or intelligence output.
+- The server-side request already in flight is not cancelled by this UI guard; it remains authenticated and scoped to the account ID captured when it began. The guard prevents its late response from contaminating the newly selected account's UI.
+- Added a deferred-promise regression test proving conversation intelligence returned after an account switch is discarded.
+- Validation status: regression authored but not executed in this environment. Exact-head CI/security verification remains required. No provider dispatch, migration, credentials, production data, merge, or deployment changed.
+
 
 ## 2026-11-28 — Frontend gate scope expanded for UI coverage
 
