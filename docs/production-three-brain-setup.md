@@ -26,7 +26,7 @@ The corresponding endpoint/model overrides are `NVIDIA_API_ENDPOINT`/`NVIDIA_MOD
 
 **Set provider credentials on the deployed API service**, not in Vite variables or the public frontend. Never add values to Git, Docker build arguments, client-side `VITE_*` variables, issues, or chat. Restart/redeploy the API after changing runtime environment variables so the process loads them.
 
-The canonical GitHub source is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. The required deployment providers are Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum). Never use the suspended former source `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`. Production release requires every required CI/security check to pass on the exact current-main SHA and explicit `PUSH DEPLOY` authorization. Model-provider credentials belong only in the approved server-side runtime secret store.
+The canonical GitHub source is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. The required deployment providers are Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum). Never use the suspended former source `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. Production release requires every required CI/security check to pass on the exact current-main SHA and explicit `PUSH DEPLOY` authorization. Model-provider credentials belong only in the approved server-side runtime secret store.
 
 ## 2. Put the admin test token on the test runner, not the API
 
@@ -48,7 +48,7 @@ The live test calls `POST /api/agent/ops/brains/probe` and requires all three re
 
 - **Render** is the default frontend and web/API delivery provider.
 - **Railway** is the default Docker and persistent-workload provider.
-- The official repository is `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`.
+- The official repository is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`.
 
 Live Render read-back confirms the existing `ryanai-web` and `ryanai-api` services are connected to the official repository and `main`. The web service is a Static Site; the API uses `Dockerfile.api` and `/health`. Both currently report auto-deploy disabled for commits to `main` at the time of the latest service inspection. The checked-in `render.yaml` must be reconciled with the live dashboard before any Blueprint sync. Do not sync the Blueprint or change these production settings without separate approval.
 
