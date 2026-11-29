@@ -1234,3 +1234,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The live Render inventory contains an existing MCP service at `ryanai-mcp-u2eb-u2eb`, while both checked-in U2EB Blueprints and the deployment-contract validator expected the extra-suffixed `ryanai-mcp-u2eb-u2eb-u2eb` hostname. Updated `render.yaml`, `render.u2eb.yaml`, and the validator to use the canonical two-suffix service name and hostname consistently.
 - Removed stale `ryanai-web-authfix` and `ryanai-web` origins from the primary Render Blueprint allowlists; only the U2EB web origin remains.
 - This is source-control alignment only. No Render Blueprint was applied and no live service, environment variable, or deployment was changed. The existing live duplicate MCP services still require a separately approved cleanup/reconciliation.
+
+
+## 2026-11-29 — Audit evidence correction and verification limitation
+
+- Correction to the earlier Render inventory note: `render.yaml` and `render.u2eb.yaml` both declare `ryanai-redis-u2eb` as a Key Value resource. The Render service-list action returned web/static services only, so its omission of the Redis resource is not proof that the live Key Value resource is missing. Its live state still needs a resource-specific read.
+- Reconciled the U2EB MCP hostname to the existing canonical two-suffix name in both Blueprints and the deployment-contract validator. Removed stale web origins from the primary Blueprint.
+- PR #1128 was merged by the repository owner at merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d`. The follow-up Redis/README/architecture/Render hostname changes on this branch are later than that merge and are not yet in main.
+- No local test execution was possible: the isolated container could not resolve github.com for a secret-excluding sparse checkout. GitHub's exact-main workflow batch remains queued/pending and has not produced job logs. Tests are authored, not reported as passing.
