@@ -1,6 +1,6 @@
 # RyanAI delegated MCP runtime topology
 
-**Status:** implementation proposal in PR C; not deployed or runtime-certified.
+**Status:** delegated API/HTTP implementation is present in the repository; production deployment and end-to-end runtime certification remain unverified.
 
 ## Trust boundaries
 
@@ -12,16 +12,14 @@
 
 ## Delegated scope
 
-The only HTTP-delegated scopes are:
+The HTTP delegation contract currently supports these scopes:
 
-- `tool_registry`
-- `repository_status`
-- `platform_health`
-- `ryanai_stack_manifest`
+- `tool_registry`, `repository_status`, `platform_health`, `ryanai_stack_manifest` — read-only diagnostics/catalogue access.
+- `reasoning_request` — a separate external-model request capability. It is not read-only: the API applies Gen-X authorization at issuance and again at provider invocation, then enforces provider configuration, model allowlists, request bounds and provider timeout. Provider credentials remain API-side.
 
-The token lifetime defaults to 60 seconds and cannot exceed 120 seconds. No shell, filesystem write, repository write, database, memory, reasoning-provider, communications dispatch, trading, deployment or infrastructure mutation scope is granted.
+The token lifetime defaults to 60 seconds and cannot exceed 120 seconds. No shell, filesystem write, repository write, database, memory, communications dispatch, trading, deployment or infrastructure mutation scope is granted by this HTTP delegation contract. Communications draft tools are not mapped to delegated HTTP scopes and therefore are not exposed through this delegated transport.
 
-The current scope set is read-only. One-time replay protection and a separately reviewed approval reference are required before any future mutating or outbound scope is added.
+The read-only scopes remain distinct from `reasoning_request`. Any future mutating or outbound scope requires a separately reviewed authorization contract, replay protection and an approval reference.
 
 ## Runtime configuration contract
 
