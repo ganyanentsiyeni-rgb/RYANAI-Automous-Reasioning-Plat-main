@@ -1,3 +1,8 @@
+## 2026-11-29 — Push Deploy workflow revision pinning
+
+- Restricted the reusable CI/CD validation and exact-SHA release-gate jobs to workflow dispatches from `main` where the workflow revision SHA exactly equals the requested release SHA. This prevents a non-main or stale workflow revision from supplying release-gate logic for a different main commit.
+- Provider deployment jobs remain independent and require the successful exact-SHA gate. No deployment was triggered.
+
 ## 2026-11-29 — Supabase server-key migration compatibility
 
 - Added a shared server-only Supabase admin-key resolver that prefers `SUPABASE_SECRET_KEY` and falls back to legacy `SUPABASE_SERVICE_ROLE_KEY` during migration. Publishable/anon keys are never accepted as privileged credentials.
