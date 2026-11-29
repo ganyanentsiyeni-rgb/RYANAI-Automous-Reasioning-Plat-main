@@ -175,6 +175,7 @@ export async function purgeExpiredQuarantinedAttachments(
   let purged = 0;
 
   for (const job of jobs) {
+    let removeError: { message: string } | null;
     let removeError: { message: string } | null = null;
     try {
       const result = await supabase.storage.from(job.bucket_id).remove([job.object_name]);
