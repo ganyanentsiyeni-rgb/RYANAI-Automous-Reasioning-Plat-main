@@ -1047,6 +1047,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Added a direct Streamable HTTP initialize preflight through the Caddy proxy before Enterprise registration. It asserts HTTP 200 and emits proxy/MCP server diagnostics on failure, separating delegated-token/host routing faults from MCPJungle's registration/OAuth fallback behavior.
 - The preflight does not bypass delegated authentication or expose a credential. It uses the short-lived CI-only delegated token already injected by the proxy.
 - MCPJungle registration and ACL checks remain mandatory; this is diagnostic hardening, not a claim that upstream issue #289 is fixed. Exact-SHA CI must prove the behavior.
+## 2026-11-29 — Re-repair GitHub integration status loader
+
+- The exact-SHA API regression and AI Inspector workflows exposed a recurrence of the malformed duplicated GitHub response-parsing fragment in `PluginIntegrationsSettings`; TypeScript parsing stopped before service readiness and regression tests.
+- Replaced the loader with one response parse/validation path, retained the last known account and repository identity as unverified on failure, and clear the status error after a successful refresh.
+- Added a component regression case for a failed status refresh that checks the visible error and retained identity.
+- Verification is pending on the repair PR's exact head SHA. No provider configuration, credentials, production data, database migration, deployment, or release setting changed.
 ## 2026-11-29 — Repair regressions reintroduced after PR #1117
 
 - Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
