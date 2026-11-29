@@ -8,6 +8,11 @@ const attachmentGenerationMigration = readFileSync(
   'utf8',
 );
 
+const detachedCommsOrphanMigration = readFileSync(
+  new URL('../../../supabase/migrations/20261129170000_cleanup_detached_comms_attachment_objects.sql', import.meta.url),
+  'utf8',
+);
+
 const quarantinePurgeMigration = readFileSync(
   new URL('../../../supabase/migrations/20261129140000_quarantine_purge_leases.sql', import.meta.url),
   'utf8',
@@ -65,6 +70,18 @@ describe('attachment object generation immutability', () => {
   it('allows Storage to finalize a signed-upload reservation before a scan row exists', () => {
     expect(attachmentGenerationMigration).toContain('Storage signed-upload reservations may be finalized by an UPDATE before a');
     expect(attachmentGenerationMigration).toContain('IF FOUND THEN');
+  });
+});
+
+describe('detached Comms attachment orphan recovery', () => {
+  it('claims Comms objects whose metadata reservation was removed even if the message remains', () => {
+    expect(detachedCommsOrphanMigration).toContain('public.communication_attachments a');
+    expect(detachedCommsOrphanMigration).toContain('a.object_name = s.object_name');
+    expect(detachedCommsOrphanMigration).toContain('OR NOT EXISTS (');
+    expect(detachedCommsOrphanMigration).toContain('a.communication_message_id = split_part(s.object_name');
+    expect(detachedCommsOrphanMigration).toContain('FOR UPDATE SKIP LOCKED');
+    expect(detachedCommsOrphanMigration).toContain('orphan_cleanup_lease_token = gen_random_uuid()');
+    expect(detachedCommsOrphanMigration).toContain('TO service_role');
   });
 });
 
