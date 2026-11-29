@@ -1359,3 +1359,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Merged to canonical `main` in PR #1162 as `057cdab348dcbbd2ab7b5a1559e6e80e91153f58`. The focused names-only validation passed on the PR head.
 - At the latest exact-main observation, 6 of 26 Actions check-runs had succeeded, 8 were in progress, 9 queued, and 3 skipped; no completed Actions check-run failure was present. Four Vercel commit statuses separately failed due to the provider deployment rate limit. The complete release gate therefore remains blocked.
 - No Render, Railway, or Vercel deployment was triggered; no production change, database operation, credential change, provider setting change, or governance change was performed.
+
+
+## 2026-11-29 — Reconcile provider release contract with Push Deploy workflow
+
+- Audited `.github/workflows/deploy-platforms.yml` on canonical main. After the exact-SHA CI/security gate succeeds and the explicit `PUSH DEPLOY` dispatch is authorized, it defines three independent mandatory jobs: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
+- The legacy `deploy_vercel` dispatch input is explicitly deprecated and ignored; Vercel is never skipped. Updated README and architecture summaries that incorrectly described Vercel as opt-in so documentation now matches executable workflow behavior.
+- Provider jobs depend only on the shared gate, not on each other; a provider failure therefore does not block attempts to the other two. No dispatch, deployment, provider setting, credential, production, database, or governance change was made.
