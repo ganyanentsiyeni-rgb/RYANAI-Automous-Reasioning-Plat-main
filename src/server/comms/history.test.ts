@@ -122,6 +122,30 @@ describe('claimInboundCommunication', () => {
     expect(updateMany).not.toHaveBeenCalled();
   });
 
+  it('does not reclaim an attachment-failed message after an AgentRun is linked', async () => {
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'message-attachment-linked', status: 'attachment_failed', metadata: null, createdAt: new Date(),
+      agentRunId: 'run-linked', body: input.body,
+      conversation: { channel: 'email', ownerUserId: null },
+    });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      communicationConversation: {
+        upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      communicationMessage: { create, findUnique, updateMany },
+    } as unknown as PrismaClient;
+
+    await expect(claimInboundCommunication(prisma, { ...input, channel: 'email' }))
+      .resolves.toMatchObject({
+        claimed: false,
+        existing: { messageId: 'message-attachment-linked', status: 'attachment_failed', agentRunId: 'run-linked' },
+      });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it('does not reclaim a fresh processing claim while another worker may own it', async () => {
     const create = vi.fn().mockRejectedValue({ code: 'P2002' });
     const findUnique = vi.fn().mockResolvedValue({
