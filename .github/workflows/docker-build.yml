@@ -189,7 +189,7 @@ jobs:
           RYANAI_MCP_ENABLED_TOOLS=platform_health
           MCPJUNGLE_DB_PASSWORD=ci_only_mcpjungle_db_password_1234567890
           MCP_PROXY_DELEGATION_TOKEN=ci_only_bootstrap_placeholder
-          MCPJUNGLE_IMAGE_TAG=0.4.6
+          MCPJUNGLE_IMAGE_TAG=0.4.7
           EOF
           # Docker Compose reads .env itself, but the shell does not. The MCPJungle
           # CLI flags below expand shell variables, so explicitly import this
@@ -240,6 +240,24 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+          # Prove the proxy-to-MCP authentication path independently before MCPJungle
+          # registration. This isolates proxy/JWT/Host failures from CLI OAuth fallback.
+          probe_body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ryanai-proxy-preflight","version":"1.0.0"}}}'
+          probe_status="$(curl --silent --show-error --max-time 15 \
+            --output /tmp/ryanai-mcp-proxy-preflight.json --write-out '%{http_code}' \
+            --request POST http://127.0.0.1:8080/mcp \
+            --header 'content-type: application/json' \
+            --header 'accept: application/json, text/event-stream' \
+            --header 'mcp-protocol-version: 2025-03-26' \
+            --data "$probe_body" || true)"
+          if [[ "$probe_status" != "200" ]]; then
+            echo "MCP proxy delegated-auth preflight failed: HTTP $probe_status"
+            cat /tmp/ryanai-mcp-proxy-preflight.json 2>/dev/null || true
+            docker compose --profile mcp-gateway logs --no-color --tail=120 mcp-proxy mcp-server || true
+            exit 1
+          fi
+          echo "PASS: proxy forwarded a valid delegated identity to the MCP server (HTTP 200)"
+          docker compose exec -T mcpjungle /mcpjungle --version
           # Initialize the disposable Enterprise registry; its admin token stays inside the container.
           docker compose exec -T mcpjungle /mcpjungle --registry http://127.0.0.1:8080 init-server
           # Register only RyanAI's harmless health tool, using a CI-only upstream token.
