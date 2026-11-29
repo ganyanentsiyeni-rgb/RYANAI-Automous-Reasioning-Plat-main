@@ -45,6 +45,7 @@ Apply only in a disposable/local Supabase project first, in this exact order:
 8. `20261105193000_attachment_signed_upload_reservations.sql` — validates final signed-upload metadata and enqueues scans after INSERT or UPDATE.
 9. `20261129120000_finalize_exhausted_attachment_scans.sql`, `20261129130000_coordinate_attachment_cleanup_leases.sql`, and `20261129140000_quarantine_purge_leases.sql` — terminal recovery and coordinated cleanup leases.
 10. `20261129150000_immutable_attachment_object_generations.sql` — preserves scan history and fences replacement against active cleanup.
+11. `20261129160000_comms_attachment_identity_audit.sql` — enforces unique inbound provider-media identity and audits metadata deletion. Keep this Supabase migration paired with `prisma/migrations/20261129160000_comms_attachment_identity_audit/migration.sql` and the Prisma schema index.
 
 The scanner and orphan cleanup workers remain opt-in. Do not enable either worker merely because migrations are present. Malware scanning requires a private ClamAV daemon and server-only Supabase service-role credentials. Orphan cleanup independently requires server-only Supabase service-role credentials.
 
@@ -56,6 +57,7 @@ Use two distinct Supabase Auth users (A and B), separate conversations, and mess
 - As B, attempt to list, download, create a signed read URL, upload with upsert to A's path, update, and remove A's object. Every operation must be denied.
 - As A, verify legitimate listing/download and signed URL access after the scan is clean.
 - Verify pending, scanning, infected, and failed objects cannot be read or signed for reading.
+- Verify duplicate concurrent inbound provider-media webhooks resolve to one owner/source/media reservation and cannot bind that media ID to a different message; verify metadata deletion emits an audit event.
 - Verify a signed-upload reservation can finalize before a scan row exists; then verify a scanned path cannot be reused by INSERT, an existing infected/purged path cannot be updated, path renames are rejected, and an active orphan/quarantine cleanup lease blocks replacement.
 - Verify invalid owner/conversation/message path IDs and a message from another conversation are rejected; confirm unrelated buckets are unaffected.
 - Verify per-file, per-message, per-account and hourly quotas, including concurrent uploads and actual Storage metadata size accounting.
