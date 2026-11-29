@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type OrphanCandidate = { id: number; bucket_id: string; object_name: string; lease_token: string };
 
@@ -35,7 +36,7 @@ export function orphanCleanupCutoff(now: Date, graceDays: number): string {
  * The grace period protects uploads that have not yet been attached to a message.
  */
 export function startAttachmentOrphanCleanup(): () => void {
-  const supabase = createClient(required('SUPABASE_URL'), required('SUPABASE_SERVICE_ROLE_KEY'), {
+  const supabase = createClient(required('SUPABASE_URL'), requireSupabaseAdminKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const graceDays = boundedInteger('ATTACHMENT_ORPHAN_GRACE_DAYS', DEFAULT_GRACE_DAYS, 1, 90);
