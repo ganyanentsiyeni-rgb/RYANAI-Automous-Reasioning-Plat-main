@@ -58,7 +58,7 @@ describe('communications history API', () => {
     expect(body.status).toBe('history');
     expect(body.conversations[0].messages.map((message: { id: string }) => message.id)).toEqual(['message-1', 'message-2']);
     expect(prisma.communicationConversation.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      take: 10, orderBy: { updatedAt: 'desc' },
+      take: 10, orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
     }));
   });
 

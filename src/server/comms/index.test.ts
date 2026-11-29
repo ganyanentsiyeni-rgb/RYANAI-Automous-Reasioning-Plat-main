@@ -65,7 +65,7 @@ beforeEach(() => {
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
   prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
   prismaMock.communicationConversation.findMany.mockResolvedValue([]);
-  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 0 });
+  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationConversation.findFirst.mockResolvedValue({ id: 'conversation-1', messages: [{ direction: 'inbound', body: 'Please confirm the delivery window.', status: 'received', createdAt: new Date('2026-11-05T10:00:00.000Z') }] });
   prismaMock.$executeRawUnsafe.mockResolvedValue(1);
   prismaMock.$queryRawUnsafe.mockResolvedValue([]);

@@ -11,7 +11,10 @@ const { invoke, enqueueInboundCommunicationRun, waitForInboundCommunicationRun, 
   enqueueInboundCommunicationRun: vi.fn(),
   waitForInboundCommunicationRun: vi.fn(),
   prismaMock: {
-    communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }) },
+    communicationConversation: {
+      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     communicationMessage: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -66,6 +69,7 @@ beforeEach(() => {
   vi.stubEnv('COMMUNICATIONS_ENABLED', 'true');
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
   prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
+  prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationMessage.findUnique.mockResolvedValue(null);
   prismaMock.communicationMessage.upsert.mockResolvedValue({});
   prismaMock.communicationMessage.update.mockResolvedValue({});
