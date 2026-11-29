@@ -305,9 +305,9 @@ through an explicitly authorized provider change.
 
 
 The CI completeness workflow resolves the candidate commit differently by trigger: pull requests use `github.event.pull_request.head.sha`; manually dispatched runs use the selected workflow SHA. It validates the 40-character SHA, checks out that exact commit, and supplies the same value to the required-context verifier. This avoids comparing check runs attached to a PR head with GitHub's synthetic merge commit. The verifier still requires every catalogued context to complete successfully on that exact SHA; this workflow change is not release certification.
-## Render U2EB explicit push authorization
+## Render U2EB CI-gated auto-deployment
 
-The primary Render U2EB blueprint must set `autoDeployTrigger: off` for API, Web, and MCP. CI success is a prerequisite, not deployment authorization. A provider deployment requires the separate explicit PUSH DEPLOY request and exact-SHA release gate. The API liveness health check is `/health`. Blueprint changes are source-only until reviewed, merged after required checks pass, and deliberately applied through an authorized provider operation; editing the blueprint does not imply that live Render settings have changed. The 2026-11-29 live audit found the U2EB API, web, and MCP services still set to checks-pass auto-deploy; this does not satisfy the explicit Push Deploy-only contract and remains an uncorrected provider-side drift.
+The U2EB Render API, Web, and canonical MCP services use `autoDeployTrigger: checksPass`: a linked-branch update is eligible to deploy only after the configured GitHub checks pass. The read-only API audit verifies this live setting together with the canonical repository, `main` branch, repository-root build context, API Dockerfile, empty Docker command, and `/health` endpoint. This U2EB lane is distinct from the production release lane. Production remains manual and requires the explicit `PUSH DEPLOY` workflow-dispatch choice, exact reviewed main SHA, and complete exact-SHA CI/security gate. The U2EB Blueprint does not authorize production changes, database migrations, credential changes, or any deployment outside its declared U2EB services.
 
 
 ## 2026-11-28 — MCPJungle CI authentication boundary

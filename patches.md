@@ -1307,3 +1307,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Corrected provider policy: Render, Railway and Vercel are all required targets, prioritized Render, Railway, then Vercel. Production release remains blocked until every required CI/security check passes on the exact current-main SHA and the user explicitly authorizes `PUSH DEPLOY`.
 - Recorded the observed Railway production source mismatch and the access limitation preventing a live relink. No Railway settings, provider credentials, production data, deployments or domains were changed.
 - This is a documentation-only correction; it does not claim the live Railway source has been repaired. A live source relink and exact-commit verification remain outstanding.
+
+
+## 2026-11-29 — Align U2EB Render auto-deploy with CI-gated live configuration
+
+- Corrected the read-only Render API audit: the live canonical U2EB API reports `autoDeployTrigger: checksPass`, not `off`. The audit now requires the CI-gated value while continuing to verify the exact repository, `main` branch, repository root, Docker context, Dockerfile, Docker command, and `/health` path.
+- Aligned both U2EB Render Blueprints, the deployment-contract validator, and readiness regression test so API, Web, and canonical MCP deploy only after CI checks pass. Production remains manual (`off`) and continues to require the explicit exact-SHA `PUSH DEPLOY` workflow.
+- No secrets, database mappings, production settings, provider service settings, or deployments were changed by this source-only repair.

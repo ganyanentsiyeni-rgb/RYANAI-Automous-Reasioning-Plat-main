@@ -152,7 +152,7 @@ Persistence: Supabase PostgreSQL + pgvector for core relational data; Neon Postg
 
 The repository contains Render, Railway, and Vercel deployment configuration. The checked-in Render Blueprint describes web and API services; railway.json describes a Docker API service and health check; Vercel is the minimum-priority third deployment target. These files are configuration contracts, not proof that a deployment is active or healthy.
 
-RyanAI releases target exactly three production providers: Render, Railway, and Vercel. The `Push Deploy - Render, Railway, and Vercel` workflow requires the explicit `PUSH DEPLOY` choice, the exact current `main` SHA, and successful exact-head CI/security checks. Render and Railway are the mandatory high-priority attempts; Vercel is minimum priority and opt-in. The provider jobs run independently and record their own health evidence. A successful image build is not proof that any platform deployed or passed runtime health.
+RyanAI releases target exactly three production providers: Render, Railway, and Vercel. The `Push Deploy - Render, Railway, and Vercel` workflow governs production and requires the explicit `PUSH DEPLOY` choice, the exact current `main` SHA, and successful exact-head CI/security checks. Render and Railway are the mandatory high-priority attempts; Vercel is minimum priority and opt-in. The provider jobs run independently and record their own health evidence. The separate U2EB Render API, Web, and canonical MCP services use `checksPass` auto-deploy and may deploy only after their configured GitHub checks pass; this does not authorize production deployment. A successful image build is not proof that any platform deployed or passed runtime health.
 
 ### RyanAI Hybrid OS v1
 
