@@ -6,6 +6,7 @@ function prismaMock(create: ReturnType<typeof vi.fn>, findUnique = vi.fn()) {
   return {
     communicationConversation: {
       upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     communicationMessage: { create, findUnique, updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
   } as unknown as PrismaClient;
@@ -25,6 +26,9 @@ describe('claimInboundCommunication', () => {
     const prisma = prismaMock(create);
 
     await expect(claimInboundCommunication(prisma, input)).resolves.toEqual({ claimed: true, messageId: 'message-1' });
+    expect(prisma.communicationConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: { updatedAt: expect.any(Date) },
+    }));
     expect(create).toHaveBeenCalledWith({
       data: {
         conversationId: 'conversation-1',
@@ -35,6 +39,18 @@ describe('claimInboundCommunication', () => {
       },
       select: { id: true },
     });
+  });
+
+  it('does not transfer a conversation already assigned to another owner', async () => {
+    const create = vi.fn();
+    const prisma = prismaMock(create);
+    vi.mocked(prisma.communicationConversation.updateMany).mockResolvedValueOnce({ count: 0 } as never);
+
+    await expect(claimInboundCommunication(prisma, {
+      ...input,
+      ownerUserId: 'owner-new',
+    })).rejects.toThrow('already assigned to a different owner');
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('returns the existing event after a concurrent or retried provider delivery', async () => {
@@ -64,10 +80,14 @@ describe('claimInboundCommunication', () => {
     const create = vi.fn().mockRejectedValue({ code: 'P2002' });
     const findUnique = vi.fn().mockResolvedValue({
       id: 'message-stale', status: 'processing', metadata: null, createdAt: stale, agentRunId: null,
+      body: input.body, conversation: { channel: 'whatsapp', ownerUserId: null },
     });
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const prisma = {
-      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }) },
+      communicationConversation: {
+        upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       communicationMessage: { create, findUnique, updateMany },
     } as unknown as PrismaClient;
 
@@ -78,6 +98,54 @@ describe('claimInboundCommunication', () => {
     }));
   });
 
+  it('does not reclaim an old processing message once its durable AgentRun is linked', async () => {
+    const stale = new Date(Date.now() - 6 * 60 * 1000);
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'message-linked', status: 'processing', metadata: null, createdAt: stale,
+      agentRunId: 'run-active', body: input.body,
+      conversation: { channel: 'whatsapp', ownerUserId: null },
+    });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      communicationConversation: {
+        upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      communicationMessage: { create, findUnique, updateMany },
+    } as unknown as PrismaClient;
+
+    await expect(claimInboundCommunication(prisma, input)).resolves.toMatchObject({
+      claimed: false,
+      existing: { messageId: 'message-linked', status: 'processing', agentRunId: 'run-active' },
+    });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not reclaim an attachment-failed message after an AgentRun is linked', async () => {
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'message-attachment-linked', status: 'attachment_failed', metadata: null, createdAt: new Date(),
+      agentRunId: 'run-linked', body: input.body,
+      conversation: { channel: 'email', ownerUserId: null },
+    });
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      communicationConversation: {
+        upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+      communicationMessage: { create, findUnique, updateMany },
+    } as unknown as PrismaClient;
+
+    await expect(claimInboundCommunication(prisma, { ...input, channel: 'email' }))
+      .resolves.toMatchObject({
+        claimed: false,
+        existing: { messageId: 'message-attachment-linked', status: 'attachment_failed', agentRunId: 'run-linked' },
+      });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
   it('does not reclaim a fresh processing claim while another worker may own it', async () => {
     const create = vi.fn().mockRejectedValue({ code: 'P2002' });
     const findUnique = vi.fn().mockResolvedValue({
@@ -86,7 +154,10 @@ describe('claimInboundCommunication', () => {
     });
     const updateMany = vi.fn().mockResolvedValue({ count: 0 });
     const prisma = {
-      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }) },
+      communicationConversation: {
+        upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
       communicationMessage: { create, findUnique, updateMany },
     } as unknown as PrismaClient;
 
@@ -94,6 +165,40 @@ describe('claimInboundCommunication', () => {
       claimed: false, existing: { messageId: 'message-fresh', status: 'processing', metadata: null, agentRunId: null, body: 'Hello RyanAI', channel: 'whatsapp', ownerUserId: null },
     });
     expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects a provider event ID already bound to a different owner', async () => {
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'message-other-owner',
+      status: 'replied',
+      metadata: { reply: 'Private response' },
+      agentRunId: 'run-other-owner',
+      body: input.body,
+      conversation: { channel: 'whatsapp', ownerUserId: 'owner-original' },
+    });
+    const prisma = prismaMock(create, findUnique);
+
+    await expect(claimInboundCommunication(prisma, {
+      ...input,
+      ownerUserId: 'owner-attacker',
+    })).rejects.toThrow('already bound to a different owner, channel, or message');
+  });
+
+  it('rejects a provider event ID reused with different inbound content', async () => {
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'message-existing',
+      status: 'replied',
+      metadata: null,
+      agentRunId: 'run-existing',
+      body: 'Original content',
+      conversation: { channel: 'whatsapp', ownerUserId: null },
+    });
+    const prisma = prismaMock(create, findUnique);
+
+    await expect(claimInboundCommunication(prisma, input))
+      .rejects.toThrow('already bound to a different owner, channel, or message');
   });
 
   it('does not disguise database failures as duplicate deliveries', async () => {

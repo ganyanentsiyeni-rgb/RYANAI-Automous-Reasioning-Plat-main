@@ -31,7 +31,9 @@ export async function recordCommunication(
       externalAddress: input.externalAddress,
       ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}),
     },
-    update: { updatedAt: new Date(), ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
+    // Never transfer an existing channel/address conversation to a new owner
+    // as a side effect of an inbound webhook.
+    update: { updatedAt: new Date() },
     select: { id: true },
   });
 
@@ -109,7 +111,7 @@ export async function beginOutboundCommunication(
   const conversation = await prisma.communicationConversation.upsert({
     where: { channel_externalAddress: { channel: input.channel, externalAddress: input.externalAddress } },
     create: { channel: input.channel, externalAddress: input.externalAddress, ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
-    update: { updatedAt: new Date(), ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
+    // Do not mutate ownership during the conversation lookup. Ownership is claimed\n    // only by the conditional update below, which fences already-owned rows.\n    update: { updatedAt: new Date() },
     select: { id: true },
   });
   try {
@@ -250,6 +252,21 @@ export async function claimInboundCommunication(
     select: { id: true },
   });
 
+  if (input.ownerUserId) {
+    // Claim an unowned legacy conversation once, but never transfer a
+    // conversation already assigned to a different owner.
+    const ownership = await prisma.communicationConversation.updateMany({
+      where: {
+        id: conversation.id,
+        OR: [{ ownerUserId: null }, { ownerUserId: input.ownerUserId }],
+      },
+      data: { ownerUserId: input.ownerUserId },
+    });
+    if (ownership.count !== 1) {
+      throw new Error('Inbound conversation is already assigned to a different owner.');
+    }
+  }
+
   try {
     const created = await prisma.communicationMessage.create({
       data: {
@@ -275,10 +292,21 @@ export async function claimInboundCommunication(
     });
     if (!existing) throw error;
 
+    // Provider IDs are globally unique in the message table. A collision must
+    // never be treated as a replay across owners, channels, or different content.
+    const existingOwnerId = existing.conversation?.ownerUserId ?? null;
+    const requestedOwnerId = input.ownerUserId ?? null;
+    if (existing.conversation?.channel !== input.channel
+      || existingOwnerId !== requestedOwnerId
+      || existing.body !== input.body) {
+      throw new Error('Inbound provider event ID is already bound to a different owner, channel, or message.');
+    }
+
     // A process can die after claiming a webhook but before completing it.
     // Permit a provider retry to reclaim only an expired processing lease.
     // The conditional update is atomic, so concurrent retries still have one winner.
     const leaseExpired = existing.status === 'processing'
+      && !existing.agentRunId
       && existing.createdAt instanceof Date
       && Date.now() - existing.createdAt.getTime() >= INBOUND_PROCESSING_LEASE_MS;
     const attachmentRetryable = existing.status === 'attachment_failed';
@@ -287,6 +315,7 @@ export async function claimInboundCommunication(
         where: {
           id: existing.id,
           status: existing.status,
+          agentRunId: null,
           ...(leaseExpired ? { createdAt: { lte: new Date(Date.now() - INBOUND_PROCESSING_LEASE_MS) } } : {}),
         },
         data: {
