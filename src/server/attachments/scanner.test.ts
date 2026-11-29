@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { finalizeExhaustedAttachmentScans, purgeExpiredQuarantinedAttachments, quarantinePurgeCutoff, scanWithClamAv } from './scanner';
 
+const attachmentGenerationMigration = readFileSync(
+  new URL('../../../supabase/migrations/20261129150000_immutable_attachment_object_generations.sql', import.meta.url),
+  'utf8',
+);
+
 const quarantinePurgeMigration = readFileSync(
   new URL('../../../supabase/migrations/20261129140000_quarantine_purge_leases.sql', import.meta.url),
   'utf8',
@@ -43,6 +48,24 @@ async function withClamAvReply(reply: string, run: (port: number, received: Buff
   }
 }
 
+
+describe('attachment object generation immutability', () => {
+  it('guards both private buckets and preserves tombstoned scan paths', () => {
+    expect(attachmentGenerationMigration).toContain("'ryanai-attachments', 'ryanai-comms-attachments'");
+    expect(attachmentGenerationMigration).toContain('BEFORE INSERT OR UPDATE ON storage.objects');
+    expect(attachmentGenerationMigration).toContain('FOR UPDATE');
+    expect(attachmentGenerationMigration).toContain('An infected or purged attachment generation cannot be replaced');
+    expect(attachmentGenerationMigration).toContain('An attachment under cleanup lease cannot be replaced');
+    expect(attachmentGenerationMigration).toContain('Attachment path has prior scan history; allocate a new object path');
+    expect(attachmentGenerationMigration).toContain('OLD.name <> NEW.name');
+    expect(attachmentGenerationMigration).not.toMatch(/DELETE\\s+FROM\\s+public\\.ryanai_attachment_scans/i);
+  });
+
+  it('allows Storage to finalize a signed-upload reservation before a scan row exists', () => {
+    expect(attachmentGenerationMigration).toContain('Storage signed-upload reservations may be finalized by an UPDATE before a');
+    expect(attachmentGenerationMigration).toContain('IF FOUND THEN');
+  });
+});
 
 describe('exhausted attachment scan recovery', () => {
   it('runs terminal recovery before queue claims and returns the finalized row count', async () => {
