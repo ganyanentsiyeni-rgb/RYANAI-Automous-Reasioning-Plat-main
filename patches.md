@@ -1249,3 +1249,13 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Follow-up audit found the staging `documents` store was declared as optional MongoDB Atlas, but the production environment block omitted it. Because `assertDatabaseManifestContract('production')` requires the store, the manifest test would fail before runtime integration could be assessed.
 - Added the same optional `MONGODB_URI` document-store declaration to production. This restores staging/production manifest symmetry; it does not create an Atlas connection or imply the service is live.
 - Regression assertions already check both environments' document-store optionality. Test execution remains pending.
+
+
+## 2026-11-29 — Repair exact-main CI failures from completed workflow logs
+
+- Retrieved completed GitHub Actions job logs for main SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d`. CI and frontend lint both failed on a duplicated malformed JavaScript assertion in `scripts/audit-prisma-structural-contract.mjs`, a migration contract test using `await` in a non-async callback, and a no-useless-assignment in attachment quarantine purge handling.
+- Removed the duplicated malformed assertion, made the migration-source test callback async, and refactored purge error capture to a single immutable result while preserving the Storage retry/finalization behavior.
+- The focused attachment-security job also showed its lease-token count assertion was stale after quarantine purge began passing a third per-claim token. Updated the expected call count from two to three.
+- API regression logs showed the production `documents` store was missing in the manifest, causing database contract failures and cascading 503 responses. Added the production Atlas declaration in the prior commit. The same API run exposed a stale Operator Console loading-copy assertion; updated it to match the current `Loading tasks…` UI.
+- Added `npm run test:database-config` to the full `validate` script and a dedicated staging/production manifest-contract step to the database workflow, so this manifest contract is exercised in CI rather than remaining a dormant test.
+- These changes are on the follow-up branch after PR #1128's merge; no fresh workflow batch has yet validated them. Tests are not claimed as passed. No production migration, provider change, merge, or deployment occurred.
