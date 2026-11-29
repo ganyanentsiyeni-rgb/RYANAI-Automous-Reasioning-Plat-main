@@ -111,6 +111,8 @@ export async function beginOutboundCommunication(
   const conversation = await prisma.communicationConversation.upsert({
     where: { channel_externalAddress: { channel: input.channel, externalAddress: input.externalAddress } },
     create: { channel: input.channel, externalAddress: input.externalAddress, ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
+    // Do not mutate ownership during the conversation lookup. Ownership is claimed
+    // only by the conditional update below, which fences already-owned rows.
     // Do not mutate ownership during the conversation lookup.
     // Ownership is claimed only by the conditional update below, which fences already-owned rows.
     update: { updatedAt: new Date() },
@@ -250,7 +252,8 @@ export async function claimInboundCommunication(
       externalAddress: input.externalAddress,
       ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}),
     },
-    update: { updatedAt: new Date(), ...(input.ownerUserId ? { ownerUserId: input.ownerUserId } : {}) },
+    // Ownership is claimed below with a conditional update; never transfer it in upsert.
+    update: { updatedAt: new Date() },
     select: { id: true },
   });
 
@@ -311,7 +314,7 @@ export async function claimInboundCommunication(
       && !existing.agentRunId
       && existing.createdAt instanceof Date
       && Date.now() - existing.createdAt.getTime() >= INBOUND_PROCESSING_LEASE_MS;
-    const attachmentRetryable = existing.status === 'attachment_failed';
+    const attachmentRetryable = existing.status === 'attachment_failed' && !existing.agentRunId;
     if (leaseExpired || attachmentRetryable) {
       const reclaimed = await prisma.communicationMessage.updateMany({
         where: {
