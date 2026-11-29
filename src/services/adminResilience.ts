@@ -80,7 +80,6 @@ async function storageRequest(baseUrl: string, key: string, pathName: string, in
     ...init,
     headers: {
       apikey: key,
-      Authorization: 'Bearer ' + key,
       ...(init.headers || {}),
     },
     signal: AbortSignal.timeout(120_000),
