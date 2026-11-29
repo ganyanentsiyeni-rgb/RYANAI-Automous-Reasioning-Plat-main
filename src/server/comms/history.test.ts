@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
-import { claimInboundCommunication, beginOutboundCommunication, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError } from './history.js';
+import { claimInboundCommunication, recordCommunication, beginOutboundCommunication, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError } from './history.js';
 
 function prismaMock(create: ReturnType<typeof vi.fn>, findUnique = vi.fn()) {
   return {
@@ -315,5 +315,48 @@ describe('outbound communication idempotency', () => {
       where: { id: 'message-1' },
       data: { status: 'dispatch_unknown' },
     });
+  });
+});
+
+
+describe('recordCommunication idempotent reply history', () => {
+  it('preserves the first persisted body when concurrent finalizers upsert the same provider identity', async () => {
+    const conversationUpsert = vi.fn().mockResolvedValue({ id: 'conversation-in-app' });
+    const messageUpsert = vi.fn().mockResolvedValue({ id: 'reply-existing' });
+    const prisma = {
+      communicationConversation: { upsert: conversationUpsert },
+      communicationMessage: { upsert: messageUpsert },
+    } as unknown as PrismaClient;
+
+    await recordCommunication(prisma, {
+      channel: 'in_app',
+      externalAddress: 'owner:owner-1',
+      ownerUserId: 'owner-1',
+      direction: 'outbound',
+      body: 'First finalized answer',
+      providerMessageId: 'inapp-reply:message-1',
+      status: 'response_generated',
+      metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+    });
+    await recordCommunication(prisma, {
+      channel: 'in_app',
+      externalAddress: 'owner:owner-1',
+      ownerUserId: 'owner-1',
+      direction: 'outbound',
+      body: 'A concurrent alternate answer',
+      providerMessageId: 'inapp-reply:message-1',
+      status: 'response_generated',
+      metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+    });
+
+    expect(messageUpsert).toHaveBeenCalledTimes(2);
+    expect(messageUpsert).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      create: expect.objectContaining({ body: 'First finalized answer' }),
+    }));
+    expect(messageUpsert).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      where: { providerMessageId: 'inapp-reply:message-1' },
+      update: expect.not.objectContaining({ body: expect.anything() }),
+    }));
+    expect(messageUpsert.mock.calls[1][0].update).not.toHaveProperty('body');
   });
 });
