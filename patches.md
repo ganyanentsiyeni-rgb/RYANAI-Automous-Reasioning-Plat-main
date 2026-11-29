@@ -1,3 +1,12 @@
+## 2026-11-29 — Detached Comms object cleanup and scanner deletion repair
+
+- Found that Comms orphan cleanup only considered a missing parent message. If attachment metadata was deleted while the message remained, a scan-recorded Storage object could be left behind indefinitely.
+- Added a forward-only leased claim migration: Comms objects are now eligible when either their parent message is gone or the exact owner/message/object metadata reservation is absent. It retains scan-row locking, mutual exclusion with scanner leases, bounded batches, retry limits, and service-role-only execution.
+- Paired the Supabase function migration with the Prisma migration and updated the storage/orphan cleanup operational guides.
+- During the worker review, found a duplicate removeError declaration and duplicate Storage removal attempt in quarantine purge. Removed the first redundant block so each claimed object is removed once and the existing per-object failure/finalization path remains authoritative.
+- Added regression assertions for detached Comms object eligibility. Existing quarantine purge tests already assert one removal per claimed object.
+- Validation status: tests authored but not executed; migrations authored but not applied. No Storage objects, scan rows, production database, provider dispatch, credentials, merge, or deployment changed. Exact-SHA CI/security checks remain unconfirmed.
+
 ## 2026-11-29 — Comms attachment metadata idempotency and audit
 
 - Audited Comms reservation, inbound Twilio/Resend persistence, Storage upload, scan-state lookup, signed download, and metadata deletion paths.
