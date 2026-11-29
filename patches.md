@@ -1064,3 +1064,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - `recordCommunication` already uses a unique provider identity and its upsert update deliberately omits `body`; the first persisted reply body therefore remains authoritative while retries can refresh status/metadata.
 - Added a focused history-layer regression that simulates two finalizers proposing different answer bodies and asserts the second upsert cannot replace the first.
 - No production source change was needed; this was a test-coverage gap. Regression authored but not executed here.
+
+
+## 2026-11-29 — In-app Comms polling endpoint coverage
+
+- Audited the authenticated GET /api/comms/chat/:messageId polling route used by the Communications Center.
+- Added route-level regression coverage for the completed AgentRun path: owner-scoped lookup, bounded one-second wait, deterministic persisted reply retrieval, and inbound status finalization.
+- Added a pending-run regression asserting the endpoint returns HTTP 202 with the linked run and does not fabricate or persist a reply before completion.
+- The UI's background poll and the send flow can overlap briefly, but backend finalization is protected by the deterministic reply identity and first-write body behavior; no production code change was justified by this audit.
+- Regression tests are authored but not executed in this environment. No database migration, provider dispatch, credentials, production data, merge, or deployment changed.
