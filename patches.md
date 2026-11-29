@@ -1375,3 +1375,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - A staging-only, staged (not live) source correction to canonical `main` was attempted under the previously authorized staging-only scope. Railway rejected the request with `account suspended`; no source change was staged or applied. No volume, environment, production source, credential, or deployment was changed. The shared PostgreSQL volume is a data-isolation risk and must not be detached, remounted, or altered without a separately reviewed migration/backup plan.
 - Vercel's runtime diagnostics could not be queried because the connected-account operation rejected the team link; four GitHub commit-status contexts continue to report deployment rate limiting. No Vercel deployment was attempted.
 - This audit is diagnostic evidence only. It does not establish a live healthy runtime. Required next gates are: resolve Render free-plan build-minute exhaustion without a paid upgrade, restore Railway account access and review database-volume isolation before any staging source apply, restore authorized Vercel team diagnostics/access, then complete exact-SHA CI/security and explicit Push Deploy authorization before deployment.
+
+
+## 2026-11-29 — PA delegation UI refresh lifecycle safety
+
+- Made PA Agent handoff history refreshes abortable and sequence-guarded. Unmount cancels the active request; a late response from an older refresh cannot overwrite newer confirmed delegation state.
+- Added component regression coverage for unmount cancellation and out-of-order refresh responses.
+- This is a frontend request-lifecycle repair only. Server-side owner scope, Gen-X approval policy, deployment gates, outbound Comms, and provider behavior are unchanged. Exact-head CI and security verification remain pending.
