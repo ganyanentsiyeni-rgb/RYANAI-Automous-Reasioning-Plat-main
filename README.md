@@ -4,7 +4,7 @@
 
 > This addendum is the current operational correction to older historical notes below. Where a dated historical paragraph conflicts with this baseline, use the newer exact-commit evidence and the owning workflow/runbook.
 
-- **Verified repository main at audit checkpoint:** `d7bf7758b27ee54449663f8e8e20ec723e4f3ddb`. On this documentation-only commit, 15 of 19 required release contexts were successful, two CI jobs were still running, and two contexts had no run. The missing SBOM context was traced to `paths-ignore` excluding documentation-only changes; a focused repair is on branch `fix/ci-sbom-required-context-path-filter`. The Render read-only audit is gated behind completion of integration jobs. This is not a claim that CI or deployment is green.
+- **Verified repository main at audit checkpoint (29 November 2026):** `92d4eec4564bcb950f6679e48b281f638db11ed2`. Its Actions check-run batch reports 40 successful and 4 skipped, with no failed or active check-runs; four separate Vercel commit-status contexts report deployment-rate-limit failures. Skipped checks are not passes, and the combined release gate is not green. Provider deployment and runtime health for this SHA remain unverified.
 - **Comms execution model:** inbound admission is durable and idempotent; a crash while an operation is `in_flight` must recover through an explicit uncertain/provider-reconciled path. AgentRun execution state is distinct from append-only provider delivery receipts. A callback may update dispatch/delivery projections but must not rewrite the AgentRun or message execution state as if delivery were execution.
 - **Comms schema:** PR #652 removed duplicate legacy Comms Prisma model declarations and reconciled relations against committed migration history. Migration ownership and replay order remain authoritative; do not use schema push or rewrite historical migrations as a shortcut.
 - **Deployment CI topology:** exact-head CI/security evidence covers UI, API, MCP, database, Docker images, and security. Production providers are **Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum, opt-in)**. MCP has separate build, authentication, and health gates; it is not a fourth deployment provider. A queued, skipped, cancelled, missing, or provider-blocked check is not a pass. A successful build is not proof of deployment. No auto-merge.
@@ -2378,3 +2378,9 @@ The disposable MCPJungle registry connects to RyanAI through the private Caddy p
 ## MCPJungle gateway verification
 
 The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.
+
+
+## Database runtime update — 29 November 2026
+
+- The approved Neon audiobook migration `20261105093000_initial_audiobook_store` has been applied to project `ancient-frost-85604914`, production `main`, after validation on a temporary branch. The four expected tables and the matching Prisma migration ledger entry/checksum were verified. No existing audiobook rows were modified.
+- MongoDB Atlas production and staging clusters are reachable through the administrative connector. PR #1152 proposes the optional Node driver lifecycle, ping-only health/readiness and graceful shutdown, with no collection/document writes. Its exact-head CI/security validation is pending; it is not yet merged or deployed, and application connectivity is not yet claimed.
