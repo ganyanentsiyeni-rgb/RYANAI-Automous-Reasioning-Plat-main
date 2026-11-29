@@ -1227,3 +1227,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Exact main merge SHA `ce7e06b422a791518a404e5104a01bc4ec1b5d2d` has 16 workflow runs, but the required application, database, Docker, MCP, and security jobs remain pending/queued and no job logs are available yet. No pass is claimed.
 - Additional CI/CD audit found a legacy manual `production-release.yml` path that couples database migrations with a generic rollout command, plus optional AWS/Azure staging workflows. These do not belong in the exact three-provider release path and need a controlled deprecation review; no workflow was deleted or disabled in this change.
 - Follow-up branch changes after PR #1128 are not yet merged to main. No deployment, production migration, provider mutation, or credentials change was performed.
+
+
+## 2026-11-29 — Render U2EB MCP hostname reconciliation
+
+- The live Render inventory contains an existing MCP service at `ryanai-mcp-u2eb-u2eb`, while both checked-in U2EB Blueprints and the deployment-contract validator expected the extra-suffixed `ryanai-mcp-u2eb-u2eb-u2eb` hostname. Updated `render.yaml`, `render.u2eb.yaml`, and the validator to use the canonical two-suffix service name and hostname consistently.
+- Removed stale `ryanai-web-authfix` and `ryanai-web` origins from the primary Render Blueprint allowlists; only the U2EB web origin remains.
+- This is source-control alignment only. No Render Blueprint was applied and no live service, environment variable, or deployment was changed. The existing live duplicate MCP services still require a separately approved cleanup/reconciliation.
