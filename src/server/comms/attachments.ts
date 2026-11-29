@@ -198,8 +198,23 @@ export async function storeTwilioMediaForCommunication(
 export async function getCommsAttachmentScanStates(storage:SupabaseClient,attachments:readonly {id:string;objectName:string}[]):Promise<Record<string,string>> {
   if(!attachments.length)return {};
   const {data,error}=await storage.from('ryanai_attachment_scans').select('object_name,status').eq('bucket_id',COMMS_ATTACHMENT_BUCKET).in('object_name',attachments.map(a=>a.objectName));
-  if(error)throw error;const rows=(data??[]) as Array<{object_name:string;status:string}>;const map=new Map(rows.map((x)=>[x.object_name,x.status]));
-  return Object.fromEntries(attachments.map(a=>[a.id,map.get(a.objectName)||'missing']));
+  if(error)throw error;
+  const rows=(data??[]) as Array<{object_name:string;status:string}>;
+  const scans=new Map(rows.map((x)=>[x.object_name,x.status]));
+  const unresolved=attachments.filter(a=>!scans.has(a.objectName));
+  const objectPresence=new Map<string,boolean>();
+  for(const attachment of unresolved){
+    const separator=attachment.objectName.lastIndexOf('/');
+    const folder=separator<0?'':attachment.objectName.slice(0,separator);
+    const filename=attachment.objectName.slice(separator+1);
+    const {data:objects,error:listError}=await storage.storage.from(COMMS_ATTACHMENT_BUCKET).list(folder,{limit:100,search:filename});
+    if(listError)throw listError;
+    objectPresence.set(attachment.objectName,(objects??[]).some(object=>object.name===filename));
+  }
+  return Object.fromEntries(attachments.map(a=>[
+    a.id,
+    scans.get(a.objectName) ?? (objectPresence.get(a.objectName) ? 'uploaded_pending_scan' : 'missing'),
+  ]));
 }
 export async function cleanCommsAttachmentUrls(prisma:PrismaClient,ownerUserId:string,ids:readonly string[],expiresIn=900):Promise<Map<string,string>> {
   const rows=await prisma.communicationAttachment.findMany({where:{id:{in:[...ids]},ownerUserId,bucketId:COMMS_ATTACHMENT_BUCKET},select:{id:true,objectName:true,message:{select:{conversation:{select:{ownerUserId:true}}}}}});

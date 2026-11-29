@@ -120,6 +120,7 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
                 -- Dispatch state is monotonic; a late failure callback must not
                 -- reverse a delivery already confirmed by an earlier receipt.
                 WHEN (
+                  SELECT state FROM public.outbound_comms_dispatch
                   SELECT state FROM public.outbound_comms_dispatches
                    WHERE provider_message_id = $1
                    LIMIT 1

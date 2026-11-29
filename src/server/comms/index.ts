@@ -112,11 +112,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
     const inbound = await fastify.prisma.communicationMessage.findUnique({
       where: { id: messageId },
-      select: { metadata: true, conversationId: true },
+      select: { conversationId: true },
     });
     if (!inbound) throw new Error('The persisted in-app message could not be found.');
-    const priorMetadata = inbound.metadata && typeof inbound.metadata === 'object' && !Array.isArray(inbound.metadata)
-      ? inbound.metadata as Record<string, unknown> : {};
     await recordCommunication(fastify.prisma, {
       channel: 'in_app',
       externalAddress: 'owner:' + ownerUserId,
@@ -133,7 +131,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     });
     await fastify.prisma.communicationMessage.update({
       where: { id: messageId },
-      data: { status: 'replied', metadata: { ...priorMetadata, agentRunId: runId, replyMessageId: replyMessage?.id ?? null } },
+      // AgentRun linkage and source metadata are already durable. Updating only the
+      // status avoids replacing JSON metadata read by a concurrent finalizer.
+      data: { status: 'replied' },
     });
     return replyMessage ? {
       conversationId: inbound.conversationId,
@@ -536,12 +536,12 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const ownerUserId = request.authUser.id;
     const conversations = await fastify.prisma.communicationConversation.findMany({
       where: { ownerUserId },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
       take: limit,
       select: {
         id: true, channel: true, externalAddress: true, updatedAt: true,
         messages: {
-          orderBy: { createdAt: 'desc' },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 30,
           select: {
             id: true, direction: true, body: true, status: true,

@@ -60,6 +60,7 @@ function messageStatusLabel(status: string) {
 
 export default function CommunicationsCenter({ userId, phoneLinkSettings }: { userId: string; phoneLinkSettings?: PhoneLinkSettings }) {
   const refreshRequestId = useRef(0);
+  const accountSessionId = useRef(0);
   const [status, setStatus] = useState<CommsStatus | null>(null);
   const [conversations, setConversations] = useState<CommsConversation[]>([]);
   const [activeId, setActiveId] = useState('');
@@ -95,6 +96,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
 
   /* eslint-disable react-hooks/set-state-in-effect -- account changes must clear private Comms content before rendering the next identity's inbox */
   useEffect(() => {
+    accountSessionId.current += 1;
     refreshRequestId.current += 1;
     setStatus(null);
     setConversations([]);
@@ -198,6 +200,8 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
 
   async function runConversationAssist(operation: 'summarize' | 'draft' | 'translate' | 'extract_tasks') {
     if (!active?.id || assistBusy) return;
+    const sessionId = accountSessionId.current;
+    const isCurrentSession = () => sessionId === accountSessionId.current;
     setAssistBusy(true);
     setAssistOutput('');
     setError('');
@@ -207,11 +211,12 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
         conversationId: active.id,
         language: operation === 'translate' ? 'en-ZA' : undefined,
       }, userId);
+      if (!isCurrentSession()) return;
       setAssistOutput(result.output);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Communications intelligence is unavailable.');
+      if (isCurrentSession()) setError(cause instanceof Error ? cause.message : 'Communications intelligence is unavailable.');
     } finally {
-      setAssistBusy(false);
+      if (isCurrentSession()) setAssistBusy(false);
     }
   }
 
@@ -225,6 +230,8 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
 
   async function dispatchReviewedMessage() {
     if (!reviewing || !message.trim() || sending) return;
+    const sessionId = accountSessionId.current;
+    const isCurrentSession = () => sessionId === accountSessionId.current;
     setSending(true);
     setError('');
     setNotice('');
@@ -232,9 +239,12 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       if (channel === 'in_app') {
         if (selectedFiles.length || attachmentIds.length) throw new Error('File attachments are not enabled for private in-app chat yet.');
         let outcome = await sendInAppCommsMessage({ message: message.trim(), idempotencyKey }, userId);
+        if (!isCurrentSession()) return;
         for (let attempt = 0; outcome.status === 'processing' && outcome.messageId && attempt < 20; attempt += 1) {
           await new Promise(resolve => window.setTimeout(resolve, 1500));
+          if (!isCurrentSession()) return;
           outcome = await getInAppCommsReply(outcome.messageId, userId);
+          if (!isCurrentSession()) return;
         }
         if (outcome.conversationId) setActiveId(outcome.conversationId);
         setNotice(outcome.status === 'replied'
@@ -274,17 +284,21 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
           ...(recipient.trim() ? { recipient: recipient.trim() } : {}),
           ...(channel === 'email' && subject.trim() ? { subject: subject.trim() } : {}),
         }, userId);
+        if (!isCurrentSession()) return;
         currentIds = prepared.attachments.map(item => item.id);
         setAttachmentIds(currentIds);
         const beforeUpload = await getCommsAttachmentStatuses(currentIds, userId);
+        if (!isCurrentSession()) return;
         const byId = new Map(beforeUpload.map(item => [item.id, item]));
         for (const [index, intent] of prepared.attachments.entries()) {
           if (byId.get(intent.id)?.status !== 'missing') continue;
           const file = selectedFiles[index];
           if (!file) throw new Error('The selected attachment list changed; please select the files again.');
           await uploadCommsAttachment(intent, file, userId);
+          if (!isCurrentSession()) return;
         }
         const states = await getCommsAttachmentStatuses(currentIds, userId);
+        if (!isCurrentSession()) return;
         setAttachmentStatuses(states);
         if (states.some(item => item.status === 'missing')) {
           throw new Error('One or more files are not uploaded yet. Retry to finish the secure upload.');
@@ -296,6 +310,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
         }
       } else if (currentIds.length) {
         const states = await getCommsAttachmentStatuses(currentIds, userId);
+        if (!isCurrentSession()) return;
         setAttachmentStatuses(states);
         if (states.some(item => item.status !== 'clean')) {
           setNotice(states.some(item => item.status === 'infected' || item.status === 'failed')
@@ -312,24 +327,30 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
         ...(channel === 'email' && subject.trim() ? { subject: subject.trim() } : {}),
         ...(currentIds.length ? { attachmentIds: currentIds } : {}),
       }, userId);
+      if (!isCurrentSession()) return;
       setApprovalId(approval.approvalId);
       setApprovalStatus('pending');
       setNotice(`Owner approval requested. From your verified WhatsApp number, reply exactly: APPROVE ${approval.approvalId} or REJECT ${approval.approvalId}. Then check the approval status here. No provider dispatch has occurred.`);
       setReviewing(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The message could not be sent.');
+      if (isCurrentSession()) setError(cause instanceof Error ? cause.message : 'The message could not be sent.');
     } finally {
-      setSending(false);
-      setReviewing(false);
+      if (isCurrentSession()) {
+        setSending(false);
+        setReviewing(false);
+      }
     }
   }
 
   async function checkApprovalStatus() {
     if (!approvalId || sending) return;
+    const sessionId = accountSessionId.current;
+    const isCurrentSession = () => sessionId === accountSessionId.current;
     setSending(true);
     setError('');
     try {
       const result = await getCommsApprovalStatus(approvalId, userId);
+      if (!isCurrentSession()) return;
       setApprovalStatus(result.status);
       setNotice(result.status === 'approved'
         ? 'Your verified Comms reply approved this exact message. Select Send approved message to dispatch it.'
@@ -339,14 +360,16 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
             ? 'Still awaiting your verified Comms reply. No provider dispatch has occurred.'
             : `Approval state: ${result.status}. This request is not ready to send.`);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Approval status could not be checked.');
+      if (isCurrentSession()) setError(cause instanceof Error ? cause.message : 'Approval status could not be checked.');
     } finally {
-      setSending(false);
+      if (isCurrentSession()) setSending(false);
     }
   }
 
   async function sendApprovedMessage() {
     if (channel === 'in_app' || !approvalId || approvalStatus !== 'approved' || sending) return;
+    const sessionId = accountSessionId.current;
+    const isCurrentSession = () => sessionId === accountSessionId.current;
     setSending(true);
     setError('');
     setNotice('');
@@ -360,6 +383,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
         ...(channel === 'email' && subject.trim() ? { subject: subject.trim() } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}),
       }, userId);
+      if (!isCurrentSession()) return;
       let phoneLinkQueued = 0;
       if (!result.replayed && phoneLinkSettings?.notifyComms !== false) {
         try {
@@ -369,11 +393,13 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
             body: `${result.channel} request accepted by provider (${result.status}). Delivery still requires a provider status callback.`,
             metadata: { channel: result.channel, status: result.status },
           }, userId);
+          if (!isCurrentSession()) return;
           phoneLinkQueued = bridge.queued;
         } catch {
           // The provider dispatch result remains authoritative.
         }
       }
+      if (!isCurrentSession()) return;
       setNotice((result.replayed
         ? `Duplicate submission suppressed. Existing request status: ${result.status}. No second provider request was sent.`
         : `${result.channel} request accepted by provider (${result.status}). Delivery requires a verified provider callback.`)
@@ -387,15 +413,18 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       startNewDraft();
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The approved message could not be sent.');
+      if (isCurrentSession()) setError(cause instanceof Error ? cause.message : 'The approved message could not be sent.');
     } finally {
-      setSending(false);
+      if (isCurrentSession()) setSending(false);
     }
   }
 
   async function downloadAttachment(attachment: CommsAttachment) {
+    const sessionId = accountSessionId.current;
+    const isCurrentSession = () => sessionId === accountSessionId.current;
     try {
       const url = await getCommsAttachmentDownloadUrl(attachment.id, userId);
+      if (!isCurrentSession()) return;
       const link = document.createElement('a');
       link.href = url;
       link.download = attachment.name;
@@ -404,7 +433,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       link.click();
       link.remove();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Attachment download is unavailable.');
+      if (isCurrentSession()) setError(cause instanceof Error ? cause.message : 'Attachment download is unavailable.');
     }
   }
 

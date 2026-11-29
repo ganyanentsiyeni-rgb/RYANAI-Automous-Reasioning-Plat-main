@@ -6,6 +6,10 @@ const migration = readFileSync(
   new URL('../../../supabase/migrations/20261031110000_attachment_orphan_cleanup.sql', import.meta.url),
   'utf8',
 );
+const coordinatedLeases = readFileSync(
+  new URL('../../../supabase/migrations/20261129130000_coordinate_attachment_cleanup_leases.sql', import.meta.url),
+  'utf8',
+);
 
 describe('attachment orphan cleanup policy', () => {
   it('uses the configured grace period to calculate a deterministic cutoff', () => {
@@ -33,6 +37,18 @@ describe('attachment orphan cleanup policy', () => {
     expect(migration).toContain('FOR UPDATE SKIP LOCKED');
     expect(migration).toContain('s.orphan_cleanup_attempts < 5');
     expect(migration).toContain('GRANT EXECUTE ON FUNCTION public.claim_ryanai_orphan_attachment_cleanup');
+  });
+
+  it('coordinates scanner and cleanup claims with expiring, token-fenced leases', () => {
+    expect(coordinatedLeases).toContain('orphan_cleanup_lease_token');
+    expect(coordinatedLeases).toContain('orphan_cleanup_lease_expires_at');
+    expect(coordinatedLeases).toContain("s.status = 'scanning' AND s.lease_expires_at > now()");
+    expect(coordinatedLeases).toContain('s.orphan_cleanup_lease_expires_at <= now()');
+    expect(coordinatedLeases).toContain('s.orphan_cleanup_lease_token = p_lease_token');
+    expect(coordinatedLeases).toContain("s.bucket_id = 'ryanai-comms-attachments'");
+    expect(coordinatedLeases).toContain("s.bucket_id = 'ryanai-attachments'");
+    expect(coordinatedLeases).toContain('DROP FUNCTION IF EXISTS public.claim_ryanai_orphan_attachment_cleanup');
+    expect(coordinatedLeases).toContain('GRANT EXECUTE ON FUNCTION public.finish_ryanai_orphan_attachment_cleanup_v1');
   });
 
   it('does not delete storage metadata directly', () => {

@@ -316,6 +316,14 @@ describe('Comms conversation ownership', () => {
     expect(body.conversations[0].messages[0]).toMatchObject({
       status: 'accepted', deliveryStatus: 'delivered', deliveryProviderStatus: 'delivered',
     });
+    expect(prismaMock.communicationConversation.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      select: expect.objectContaining({
+        messages: expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        }),
+      }),
+    }));
     expect(prismaMock.communicationConversation.updateMany).not.toHaveBeenCalled();
     expect(prismaMock.communicationMessage.updateMany).not.toHaveBeenCalled();
   });
@@ -437,6 +445,67 @@ describe('private RyanAI in-app Comms chat', () => {
     expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'inapp-reply:in-app-message-1' },
     }));
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'in-app-message-1' },
+      data: { status: 'replied' },
+    });
+  });
+
+  it('replays a completed in-app AgentRun without enqueueing another run or creating another logical reply', async () => {
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique
+      .mockResolvedValueOnce({
+        id: 'in-app-message-existing',
+        status: 'replied',
+        metadata: { source: 'comms_in_app' },
+        agentRunId: 'in-app-run-existing',
+        body: 'RyanAI, can you hear me?',
+        conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      })
+      .mockResolvedValueOnce({
+        metadata: { source: 'comms_in_app', agentRunId: 'in-app-run-existing' },
+        conversationId: 'conversation-existing',
+      })
+      .mockResolvedValueOnce({
+        id: 'in-app-reply-existing',
+        body: 'The persisted answer.',
+        status: 'response_generated',
+        createdAt: new Date('2026-11-29T07:00:00.000Z'),
+      });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({
+      completed: true, answer: 'The persisted answer.',
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/comms/chat',
+      payload: { message: 'RyanAI, can you hear me?', idempotencyKey: 'in-app-chat-request-0001' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      messageId: 'in-app-message-existing',
+      conversationId: 'conversation-existing',
+      runId: 'in-app-run-existing',
+      status: 'replied',
+      replayed: true,
+      reply: { id: 'in-app-reply-existing', body: 'The persisted answer.' },
+    });
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'in-app-run-existing', '11111111-1111-4111-8111-111111111111', 8_000,
+    );
+    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      where: { providerMessageId: 'inapp-reply:in-app-message-existing' },
+    }));
   });
 
   it('does not expose the private chat endpoint to non-owners', async () => {
@@ -482,6 +551,91 @@ describe('private RyanAI in-app Comms chat', () => {
     expect(response.json()).toMatchObject({ messageId: 'in-app-message-2', runId: 'in-app-run-1', status: 'processing' });
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalled();
   });
+
+  it('polls the owner-scoped chat message and returns the persisted reply after the AgentRun completes', async () => {
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    prismaMock.communicationMessage.findUnique
+      .mockResolvedValueOnce({
+        id: '11111111-1111-4111-8111-111111111111',
+        conversationId: 'conversation-poll',
+        direction: 'inbound',
+        agentRunId: 'in-app-run-poll',
+        conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      })
+      .mockResolvedValueOnce({ conversationId: 'conversation-poll' })
+      .mockResolvedValueOnce({
+        id: 'in-app-reply-poll',
+        body: 'The persisted polling reply.',
+        status: 'response_generated',
+        createdAt: new Date('2026-11-29T08:00:00.000Z'),
+      });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({
+      completed: true, answer: 'The persisted polling reply.',
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/comms/chat/11111111-1111-4111-8111-111111111111',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      messageId: '11111111-1111-4111-8111-111111111111',
+      conversationId: 'conversation-poll',
+      runId: 'in-app-run-poll',
+      status: 'replied',
+      reply: { id: 'in-app-reply-poll', body: 'The persisted polling reply.' },
+    });
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'in-app-run-poll', '11111111-1111-4111-8111-111111111111', 1_000,
+    );
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: '11111111-1111-4111-8111-111111111111' },
+      data: { status: 'replied' },
+    });
+  });
+
+  it('keeps chat polling in processing state when the linked AgentRun has not completed', async () => {
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: '22222222-2222-4222-8222-222222222222',
+      conversationId: 'conversation-pending',
+      direction: 'inbound',
+      agentRunId: 'in-app-run-pending',
+      conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: false });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/comms/chat/22222222-2222-4222-8222-222222222222',
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toMatchObject({
+      messageId: 'in-app-message-pending',
+      conversationId: 'conversation-pending',
+      runId: 'in-app-run-pending',
+      status: 'processing',
+    });
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.update).not.toHaveBeenCalled();
+  });
+
 });
 
 describe('outbound Comms request validation', () => {
@@ -569,6 +723,28 @@ describe('Comms feature gates', () => {
     expect(history.json().conversations).toEqual([]);
     expect(status.statusCode).toBe(200);
     expect(status.json().enabled).toBe(false);
+  });
+
+  it('rejects non-owner attachment preparation, status, and download before touching storage', async () => {
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.addHook('onRequest', async (request) => {
+      request.authUser = { id: '22222222-2222-4222-8222-222222222222', role: 'user', isOwner: false, pluginPreferences: {} };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+
+    const [prepare, status, download] = await Promise.all([
+      app.inject({ method: 'POST', url: '/api/comms/attachments/prepare', payload: {}, headers: { 'content-type': 'application/json' } }),
+      app.inject({ method: 'GET', url: '/api/comms/attachments/status?ids=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
+      app.inject({ method: 'GET', url: '/api/comms/attachments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/download' }),
+    ]);
+
+    expect(prepare.statusCode).toBe(403);
+    expect(status.statusCode).toBe(403);
+    expect(download.statusCode).toBe(403);
+    expect(prismaMock.communicationMessage.findUnique).not.toHaveBeenCalled();
   });
 
   it('blocks outbound dispatch with a clear 503 while keeping the route registered', async () => {

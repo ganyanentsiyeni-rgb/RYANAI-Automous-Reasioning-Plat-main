@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-type OrphanCandidate = { id: number; bucket_id: string; object_name: string };
+type OrphanCandidate = { id: number; bucket_id: string; object_name: string; lease_token: string };
 
 const DEFAULT_GRACE_DAYS = 7;
 const DEFAULT_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -58,22 +58,27 @@ export function startAttachmentOrphanCleanup(): () => void {
       for (const candidate of candidates) {
         if (stopped) break;
         const { error: removeError } = await supabase.storage.from(candidate.bucket_id).remove([candidate.object_name]);
-        if (removeError) {
-          const { error: auditError } = await supabase
-            .from('ryanai_attachment_scans')
-            .update({ orphan_cleanup_last_error: removeError.message.slice(0, 300) })
-            .eq('id', candidate.id)
-            .is('orphan_purged_at', null);
-          if (auditError) console.error('[attachment-orphan-cleanup] unable to record failure', auditError.message);
+        const { error: finalizeError } = await supabase.rpc('finish_ryanai_orphan_attachment_cleanup_v1', {
+          p_id: candidate.id,
+          p_lease_token: candidate.lease_token,
+          p_purged: !removeError,
+          p_error: removeError?.message.slice(0, 300) ?? null,
+        });
+        if (finalizeError) {
+          // Leave the lease to expire; a later worker can safely retry and
+          // reconcile an already-removed object without losing the scan row.
+          console.error('[attachment-orphan-cleanup] unable to finalize cleanup lease', {
+            id: candidate.id,
+            message: finalizeError.message,
+          });
           continue;
         }
-        const { error: auditError } = await supabase
-          .from('ryanai_attachment_scans')
-          .update({ orphan_purged_at: new Date().toISOString(), orphan_cleanup_last_error: null })
-          .eq('id', candidate.id)
-          .is('orphan_purged_at', null);
-        if (auditError) {
-          console.error('[attachment-orphan-cleanup] unable to record successful removal', auditError.message);
+        if (removeError) {
+          console.error('[attachment-orphan-cleanup] Storage removal failed', {
+            id: candidate.id,
+            bucketId: candidate.bucket_id,
+            message: removeError.message,
+          });
           continue;
         }
         removed += 1;

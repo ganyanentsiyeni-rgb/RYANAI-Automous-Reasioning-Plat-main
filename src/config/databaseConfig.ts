@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { parse } from 'yaml';
 
 export interface DatabaseStoreConfig {
-  adapter: 'postgresql' | 'redis';
+  adapter: 'postgresql' | 'redis' | 'mongodb';
   url_env: string;
   direct_url_env?: string;
   schema?: string;
@@ -18,6 +18,7 @@ export interface DatabaseManifest {
     primary: DatabaseStoreConfig;
     cache: DatabaseStoreConfig;
     audiobook?: DatabaseStoreConfig;
+    documents?: DatabaseStoreConfig;
   }>;
   agent_runs: {
     table: string;
@@ -60,7 +61,7 @@ export function loadDatabaseManifest(path = DEFAULT_MANIFEST_PATH): DatabaseMani
 
 export function getDatabaseStore(
   environment: string,
-  store: 'primary' | 'cache' | 'audiobook' = 'primary',
+  store: 'primary' | 'cache' | 'audiobook' | 'documents' = 'primary',
   path = DEFAULT_MANIFEST_PATH,
 ): DatabaseStoreConfig {
   const manifest = loadDatabaseManifest(path);
@@ -88,9 +89,17 @@ export function assertDatabaseManifestContract(
 ): void {
   const primary = getDatabaseStore(environment, 'primary', path);
   const cache = getDatabaseStore(environment, 'cache', path);
+  const audiobook = getDatabaseStore(environment, 'audiobook', path);
+  const documents = getDatabaseStore(environment, 'documents', path);
 
   if (primary.adapter !== 'postgresql') throw new Error('database.yml primary store must be PostgreSQL.');
   if (cache.adapter !== 'redis') throw new Error('database.yml cache store must be Redis.');
+  if (audiobook.adapter !== 'postgresql' || audiobook.direct_url_env !== 'AUDIOBOOK_DATABASE_URL_UNPOOLED') {
+    throw new Error('database.yml audiobook store must use Neon PostgreSQL with its separate direct migration URL.');
+  }
+  if (documents.adapter !== 'mongodb' || documents.url_env !== 'MONGODB_URI' || documents.required !== false) {
+    throw new Error('database.yml documents store must declare optional MongoDB Atlas connectivity.');
+  }
   if (primary.schema !== 'public') throw new Error('database.yml primary schema must be public.');
   if (primary.required_tables?.includes('agent_runs') !== true) {
     throw new Error('database.yml primary store must require public.agent_runs.');

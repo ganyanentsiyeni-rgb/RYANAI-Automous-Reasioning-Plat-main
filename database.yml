@@ -33,6 +33,11 @@ environments:
     audiobook:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
+      direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
+      required: false
+    documents:
+      adapter: mongodb
+      url_env: MONGODB_URI
       required: false
 
   production:
@@ -62,6 +67,7 @@ environments:
     audiobook:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
+      direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
       required: false
 
 agent_runs:

@@ -1,3 +1,27 @@
+## 2026-11-29 — Immutable attachment object generations
+
+- Audited both private attachment buckets, Storage INSERT/UPDATE triggers, signed-upload reservation finalization, Comms metadata reservations, scan-row conflict handling, and cleanup claims.
+- Confirmed the later signed-upload migration already enqueues scans on both INSERT and UPDATE after final byte-size metadata is present; the initial INSERT-only trigger definitions are superseded by that forward migration.
+- Added a forward-only Storage guard for both buckets. Signed-upload reservation UPDATEs remain valid before a scan row exists; after scan history exists, object paths cannot be renamed or reused. Infected/purged generations and objects with active orphan/quarantine cleanup leases cannot be replaced. New bytes require a new random object path.
+- The guard locks the existing scan row before evaluating replacement eligibility, serializing Storage updates with scanner/cleanup claim transactions and preventing a cleanup worker from deleting a newly replaced object.
+- Added migration-contract regression assertions and updated attachment scanning, storage, and orphan-cleanup operational guides.
+- Validation status: tests authored but not executed; migration authored but not applied. No live Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
+## 2026-11-29 — Comms attachment route authorization regression coverage
+
+- Audited attachment preparation, scan-status lookup, and signed-download routes. Each route checks the authenticated owner flag before accessing attachment records or private Supabase storage; helper queries additionally scope attachment rows by authenticated owner ID, bucket, and owning conversation.
+- Added a route regression proving a non-owner receives HTTP 403 for all three attachment operations before attachment preparation can inspect a message record.
+- Confirmed signed download URLs are issued only after owner-bound record checks and a clean scanner state; the download endpoint uses a 60-second URL lifetime. Conversation history returns attachment display metadata and scan state, not storage object names or signed URLs.
+- Validation status: regression authored but not executed in this environment. No storage policy, provider credentials, database, dispatch, merge, or deployment change.
+
+## 2026-11-29 — Comms async account-session isolation
+
+- Extended account-switch invalidation beyond inbox refreshes to conversation intelligence, in-app and external message submission, attachment preparation/status/upload sequences, owner-approval checks, PhoneLink notification completion, and attachment-download URL resolution.
+- Each asynchronous action captures the active account-session generation and checks it after awaited work and before updating component state. Catch/finally paths are also session-guarded so a late rejection or completion from account A cannot overwrite account B's errors, notices, busy indicators, attachments, approval state, or intelligence output.
+- The server-side request already in flight is not cancelled by this UI guard; it remains authenticated and scoped to the account ID captured when it began. The guard prevents its late response from contaminating the newly selected account's UI.
+- Added a deferred-promise regression test proving conversation intelligence returned after an account switch is discarded.
+- Validation status: regression authored but not executed in this environment. Exact-head CI/security verification remains required. No provider dispatch, migration, credentials, production data, merge, or deployment changed.
+
 
 ## 2026-11-28 — Frontend gate scope expanded for UI coverage
 
@@ -1041,6 +1065,99 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Exact-SHA build and regression verification are pending; no provider configuration, credentials, production data, deployment, or PR readiness state was changed.
 
 
+## 2026-11-29 — In-app Comms completed-run replay regression
+
+- Added route-level regression coverage for a duplicate in-app chat request whose inbound message is already linked to a completed AgentRun.
+- The replay must reuse the linked run, avoid creating/enqueueing another AgentRun, and upsert the deterministic `inapp-reply:<messageId>` history identity rather than creating a second logical reply.
+- The test also verifies that the original conversation and reply are returned with `replayed: true`.
+- Validation status: regression authored but not executed in this environment. Exact-head CI/security verification remains required. No production data, provider dispatch, migration, credential, merge, or deployment changed.
+
+
+## 2026-11-29 — In-app finalization metadata race
+
+- In-app reply finalization previously read the inbound message's JSON metadata and later wrote the entire stale snapshot back while changing status.
+- Concurrent finalizers or another metadata writer could therefore have newer metadata overwritten.
+- Finalization now updates only the inbound status. The AgentRun link is already persisted in the dedicated `agentRunId` column, the source marker remains untouched, and the reply remains discoverable through its deterministic `inapp-reply:<messageId>` provider identity.
+- Added a route-level assertion that finalization performs a status-only update.
+- Validation status: regression authored but not executed here. Exact-head CI/security checks remain authoritative. No migrations, production data, provider dispatch, credentials, merge, or deployment changed.
+
+
+## 2026-11-29 — Deterministic in-app reply first-write consistency
+
+- Audited concurrent in-app finalizers sharing `inapp-reply:<messageId>`.
+- `recordCommunication` already uses a unique provider identity and its upsert update deliberately omits `body`; the first persisted reply body therefore remains authoritative while retries can refresh status/metadata.
+- Added a focused history-layer regression that simulates two finalizers proposing different answer bodies and asserts the second upsert cannot replace the first.
+- No production source change was needed; this was a test-coverage gap. Regression authored but not executed here.
+
+
+## 2026-11-29 — In-app Comms polling endpoint coverage
+
+- Audited the authenticated GET /api/comms/chat/:messageId polling route used by the Communications Center.
+- Added route-level regression coverage for the completed AgentRun path: owner-scoped lookup, bounded one-second wait, deterministic persisted reply retrieval, and inbound status finalization.
+- Added a pending-run regression asserting the endpoint returns HTTP 202 with the linked run and does not fabricate or persist a reply before completion.
+- The UI's background poll and the send flow can overlap briefly, but backend finalization is protected by the deterministic reply identity and first-write body behavior; no production code change was justified by this audit.
+- Regression tests are authored but not executed in this environment. No database migration, provider dispatch, credentials, production data, merge, or deployment changed.
+
+
+## 2026-11-29 — Deterministic Comms history ordering
+
+- The conversation history endpoint previously ordered conversations only by updatedAt and messages only by createdAt. Equal timestamps therefore left row order dependent on database query plans, which could make the UI timeline appear to reorder between refreshes.
+- Added stable ID tie-breakers to both orderings: conversations by updatedAt descending then ID descending; messages by createdAt descending then ID descending before the API reverses the selected message window into chronological display order.
+- Added a route regression asserting both ordering clauses.
+- The client refresh already invalidates older overlapping responses by request ID and invalidates prior-account requests on cleanup; no additional client state change was justified by this inspection.
+- Regression authored but not executed in this environment. No provider dispatch, database migration, credentials, production data, merge, or deployment changed.
+
+
+## 2026-11-29 — Comms partial-upload retry and missing scan-row recovery
+
+- Attachment status previously mapped every absent scanner row to `missing`. If Storage had accepted an object but the scan row was not yet visible, the UI treated that object as not uploaded and retried its one-use signed upload URL with `upsert: false`, which could fail on the already-existing object.
+- Status resolution now checks the exact owner-bound object path in the private Comms bucket when a scan row is absent. Existing objects report `uploaded_pending_scan`, so the client skips re-upload and continues to fail closed until a scanner row reaches `clean`; genuinely absent objects remain `missing` and retryable.
+- Existing scanner states, including `failed` and `infected`, are preserved and never promoted to clean. Storage-list errors fail closed instead of guessing.
+- Added regression coverage for uploaded-without-scan-row, missing-object retry, preserved failed status, and storage lookup failure.
+- Validation status: tests authored but not executed in this environment. No storage objects, database rows, migrations, provider dispatch, credentials, production configuration, merge, or deployment were changed.
+
+
+## 2026-11-29 — Terminal recovery for exhausted attachment scans
+
+- The durable scan claim RPC stops claiming jobs after five attempts. An object whose fifth worker lease expired could therefore remain in `scanning` indefinitely, without an actionable retry and without an explicit terminal state.
+- Added a service-role-only migration RPC that marks exhausted pending rows and expired final scanning leases as `failed`, clears stale lease credentials, records a bounded explanatory error, and returns the number of rows finalized. It never marks an object clean.
+- The scanner invokes this recovery before claiming the next job. If recovery fails, the polling cycle stops before claiming work rather than proceeding with an uncertain queue state.
+- Added worker-helper regression coverage for successful recovery, empty results, and fail-closed RPC errors.
+- Migration authored but not applied. Tests authored but not executed in this environment. Existing Storage objects, scan rows, production database, credentials, provider dispatch, merge, and deployments were not changed.
+
+
+## 2026-11-29 — Coordinated attachment scanner and orphan-cleanup leases
+
+- Closed the race where orphan cleanup could delete an object while a malware scan was actively processing it. A forward-only migration adds a token-fenced, 15-minute cleanup lease and makes scanner claims exclude active cleanup leases; cleanup claims exclude active scanner leases.
+- Replaced the cleanup claim RPC with a bounded, owner/path/message-validated claim across both private attachment buckets. It preserves the seven-day default grace period, six-hour retry spacing, five-attempt ceiling, and 100-row batch cap.
+- Cleanup completion and failure now finalize through a service-role RPC requiring the exact claim token. Failed Storage removal releases the lease while retaining an error and attempt record; worker crashes leave an expiring lease for safe retry. Storage deletion continues through the Storage API and scan rows remain as audit records.
+- Added regression assertions for both bucket scopes, active-lease exclusion, token fencing, function privileges, and migration return-type compatibility. Updated the orphan-cleanup operational guide.
+- Validation status: regression tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
+
+## 2026-11-29 — Leased per-object quarantine retention purge
+
+- Replaced the unleased read-then-delete query with a service-role claim RPC that uses row locks and SKIP LOCKED, a 25-object batch cap, per-object 15-minute lease tokens, six-hour retry spacing, and a five-attempt ceiling across both private attachment buckets.
+- The worker now deletes each eligible infected object separately through the Storage API and finalizes that exact scan row with its claim token. A failed Storage deletion records a bounded error and releases the lease; a failed audit finalization leaves the lease to expire so the operation can be retried idempotently. The infected scan record is retained as audit evidence.
+- Added regression coverage for migration scope/privileges/lease fencing, one-object-at-a-time deletion, partial failures, finalization failures, claim RPC failure, and invalid retention configuration. Updated the malware-scanning operations guide and migration order.
+- Validation status: tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
+
+## 2026-11-29 — CI audit: UI, Comms, and build blockers
+
+- Repaired the GitHub integration status loader in `PluginIntegrationsSettings.tsx`: the duplicated nested catch/response fragment caused a parser failure that blocked frontend tests, typechecking, and every API Docker build that compiles the application.
+- Removed a duplicated receipt-transition update in `outboundDispatch.ts`. The transition now performs one conditional update, reads the current dispatch once when no row changed, and preserves the existing terminal-state protection.
+- Corrected malformed/duplicated test fragments in the integration settings and outbound dispatch regression suites; preserved the original Prisma collision error as the cause of the domain-level Comms conflict.
+- Added failure detail to the structural migration-contract assertion so the next exact-SHA run identifies the specific mismatched migration invariant instead of reporting only a count.
+- Validation status: these changes are committed to the audit branch; no local test runner was available in this session. The previously completed workflow batch is for the pre-repair SHA and is diagnostic only. Fresh exact-SHA CI/security evidence is still required. No migration was applied, no production database or Storage data was changed, and no merge or deployment was performed.
+
+
+## 2026-11-29 — Exact-head CI verification kickoff
+
+- Opened follow-up PR #1128 against main after the earlier audit PR had already merged at its older SHA. The new PR is ready for review and remains unmerged.
+- The initial PR-created event produced only the pull-request-target triage run; the normal pull-request CI matrix had not appeared at the first two checks. A follow-up branch synchronization is being used to request fresh workflow execution against the current exact head.
+- Vercel's GitHub integration explicitly reported `api-deployments-free-per-day` (more than 100 deployments; retry window 24 hours). Vercel is therefore blocked independently of code correctness; no deployment retries or provider deployments were initiated.
+- Render and Railway have not been triggered. The exact-SHA Push Deploy workflow remains gated on all required CI/security checks and an explicit Push Deploy choice. No merge, production migration, credential change, or provider dispatch occurred.
 ## 2026-11-29 — Repair CI syntax blockers and align migration parity regression
 
 - Repaired malformed conditional-write syntax in `src/server/comms/outboundDispatch.ts` so receipt transitions compile and retain the intended atomic state guard.
