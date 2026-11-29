@@ -51,8 +51,7 @@ function inspectSource() {
     if (/process\.env\.(DATABASE_URL|DB_PASSWORD|REDIS_PASSWORD|OPENAI_API_KEY)/.test(source)) {
       report(file, 'server secret accessed by frontend source');
     }
-    if (/\`[^\`]*\\\\\$\{[A-Za-z_][A-Za-z0-9_]*[^\`]*\`/.test(source)) {
-      warn(file, 'escaped template interpolation may produce a literal parameter');
+    if (source.includes("\\${")) warn(file, "escaped template interpolation may produce a literal parameter");
     }
   }
 
