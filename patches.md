@@ -990,3 +990,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Ownership is now changed only by the conditional claim that permits an unowned conversation or the same owner; an inbound webhook therefore cannot silently transfer a conversation from one owner to another before the ownership check runs.
 - This closes the remaining source-level gap behind the owner-transfer regression contract already covered by history.test.ts.
 - Validation status: regression test is present but has not been executed in this environment. Exact-head CI/security verification remains required. No migration, credential, provider dispatch, deployment, merge, or production change was made.
+
+
+## 2026-11-29 — Attachment recovery run-link fence
+
+- Tightened inbound `attachment_failed` recovery so it can reclaim only an unlinked `CommunicationMessage`.
+- The atomic recovery predicate now requires `agentRunId: null` for both stale-processing and attachment-retry paths, preventing a later webhook retry from re-entering attachment ingestion after a durable AgentRun has become the execution authority.
+- Added regression coverage for an `attachment_failed` email message that already has a linked AgentRun.
+- Validation status: regression test authored but not executed in this environment. Exact-head CI/security verification remains required. No migration, provider dispatch, deployment, credential, merge, or production change was made.
