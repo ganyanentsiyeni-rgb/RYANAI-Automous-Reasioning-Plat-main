@@ -69,6 +69,8 @@ const isFalse = (service, key, config = renderConfig) => envVar(service, key, co
 
 const rootDockerfile = read('Dockerfile');
 const apiDockerfile = read('Dockerfile.api');
+const databaseDockerfile = read('Dockerfile.database');
+const dockerBuildWorkflow = read('.github/workflows/docker.yml');
 const poolerAdapter = read('src/server/supabasePooler.ts');
 const generatedClientCopy = read('scripts/copy-server-assets.mjs');
 const packageJson = JSON.parse(read('package.json'));
@@ -140,6 +142,7 @@ const requiredApiRuntimeArtifacts = [
 ];
 const hasRequiredApiRuntimeArtifacts = [rootApiStage, standaloneApiStage].every((stage) =>
   requiredApiRuntimeArtifacts.every((artifact) => stage.includes(artifact))
+  && stage.includes('test -s dist/server/server/engineering/studioWorker.js')
 );
 const hasStudioWorkerParity =
   rootStudioWorkerStage.includes('HEALTHCHECK NONE')
@@ -257,7 +260,9 @@ const checks = [
   ['Render keeps malware scanning and orphan cleanup disabled by default', isFalse(renderApi, 'ATTACHMENT_SCANNER_ENABLED', renderConfig) && isFalse(renderApi, 'ATTACHMENT_ORPHAN_CLEANUP_ENABLED', renderConfig)],
   ['Both production API Docker targets use system and Supabase CA roots with verified TLS', hasVerifiedCaContract(rootApiStage) && hasVerifiedCaContract(standaloneApiStage)],
   ['Root and standalone API images carry the same runtime healthcheck, entrypoint, and startup command', matchingApiRuntimeDirectives],
-  ['Root and standalone API images copy the same required runtime assets', hasRequiredApiRuntimeArtifacts],
+  ['Root and standalone API images copy the same required runtime assets and verify the Studio Worker entrypoint', hasRequiredApiRuntimeArtifacts],
+  ['Dockerfile.database is the isolated local pgvector image and Compose uses it only for local PostgreSQL', databaseDockerfile.includes('FROM pgvector/pgvector:pg16') && databaseDockerfile.includes('01-supabase-auth-compat.sql') && composeConfig.services.postgres.build.dockerfile === 'Dockerfile.database' && composeConfig.services.postgres.volumes.some((volume) => String(volume).includes('postgres_data')) && !databaseDockerfile.includes('DATABASE_URL') && !databaseDockerfile.includes('PRODUCTION_DATABASE_URL')],
+  ['Docker CI builds the local database image without publishing it', dockerBuildWorkflow.includes('image: database') && dockerBuildWorkflow.includes('file: Dockerfile.database') && dockerBuildWorkflow.includes('push: false')],
   ['Root and standalone Studio Worker targets disable HTTP healthchecks and run the same worker entrypoint', hasStudioWorkerParity],
   ['Neither API runtime image disables TLS certificate verification', !rootApiStage.includes('NODE_TLS_REJECT_UNAUTHORIZED') && !standaloneApiStage.includes('NODE_TLS_REJECT_UNAUTHORIZED')],
   ['Both API runtime images execute the CA validation wrapper before the server', rootApiStage.includes('exec sh scripts/verify-node-ca.sh') && standaloneApiStage.includes('exec sh scripts/verify-node-ca.sh')],

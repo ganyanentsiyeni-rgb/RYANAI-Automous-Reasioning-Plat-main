@@ -87,6 +87,7 @@ COPY --chown=node:node scripts/backup-on-startup.mjs ./scripts/backup-on-startup
 COPY --chown=node:node scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
 # Fail the API image build if required runtime artifacts or utilities are missing.
 RUN test -s dist/server/server/launcher.js \
+    && test -s dist/server/server/engineering/studioWorker.js \
     && test -s scripts/backup-on-startup.mjs \
     && test -s scripts/verify-node-ca.sh \
     && node --check scripts/backup-on-startup.mjs \

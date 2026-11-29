@@ -41,7 +41,6 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://ryanai_migration:disposable_ci_password@127.0.0.1:5432/ryanai_migration_test?schema=public
-      DIRECT_URL: postgresql://ryanai_migration:disposable_ci_password@127.0.0.1:5432/ryanai_migration_test?schema=public
       RYANAI_DISPOSABLE_MIGRATION_DB: "true"
 
     steps:

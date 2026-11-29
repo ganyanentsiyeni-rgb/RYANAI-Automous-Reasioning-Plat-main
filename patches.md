@@ -1,3 +1,12 @@
+## 2026-11-29 — Docker image and primary database contract alignment
+
+- Aligned the root multi-target API image with the standalone `Dockerfile.api` runtime validation by requiring the compiled Studio Worker entrypoint in both API image builds. This catches an incomplete server build before an image can be shipped.
+- Kept `Dockerfile.database` explicitly scoped to the local disposable pgvector PostgreSQL service. Compose uses it only for local development/integration; Docker CI builds it without publishing it. Supabase and Neon remain managed PostgreSQL authorities, and MongoDB Atlas remains an external document-store target rather than a container in Compose.
+- Removed the unused primary `DIRECT_URL` manifest/template declaration. The primary Prisma datasource and approved migration runner use the verified Supabase Session Pooler through `DATABASE_URL`; the separate Neon audiobook schema retains its own pooled runtime and unpooled migration URLs.
+- Added regression assertions for primary URL alignment, both API image worker artifacts, and the local-only database image/CI build contract.
+- MongoDB Atlas remains declared optional but is **not application-integrated**: there is no Node MongoDB driver/client lifecycle or collection consumer, and prior shell connectivity timed out. No connection or health pass is claimed. A safe application integration still needs an approved document ownership/schema contract and a successful Atlas network/auth check.
+- Validation status: branch commits are awaiting exact-SHA CI and security checks. No hosted database connection, production migration, secret change, provider setting, deployment, or live data mutation was performed.
+
 ## 2026-11-29 — Required SBOM check on documentation-only changes
 
 - Audited exact-SHA release contexts on `d7bf7758b27ee54449663f8e8e20ec723e4f3ddb`. The commit changed only documentation, and the SBOM workflow's `paths-ignore` excluded `docs/**` and Markdown files even though `Generate & Upload SBOMs` is a required release context.
