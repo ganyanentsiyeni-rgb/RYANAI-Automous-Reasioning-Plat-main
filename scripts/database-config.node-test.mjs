@@ -28,5 +28,11 @@ assert.equal(manifest.fleet_contract.expected_agents, 12);
 assert.equal(manifest.fleet_contract.expected_workers, 10);
 assert.equal(getDatabaseStore('production', 'cache').url_env, 'REDIS_URL');
 assert.equal(getDatabaseStore('production', 'audiobook').url_env, 'AUDIOBOOK_DATABASE_URL');
+assert.equal(getDatabaseStore('production', 'audiobook').direct_url_env, 'AUDIOBOOK_DATABASE_URL_UNPOOLED');
+assert.equal(getDatabaseStore('staging', 'audiobook').direct_url_env, 'AUDIOBOOK_DATABASE_URL_UNPOOLED');
+assert.equal(getDatabaseStore('production', 'documents').adapter, 'mongodb');
+assert.equal(getDatabaseStore('production', 'documents').url_env, 'MONGODB_URI');
+assert.equal(getDatabaseStore('production', 'documents').required, false);
+assert.equal(getDatabaseStore('staging', 'documents').required, false);
 
 console.log('database.yml contract: OK');
