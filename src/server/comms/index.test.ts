@@ -437,6 +437,10 @@ describe('private RyanAI in-app Comms chat', () => {
     expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'inapp-reply:in-app-message-1' },
     }));
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'in-app-message-1' },
+      data: { status: 'replied' },
+    });
   });
 
   it('replays a completed in-app AgentRun without enqueueing another run or creating another logical reply', async () => {
