@@ -4,7 +4,7 @@
 
 Adopt the Elephant-Goldfish Model (EGM) as RyanAI's pre-implementation design-assurance workflow. EGM is a design-governance layer; it does not replace GitHub Actions, automated tests, security scanners, human review, or runtime verification.
 
-The canonical repository is `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`.
+The canonical repository is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`.
 
 ## Roles
 
