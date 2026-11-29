@@ -1045,3 +1045,9 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Repaired the malformed GitHub status refresh callback reintroduced on main by a subsequent UI integration merge; response parsing now occurs once and transient failures retain the last verified identity as unverified.
 - Removed the duplicate GitHub refresh-test binding, the duplicate Comms receipt conditional-write block, and the stray malformed idempotency-test fixture fragment.
 - Exact-SHA CI remains required. This repair does not merge the PR, deploy services, run production migrations, change credentials, or alter governance settings.
+
+## 2026-11-29 — Restore Comms conversation upsert update clause
+
+- Exact-head Docker build logs exposed a TypeScript error in `src/server/comms/history.ts`: literal escaped newline characters kept the `update` property inside a line comment, so Prisma received an incomplete `upsert` argument.
+- Replaced the escaped newline sequence with real source line breaks, restoring the `updatedAt` update clause without changing conversation ownership semantics.
+- Rebuild and exact-head CI must verify the repair; no database migration, production write, provider call, deployment, or credential change was performed.
