@@ -1047,3 +1047,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The replay must reuse the linked run, avoid creating/enqueueing another AgentRun, and upsert the deterministic `inapp-reply:<messageId>` history identity rather than creating a second logical reply.
 - The test also verifies that the original conversation and reply are returned with `replayed: true`.
 - Validation status: regression authored but not executed in this environment. Exact-head CI/security verification remains required. No production data, provider dispatch, migration, credential, merge, or deployment changed.
+
+
+## 2026-11-29 — In-app finalization metadata race
+
+- In-app reply finalization previously read the inbound message's JSON metadata and later wrote the entire stale snapshot back while changing status.
+- Concurrent finalizers or another metadata writer could therefore have newer metadata overwritten.
+- Finalization now updates only the inbound status. The AgentRun link is already persisted in the dedicated `agentRunId` column, the source marker remains untouched, and the reply remains discoverable through its deterministic `inapp-reply:<messageId>` provider identity.
+- Added a route-level assertion that finalization performs a status-only update.
+- Validation status: regression authored but not executed here. Exact-head CI/security checks remain authoritative. No migrations, production data, provider dispatch, credentials, merge, or deployment changed.
