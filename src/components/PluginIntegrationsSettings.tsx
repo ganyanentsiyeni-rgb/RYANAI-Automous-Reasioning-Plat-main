@@ -182,6 +182,8 @@ function PluginIntegrationsSettingsContent({
     } catch (cause) {
       if (requestId === githubRequestId.current) {
         setGithubStatusError(cause instanceof Error ? cause.message : 'GitHub status is unavailable.');
+        // Retain the last verified account and repository identity, but mark
+        // the current connection status unverified until a refresh succeeds.
         setGithubStatus((current) => ({
           status: 'unverified',
           connected: current.connected,
@@ -464,14 +466,14 @@ function PluginIntegrationsSettingsContent({
         const registry = registryProviders.find(item => item.id === (OAUTH_PROVIDER_IDS[plugin.id] ?? plugin.id));
         const adapterLabel = plugin.id === 'gmail'
           ? 'Read-only mailbox API'
-          : registryLoading
-            ? 'Checking backend registry…'
-            : registryError
-              ? 'Registry unavailable'
-              : registry?.adapterStatus === 'adapter_registered'
-                ? 'Adapter registered'
-                : registry
-                  ? 'Adapter required'
+          : registry?.adapterStatus === 'adapter_registered'
+            ? 'Adapter registered'
+            : registry
+              ? 'Adapter required'
+              : registryLoading
+                ? 'Checking backend registry…'
+                : registryError
+                  ? 'Registry unavailable'
                   : 'Not in backend registry';
         const connected = connection?.connectionState === 'connected';
         return <article key={plugin.id} data-plugin-id={plugin.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-4">

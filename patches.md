@@ -998,3 +998,44 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The atomic recovery predicate now requires `agentRunId: null` for both stale-processing and attachment-retry paths, preventing a later webhook retry from re-entering attachment ingestion after a durable AgentRun has become the execution authority.
 - Added regression coverage for an `attachment_failed` email message that already has a linked AgentRun.
 - Validation status: regression test authored but not executed in this environment. Exact-head CI/security verification remains required. No migration, provider dispatch, deployment, credential, merge, or production change was made.
+## 2026-11-28 — Preserve verified plugin adapter status during transient registry failures
+
+- Kept the last verified adapter registration visible when a subsequent plugin-registry refresh fails; the separate registry error still communicates that the latest refresh is unavailable.
+- This prevents a transient transport/API failure from masking a previously verified adapter state as if it had disappeared.
+- Regression coverage: `PluginIntegrationsSettings.test.tsx` asserts the registered adapter remains visible after a failed refresh.
+- No production/provider configuration, deployment, database write or migration, credential change, or provider relinking was performed.
+
+### 2026-11-28 — Bind outbound Comms idempotency to provider identity
+- When an outbound dispatch idempotency key collides, the replay lookup now includes the original provider and rejects a replay that attempts to switch providers.
+- Added a focused regression case for a Twilio reservation replayed with a different provider.
+- This change is isolated to outbound dispatch reservation identity; it does not send communications or alter provider configuration, credentials, database schema, or AgentRun state.
+## 2026-11-28 — Comms receipt state transitions are concurrency-safe
+
+- Replaced the read-then-unconditional-write delivery-state update with a conditional database update keyed by the dispatch's permitted prior states.
+- Late accepted/failed callbacks can no longer overwrite a delivered or reconciled dispatch; an authoritative delivered receipt may still supersede a prior failed receipt.
+- Added regression coverage for late accepted receipts and delivered-after-failed ordering.
+- Append-only receipt records remain unchanged; this updates only the dispatch summary state. No provider calls, AgentRun state changes, database schema changes, migrations, credentials, production configuration, or deployments.
+- Exact-SHA CI and security verification are required; this change is not merged.
+
+
+## 2026-11-28 — Repair merged CI regressions: schema query, Comms transitions, plugin snapshot
+
+- Corrected the read-only agent_runs schema inspection query: removed a duplicated SELECT and stale 18-column list, restoring one valid COUNT(*) = 32 contract check.
+- Rebuilt the Comms dispatch receipt transition as one conditional update, eliminating a malformed duplicate update block and retaining monotonic callback handling.
+- Repaired the corresponding regression test block after duplicate/malformed test content was present on main.
+- Keep a previously verified plugin adapter label visible while a refresh is loading or fails; only show checking/unavailable when no verified snapshot exists.
+- No database migration or write, provider call, outbound message, credentials, production configuration, or deployment. Exact-head CI/security validation remains required.
+## 2026-11-28 — AgentRun approval default and bootstrap migration parity
+
+- Corrected the structural audit's current AgentRun approval default to `pending`, matching Prisma, `database.yml`, and the later fail-closed migration. The historical `approved` default remains migration chronology only.
+- Expanded migration-source checks for AgentRun/AgentHandoff and CodingTask foreign-key actions, lifecycle timestamp precision, and the fail-closed approval migration.
+- Added exact single-copy parity checks for five embedded Prisma migration blocks in the Supabase bootstrap snapshot and explicitly verified that the snapshot predates the fail-closed migration.
+- Updated the runtime schema review to distinguish the initial migration's temporary `approved` default from the current `pending` default.
+- Regression tests are authored but have not yet been executed; no live database state is asserted. No migration, deployment, credential, or production change was performed.
+
+
+## 2026-11-28 — Repair GitHub integration status loader syntax
+
+- Removed a malformed duplicated response-parsing fragment from `PluginIntegrationsSettings` that caused TypeScript parser errors and prevented the API/UI regression workflow from reaching its tests.
+- The loader now parses the response once, validates HTTP status and payload shape, clears the status error on success, and retains the last known connection identity while marking the status unverified on failure.
+- Exact-SHA build and regression verification are pending; no provider configuration, credentials, production data, deployment, or PR readiness state was changed.
