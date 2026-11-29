@@ -1210,6 +1210,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - No production database, provider configuration, credentials, deployment, or governance settings were changed. All CI/security checks on the resulting exact head remain mandatory.
 
 
+## 2026-11-29 — Correct MCPJungle delegated-auth preflight target
+
+- The Docker runtime-auth job's preflight sent its request to host port 8080. Compose publishes that port for MCPJungle, while the Caddy mcp-proxy intentionally has no host port; the test therefore received MCPJungle's pre-initialization 403 instead of testing delegated authentication through Caddy.
+- Changed the preflight to execute Node inside the API container and call http://mcp-proxy:8080/mcp over the private Compose network, explicitly passing only the short-lived CI delegated token to that one process.
+- This keeps the proxy unexposed on the host and tests the intended Caddy-to-MCP route with the existing delegated JWT and Host rewrite. Enterprise registration and ACL smoke tests remain required.
+- Fix is committed to a fresh repair branch for exact-SHA CI verification. No production deployment, database migration/write, provider configuration, production credential, or governance setting was changed.
 ## 2026-11-29 — Three-database and provider infrastructure audit
 
 - Extended the canonical `database.yml` contract to declare the Neon audiobook pooled/direct URL pair and the optional MongoDB Atlas document-store URI. The TypeScript manifest loader now recognizes the MongoDB adapter and validates the Supabase/PostgreSQL, Redis cache, Neon PostgreSQL, and optional Atlas declarations in staging and production. Added manifest regression assertions.
