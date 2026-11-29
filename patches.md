@@ -1056,3 +1056,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
   `updatedAt` clause without changing conversation ownership semantics.
 - Exact-head CI must verify the repair. No database migration, production
   write, provider call, deployment, or credential change was performed.
+
+
+## 2026-11-29 — Align Twilio callback SQL with the Prisma dispatch table
+
+- PostgreSQL integration exposed a `42P01` error: the callback's approval projection queried `public.outbound_comms_dispatch`, while Prisma and the migration create `public.outbound_comms_dispatches`.
+- Updated the callback projection to use the canonical plural table name and changed the callback unit regression assertion to require that exact relation and reject the singular typo.
+- The immutable `comms_delivery_receipts` ledger, monotonic dispatch transition, and AgentRun execution state boundaries are unchanged.
+- Exact-head PostgreSQL integration and full CI/security reruns remain required; no production migration, data write, provider configuration, merge, or deployment was performed.
