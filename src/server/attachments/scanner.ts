@@ -183,6 +183,13 @@ export async function purgeExpiredQuarantinedAttachments(
         return { message: error instanceof Error ? error.message : 'Unknown Storage removal failure' };
       }
     })();
+    let removeError: { message: string } | null = null;
+    try {
+      const result = await supabase.storage.from(job.bucket_id).remove([job.object_name]);
+      removeError = result.error;
+    } catch (error) {
+      removeError = { message: error instanceof Error ? error.message : 'Unknown Storage removal failure' };
+    }
 
     const { error: finalizeError } = await supabase.rpc('finish_ryanai_quarantine_purge_v1', {
       p_id: job.id,

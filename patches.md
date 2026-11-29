@@ -1266,3 +1266,9 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Opened PR #1130 against main for the exact-main lint, attachment, Operator Console, and database manifest fixes. The PR is ready for review and remains unmerged.
 - Immediately after the ready-for-review event, GitHub exposed only the triage workflow for the new head; the normal CI/database/Docker/security matrix had not yet been scheduled. A follow-up branch synchronization will be used to request the standard pull-request workflow batch.
 - The prior main run's CI and API failures remain historical diagnostics; they do not validate or invalidate the updated PR head. No merge or deployment is performed here.
+## 2026-11-29 — PA owner-scope authorization and shared delegation UI
+
+- Corrected PA capability evaluation so `ownerAuthorized` is derived from the authenticated server-side owner identity rather than being hard-coded true.
+- Internal Comms task creation and Push Deploy delegation/approval now fail closed for authenticated non-owners; Push Deploy confirmation is passed to Gen-X only for a verified owner who supplied the explicit phrase.
+- Added route regression coverage for non-owner denial and verified-owner policy context. Removed duplicate internal-Comms helper copy from the shared PA/Darkside Copilot delegation panel.
+- Validation status: source changes committed to the review branch; exact-head CI, security, typecheck, and frontend tests are pending. No provider dispatch, outbound message, merge, deployment, production mutation, credential change, or governance change occurred.
