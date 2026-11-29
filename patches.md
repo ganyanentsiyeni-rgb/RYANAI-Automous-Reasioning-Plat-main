@@ -1141,3 +1141,12 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The worker now deletes each eligible infected object separately through the Storage API and finalizes that exact scan row with its claim token. A failed Storage deletion records a bounded error and releases the lease; a failed audit finalization leaves the lease to expire so the operation can be retried idempotently. The infected scan record is retained as audit evidence.
 - Added regression coverage for migration scope/privileges/lease fencing, one-object-at-a-time deletion, partial failures, finalization failures, claim RPC failure, and invalid retention configuration. Updated the malware-scanning operations guide and migration order.
 - Validation status: tests authored but not executed; migration authored but not applied. No Storage objects, scan rows, production database, credentials, provider dispatch, merge, or deployment were changed. Exact-SHA CI/security checks remain unconfirmed.
+
+
+## 2026-11-29 — CI audit: UI, Comms, and build blockers
+
+- Repaired the GitHub integration status loader in `PluginIntegrationsSettings.tsx`: the duplicated nested catch/response fragment caused a parser failure that blocked frontend tests, typechecking, and every API Docker build that compiles the application.
+- Removed a duplicated receipt-transition update in `outboundDispatch.ts`. The transition now performs one conditional update, reads the current dispatch once when no row changed, and preserves the existing terminal-state protection.
+- Corrected malformed/duplicated test fragments in the integration settings and outbound dispatch regression suites; preserved the original Prisma collision error as the cause of the domain-level Comms conflict.
+- Added failure detail to the structural migration-contract assertion so the next exact-SHA run identifies the specific mismatched migration invariant instead of reporting only a count.
+- Validation status: these changes are committed to the audit branch; no local test runner was available in this session. The previously completed workflow batch is for the pre-repair SHA and is diagnostic only. Fresh exact-SHA CI/security evidence is still required. No migration was applied, no production database or Storage data was changed, and no merge or deployment was performed.
