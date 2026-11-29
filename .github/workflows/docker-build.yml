@@ -242,21 +242,42 @@ jobs:
           fi
           # Prove the proxy-to-MCP authentication path independently before MCPJungle
           # registration. This isolates proxy/JWT/Host failures from CLI OAuth fallback.
-          probe_body='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"ryanai-proxy-preflight","version":"1.0.0"}}}'
-          probe_status="$(curl --silent --show-error --max-time 15 \
-            --output /tmp/ryanai-mcp-proxy-preflight.json --write-out '%{http_code}' \
-            --request POST http://127.0.0.1:8080/mcp \
-            --header 'content-type: application/json' \
-            --header 'accept: application/json, text/event-stream' \
-            --header 'mcp-protocol-version: 2025-03-26' \
-            --data "$probe_body" || true)"
-          if [[ "$probe_status" != "200" ]]; then
-            echo "MCP proxy delegated-auth preflight failed: HTTP $probe_status"
-            cat /tmp/ryanai-mcp-proxy-preflight.json 2>/dev/null || true
-            docker compose --profile mcp-gateway logs --no-color --tail=120 mcp-proxy mcp-server || true
-            exit 1
-          fi
-          echo "PASS: proxy forwarded a valid delegated identity to the MCP server (HTTP 200)"
+          # The host's 127.0.0.1:8080 is MCPJungle, not Caddy: mcp-proxy
+          # deliberately has no published host port. Probe Caddy from the API
+          # container over the private Compose network so this tests the intended
+          # proxy path without exposing an additional host listener.
+          docker compose exec -T -e MCP_PROXY_DELEGATION_TOKEN="$MCP_PROXY_DELEGATION_TOKEN" api node --input-type=module -e '
+            const token = process.env.MCP_PROXY_DELEGATION_TOKEN;
+            if (!token) throw new Error("Delegated preflight token was not provided.");
+            const body = {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "initialize",
+              params: {
+                protocolVersion: "2025-03-26",
+                capabilities: {},
+                clientInfo: { name: "ryanai-proxy-preflight", version: "1.0.0" }
+              }
+            };
+            const response = await fetch("http://mcp-proxy:8080/mcp", {
+              method: "POST",
+              headers: {
+                authorization: "Bearer " + token,
+                "content-type": "application/json",
+                accept: "application/json, text/event-stream",
+                "mcp-protocol-version": "2025-03-26"
+              },
+              body: JSON.stringify(body),
+              signal: AbortSignal.timeout(15000)
+            });
+            const responseBody = await response.text();
+            if (response.status !== 200) {
+              console.error("MCP proxy delegated-auth preflight failed: HTTP " + response.status);
+              console.error(responseBody.slice(0, 2000));
+              process.exit(1);
+            }
+            console.log("PASS: private Caddy proxy forwarded a valid delegated identity (HTTP 200)");
+          '
           docker compose exec -T mcpjungle /mcpjungle --version
           # Initialize the disposable Enterprise registry; its admin token stays inside the container.
           docker compose exec -T mcpjungle /mcpjungle --registry http://127.0.0.1:8080 init-server
