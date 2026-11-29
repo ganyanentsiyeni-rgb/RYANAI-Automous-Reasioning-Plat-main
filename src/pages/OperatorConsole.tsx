@@ -400,7 +400,7 @@ export default function OperatorConsole({ userId }: { userId: string }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(280px,0.8fr)_minmax(0,1.4fr)]">
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/70" aria-labelledby="operator-history-title">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 p-4">
-            <div><h2 id="operator-history-title" className="font-semibold text-white">Task history</h2><p className="mt-1 text-xs text-slate-500">{tasks.length} recent user-owned tasks</p></div>
+            <div><h2 id="operator-history-title" className="font-semibold text-white">Task history</h2><p role="status" className="mt-1 text-xs text-slate-500">{loading ? 'Loading task history…' : `${tasks.length} recent user-owned tasks`}</p></div>
             <AgentUiApprovalController>
               {(agent) => (
                 <div className="flex items-center gap-2">

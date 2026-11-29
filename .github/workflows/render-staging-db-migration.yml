@@ -5,7 +5,7 @@ on:
     paths:
       - ".github/workflows/render-staging-db-migration.yml"
       - "scripts/migrate-render-staging.mjs"
-      - "scripts/migrate-render-staging.test.mjs"
+      - "scripts/migrate-render-staging.node-test.mjs"
       - "prisma/migrations/20261101110000_communications_and_langgraph_checkpoint/migration.sql"
       - "package.json"
       - "package-lock.json"
