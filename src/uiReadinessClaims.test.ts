@@ -18,11 +18,12 @@ describe('UI readiness truthfulness contracts', () => {
     expect(content).not.toContain('>ENFORCED<');
   });
 
-  it('does not claim MCP connectivity without a runtime probe', () => {
-    const content = source('src/api/mcpRoute.ts');
-    expect(content).toContain("status: 'unverified'");
-    expect(content).toContain("connection: 'not_checked'");
-    expect(content).not.toContain("status: 'active'");
+  it('does not advertise the retired legacy API route as an MCP connection', () => {
+    const content = source('src/server/launcher.ts');
+
+    expect(content).toContain('MCP tool execution is not available through this legacy API route.');
+    expect(content).toContain('Use the dedicated Streamable HTTP MCP service at /mcp.');
+    expect(content).not.toContain('MCP connection active');
   });
 
   it('bounds PA runtime refreshes and ignores late responses', () => {
