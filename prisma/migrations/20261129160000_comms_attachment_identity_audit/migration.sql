@@ -1,3 +1,17 @@
+DO $
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM public.communication_attachments
+    WHERE provider_media_id IS NOT NULL
+    GROUP BY owner_user_id, source, provider_media_id
+    HAVING count(*) > 1
+  ) THEN
+    RAISE EXCEPTION 'Duplicate Comms provider media identities exist; reconcile metadata before applying the uniqueness migration';
+  END IF;
+END;
+$;
+
 CREATE UNIQUE INDEX IF NOT EXISTS "communication_attachments_provider_media_identity_key"
   ON "communication_attachments"("owner_user_id", "source", "provider_media_id");
 
