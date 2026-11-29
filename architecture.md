@@ -30,7 +30,7 @@ The governed deployment sequence is:
 2. The release request identifies the exact 40-character candidate SHA.
 3. The workflow confirms that SHA is the current main commit.
 4. All required CI/CD and security checks for that exact SHA must complete successfully.
-5. Only then do the Render and Railway high-priority jobs start; Vercel starts independently only when explicitly opted in.
+5. Only then do all three provider jobs start independently: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
 6. The three provider jobs are independent.
 7. Each provider records deployment identity/status, source SHA, and runtime health.
 8. The durable internal Comms task reports the separate outcomes.
@@ -39,9 +39,9 @@ One provider's result never substitutes for another provider's result.
 
 ## 4. Provider independence
 
-The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is opt-in through the explicit `deploy_vercel` input. A provider failure or quota block is reported against that provider and must not suppress attempts to the other selected providers.
+The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is mandatory after the gate; the legacy `deploy_vercel` input is deprecated and ignored. A provider failure or quota block is reported against that provider and must not suppress attempts to either of the other providers.
 
-The overall release is successful only when Render and Railway, plus Vercel when opted in, complete their own deployment and runtime health checks.
+The overall release is successful only when Render, Railway, and Vercel each complete their own deployment and runtime health checks.
 
 ## 5. Comms message routing
 
