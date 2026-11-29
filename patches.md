@@ -1323,3 +1323,13 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Corrected the read-only Render API audit: the live canonical U2EB API reports `autoDeployTrigger: checksPass`, not `off`. The audit now requires the CI-gated value while continuing to verify the exact repository, `main` branch, repository root, Docker context, Dockerfile, Docker command, and `/health` path.
 - Aligned both U2EB Render Blueprints, the deployment-contract validator, and readiness regression test so API, Web, and canonical MCP deploy only after CI checks pass. Production remains manual (`off`) and continues to require the explicit exact-SHA `PUSH DEPLOY` workflow.
 - No secrets, database mappings, production settings, provider service settings, or deployments were changed by this source-only repair.
+
+
+## 2026-11-29 — Neon audiobook production migration and MongoDB runtime integration PR
+
+- Applied the sole committed audiobook migration `20261105093000_initial_audiobook_store` to approved Neon project `ancient-frost-85604914`, production `main`, after successful validation on a temporary child branch.
+- Verified all four expected public tables and 35 model columns. Created the Prisma `_prisma_migrations` table and matching migration row with the exact source migration checksum; verified the finished timestamp, checksum and applied step count. Deleted the temporary branch after apply. No existing audiobook rows were changed.
+- Opened PR #1152 for optional MongoDB Node driver integration: URI resolution through `database.yml`, connection lifecycle, bounded ping-only health/readiness, graceful shutdown and URI contract tests. MongoDB remains optional; no CRUD, collection/document writes, migration or dual writes are included.
+- The lockfile was generated successfully on a GitHub-hosted runner using npm 11 / Node 24 and committed to the PR branch. Resolved driver version is 6.22.0 under the declared `^6.20.0` range. The temporary CI lockfile helper is being removed; normal exact-head validation must now confirm the lockfile and implementation.
+- The MongoDB API integration is not yet merged or deployed. Atlas production/staging cluster access was verified through read-only connector inventory only. No credentials were printed or changed.
+- The audit checkpoint main SHA remains `92d4eec4564bcb950f6679e48b281f638db11ed2`: 40 successful Actions check-runs and 4 skipped; four Vercel commit-status contexts separately failed due to a deployment rate limit. No release is authorized or claimed.
