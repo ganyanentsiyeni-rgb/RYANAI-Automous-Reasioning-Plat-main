@@ -67,9 +67,6 @@ describe('outbound Comms dispatch', () => {
       channel: 'sms',
       recipient: '+27710000000',
       provider: 'twilio',
-      id: 'dispatch-1', state: 'reserved', providerMessageId: null,
-      communicationMessageId: 'message-1', agentRunId: 'run-1',
-      channel: 'sms', recipient: '+27710000000', provider: 'twilio',
     });
     await expect(reserveOutboundCommsDispatch(prisma, {
       communicationMessageId: 'message-1', agentRunId: 'run-1', channel: 'sms',
