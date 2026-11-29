@@ -36,6 +36,10 @@ type ScannerDatabase = {
     };
     Views: Record<string, never>;
     Functions: {
+      finalize_ryanai_attachment_scan_exhausted_v1: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
       claim_ryanai_attachment_scan_v2: {
         Args: Record<string, never>;
         Returns: ScanJob[];
@@ -230,6 +234,9 @@ export function startAttachmentScanner(): () => void {
           console.error('[attachment-scanner] quarantine purge cycle failed', error instanceof Error ? error.message : error);
         }
       }
+      const { error: exhaustedError } = await supabase.rpc('finalize_ryanai_attachment_scan_exhausted_v1');
+      if (exhaustedError) throw exhaustedError;
+
       const { data, error } = await supabase.rpc('claim_ryanai_attachment_scan_v2');
       if (error) throw error;
       const job = (data as ScanJob[] | null)?.[0];
