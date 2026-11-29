@@ -84,7 +84,8 @@ async function main() {
     log("disabled; set BACKUP_ON_STARTUP=true to enable");
     return;
   }
-  const required = ["DATABASE_URL", "SUPABASE_URL", "SUPABASE_BACKUP_BUCKET"];\n  if (!(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) required.push("SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY");
+  const required = ["DATABASE_URL", "SUPABASE_URL", "SUPABASE_BACKUP_BUCKET"];
+  if (!(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)) required.push("SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY");
   const missing = required.filter((name) => !process.env[name]);
   if (missing.length) {
     warn("skipped; missing environment variable(s): " + missing.join(", "));
