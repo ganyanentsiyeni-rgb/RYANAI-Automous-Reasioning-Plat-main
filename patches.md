@@ -1208,3 +1208,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Frontend failure is a stale assertion: the Operator Console renders the existing loading copy `Loading tasks…`, while the account-switch regression expected the nonexistent text `Loading task history`. Updated the assertion to match the rendered UI while retaining the privacy assertion that account A's task is removed immediately.
 - The structural migration-contract test still reports one missing finding. Improved the assertion to print the exact missing contract; the underlying migration-source mismatch remains to be identified and fixed from the diagnostic.
 - No production database, provider configuration, credentials, deployment, or governance settings were changed. All CI/security checks on the resulting exact head remain mandatory.
+
+
+## 2026-11-29 — Correct MCPJungle delegated-auth preflight target
+
+- The Docker runtime-auth job's preflight sent its request to host port 8080. Compose publishes that port for MCPJungle, while the Caddy mcp-proxy intentionally has no host port; the test therefore received MCPJungle's pre-initialization 403 instead of testing delegated authentication through Caddy.
+- Changed the preflight to execute Node inside the API container and call http://mcp-proxy:8080/mcp over the private Compose network, explicitly passing only the short-lived CI delegated token to that one process.
+- This keeps the proxy unexposed on the host and tests the intended Caddy-to-MCP route with the existing delegated JWT and Host rewrite. Enterprise registration and ACL smoke tests remain required.
+- Fix is committed to a fresh repair branch for exact-SHA CI verification. No production deployment, database migration/write, provider configuration, production credential, or governance setting was changed.
