@@ -1552,3 +1552,14 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Record the verified owner and approval timestamp for owner-authenticated inbound reasoning runs; outbound communication remains separately gated and is not authorized by this reasoning approval.
 - Add focused hash assertions to the Comms-assist and PA child-task tests. No schema migration, provider invocation, outbound dispatch, production operation, merge, or deployment.
 - Exact-SHA CI/security verification is required; no test pass is claimed until the workflows complete.
+
+
+## 2026-11-30 — Isolated RyanAI evaluation approval boundary (PR #1208)
+
+- Added an administrator-only `POST /api/agent/ops/evaluations/:id/approve` route for dedicated evaluation-queue AgentRuns.
+- Added a transaction-scoped service that locks the AgentRun, validates the immutable offline evaluation manifest and its digest, verifies the complete existing AgentRunEvidence hash chain, and rejects owner self-review, cancellation, wrong queue/state, or digest drift.
+- Approval state and the append-only `approval.approved` event are persisted in the same transaction. The event binds the exact manifest digest, `offline_benchmark` mode, and `model_evaluation` scope.
+- Generic reasoning approval remains unable to approve non-reasoning AgentRuns. The evaluation route does not notify the reasoning worker or start inference.
+- Added focused transaction tests for approval, self-review denial, queue/cancellation/hash drift, and corrupted evidence history.
+- This is admission/approval only. No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, or production activation.
+- Validation status: tests have not been executed; the latest head has no reported GitHub Actions workflow runs and four Vercel build-rate-limit failures. PR #1208 remains draft and unmerged.
