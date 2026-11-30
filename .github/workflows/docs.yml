@@ -49,8 +49,8 @@ jobs:
           mapfile -d '' specs < <(find . -type f \( -name '*.openapi.json' -o -name '*.swagger.json' \) -not -path '*/node_modules/*' -print0)
           mapfile -d '' yaml_specs < <(find . -type f \( -name '*.openapi.yaml' -o -name '*.openapi.yml' -o -name '*.swagger.yaml' -o -name '*.swagger.yml' \) -not -path '*/node_modules/*' -print0)
           if [ "${#specs[@]}" -eq 0 ] && [ "${#yaml_specs[@]}" -eq 0 ]; then
-            echo "::error::This workflow only runs for API specification changes, but no OpenAPI or Swagger specification was found."
-            exit 1
+            echo "::notice::No OpenAPI or Swagger specification is present for this manual validation run; nothing to validate."
+            exit 0
           fi
           for spec in "${specs[@]}"; do
             echo "Validating $spec"

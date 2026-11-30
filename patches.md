@@ -1448,6 +1448,19 @@ Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the 
 Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.
 
 
+## Twilio callback and inbound reply recovery
+
+Added signed `/api/webhooks/twilio/status` callback handling using the dedicated callback URL and Account SID validation. Delivery events append idempotent receipts and advance dispatch state; callbacks arriving before SID persistence receive a retryable response. Inbound SMS replay now repairs interrupted `replying` records from confirmed dispatch evidence, marks uncertain/failed dispatches for reconciliation, and leaves other ambiguous states fenced without resending.
+
+
+## Inbound SMS `replying` receipt-driven recovery
+
+- A retried Twilio inbound event in `replying` now resolves the existing dispatch by `twilio-inbound-reply:{MessageSid}` and reads its append-only `CommsDeliveryReceipt` rows.
+- Recovery reconciles the existing dispatch from provider evidence, prioritizing delivered evidence over out-of-order failure callbacks, then updates the inbound message status and structured recovery metadata.
+- Every recovery outcome returns empty TwiML. Missing, uncertain, or failed evidence remains explicitly flagged for reconciliation; no second outbound communication or dispatch is created, no Twilio send is invoked, and the linked AgentRun is not rerun or mutated.
+- Added regression coverage for delivered-receipt recovery and missing-dispatch recovery, including explicit no-send/no-new-dispatch/no-AgentRun assertions. CI execution remains pending.
+
+- Extended receipt-driven inbound SMS recovery so Twilio `undelivered` receipts reconcile the existing dispatch to `failed` (not `accepted`), with a focused regression test. This remains read-only with respect to provider sends and AgentRun execution; CI verification is pending.
 ### Memory Vault provenance receipts
 Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.
 
@@ -1485,3 +1498,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Continue requiring a non-array object `data` payload for all message events.
 - Add a route-level regression test proving an authenticated heartbeat without `data` is acknowledged and does not enqueue an inbound message or touch message persistence.
 - CI/security verification is pending for this branch. No merge, deployment, production operation, or provider credential change is included.
+## 2026-11-30 — CI regression fixture corrections
+
+- Removed a duplicate Vitest import that prevented `src/server/comms/httpSmsProvider.test.ts` from compiling.
+- Updated the shared-reasoning objective assertion to preserve the required human-objective trust-boundary wrapper rather than expecting raw ungoverned text.
+- Corrected the memory-tool test to stub the transactional AgentRun lease lookup actually used by the memory service.
+- Updated the Twilio inbound webhook fixture to include the configured `AccountSid`, which is part of the signed provider payload and account-binding check.
+- Updated the voice Comms test to assert the explicit 2.5-second bounded AgentRun wait.
+- Made manual API-spec validation a successful no-op when no OpenAPI/Swagger spec exists; push and PR path filters still restrict automatic runs to specification changes.
+- All changes are test/CI contract corrections; no provider credentials, database migrations, deployments, or production runtime behavior were changed.

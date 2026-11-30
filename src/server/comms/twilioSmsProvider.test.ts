@@ -59,6 +59,7 @@ describe('TwilioSmsProvider', () => {
     });
     const payload = {
       MessageSid: 'SM12345678901234567890123456789012',
+      AccountSid: 'AC123',
       From: '+27821234568',
       To: '+27821234567',
       Body: 'Hello RyanAI',
