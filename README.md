@@ -2412,3 +2412,6 @@ SMS webhook authentication is centralized through the selected `SmsProvider` ada
 
 
 The shared SMS webhook boundary is implemented in `src/server/comms/smsWebhookBoundary.ts`; it dispatches verification and parsing to the selected provider adapter while preserving Twilio form payloads and httpSMS CloudEvents. Contract tests cover valid provider-native signatures and cross-provider credential rejection.
+
+
+Inbound SMS reply finalization uses a conditional `processing` → `replying` claim so concurrent provider webhook deliveries have a single reply winner. Once a reply is persisted as `replied`, later Twilio webhook retries return an empty TwiML response instead of emitting another `<Message>`. An interrupted `replying` state is deliberately fenced for reconciliation; it is not automatically resent because the original provider outcome may be ambiguous.
