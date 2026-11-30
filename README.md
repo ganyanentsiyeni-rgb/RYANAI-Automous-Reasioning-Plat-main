@@ -2395,3 +2395,8 @@ The shared PA Agent and Darkside Copilot delegation panel cancels in-flight hist
 ### httpSMS gateway health
 
 RyanAI's optional httpSMS SMS provider now consumes authenticated Android gateway heartbeat events. The Comms health endpoint distinguishes `online`, `offline`, `stale`, and `unknown` gateway state, while SMS delivery remains governed by the existing dispatch/receipt path. This is provider-health evidence only; it does not claim SMS delivery and does not authorize deployment or external communication by itself.
+
+
+### Provider-neutral SMS contract
+
+The optional httpSMS adapter implements the shared SMS provider contract for outbound sends, authenticated webhook parsing, normalized delivery states, and provider/gateway health evidence. API reachability and Android gateway heartbeat state remain separate signals.
