@@ -347,3 +347,21 @@ export async function claimInboundCommunication(
     };
   }
 }
+
+
+/**
+ * Claims the one-time reply-finalization slot for an inbound message.
+ * A webhook retry or concurrent delivery cannot produce a second TwiML reply.
+ * If the process dies after this claim, the state remains "replying" and must
+ * be reconciled rather than automatically sending again.
+ */
+export async function claimInboundCommunicationReply(
+  prisma: PrismaClient,
+  messageId: string,
+): Promise<boolean> {
+  const claimed = await prisma.communicationMessage.updateMany({
+    where: { id: messageId, direction: 'inbound', status: 'processing' },
+    data: { status: 'replying' },
+  });
+  return claimed.count === 1;
+}
