@@ -949,8 +949,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
       const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
       const replyKey = `httpsms-reply:${inboundMessageId}`;
+      const replyReservation = await beginOutboundCommunication(fastify.prisma, {
+        channel: 'sms',
+        externalAddress: contact,
+        body: answer.slice(0, 1600),
+        idempotencyKey: replyKey,
+        ownerUserId,
+      });
       const replyDispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
-        communicationMessageId: claim.messageId,
+        communicationMessageId: replyReservation.id,
         agentRunId: queued.runId,
         channel: 'sms',
         recipient: contact,
@@ -971,6 +978,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         dispatchId: replyDispatch.id,
         providerMessageId: sent.providerMessageId,
       });
+      await completeOutboundCommunication(fastify.prisma, {
+        id: replyReservation.id,
+        providerMessageId: sent.providerMessageId,
+        status: sent.providerStatus,
+      });
       await recordCommunication(fastify.prisma, {
         channel: 'sms', externalAddress: contact, direction: 'outbound', body: answer,
         providerMessageId: sent.providerMessageId, status: 'response_generated',
@@ -978,7 +990,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
       await fastify.prisma.communicationMessage.update({
         where: { id: claim.messageId },
-        data: { status: 'replied', metadata: { reply: answer, agentRunId: queued.runId, provider: 'httpsms' } },
+        data: { status: 'replied', metadata: { reply: answer, agentRunId: queued.runId, provider: 'httpsms', responseProviderMessageId: sent.providerMessageId } },
       });
       return { received: true, replied: true, providerMessageId: sent.providerMessageId };
     } catch (error) {
