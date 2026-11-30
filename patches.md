@@ -1436,3 +1436,5 @@ Added signed `/api/webhooks/twilio/status` callback handling using the dedicated
 - Recovery reconciles the existing dispatch from provider evidence, prioritizing delivered evidence over out-of-order failure callbacks, then updates the inbound message status and structured recovery metadata.
 - Every recovery outcome returns empty TwiML. Missing, uncertain, or failed evidence remains explicitly flagged for reconciliation; no second outbound communication or dispatch is created, no Twilio send is invoked, and the linked AgentRun is not rerun or mutated.
 - Added regression coverage for delivered-receipt recovery and missing-dispatch recovery, including explicit no-send/no-new-dispatch/no-AgentRun assertions. CI execution remains pending.
+
+- Extended receipt-driven inbound SMS recovery so Twilio `undelivered` receipts reconcile the existing dispatch to `failed` (not `accepted`), with a focused regression test. This remains read-only with respect to provider sends and AgentRun execution; CI verification is pending.
