@@ -1413,3 +1413,8 @@ Centralized SMS webhook verification/parsing orchestration for Twilio and httpSM
 
 
 Extracted SMS webhook verification/parsing into `smsWebhookBoundary.ts`, corrected stale httpSMS tests that referenced a nonexistent authorization method, and added shared-boundary tests for signed httpSMS CloudEvents, signed Twilio form callbacks, and cross-provider credential rejection. Existing dispatch tests exercise duplicate receipt replay and monotonic delivery transitions.
+
+
+## Inbound SMS reply single-winner finalization
+
+Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the conditional `processing` → `replying` transition. Cached replies now replay as empty TwiML rather than another `<Message>`. Added tests for reply-claim contention and interrupted finalization, preserving the no-blind-resend rule. A `replying` message after an interrupted write requires reconciliation; it is not automatically retried.
