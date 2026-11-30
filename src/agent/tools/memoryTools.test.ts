@@ -5,8 +5,18 @@ const memoryEntry = vi.hoisted(() => ({
   findMany: vi.fn(),
   deleteMany: vi.fn(),
   agentRun: { findFirst: vi.fn() },
+  tx: {
+    $queryRaw: vi.fn(),
+    agentRun: { findFirst: vi.fn() },
+    memoryEntry: { upsert: vi.fn() },
+    agentRunEvidence: { findFirst: vi.fn(), create: vi.fn() },
+  },
+  transaction: vi.fn(),
 }));
-vi.mock('../../lib/prisma.js', () => ({ prisma: { memoryEntry, agentRun: memoryEntry.agentRun } }));
+vi.mock('../../lib/prisma.js', () => ({ prisma: {
+  memoryEntry, agentRun: memoryEntry.agentRun,
+  $transaction: memoryEntry.transaction,
+} }));
 
 import {
   forgetMemoryTool,
@@ -28,6 +38,11 @@ const approvedMemoryWrite = {
 beforeEach(() => {
   vi.clearAllMocks();
   memoryEntry.agentRun.findFirst.mockResolvedValue({ id: '123e4567-e89b-42d3-a456-426614174000' });
+  memoryEntry.tx.agentRun.findFirst.mockResolvedValue({ id: '123e4567-e89b-42d3-a456-426614174000', workerId: 'worker-1' });
+  memoryEntry.tx.agentRunEvidence.findFirst.mockResolvedValue(null);
+  memoryEntry.tx.agentRunEvidence.create.mockResolvedValue({ id: 'evidence-1' });
+  memoryEntry.tx.memoryEntry.upsert.mockResolvedValue({ key: 'language' });
+  memoryEntry.transaction.mockImplementation(async (callback) => callback(memoryEntry.tx));
 });
 
 describe('memory tools', () => {
@@ -45,11 +60,17 @@ describe('memory tools', () => {
       },
       select: { id: true },
     });
-    expect(memoryEntry.upsert).toHaveBeenCalledWith({
+    expect(memoryEntry.tx.memoryEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId_key: { userId: 'user-1', key: 'language' } },
       create: { userId: 'user-1', key: 'language', value: 'TypeScript', category: 'preference' },
       update: { value: 'TypeScript', category: 'preference' },
-    });
+    }));
+    expect(memoryEntry.tx.agentRunEvidence.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        runId: '123e4567-e89b-42d3-a456-426614174000', eventType: 'memory.write', actorId: 'worker-1',
+        payload: expect.objectContaining({ schema: 'ryanai-memory-provenance/v1', ownerId: 'user-1', contentTrust: 'model_output_untrusted_until_owner_confirmed' }),
+      }),
+    }));
   });
 
   it('searches only the memory of the signed-in user', async () => {
@@ -74,7 +95,7 @@ describe('memory tools', () => {
     await expect(rememberFactTool.invoke(
       { key: 'language', value: 'TypeScript', category: 'preference' }, approvedMemoryWrite,
     )).rejects.toThrow(/live, approved AgentRun/);
-    expect(memoryEntry.upsert).not.toHaveBeenCalled();
+    expect(memoryEntry.tx.memoryEntry.upsert).not.toHaveBeenCalled();
   });
 
   it('requires separate Gen-X owner confirmation before saving a fact', async () => {
