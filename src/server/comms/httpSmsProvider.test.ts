@@ -1,8 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 
 describe('HttpSmsProvider', () => {
+  afterEach(() => {
+    HttpSmsProvider.resetHeartbeatForTests();
+    vi.unstubAllGlobals();
+  });
   it('maps provider webhook events to RyanAI delivery states', () => {
     expect(HttpSmsProvider.mapDeliveryState('message.phone.sent')).toBe('sent');
     expect(HttpSmsProvider.mapDeliveryState('message.phone.delivered')).toBe('delivered');
@@ -120,7 +124,6 @@ describe('HttpSmsProvider', () => {
       body: 'test message',
       requestId: 'dispatch-123',
     })).rejects.toThrow('provider message ID');
-    vi.unstubAllGlobals();
   });
 
   it('sends an E.164 message with the governed request ID', async () => {
