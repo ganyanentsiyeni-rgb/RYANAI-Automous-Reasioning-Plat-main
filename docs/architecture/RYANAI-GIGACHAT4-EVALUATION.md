@@ -204,3 +204,19 @@ The authorization decision must be made by deterministic RyanAI-owned code using
 - Only after those tests and the exact-SHA CI/security gates pass may an offline-only adapter implementation be proposed.
 
 No code in the shared security control plane, shared RIIP policy, specialist registry, identity system, approval records, or production runtime was changed by this audit.
+
+
+### Persisted approval and evidence inventory — source-level findings
+
+The follow-up read-only audit identified these existing RyanAI-owned records and boundaries:
+
+- `AgentRun` in `prisma/schema.prisma` is the strongest candidate for the durable evaluation work envelope. It already stores the owner/user relation, pending-by-default approval status, approver and approval timestamp, plan and approved-plan hashes, and execution-scope data. Its related `AgentRunEvidence` ledger is append-only and hash-chained.
+- The authenticated approval route in `src/server/routes/agentOperations.ts` conditionally changes a queued, pending AgentRun to approved and appends `approval.approved` evidence in the same database transaction. It binds the approval to the current plan hash and, where applicable, commit and diff hashes. This is a useful existing approval path, but its current contract does not independently bind all GigaChat evaluation-manifest fields.
+- Studio task approval in `src/server/engineering/studioApprovals.ts` binds a human approval event to a versioned digest of execution-relevant Studio task content. Its scope is Studio task admission; it is not a generic model-invocation approval.
+- Comms approval records bind an owner decision to a persisted outbound-action digest and expiry. Their scope is outbound communication and they must not be repurposed for model evaluation.
+- The legacy IBAC approval route in `src/routes/approvalRoutes.ts` uses an in-memory pending-approval map. It is not durable and is not an acceptable basis for evaluation authorization.
+- Repository code search found the specialist registry interface and tests, but no production implementation wiring a RyanAI-owned authorizer into that registry. The injected authorizer remains an unfulfilled integration boundary, not proof of a working authorization path.
+
+Accordingly, the preferred design is to reuse the existing AgentRun, authenticated approval route, and AgentRunEvidence ledger as the evaluation request, decision, and evidence foundation. Before invocation, the approval binding must cover the exact model identifier and immutable revision, task family, fixture digest, evaluation-only mode, resource ceiling, and a bounded validity period. Cancellation/rejection and expiry must be rechecked immediately before inference. If the current AgentRun contract cannot represent or enforce those bindings safely, propose a minimal additive extension to that existing contract; do not create another approval store or authorization service.
+
+This inventory is a source-level repository audit only. It does not assert that a production database has the matching schema applied, that a provider is configured, or that any invocation is authorized. No schema, runtime, policy, identity, approval, or provider code was changed.
