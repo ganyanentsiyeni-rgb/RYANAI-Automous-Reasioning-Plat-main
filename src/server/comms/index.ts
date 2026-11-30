@@ -6,7 +6,7 @@ import formbody from '@fastify/formbody';
 import rawBody from 'fastify-raw-body';
 import { Resend } from 'resend';
 import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun } from './agentRuns.js';
-import { beginOutboundCommunication, claimInboundCommunication, completeOutboundCommunication, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
+import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
 import { addressOwnerMessage, getOwnerGreeting } from './personalization.js';
 import { waitForAutonomousTask } from '../../agent/operations.js';
 import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
@@ -775,7 +775,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         reply.type('text/xml');
         if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
-          return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(previousReply.slice(0, 1600))}</Message></Response>`;
+          // The original TwiML response may already have sent this reply.
+          // Replaying the same <Message> would create a second SMS, so retries
+          // acknowledge without issuing another provider send.
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
         if (claim.existing?.agentRunId) {
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
@@ -786,6 +789,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           }
           if (outboundReplyAllowed) {
             const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
+            const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.existing.messageId);
+            if (!replyClaimed) {
+              reply.type('application/json');
+              return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; no duplicate reply was sent.', retryable: true });
+            }
             await fastify.prisma.communicationMessage.update({
               where: { id: claim.existing.messageId },
               data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: claim.existing.agentRunId } },
@@ -828,8 +836,13 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
+      const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.messageId!);
+      if (!replyClaimed) {
+        reply.type('application/json');
+        return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; no duplicate reply was sent.', retryable: true });
+      }
       await fastify.prisma.communicationMessage.update({
-        where: { providerMessageId: body.MessageSid },
+        where: { id: claim.messageId! },
         data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: queued.runId } },
       });
       await recordCommunication(fastify.prisma, {
