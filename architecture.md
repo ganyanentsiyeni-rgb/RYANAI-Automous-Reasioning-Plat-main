@@ -387,3 +387,8 @@ SMS providers implement a shared contract covering send results, authenticated w
 ### SMS provider boundary
 
 `SmsProvider` is the provider-neutral boundary for SMS. Twilio and httpSMS implement outbound sending, webhook verification/parsing, delivery-state normalization, and health reporting behind that interface. Provider-specific protocol/authentication details remain outside the Comms orchestration layer.
+
+
+### Twilio inbound/delivery boundary
+
+Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to `TwilioSmsProvider`. The durable Comms layer remains responsible for owner authorization, AgentRun processing, outbound dispatch correlation, append-only delivery receipts, and monotonic dispatch state.
