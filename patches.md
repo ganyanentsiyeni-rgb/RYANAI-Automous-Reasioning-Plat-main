@@ -1554,6 +1554,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Exact-SHA CI/security verification is required; no test pass is claimed until the workflows complete.
 
 
+## 2026-11-30 — Worker approval-state fencing
+
+- Extend the existing worker lease revalidation predicate to require the durable AgentRun approval state to remain `approved`, in addition to matching worker, attempt, live lease, and no cancellation.
+- Stop lease heartbeats when approval is no longer active, and re-read the durable approval immediately before each provider/model invocation attempt so a claimed task cannot continue solely on stale claim-time approval.
+- Add a regression test for approval loss at the execution boundary. This reuses AgentRun and AgentRunEvidence; no new authority registry, schema migration, provider call, production mutation, merge, or deployment.
+- Exact-SHA CI/security verification is required; no test pass is claimed before workflow completion.
 ## 2026-11-30 — AgentRun approval revocation fencing
 
 - Extend the existing AgentRun execution-boundary predicate and heartbeat update to require the durable `approvalStatus` to remain `approved`, while preserving the base worker/attempt/lease predicate for the cancellation finalizer to release revoked runs cleanly.

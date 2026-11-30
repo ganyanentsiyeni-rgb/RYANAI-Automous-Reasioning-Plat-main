@@ -116,6 +116,7 @@ describe('durable agent worker lease fencing', () => {
     });
   });
 
+  it('fails closed when approval has been revoked before the execution boundary', async () => {
   it('fails closed when durable approval has been revoked at the boundary', async () => {
     const isActive = vi.fn().mockResolvedValue(false);
     await expect(assertAgentRunLeaseActive(
