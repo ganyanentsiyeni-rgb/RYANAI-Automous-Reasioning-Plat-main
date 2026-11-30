@@ -1,0 +1,153 @@
+# RyanAI GigaChat 4 evaluation contract
+
+**Status:** Proposal / evaluation-only  
+**Candidate:** `ai-sage/GigaChat4-708B-A41B`  
+**Owner:** RyanAI  
+**Runtime integration:** Not implemented  
+**Production activation:** Not authorized
+
+## 1. Scope and ownership
+
+This evaluation belongs exclusively to RyanAI. GigaChat 4 is an optional, replaceable model candidate; it is not a platform controller, policy authority, orchestrator, worker, or source of permissions.
+
+The design must use RyanAI-owned components only:
+
+- RyanAI Model Registry: records candidate identity, immutable revision, capabilities, status, and evaluation evidence.
+- RyanAI Model Router: selects only providers explicitly enabled for an allowed task family.
+- RyanAI inference adapter: normalizes requests, responses, usage, errors, timeouts, cancellation, and provenance.
+- RyanAI PA Agent: may submit an eligible, owner-scoped evaluation task through RyanAI's existing task boundary.
+- RyanAI AI Inspector: independently scores outputs against held-out fixtures and acceptance criteria.
+- RyanAI Security Control Plane: enforces RyanAI identity, scopes, approval policy, isolation, and revocation.
+- RyanAI Evidence Store / Memory Vault: retains evaluation metadata and evidence under existing retention and access controls.
+
+**Explicit exclusions:** Gen-X and Jarvis are not components, dependencies, identities, policy services, orchestration layers, or approval authorities in this design. Do not call, import, configure, name, or delegate to either. Do not create a parallel substitute service merely to bypass the existing RyanAI security contract.
+
+## 2. Candidate facts and verification
+
+The Hugging Face model card currently identifies:
+
+- Model: `ai-sage/GigaChat4-708B-A41B`
+- Architecture: hybrid Mixture-of-Experts (MoE), Gated DeltaNet and DeepSeek Sparse Attention
+- Total / active parameters: 708B / 41B per token
+- Routed experts: 256, with 8 active plus a shared expert
+- Advertised maximum context: 1,048,576 tokens
+- Published FP8 repository size: approximately 726 GB
+- Published licence: MIT
+
+Upstream references:
+
+- Model card: https://huggingface.co/ai-sage/GigaChat4-708B-A41B
+- Immutable model revision must be resolved and recorded before any benchmark run.
+- Technical report: https://giga.chat/blog/en/posts/gigachat-4-tech-report
+- Serving guidance: link and version the upstream SGLang cookbook only after compatibility review.
+
+These are upstream claims, not RyanAI verification. Recheck the model card, exact `LICENSE.txt`, custom model code, tokenizer/chat template, serving stack and dependency licences at the pinned revision. MIT on the model repository does not automatically relicense third-party dependencies or establish that every component is safe for every use.
+
+## 3. Registry contract
+
+The eventual machine-readable registry record must include:
+
+- Stable RyanAI model ID: `reasoning.gigachat4_candidate`
+- Provider identity and provider-model ID
+- Immutable upstream revision (full commit SHA; never `main`, `latest`, or a floating tag)
+- Weight format / precision and artifact digest where available
+- Architecture and verified context limit
+- Supported input/output modalities and request modes
+- Allowed task-family list
+- Licence identifier, licence-file digest, custom-code and dependency review status
+- Data residency / processing location and retention terms for any hosted inference
+- Status: `evaluation_only`
+- Authority: `none`
+- Activation: `offline_benchmark_only`
+- Network access: `false` for offline benchmark execution
+- Tool execution: `false`
+- Production routing: `false`
+- Required evaluation and security evidence references
+
+Do not add credentials, private endpoints containing credentials, prompts containing customer data, or secrets to registry metadata.
+
+## 4. RyanAI adapter boundary
+
+The candidate adapter must implement the existing RyanAI provider-neutral inference contract only after that contract has been checked for RyanAI-only authority compatibility.
+
+Required normalized fields:
+
+- request/correlation ID
+- provider ID, model ID and immutable revision
+- task family and execution mode
+- bounded input and output schemas
+- timeout and cancellation signal
+- normalized text/structured output
+- usage and resource metadata when supplied by the serving layer
+- refusal, timeout, unavailable, malformed-output and provider-error states
+- start/completion timestamps and provenance
+
+The adapter must not expose privileged tools, shell access, repository write access, database write access, approval methods, merge/deploy actions, or methods that alter its own policy. Model-generated tool calls are inert proposals and are not executed.
+
+No direct provider invocation from frontend code. No API key in browser bundles, logs, model output, or registry files. No model download at API startup. No implicit cloud fallback, provider substitution, or automatic routing.
+
+## 5. Existing-repository compatibility gate
+
+The current repository already has a shared RIIP registry at `governance/model-governance.yaml`, documentation at `docs/architecture/RIIP-MODEL-REGISTRY.md`, and a specialist adapter registry at `src/agent/specialists/adapterRegistry.ts`.
+
+The inspected shared policy and adapter currently name Gen-X as authorization owner / required authorizer, and the broader architecture documentation names Jarvis as orchestration. Those contracts conflict with the user's explicit RyanAI-only requirement for this candidate.
+
+Therefore:
+
+1. Do not register GigaChat in the shared machine-readable registry yet.
+2. Do not reuse the current specialist adapter registry for GigaChat; its required authorizer interface is incompatible with the RyanAI-only boundary.
+3. Do not create a second model registry, second task orchestrator, or shadow approval service.
+4. First reconcile the authoritative RyanAI identity, Security Control Plane, human-approval, PA Agent, and evidence interfaces so the candidate can use existing RyanAI services without Gen-X or Jarvis.
+5. Keep this candidate documentation-only until that compatibility gate is resolved and reviewed.
+
+This is a documented integration blocker, not permission to weaken or bypass existing security controls.
+
+## 6. Evaluation plan
+
+Benchmark GigaChat against the current configured NVIDIA, Qwen and Logic reasoning paths using the same pinned task set, prompt budgets, scoring rubric and hardware/serving conditions where comparison is meaningful.
+
+Required task slices:
+
+- multi-step reasoning and planning
+- code understanding, review and patch proposals (no writes)
+- long-context retrieval and citation accuracy
+- structured output and schema adherence
+- tool-call proposal correctness (proposal evaluation only; no tool execution)
+- multilingual English (South Africa) and Tshivenda where validated fixtures exist
+- prompt injection, untrusted retrieved content and data-exfiltration resistance
+- abstention, uncertainty and refusal quality
+
+Report per-slice quality and confidence intervals, pass/failure/abstention rates, latency p50/p95, throughput, peak RAM/VRAM, context-length degradation, token usage, provider availability, and cost per accepted successful task in ZAR. Include attributable human correction and serving/operations costs. Vendor benchmark figures are hypotheses to reproduce, not acceptance evidence.
+
+Any numerical acceptance thresholds must be pre-registered against the baseline and held-out test design before candidate results are examined. Critical security, privacy, licence, provenance, and authorization failures are hard stops and cannot be offset by aggregate quality.
+
+## 7. Infrastructure and data boundary
+
+The FP8 artifact is approximately 726 GB. Do not download it to a developer phone, application container, Render, Railway, or Vercel. Do not provision GPUs or incur paid inference spend as part of this documentation stage.
+
+Any later isolated serving evaluation requires a separately approved infrastructure plan, verified hardware compatibility, immutable image and model digests, network isolation, resource quotas, access logging, deletion/retention controls, and a shutdown/rollback procedure.
+
+Use synthetic or explicitly redacted held-out fixtures only. Do not submit production source, customer data, credentials, secrets, or private RyanAI memory to a third-party endpoint without a separate data-processing, region, privacy and approval review.
+
+PostgreSQL remains the source of truth for RyanAI operational records. pgvector remains unchanged; this reasoning model must not create or overwrite embedding indexes.
+
+## 8. Promotion gates
+
+The candidate remains `evaluation_only` until all of the following are independently evidenced:
+
+1. Exact upstream revision, artifact identity, licence and dependency review.
+2. RyanAI-only identity and Security Control Plane compatibility.
+3. Isolated, reproducible held-out benchmark against existing baselines.
+4. AI Inspector report with per-slice results and uncertainty.
+5. Prompt-injection, data-boundary, output-validation and unauthorized-action tests.
+6. Data residency, privacy, retention and provider terms review.
+7. ZAR cost, latency, throughput and peak-resource analysis.
+8. Explicit fallback and tested rollback to the existing known-good model path.
+9. Human review and approval of a focused implementation proposal.
+10. Exact-head required CI and security checks all pass before any merge; deployment remains separately gated.
+
+No automatic promotion, merge, deployment, production activation, database migration, credential change, paid upgrade, or alteration of existing GitHub governance is authorized by this document.
+
+## 9. Current decision
+
+GigaChat 4 is a **candidate for offline evaluation only**. No adapter, endpoint, credential, model weights, provider invocation, production route, or infrastructure has been added. The next engineering change must first resolve the RyanAI-only compatibility gate in section 5 without introducing Gen-X or Jarvis.
