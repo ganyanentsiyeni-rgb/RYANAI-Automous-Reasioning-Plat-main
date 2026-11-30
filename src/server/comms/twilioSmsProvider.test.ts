@@ -72,4 +72,28 @@ describe('TwilioSmsProvider', () => {
     });
   });
 
+  it('rejects a correctly signed webhook for a different Twilio account', () => {
+    const url = 'https://example.test/api/webhooks/twilio/sms';
+    const authToken = 'auth-token';
+    const provider = new TwilioSmsProvider({
+      accountSid: 'AC_EXPECTED',
+      authToken,
+      fromNumber: '+27821234567',
+      webhookUrl: url,
+    });
+    const payload = {
+      MessageSid: 'SM12345678901234567890123456789012',
+      AccountSid: 'AC_OTHER',
+      From: '+27821234568',
+      To: '+27821234567',
+      Body: 'Hello',
+    };
+    const signature = twilio.getExpectedTwilioSignature(authToken, url, payload);
+    expect(provider.verifyWebhook({
+      url,
+      headers: { 'x-twilio-signature': signature },
+      body: payload,
+    })).toBe(false);
+  });
+
 });
