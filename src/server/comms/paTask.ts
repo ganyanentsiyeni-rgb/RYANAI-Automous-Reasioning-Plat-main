@@ -31,6 +31,8 @@ export async function enqueuePACommsTask(input: {
     input.objective.trim(),
   ].join('\n\n');
 
+  const objectiveHash = createHash('sha256').update(objective, 'utf8').digest('hex');
+
   const [parent, delegation] = await Promise.all([
     prisma.agentRun.findFirst({ where: { id: input.parentRunId, userId: input.ownerUserId }, select: { id: true } }),
     prisma.paDelegation.findFirst({
@@ -57,6 +59,7 @@ export async function enqueuePACommsTask(input: {
         id,
         userId: input.ownerUserId,
         objective,
+        planHash: objectiveHash,
         executionScope: { eventKnown: false, snapshotFresh: false, parentRunId: input.parentRunId, parentPaDelegationId: input.delegationId, internalCommsTask: true },
         traceContext: captureQueueTraceContextForStorage(),
         status: 'queued',

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { prismaMock, appendRunEvidence, captureQueueTraceContextForStorage, publishAgentTaskNotification, waitForAutonomousTask } = vi.hoisted(() => ({
@@ -46,6 +47,7 @@ describe('enqueueCommsAssistRun', () => {
       data: expect.objectContaining({
         userId: 'owner-1',
         objective: 'Internal Comms task',
+        planHash: createHash('sha256').update('Internal Comms task', 'utf8').digest('hex'),
         status: 'queued',
         approvalStatus: 'approved',
         approvedBy: 'owner-1',
