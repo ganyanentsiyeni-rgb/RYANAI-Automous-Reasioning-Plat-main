@@ -20,6 +20,12 @@ export interface SmsSendResult {
   deliveryState: SmsDeliveryState;
 }
 
+export interface SmsWebhookRequest {
+  url: string;
+  headers: Record<string, string | undefined>;
+  body: unknown;
+}
+
 export interface SmsWebhookEvent {
   id: string;
   type: string;
@@ -39,7 +45,7 @@ export interface SmsProvider {
   readonly providerId: string;
   isConfigured(): boolean;
   send(input: SmsSendInput): Promise<SmsSendResult>;
-  verifyWebhookAuthorization(header: string | undefined): boolean;
+  verifyWebhook(request: SmsWebhookRequest): boolean;
   parseWebhook(
     eventType: string | undefined,
     payload: unknown,
