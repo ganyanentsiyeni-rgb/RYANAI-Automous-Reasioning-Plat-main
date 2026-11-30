@@ -56,7 +56,9 @@ export class TwilioSmsProvider implements SmsProvider {
     const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
       ? request.body as Record<string, string>
       : {};
-    return twilio.validateRequest(this.authToken, signature, request.url || this.webhookUrl, body);
+    // Twilio signs the exact configured public callback URL; using Fastify's
+    // relative request URL here would invalidate otherwise legitimate callbacks.
+    return twilio.validateRequest(this.authToken, signature, this.webhookUrl, body);
   }
 
   parseWebhook(
