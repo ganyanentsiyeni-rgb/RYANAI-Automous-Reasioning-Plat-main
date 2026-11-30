@@ -58,6 +58,14 @@ export function buildAgentRunExecutionPrompt(objective: string, plan: ExecutionP
 }
 
 export interface PAExecutionScope { delegationId: string; capabilities: PADelegationCapability[]; }
+
+/** Concrete Gen-X-checked capabilities implemented by the AgentRun worker. */
+export const PA_WORKER_IMPLEMENTED_CAPABILITIES = [
+  'repository.inspect',
+  'ai-inspector.inspect',
+  'comms.task.create',
+  'deployment.execute',
+] as const satisfies readonly PADelegationCapability[];
 /** Parse PA delegation metadata as untrusted persisted data; partial or widened scopes fail closed. */
 export function parsePAExecutionScope(value: unknown): PAExecutionScope | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
