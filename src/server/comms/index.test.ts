@@ -30,6 +30,26 @@ vi.mock('./agentRuns.js', () => ({
 }));
 vi.mock('../../agent/operations.js', () => ({ waitForAutonomousTask }));
 
+vi.mock('./twilioSmsProvider.js', () => ({
+  TwilioSmsProvider: class {
+    readonly providerId = 'twilio';
+    isConfigured() { return true; }
+    verifyWebhook(request: { headers: Record<string, string | undefined> }) {
+      return request.headers['x-twilio-signature'] !== 'invalid-signature';
+    }
+    parseWebhook(_type: string, payload: Record<string, string>, _authorization?: string) {
+      return { id: payload.MessageSid, type: 'message.received', data: payload };
+    }
+    async send() {
+      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
+    }
+    normalizeDeliveryState() { return 'accepted'; }
+    normalizeProviderStatus() { return 'queued'; }
+    async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
+  },
+}));
+
+
 const apps: FastifyInstance[] = [];
 const token = 'synthetic-voice-auth-token';
 const voiceUrl = 'https://ryanai.example.test/api/webhooks/twilio/voice';
