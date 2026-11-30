@@ -7,6 +7,11 @@ const paService = vi.hoisted(() => ({
 }));
 const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
+const database = vi.hoisted(() => ({
+  agentRun: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  $transaction: vi.fn(),
+}));
+const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
@@ -17,6 +22,7 @@ const operations = vi.hoisted(() => ({
   publishBrainKnowledge: vi.fn(),
 }));
 vi.mock('../../agent/operations.js', () => operations);
+vi.mock('../../agent/engineeringEvidence.js', () => evidence);
 vi.mock('../../agent/paDelegationService.js', () => paService);
 vi.mock('../comms/agentRuns.js', () => comms);
 vi.mock('../../security/genxPolicy.js', () => genx);
@@ -29,6 +35,7 @@ import { agentOperationsRoutes } from './agentOperations.js';
 let app: FastifyInstance;
 beforeAll(async () => {
   app = Fastify();
+  app.decorate('prisma', database as never);
   app.decorateRequest('authUser', null);
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
