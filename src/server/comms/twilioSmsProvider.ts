@@ -39,7 +39,6 @@ export class TwilioSmsProvider implements SmsProvider {
       from: input.from,
       to: input.to,
       body: input.body,
-      ...(input.requestId ? { validityPeriod: undefined } : {}),
       statusCallback: this.webhookUrl,
     });
 
