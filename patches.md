@@ -1534,3 +1534,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Documented the assumptions and limitations: independent samples only for the two-proportion test; no inference for paired/clustered designs; regression is association, not causation; p-values are not effect sizes or posterior probabilities.
 - No model invocation, provider/network access, provider spend, production data, database writes, routing changes, model promotion, merge, or deployment.
 - Local validation: 7/7 new Node tests passed in the isolated tool runtime. Full repository CI/security checks have not yet run for the branch.
+## 2026-11-30 — RyanAI security control-plane source correction
+
+- Removed a duplicate local declaration in `assertNoAuthorityMarker` that prevented the security control-plane module from compiling.
+- Retained one explicit, RyanAI-owned reserved-marker pattern and added regression coverage for RyanAI approval/execution markers while allowing ordinary user text.
+- Corrected governed-context serialization to join boundary, disclaimer, and content with actual newline characters.
+- Removed the Gen-X-specific marker and policy-source wording from this module's local contract; no external authorization authority or parallel approval service was introduced.
+- Added regression assertions for newline serialization and marker false positives.
+- This is a narrow source/test correction only. It does not implement invocation authorization, persist approvals, grant capabilities, alter runtime routing, or authorize model/provider calls.
+- Exact-head CI/security validation is pending. No merge, deployment, production operation, database migration, or credential change is included.
