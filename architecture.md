@@ -367,3 +367,8 @@ The only committed migration under `prisma/audiobook/migrations/20261105093000_i
 ## 2026-11-29 — MongoDB Atlas runtime integration proposal
 
 PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds the official Node driver, optional connection initialization from `database.yml`, bounded ping-only health/readiness reporting, and graceful shutdown. The npm lockfile was generated on a GitHub-hosted runner and committed; the temporary lockfile helper was removed. TruffleHog passed on the merged SHA. At the current audit checkpoint, the overall Actions run remains incomplete and four Vercel commit-status contexts are failed due to deployment rate limiting. MongoDB remains optional and cannot gate core API readiness. No MongoDB collection/document writes, migrations, dual writes, or data movement are included. Application-level connectivity remains unverified until a separately authorized deployment is completed and the API runtime's ping is observed.
+
+
+## PA delegation UI request lifecycle (2026-11-29)
+
+The shared PA Agent/Darkside Copilot delegation panel aborts its active history request on unmount and uses a monotonically increasing refresh sequence to reject late responses from superseded refreshes. Manual, focus, and visibility refreshes share this lifecycle. The backend remains authoritative for owner scope, approval, capability policy, and execution.
