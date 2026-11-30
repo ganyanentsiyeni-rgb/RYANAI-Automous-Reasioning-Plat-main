@@ -441,3 +441,12 @@ Agent-originated Memory Vault upserts now run in one database transaction with t
 ### Inbound SMS reply finalization recovery
 
 When an authenticated provider retry finds an inbound Twilio SMS in `replying`, RyanAI resolves the existing outbound dispatch by `twilio-inbound-reply:{MessageSid}` and reconciles its append-only delivery receipts. The dispatch lifecycle remains the current state record; receipt rows remain immutable provider evidence; the inbound `CommunicationMessage` status and recovery metadata are a projection. Delivered evidence marks the inbound message replied, accepted evidence records provider acceptance, failed evidence remains failed and requires explicit reconciliation, and uncertain dispatches are never resent. An accepted dispatch without a receipt remains awaiting provider evidence. Missing dispatches are flagged for recovery. Every replay returns empty TwiML and does not create a dispatch/message, send SMS, generate a reply, resume the AgentRun, or change AgentRun execution status.
+
+
+## OrcaCyber Zero 1.5 security specialist — proposal-only
+
+The RIIP registry contains `specialist.orcacyber_zero_1_5` as an evaluation-only defensive security analysis candidate. It is intended for offline code-review, vulnerability-triage, and secure-design evaluation against sanitized public or synthetic fixtures.
+
+This is a registry and governance proposal only. No OrcaRouter adapter, endpoint, credential, environment variable, runtime routing, provider call, tool execution, network scan, exploit workflow, code remediation, merge, or deployment is introduced. The model has no authority. Findings must be corroborated against source evidence and deterministic checks; Gen-X and human approval remain the authorization boundary.
+
+Before any promotion, RyanAI requires exact model revision and provider identity, licence and privacy/data-region review, held-out security evaluation, false-positive/missed-finding analysis, latency and failure measurements, ZAR cost attribution, rollback evidence, and explicit human approval. See `governance/model-governance.yaml` and `docs/architecture/RIIP-MODEL-REGISTRY.md`.
