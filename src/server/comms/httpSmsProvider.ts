@@ -116,6 +116,10 @@ export class HttpSmsProvider {
     try {
       const headerJson = JSON.parse(Buffer.from(encodedHeader, 'base64url').toString('utf8')) as { alg?: string; typ?: string };
       if (headerJson.alg !== 'HS256') return false;
+      const claims = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8')) as { exp?: number; nbf?: number };
+      const now = Math.floor(Date.now() / 1000);
+      if (typeof claims.exp === 'number' && now >= claims.exp) return false;
+      if (typeof claims.nbf === 'number' && now < claims.nbf) return false;
 
       const expected = createHmac('sha256', this.webhookSigningKey)
         .update(`${encodedHeader}.${encodedPayload}`)
