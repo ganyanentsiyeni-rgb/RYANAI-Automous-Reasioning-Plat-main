@@ -266,12 +266,12 @@ export async function reconcileOutboundCommsDispatchFromReceipts(
   // failure receipt even when callbacks were persisted out of order. Otherwise,
   // use the latest failure/acceptance evidence without downgrading delivery.
   const latestOutcome = matching.find((receipt) => receipt.deliveryState.toLowerCase() === 'delivered')
-    ?? matching.find((receipt) => ['failed', 'accepted', 'sent'].includes(receipt.deliveryState.toLowerCase()));
+    ?? matching.find((receipt) => ['failed', 'undelivered', 'accepted', 'sent'].includes(receipt.deliveryState.toLowerCase()));
   let nextState = dispatch.state;
   if (latestOutcome) {
     const evidenceState = latestOutcome.deliveryState.toLowerCase();
     const target = evidenceState === 'delivered' ? 'delivered'
-      : evidenceState === 'failed' ? 'failed' : 'accepted';
+      : ['failed', 'undelivered'].includes(evidenceState) ? 'failed' : 'accepted';
     const allowed = target === 'delivered'
       ? ['reserved', 'dispatching', 'accepted', 'uncertain', 'failed', 'delivered']
       : target === 'failed'
