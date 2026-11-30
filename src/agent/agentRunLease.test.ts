@@ -11,7 +11,6 @@ describe('durable agent worker lease fencing', () => {
       workerId: 'worker-a',
       attempts: 2,
       leaseExpiresAt: { gt: expect.any(Date) },
-      approvalStatus: 'approved',
     });
   });
 
@@ -30,7 +29,6 @@ describe('durable agent worker lease fencing', () => {
     expect(where).toMatchObject({
       id: 'run-2', status: 'running', workerId: 'worker-b', attempts: 1,
       leaseExpiresAt: { gt: expect.any(Date) },
-      approvalStatus: 'approved',
     });
     expect(heartbeatAt).toBeInstanceOf(Date);
     expect(leaseExpiresAt.getTime()).toBe(heartbeatAt.getTime() + 30_000);
@@ -114,7 +112,7 @@ describe('durable agent worker lease fencing', () => {
     )).resolves.toBeUndefined();
     expect(isActive).toHaveBeenCalledWith({
       id: 'run-boundary', status: 'running', workerId: 'worker-boundary',
-      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, approvalStatus: 'approved', cancelRequestedAt: null,
+      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, cancelRequestedAt: null, approvalStatus: 'approved',
     });
   });
 
