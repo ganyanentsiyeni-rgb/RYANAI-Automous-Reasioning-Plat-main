@@ -1524,3 +1524,13 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Documented the required promotion evidence: exact model revision, provider identity/licence/privacy review, held-out security benchmark, false-positive and missed-finding analysis, latency/failure measurements, ZAR cost analysis, rollback evidence, and human approval.
 - This is governance/documentation metadata only. No OrcaRouter adapter, endpoint, credential, environment variable, live provider call, runtime routing, security scan, exploitation, code remediation, merge, or deployment was added or performed.
 - Validation status: not executed in this environment. Exact-head CI/security checks must be observed before any merge consideration; this proposal remains a draft review item.
+
+
+## 2026-11-30 — Benchmark statistical inference utilities
+
+- Extended the existing mock-only benchmark contract rather than creating a parallel evaluation subsystem.
+- Added Wilson score confidence intervals for binomial success rates, Newcombe-Wilson intervals for independent proportion differences, a pooled two-proportion z-test that withholds p-values when any expected cell count is below five, and ordinary least-squares descriptive regression.
+- Added synthetic unit tests for boundary proportions, known interval values, independent-sample comparisons, small-sample blocking, regression recovery, and invalid inputs.
+- Documented the assumptions and limitations: independent samples only for the two-proportion test; no inference for paired/clustered designs; regression is association, not causation; p-values are not effect sizes or posterior probabilities.
+- No model invocation, provider/network access, provider spend, production data, database writes, routing changes, model promotion, merge, or deployment.
+- Local validation: 7/7 new Node tests passed in the isolated tool runtime. Full repository CI/security checks have not yet run for the branch.
