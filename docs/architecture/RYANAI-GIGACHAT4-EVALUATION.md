@@ -204,3 +204,44 @@ The authorization decision must be made by deterministic RyanAI-owned code using
 - Only after those tests and the exact-SHA CI/security gates pass may an offline-only adapter implementation be proposed.
 
 No code in the shared security control plane, shared RIIP policy, specialist registry, identity system, approval records, or production runtime was changed by this audit.
+
+
+### Persisted approval and evidence inventory — source-level findings
+
+The follow-up read-only audit identified these existing RyanAI-owned records and boundaries:
+
+- `AgentRun` in `prisma/schema.prisma` is the strongest candidate for the durable evaluation work envelope. It already stores the owner/user relation, pending-by-default approval status, approver and approval timestamp, plan and approved-plan hashes, and execution-scope data. Its related `AgentRunEvidence` ledger is append-only and hash-chained.
+- The authenticated approval route in `src/server/routes/agentOperations.ts` conditionally changes a queued, pending AgentRun to approved and appends `approval.approved` evidence in the same database transaction. It binds the approval to the current plan hash and, where applicable, commit and diff hashes. This is a useful existing approval path, but its current contract does not independently bind all GigaChat evaluation-manifest fields.
+- Studio task approval in `src/server/engineering/studioApprovals.ts` binds a human approval event to a versioned digest of execution-relevant Studio task content. Its scope is Studio task admission; it is not a generic model-invocation approval.
+- Comms approval records bind an owner decision to a persisted outbound-action digest and expiry. Their scope is outbound communication and they must not be repurposed for model evaluation.
+- The legacy IBAC approval route in `src/routes/approvalRoutes.ts` uses an in-memory pending-approval map. It is not durable and is not an acceptable basis for evaluation authorization.
+- Repository code search found the specialist registry interface and tests, but no production implementation wiring a RyanAI-owned authorizer into that registry. The injected authorizer remains an unfulfilled integration boundary, not proof of a working authorization path.
+
+Accordingly, the preferred design is to reuse the existing AgentRun, authenticated approval route, and AgentRunEvidence ledger as the evaluation request, decision, and evidence foundation. Before invocation, the approval binding must cover the exact model identifier and immutable revision, task family, fixture digest, evaluation-only mode, resource ceiling, and a bounded validity period. Cancellation/rejection and expiry must be rechecked immediately before inference. If the current AgentRun contract cannot represent or enforce those bindings safely, propose a minimal additive extension to that existing contract; do not create another approval store or authorization service.
+
+This inventory is a source-level repository audit only. It does not assert that a production database has the matching schema applied, that a provider is configured, or that any invocation is authorized. No schema, runtime, policy, identity, approval, or provider code was changed.
+
+
+### AgentRun worker-boundary audit — 30 November 2026
+
+The queue implementation adds a further constraint to the evaluation design:
+
+- The existing reasoning worker claims only rows with `queue_type = 'reasoning'`, `approval_status = 'approved'`, no cancellation request, and a matching approved plan/commit/diff binding when a plan snapshot exists.
+- The claim query does not require a particular approval evidence event or an evaluation-manifest digest. Therefore the status and plan-hash predicates alone are not a sufficient model-evaluation authorization boundary.
+- Internal Comms task creation paths can create queued reasoning AgentRuns with `approval_status = 'approved'` for their bounded internal task purpose. Those rows must never be interpreted as permission to invoke an evaluation model.
+- The worker revalidates its lease and objective integrity before continuing, and uses cancellation state to stop work. Evaluation invocation still needs a manifest-specific, immediate pre-inference check; a queue claim made earlier is not a substitute.
+- The existing `AgentRunEvidence` append operation serializes writers on the owning AgentRun row and creates a sequenced hash chain. This is suitable evidence infrastructure, provided the evaluator verifies the expected approval event, actor, exact manifest digest and current validity rather than merely writing a new event.
+
+**Design decision:** do not place model-evaluation requests in the generic `reasoning` queue. That queue is already consumed by the general-purpose reasoning worker and includes internal task classes with different approval semantics. Keep evaluation requests as durable RyanAI AgentRun records, but give them an explicit evaluation queue classification that the general reasoning claim query cannot claim. The evaluation runner must be an explicitly invoked, isolated path inside the existing RyanAI runtime boundary; it must load the persisted AgentRun, verify owner and authenticated human approver, validate the exact manifest digest and evaluation-only policy, check cancellation and expiry, then re-check those conditions immediately before provider invocation. It must append start, completion, denial, cancellation and failure evidence to the same AgentRunEvidence chain. No evaluation runner or provider adapter is implemented by this document change.
+
+**Minimal additive contract to validate before implementation:**
+
+1. Use the existing AgentRun `queueType`, `planSnapshot`, `planHash`, `approvedPlanHash`, `approvedBy`, `approvedAt`, `cancelRequestedAt`, and AgentRunEvidence ledger; do not create a second approval database.
+2. Persist a versioned, canonical evaluation manifest in the existing plan snapshot. It must include model ID, immutable upstream revision, artifact digest, task family, fixture digest, `offline_benchmark` mode, resource ceiling, and `expiresAt`.
+3. Hash the canonical manifest into `planHash`; the authenticated approval transaction must bind `approvedPlanHash` to that exact hash and append an approval evidence event containing the same digest and explicit evaluation scope.
+4. Add a manifest-specific validation helper that fails closed on missing/malformed fields, floating revisions, digest mismatch, wrong queue type, non-evaluation mode, unapproved actor, missing approval evidence, expiry, cancellation, or any requested capability beyond the evaluation allowlist.
+5. The evaluator must re-read the AgentRun and approval evidence immediately before inference and reject if the row, manifest digest, approval state, expiry, or cancellation state changed. Do not issue a transferable bearer token or treat model output as authority.
+6. Test generic worker exclusion, cross-owner access, missing/incorrect approval evidence, manifest mutation, revision drift, expiry, cancellation/revocation, scope widening, provider timeout, and evidence-chain integrity. No provider connection is needed for these tests; use a fake adapter.
+7. Keep provider calls, outbound communications, tools, repository/DB writes, privileged actions, merge and deployment outside the evaluation capability set.
+
+The current generic reasoning worker and its claim SQL remain unchanged. No runtime, schema, migration, provider, identity, approval or policy code was changed by this audit.
