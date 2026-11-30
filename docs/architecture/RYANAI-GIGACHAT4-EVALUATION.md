@@ -276,3 +276,17 @@ A second deterministic helper now validates the minimum persisted AgentRun appro
 The associated unit tests cover cross-owner access, missing principal/evidence, wrong queue, cancellation, invalid state, missing/self approval, evidence actor/scope/digest mismatch, plan-hash drift, manifest mutation, and expiry.
 
 **Important remaining integration gap:** the existing authenticated approval route currently lists and approves only `queueType: 'reasoning'` AgentRuns and appends a generic `approval.approved` payload without an evaluation manifest digest or evaluation scope. This new helper therefore cannot yet pass against a real evaluation AgentRun created through that route. The helper also does not authenticate the principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. A future route/evaluator must do those operations in the authoritative server/database boundary and re-read the run and evidence immediately before inference. No existing route or worker was changed in this step.
+
+
+### Isolated evaluation approval admission — implementation status
+
+The evaluation admission boundary now has a RyanAI-owned transactional service and an administrator-only route:
+
+- `POST /api/agent/ops/evaluations/:id/approve` requires an authenticated administrator. The reviewer must be distinct from the AgentRun owner.
+- The service locks the AgentRun row before loading its evidence, requires the dedicated `evaluation` queue, queued/pending state, and no cancellation request, and validates the persisted manifest and expiry.
+- The canonical manifest digest must already equal `planHash`; approval persists the same digest as `approvedPlanHash`.
+- The complete existing AgentRunEvidence history is verified before approval. Invalid sequence, previous-hash linkage, or event hash blocks the decision.
+- The approval state update and digest/scope-bound `approval.approved` evidence append occur inside the same database transaction. A failed evidence append rolls back the approval update.
+- The generic reasoning approval endpoint continues to reject non-reasoning queue records. The evaluation approval route does not notify or activate the generic reasoning worker and returns `execution: not_started`.
+
+Focused service tests cover successful manifest-bound approval, owner self-review denial, wrong queue, cancellation, manifest-hash drift, and corrupted prior evidence. These tests have been added but have not yet been executed in CI. This admission route is not an evaluation runner: no provider invocation, model download, inference, external communications, or production activation is implemented.
