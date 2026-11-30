@@ -1110,7 +1110,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/comms/httpsms/health', async (request, reply) => {
     if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
-  fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
     const configured = new HttpSmsProvider().isConfigured();
     const snapshot = HttpSmsProvider.gatewayHealthSnapshot();
     const heartbeat = snapshot.heartbeat;
