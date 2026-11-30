@@ -1,0 +1,67 @@
+import type { Prisma } from '@prisma/client';
+import { appendRunEvidence, verifyEvidenceChain } from './engineeringEvidence.js';
+import { ryanAIEvaluationManifestDigest, validateRyanAIEvaluationManifest } from './securityControlPlane.js';
+
+export type EvaluationApprovalResult =
+  | { approved: true; runId: string; manifestDigest: string; approvedAt: Date }
+  | { approved: false; reason: 'not_found' | 'not_pending' | 'owner_cannot_review' | 'manifest_invalid' | 'manifest_hash_mismatch' | 'evidence_chain_invalid' | 'already_decided' };
+
+export async function approveRyanAIEvaluationRun(
+  tx: Prisma.TransactionClient,
+  input: { runId: string; reviewerId: string; now?: Date },
+): Promise<EvaluationApprovalResult> {
+  const now = input.now ?? new Date();
+  if (!input.reviewerId.trim() || !Number.isFinite(now.getTime())) return { approved: false, reason: 'not_pending' };
+
+  // Lock the AgentRun before reading its evidence so approval and evidence append
+  // serialize with all other writers using the same row-lock convention.
+  await tx.$queryRaw`SELECT id FROM public.agent_runs WHERE id = ${input.runId} FOR UPDATE`;
+  const run = await tx.agentRun.findUnique({
+    where: { id: input.runId },
+    include: { evidence: { orderBy: { sequence: 'asc' } } },
+  });
+  if (!run) return { approved: false, reason: 'not_found' };
+  if (run.queueType !== 'evaluation' || run.status !== 'queued' || run.approvalStatus !== 'pending' || run.cancelRequestedAt !== null) {
+    return { approved: false, reason: 'not_pending' };
+  }
+  if (run.approvedBy || run.approvedAt || run.approvedPlanHash) return { approved: false, reason: 'already_decided' };
+  if (run.userId === input.reviewerId) return { approved: false, reason: 'owner_cannot_review' };
+
+  let manifestDigest: string;
+  try {
+    const manifest = validateRyanAIEvaluationManifest(run.planSnapshot, now);
+    manifestDigest = ryanAIEvaluationManifestDigest(manifest);
+  } catch {
+    return { approved: false, reason: 'manifest_invalid' };
+  }
+  if (run.planHash !== manifestDigest) return { approved: false, reason: 'manifest_hash_mismatch' };
+  if (!verifyEvidenceChain(run.evidence).valid) return { approved: false, reason: 'evidence_chain_invalid' };
+  if (run.evidence.some((event) => event.eventType === 'approval.approved')) {
+    return { approved: false, reason: 'already_decided' };
+  }
+
+  const changed = await tx.agentRun.updateMany({
+    where: {
+      id: run.id, queueType: 'evaluation', status: 'queued', approvalStatus: 'pending',
+      cancelRequestedAt: null, planHash: manifestDigest,
+    },
+    data: {
+      approvalStatus: 'approved', approvedBy: input.reviewerId, approvedAt: now,
+      approvedPlanHash: manifestDigest,
+    },
+  });
+  if (changed.count !== 1) return { approved: false, reason: 'not_pending' };
+
+  await appendRunEvidence(tx, {
+    runId: run.id,
+    eventType: 'approval.approved',
+    actorId: input.reviewerId,
+    payload: {
+      approvalStatus: 'approved',
+      manifestDigest,
+      executionMode: 'offline_benchmark',
+      approvalScope: 'model_evaluation',
+    },
+  });
+  return { approved: true, runId: run.id, manifestDigest, approvedAt: now };
+}
