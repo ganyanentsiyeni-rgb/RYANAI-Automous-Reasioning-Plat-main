@@ -52,12 +52,6 @@ describe('HttpSmsProvider', () => {
     const key = 'test-http-sms-signing-key';
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
     const now = Math.floor(Date.now() / 1000);
-    const payload = Buffer.from(JSON.stringify({
-      id: 'heartbeat-event-parse',
-      type: 'phone.heartbeat.online',
-      data: { phone_id: 'phone-1' },
-    })).toString('base64url');
-    const signature = createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url');
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
     const event = provider.parseWebhook('phone.heartbeat.online', {
       id: 'heartbeat-event-parse',
