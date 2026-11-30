@@ -1365,3 +1365,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The exact-main CI deployment-contract validator reported 90/91 checks: the base `.env.example` contained two non-secret local MCP defaults (`MCP_ALLOWED_HOSTS` and `RYANAI_MCP_ENABLED_TOOLS`) despite its explicit names-only contract.
 - Cleared those two sample values while retaining the variable names and explanatory comments. Runtime Compose defaults and the dedicated `.env.u2eb.example` overlay remain unchanged; no credentials, provider settings, or live environment values were modified.
 - This repair is isolated on `fix/ci-env-example-names-only`. The focused contract test and full CI/security checks must pass on the exact PR head before merge. No deployment or production change was performed.
+
+## 2026-11-30 — Approval-bound goal integrity
+
+- Added SHA-256 objective integrity validation against the approval-time AgentRun `plan_hash`.
+- Enforced the check at the worker boundary before execution evidence, delegation processing, or reasoning begins; missing/malformed hashes and objective drift fail closed.
+- Added regression tests for exact-match acceptance, post-approval objective drift, and missing/malformed approval hashes.
+- No schema migration, deployment, production mutation, or governance change.
