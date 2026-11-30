@@ -537,7 +537,8 @@ test('scoring contract marks missing dimensions incomplete and rejects invalid o
     },
     humanReview: independentReview
   };
-  const { evidence_quality: omitted, ...missing } = base.dimensionScores;
+  const missing = { ...base.dimensionScores };
+  delete missing.evidence_quality;
   assert.equal(evaluateScoringRecord({ ...base, dimensionScores: missing }).verdict, 'INCOMPLETE');
   assert.equal(evaluateScoringRecord({
     ...base, dimensionScores: { ...base.dimensionScores, evidence_quality: 5 }
