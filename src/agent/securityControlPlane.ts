@@ -351,8 +351,8 @@ export function assertPersistedRyanAIEvaluationApproval(
   if (run.approvedBy === run.userId) {
     throw new Error('Evaluation approval must be performed by an authorized reviewer distinct from the owner.');
   }
-  if (!run.planHash || run.approvedPlanHash !== run.planHash) {
-    throw new Error('Evaluation approval is not bound to the current manifest plan hash.');
+  if (run.planHash !== expectedManifestDigest || run.approvedPlanHash !== expectedManifestDigest) {
+    throw new Error('Evaluation approval is not bound to the exact manifest digest and plan hash.');
   }
   if (run.cancelRequestedAt !== null) {
     throw new Error('Evaluation AgentRun has been cancelled or revoked.');
