@@ -67,18 +67,28 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const createRequestRef = useRef<{ fingerprint: string; delegationId: string } | null>(null);
+  const refreshSequence = useRef(0);
+  const refreshController = useRef<AbortController | null>(null);
   const canCreate = mode === 'copilot' || mode === 'shared';
   const canApprove = mode === 'pa' || mode === 'shared';
 
   const refresh = useCallback(async () => {
+    const sequence = ++refreshSequence.current;
+    refreshController.current?.abort();
+    const controller = new AbortController();
+    refreshController.current = controller;
     try {
-      const payload = await api<{ delegations?: Delegation[] }>('/api/agent/ops/pa/delegations');
+      const payload = await api<{ delegations?: Delegation[] }>('/api/agent/ops/pa/delegations', { signal: controller.signal });
+      if (controller.signal.aborted || sequence !== refreshSequence.current) return;
       setDelegations(Array.isArray(payload.delegations) ? payload.delegations : []);
       setError('');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'PA Agent handoff history is unavailable.');
+      if (!controller.signal.aborted && sequence === refreshSequence.current) {
+        setError(cause instanceof Error ? cause.message : 'PA Agent handoff history is unavailable.');
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted && sequence === refreshSequence.current) setLoading(false);
+      if (refreshController.current === controller) refreshController.current = null;
     }
   }, []);
 
@@ -92,6 +102,9 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
     window.addEventListener('focus', onFocus);
     return () => {
       active = false;
+      refreshSequence.current += 1;
+      refreshController.current?.abort();
+      refreshController.current = null;
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', onFocus);
       window.removeEventListener('focus', onFocus);
