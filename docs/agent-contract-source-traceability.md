@@ -67,3 +67,7 @@ The concrete worker-handler set is now centralized as `PA_WORKER_IMPLEMENTED_CAP
 The Push Deploy adapter is hard-bound to the canonical repository, `deploy-platforms.yml`, and `main`. It verifies the supplied full SHA is still current `main` before dispatch. The workflow then reruns exact-SHA CI/CD, checks required exact-SHA CI/security producers and latest commit statuses, and only after the gate succeeds starts independent Render, Railway, and Vercel jobs. Dispatch acceptance is not deployment success.
 
 Limits: this is static source inspection. It does not prove live workflow configuration, credentials, check results, provider execution, worker liveness, or deployed SHA. No deployment or production change was performed.
+
+### Follow-up: PA AgentRun admission capability boundary
+
+The PA delegation create route now checks requested capabilities against the concrete `PA_WORKER_IMPLEMENTED_CAPABILITIES` registry before Gen-X evaluation or persistence. Unsupported scopes are rejected with HTTP 400 and the unsupported capability list; the route does not create a PA delegation or AgentRun. The approval route repeats the check for previously persisted pending delegations and returns HTTP 409 before Gen-X evaluation or approval. Regression tests cover both rejection boundaries and a supported `repository.inspect` admission path. This closes the admission mismatch for the AgentRun/Jarvis worker path only; it does not claim that the broader PA capability catalogue has handlers or that other execution paths implement these capabilities.
