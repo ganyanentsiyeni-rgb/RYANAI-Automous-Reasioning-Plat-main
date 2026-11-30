@@ -6,7 +6,7 @@ import formbody from '@fastify/formbody';
 import rawBody from 'fastify-raw-body';
 import { Resend } from 'resend';
 import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun } from './agentRuns.js';
-import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
+import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
 import { addressOwnerMessage, getOwnerGreeting } from './personalization.js';
 import { waitForAutonomousTask } from '../../agent/operations.js';
 import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
@@ -839,20 +839,56 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.messageId!);
       if (!replyClaimed) {
         reply.type('application/json');
-        return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; no duplicate reply was sent.', retryable: true });
+        return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; reconcile its durable dispatch before retrying.', retryable: false });
       }
-      await fastify.prisma.communicationMessage.update({
-        where: { id: claim.messageId! },
-        data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: queued.runId } },
+      const replyKey = `twilio-inbound-reply:${body.MessageSid}`;
+      const replyReservation = await beginOutboundCommunication(fastify.prisma, {
+        channel: 'sms', externalAddress: sender, body: answer.slice(0, 1600),
+        idempotencyKey: replyKey, ownerUserId,
       });
-      await recordCommunication(fastify.prisma, {
-        channel: 'sms', externalAddress: sender, direction: 'outbound', body: answer,
-        providerMessageId: `sms-reply:${body.MessageSid}`,
-        status: 'response_generated', metadata: { inReplyTo: body.MessageSid },
-        ...(ownerUserId ? { ownerUserId } : {}),
+      const replyDispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
+        communicationMessageId: replyReservation.id, agentRunId: queued.runId,
+        channel: 'sms', recipient: sender, idempotencyKey: replyKey, provider: 'twilio',
+        metadata: { inReplyTo: body.MessageSid },
       });
-      reply.type('text/xml');
-      return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(answer.slice(0, 1600))}</Message></Response>`;
+      const replyClaim = await claimOutboundCommsDispatch(fastify.prisma, replyDispatch.id);
+      if (replyClaim.state === 'uncertain') {
+        await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id);
+        return reply.code(503).send({ error: 'The Twilio SMS reply dispatch is uncertain and requires reconciliation; it will not be resent.', retryable: false });
+      }
+      if (replyClaim.replayed && replyClaim.state !== 'dispatching') {
+        return { received: true, replied: ['accepted', 'delivered', 'reconciled'].includes(replyClaim.state), providerMessageId: replyDispatch.providerMessageId, dispatchState: replyClaim.state, replayed: true };
+      }
+      try {
+        const provider = new TwilioSmsProvider();
+        const sent = await provider.send({
+          from: process.env.TWILIO_PHONE_NUMBER?.trim() || '',
+          to: sender,
+          body: answer.slice(0, 1600),
+          requestId: replyKey,
+        });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: replyDispatch.id, providerMessageId: sent.providerMessageId });
+        await completeOutboundCommunication(fastify.prisma, { id: replyReservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
+        await recordCommunication(fastify.prisma, {
+          channel: 'sms', externalAddress: sender, direction: 'outbound', body: answer,
+          providerMessageId: sent.providerMessageId, status: 'response_generated',
+          metadata: { inReplyTo: body.MessageSid, provider: 'twilio', agentRunId: queued.runId }, ownerUserId,
+        });
+        await fastify.prisma.communicationMessage.update({
+          where: { id: claim.messageId! },
+          data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: queued.runId, provider: 'twilio', responseProviderMessageId: sent.providerMessageId } },
+        });
+        reply.type('text/xml');
+        return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+      } catch (sendError) {
+        await markOutboundCommsDispatchUncertain(fastify.prisma, replyDispatch.id, 'twilio_inbound_sms_send_outcome_ambiguous').catch((persistError) => {
+          request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to persist uncertain inbound SMS dispatch');
+        });
+        await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id).catch((persistError) => {
+          request.log.error({ err: persistError, communicationMessageId: replyReservation.id }, 'Unable to persist unknown outbound SMS state');
+        });
+        throw sendError;
+      }
     } catch (error) {
       if (mediaStorageFailed) {
         await fastify.prisma.communicationMessage.updateMany({
