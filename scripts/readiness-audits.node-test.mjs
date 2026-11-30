@@ -19,15 +19,17 @@ test('enabled deployment with missing configuration is blocked', () => {
   assert.equal(vercel.deploymentAttempted, false);
 });
 
-test('fully configured optional target reports ready without deploying', () => {
+test('fully configured Vercel target reports ready without deploying', () => {
   const env = {
-    DATADOG_SYNTHETICS_ENABLED: 'true',
-    DD_API_KEY: 'test-only',
-    DD_APP_KEY: 'test-only',
+    VERCEL_DEPLOY_ENABLED: 'true',
+    VERCEL_TOKEN: 'test-only',
+    VERCEL_ORG_ID: 'test-org',
+    VERCEL_PROJECT_ID: 'test-project',
+    VERCEL_HEALTH_URL: 'https://vercel.example.test/health',
   };
-  const datadog = auditDeploymentTargets(env).find((target) => target.name === 'Datadog Synthetics');
-  assert.equal(datadog.status, 'READY');
-  assert.equal(datadog.deploymentAttempted, false);
+  const vercel = auditDeploymentTargets(env).find((target) => target.name === 'Vercel');
+  assert.equal(vercel.status, 'READY');
+  assert.equal(vercel.deploymentAttempted, false);
 });
 
 test('agent audit distinguishes code definitions from verified live agents', () => {
