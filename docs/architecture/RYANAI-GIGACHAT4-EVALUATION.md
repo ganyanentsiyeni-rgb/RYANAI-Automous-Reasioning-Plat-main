@@ -245,3 +245,18 @@ The queue implementation adds a further constraint to the evaluation design:
 7. Keep provider calls, outbound communications, tools, repository/DB writes, privileged actions, merge and deployment outside the evaluation capability set.
 
 The current generic reasoning worker and its claim SQL remain unchanged. No runtime, schema, migration, provider, identity, approval or policy code was changed by this audit.
+
+
+### Pure evaluation-manifest validation implementation
+
+The RyanAI Security Control Plane now contains a side-effect-free evaluation-manifest validator and focused unit coverage:
+
+- requires schema version `ryanai-model-evaluation/v1`, a stable model ID, a full 40-character upstream commit SHA, SHA-256 artifact and fixture digests, a bounded task-family identifier, and `offline_benchmark` mode;
+- requires explicit positive CPU, memory, and duration ceilings, permits zero GPU memory for CPU-only test fixtures, and rejects malformed or unsupported resource fields;
+- requires a canonical ISO-8601 expiry later than the validation time;
+- limits declared capabilities to `evaluation.fixture.read`, `evaluation.inference`, and `evaluation.evidence.append`;
+- computes a deterministic digest from canonical JSON and rejects a manifest that differs from its supplied approved digest.
+
+**Security limitation:** these helpers validate manifest shape, expiry, capability names, and digest integrity only. They do not authenticate the caller, load or verify AgentRun approval evidence, check revocation or cancellation state, issue authorization, or invoke a model. They must not be treated as an authorization decision or wired directly to a provider. Those checks remain mandatory at the persisted RyanAI evaluation admission and immediate pre-inference boundaries.
+
+The tests cover pinned revision and digest validation, offline-only mode, expiry, strict resource ceilings, capability-scope widening, manifest mutation, missing digest, and canonical key ordering. No schema, migration, worker, provider, credential, infrastructure, or production routing changes are included.
