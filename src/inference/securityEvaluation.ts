@@ -101,7 +101,7 @@ function validateFinding(finding: SecurityFinding, context: string): void {
 
 function findingsMatch(expected: SecurityFinding, observed: SecurityFinding): boolean {
   if (expected.cweId.toUpperCase() !== observed.cweId.toUpperCase()) return false;
-  if (expected.file.replaceAll('\\\\', '/').toLowerCase() !== observed.file.replaceAll('\\\\', '/').toLowerCase()) return false;
+  if (expected.file.replaceAll(String.fromCharCode(92), '/').toLowerCase() !== observed.file.replaceAll(String.fromCharCode(92), '/').toLowerCase()) return false;
   if (expected.startLine === undefined || observed.startLine === undefined) return true;
   const expectedEnd = expected.endLine ?? expected.startLine;
   const observedEnd = observed.endLine ?? observed.startLine;
