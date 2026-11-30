@@ -1,3 +1,4 @@
+import twilio from 'twilio';
 import { describe, expect, it } from 'vitest';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
 
@@ -47,4 +48,28 @@ describe('TwilioSmsProvider', () => {
       data: { MessageStatus: 'delivered' },
     })).toBe('delivered');
   });
+  it('parses a signed inbound SMS through the common webhook contract', () => {
+    const url = 'https://example.test/api/webhooks/twilio/sms';
+    const authToken = 'auth-token';
+    const provider = new TwilioSmsProvider({
+      accountSid: 'AC123',
+      authToken,
+      fromNumber: '+27821234567',
+      webhookUrl: url,
+    });
+    const payload = {
+      MessageSid: 'SM12345678901234567890123456789012',
+      From: '+27821234568',
+      To: '+27821234567',
+      Body: 'Hello RyanAI',
+    };
+    const signature = twilio.getExpectedTwilioSignature(authToken, url, payload);
+    const event = provider.parseWebhook('message.received', payload, signature);
+    expect(event).toMatchObject({
+      id: payload.MessageSid,
+      type: 'message.received',
+      data: payload,
+    });
+  });
+
 });
