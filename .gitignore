@@ -28,3 +28,7 @@
 !env.frontend.example
 !apps/mobile/.env.example
 !Dockerfile.database
+
+# Credential exports (e.g. MongoDB Atlas onboarding). Never commit.
+atlas-credentials.env
+*-credentials.env
