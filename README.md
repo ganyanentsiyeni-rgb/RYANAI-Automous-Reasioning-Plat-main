@@ -2409,3 +2409,6 @@ Twilio inbound SMS parsing and Twilio SMS delivery-status normalization now pass
 
 
 SMS webhook authentication is centralized through the selected `SmsProvider` adapter. Twilio validates its signature against the exact configured public callback URL and enforces the configured Account SID; httpSMS validates its signed, time-bounded Bearer JWT. The provider-specific route paths remain separate for provider compatibility, but share the same verification/parsing orchestration.
+
+
+The shared SMS webhook boundary is implemented in `src/server/comms/smsWebhookBoundary.ts`; it dispatches verification and parsing to the selected provider adapter while preserving Twilio form payloads and httpSMS CloudEvents. Contract tests cover valid provider-native signatures and cross-provider credential rejection.
