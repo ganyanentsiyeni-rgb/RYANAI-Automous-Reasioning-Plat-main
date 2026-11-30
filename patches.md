@@ -1372,3 +1372,10 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Enforced the check at the worker boundary before execution evidence, delegation processing, or reasoning begins; missing/malformed hashes and objective drift fail closed.
 - Added regression tests for exact-match acceptance, post-approval objective drift, and missing/malformed approval hashes.
 - No schema migration, deployment, production mutation, or governance change.
+
+## 2026-11-30 — Gen-X gate for agent Memory Vault mutations
+
+- Added a dedicated Gen-X rule for owner-scoped agent memory create/update actions. Both a separately confirmed owner request and approved AgentRun context are required; agent deletion remains denied/approval-gated.
+- The API now revalidates the AgentRun against the same user, approved/running status, assigned worker, and live lease before an agent memory upsert reaches persistence.
+- Added policy and tool regression cases for missing owner confirmation, missing live approval, and denied deletion. Scheduled agents receive no memory-write approval context and therefore fail closed.
+- This is a security gate, not a complete provenance ledger: durable memory source attribution and hash-chained memory-write evidence remain a follow-on. No schema migration, deployment, production mutation, or governance change.
