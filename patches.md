@@ -1410,3 +1410,6 @@ Routed signed inbound Twilio SMS parsing through `TwilioSmsProvider` and delegat
 ## SMS webhook boundary consolidation
 
 Centralized SMS webhook verification/parsing orchestration for Twilio and httpSMS. Removed the separate Twilio SMS route pre-handler in favor of the adapter contract, moved Twilio Account SID binding into the adapter, and retained the exact configured public callback URL for signature validation. WhatsApp and voice paths were not changed.
+
+
+Extracted SMS webhook verification/parsing into `smsWebhookBoundary.ts`, corrected stale httpSMS tests that referenced a nonexistent authorization method, and added shared-boundary tests for signed httpSMS CloudEvents, signed Twilio form callbacks, and cross-provider credential rejection. Existing dispatch tests exercise duplicate receipt replay and monotonic delivery transitions.
