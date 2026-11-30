@@ -91,6 +91,7 @@ export async function enqueueInboundCommunicationRun(
         data: {
           userId: input.ownerUserId,
           objective,
+          planHash: objectiveHash,
           executionScope: { eventKnown: false, snapshotFresh: false },
           traceContext: captureQueueTraceContextForStorage(),
           status: 'queued',
