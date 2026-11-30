@@ -5,22 +5,31 @@ import { fileURLToPath } from "node:url";
 
 const auditScript = fileURLToPath(new URL("./audit-deployment-readiness.mjs", import.meta.url));
 
-test("deployment readiness reports each provider exactly once", () => {
+test("deployment readiness reports exactly Render, Railway, and Vercel", () => {
   const result = spawnSync(process.execPath, [auditScript], {
     encoding: "utf8",
     env: {
       ...process.env,
       RENDER_STAGING_DEPLOY_ENABLED: "false",
       RAILWAY_STAGING_DEPLOY_ENABLED: "false",
-      AWS_ECS_DEPLOY_ENABLED: "false",
-      AZURE_AKS_DEPLOY_ENABLED: "false",
-      DATADOG_SYNTHETICS_ENABLED: "false",
+      VERCEL_DEPLOY_ENABLED: "false",
     },
   });
 
   assert.equal(result.status, 0, result.stderr);
-  for (const name of ["Render", "Railway", "AWS ECS staging", "Azure AKS staging", "Datadog Synthetics"]) {
-    const matches = result.stdout.split(/\r?\n/).filter((line) => line.includes(` | ${name} | `));
-    assert.equal(matches.length, 1, `${name} must appear exactly once`);
+  const lines = result.stdout.split(/\r?\n/);
+  for (const name of ["Render", "Railway", "Vercel"]) {
+    assert.equal(
+      lines.filter((line) => line.includes(` | ${name} | `)).length,
+      1,
+      `${name} must appear exactly once`,
+    );
+  }
+  for (const removed of ["AWS ECS staging", "Azure AKS staging", "Datadog Synthetics"]) {
+    assert.equal(
+      lines.filter((line) => line.includes(` | ${removed} | `)).length,
+      0,
+      `${removed} must not be treated as a RyanAI deployment provider`,
+    );
   }
 });

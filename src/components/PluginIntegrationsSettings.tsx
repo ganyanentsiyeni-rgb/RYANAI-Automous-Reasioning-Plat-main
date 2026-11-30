@@ -6,7 +6,7 @@ type PluginCategory = 'Workflows' | 'PA Agent' | 'Communications' | 'Knowledge &
 type PluginPreference = { enabled: boolean; scopes: string[] };
 type Preferences = Record<string, PluginPreference>;
 type RegistryProvider = { id: string; adapterStatus: 'adapter_required' | 'adapter_registered' };
-type GitHubIntegrationStatus = { status: string; connected?: boolean; account?: { login?: string }; repository?: { fullName?: string } };
+type GitHubIntegrationStatus = { status: string; connected?: boolean; account?: { login?: string }; repository?: { fullName?: string }; message?: string };
 type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer: string | null };
 type GmailMessage = { id: string; threadId: string | null; snippet: string; receivedAt: string | null; from: string | null; subject: string | null };
 type ProviderConnection = {
@@ -178,10 +178,10 @@ function PluginIntegrationsSettingsContent({
       if (requestId === githubRequestId.current) {
         setGithubStatusError(cause instanceof Error ? cause.message : 'GitHub status is unavailable.');
         setGithubStatus((current) => ({
-          status: 'unverified',
-          connected: current.connected,
-          account: current.account,
-          repository: current.repository,
+          ...current,
+          status: current.status || 'unverified',
+          connected: current.connected === true,
+          message: current.message,
         }));
       }
     }
@@ -226,6 +226,19 @@ function PluginIntegrationsSettingsContent({
       githubRequestId.current += 1;
     };
   }, [loadConnections, loadRegistry, loadGitHubStatus]);
+
+  function githubConnectionLabel(status: GitHubIntegrationStatus) {
+    switch (status.status) {
+      case 'connected': return 'Connected · repository access verified';
+      case 'not_connected': return 'Not connected';
+      case 'reauthorization_required': return 'Reconnect required';
+      case 'repository_access_missing': return 'Repository access missing';
+      case 'configuration_unavailable': return 'Server configuration incomplete';
+      case 'unverified': return 'Not verified';
+      case 'not_configured': return 'GitHub App not configured';
+      default: return status.status.replaceAll('_', ' ');
+    }
+  }
 
   const visible = useMemo(() => CATALOG.filter(plugin =>
     (category === 'All' || plugin.category === category) &&
@@ -484,10 +497,7 @@ function PluginIntegrationsSettingsContent({
           {plugin.id === 'github' && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-slate-300">
-                {githubStatus.status === 'connected'
-                  ? 'Connected · repository access verified'
-                  : githubStatus.status === 'checking' ? 'Checking GitHub connection…'
-                    : githubStatus.status.replaceAll('_', ' ')}
+                {githubStatus.status === 'checking' ? 'Checking GitHub connection…' : githubConnectionLabel(githubStatus)}
                 {githubStatus.account?.login ? ' · @' + githubStatus.account.login : ''}
               </span>
               <div className="flex flex-wrap gap-2">
@@ -498,6 +508,7 @@ function PluginIntegrationsSettingsContent({
             </div>
             {githubStatus.repository?.fullName && <p className="mt-2 text-[10px] text-slate-500">Verified repository: {githubStatus.repository.fullName}</p>}
             {githubStatusError && <p role="alert" className="mt-2 text-xs text-rose-200">{githubStatusError}</p>}
+            {githubStatus.message && <p className="mt-2 text-[10px] leading-4 text-amber-200">{githubStatus.message}</p>}
             <p className="mt-2 text-[10px] leading-4 text-slate-500">Connection is shown as verified only after the API confirms the signed-in GitHub identity and repository access. OAuth credentials remain server-side.</p>
           </div>}
           {providerId && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">

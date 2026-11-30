@@ -134,7 +134,7 @@ jobs:
         run: npm run workflow:validate
 
       - name: Test exact-SHA release gate and deployment readiness audits
-        run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/audit-deployment-readiness.test.mjs
+        run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/audit-deployment-readiness.test.mjs scripts/ci/deployment-workflow-contract.node-test.mjs
 
       - name: Validate canonical release-check producer inventory
         run: node scripts/ci/validate-release-check-producers.mjs
@@ -790,7 +790,10 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 25
+    # This job waits for the independent security checks below before performing
+    # the read-only Render inspection. Keep enough wall-clock time for slow
+    # third-party security providers without weakening the exact-SHA gate.
+    timeout-minutes: 50
     permissions:
       contents: read
       checks: read
@@ -821,7 +824,10 @@ jobs:
             "Codacy Security Scan"
           )
           ready=false
-          for attempt in $(seq 1 40); do
+          # Allow up to 40 minutes of polling (80 x 30s) for slow security
+          # providers. A delayed check remains pending; it is never treated as
+          # successful merely because the wait window elapsed.
+          for attempt in $(seq 1 80); do
             gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" > checks-pages.json
             jq -s '[.[].check_runs[]]' checks-pages.json > checks.json
             missing=0
@@ -847,7 +853,7 @@ jobs:
               ready=true
               break
             fi
-            echo "Waiting for security/configuration checks: $missing missing, $pending pending (attempt $attempt/40)"
+            echo "Waiting for security/configuration checks: $missing missing, $pending pending (attempt $attempt/80)"
             sleep 30
           done
           [[ "$ready" == true ]] || { echo "::error::Required security/configuration checks did not all pass"; exit 1; }

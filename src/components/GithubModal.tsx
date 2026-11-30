@@ -46,8 +46,8 @@ function statusLabel(status: GitHubStatus['status'] | null, checking: boolean): 
     case 'not_connected': return 'Not connected';
     case 'reauthorization_required': return 'Reconnect required';
     case 'repository_access_missing': return 'Repository access missing';
-    case 'unverified': return 'Verification unavailable';
-    case 'configuration_unavailable': return 'Configuration unavailable';
+    case 'unverified': return 'Not verified';
+    case 'configuration_unavailable': return 'Server configuration incomplete';
     default: return 'Not configured';
   }
 }
@@ -70,11 +70,14 @@ export default function GithubModal({ open, onClose }: GitHubModalProps) {
     try {
       const response = await authenticatedFetch('/api/github/status');
       const payload = await response.json().catch(() => ({})) as GitHubStatus & { error?: string };
-      if (!response.ok) throw new Error(payload.error || 'Could not verify the GitHub connection.');
+      if (!response.ok) {
+        if (typeof payload.status === 'string') setIntegration(payload);
+        throw new Error(payload.message || payload.error || `GitHub status request failed (HTTP ${response.status}).`);
+      }
       setError('');
       setIntegration(payload);
     } catch (cause) {
-      setIntegration({ status: 'unverified', connected: false });
+      setIntegration(current => current ?? { status: 'unverified', connected: false });
       setError(cause instanceof Error ? cause.message : 'Could not verify the GitHub connection.');
     } finally {
       setChecking(false);
@@ -257,11 +260,11 @@ export default function GithubModal({ open, onClose }: GitHubModalProps) {
         )}
         {integration?.status === 'unverified' && (
           <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-200">
-            GitHub could not verify the saved connection. RyanAI will not treat it as connected until verification succeeds.
+            GitHub identity or repository verification did not complete. RyanAI will keep this connection untrusted until the server successfully verifies the GitHub identity and read permission.
           </p>
         )}
 
-        {notConfigured && (
+        {(notConfigured || integration?.status === 'configuration_unavailable') && (
           <div className="rounded-lg border border-white/10 bg-ink-900/50 p-3">
             <h3 className="text-xs font-semibold text-white">Registration and server configuration required</h3>
             <ol className="mt-2 list-decimal space-y-2 pl-4 text-xs leading-5 text-ink-400">

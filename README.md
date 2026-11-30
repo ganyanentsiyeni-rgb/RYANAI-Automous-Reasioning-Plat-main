@@ -4,14 +4,15 @@
 
 > This addendum is the current operational correction to older historical notes below. Where a dated historical paragraph conflicts with this baseline, use the newer exact-commit evidence and the owning workflow/runbook.
 
-- **Verified repository main at audit checkpoint (29 November 2026):** `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5` (PR #1152 merge). Its exact-SHA Actions check-run batch currently reports 7 successful, 3 skipped, 16 queued, and 4 in progress, with no completed failing Actions check-runs at this observation. Four separate Vercel commit-status contexts are failed due to deployment rate limiting. Queued/in-progress/skipped checks are not passes; the combined release gate is not green. No deployment or runtime health verification for this SHA is confirmed.
+- **Verified repository main at audit checkpoint (29 November 2026):** `057cdab348dcbbd2ab7b5a1559e6e80e91153f58` (PR #1162 merge). Its exact-SHA Actions check-run batch has 26 check-runs: 6 successful, 8 in progress, 9 queued, and 3 skipped at the latest observation. No completed failing Actions check-runs were present in that snapshot. Four separate Vercel commit-status contexts remain failed with `Deployment rate limited — retry in 24 hours`. Queued, in-progress, skipped, and provider-blocked statuses are not passes; the combined release gate is not green. No deployment or runtime health verification for this SHA is confirmed.
+- **Latest read-only runtime audit (29 November 2026):** Render U2EB API, web, and MCP services are configured against canonical GitHub `main`, but their latest deploy attempts failed with `pipeline_minutes_exhausted`; no new runtime was built. Railway's `ryanai-api` staging source still points to `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`, not the canonical repository, and the same PostgreSQL volume is mounted in both staging and production. The latest Railway production deployment is failed; staging is failed. Railway reports PA API healthy but PostgreSQL, Redis, checkpointer, and worker unhealthy, with MCP and Neon audiobook DB not configured. A staging-only source correction was attempted but Railway returned `account suspended`; no change was staged or applied. Vercel runtime diagnostics were unavailable because the linked-account operation was rejected; the four GitHub Vercel statuses remain rate-limit failures. This is an observed runtime/provider outage, not a green deployment. No database/volume, credential, provider, or production change was made.
 - **Comms execution model:** inbound admission is durable and idempotent; a crash while an operation is `in_flight` must recover through an explicit uncertain/provider-reconciled path. AgentRun execution state is distinct from append-only provider delivery receipts. A callback may update dispatch/delivery projections but must not rewrite the AgentRun or message execution state as if delivery were execution.
 - **Comms schema:** PR #652 removed duplicate legacy Comms Prisma model declarations and reconciled relations against committed migration history. Migration ownership and replay order remain authoritative; do not use schema push or rewrite historical migrations as a shortcut.
-- **Deployment CI topology:** exact-head CI/security evidence covers UI, API, MCP, database, Docker images, and security. Production providers are **Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum, opt-in)**. MCP has separate build, authentication, and health gates; it is not a fourth deployment provider. A queued, skipped, cancelled, missing, or provider-blocked check is not a pass. A successful build is not proof of deployment. No auto-merge.
+- **Deployment CI topology:** exact-head CI/security evidence covers UI, API, MCP, database, Docker images, and security. Production providers are **Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum, mandatory after the gate)**. MCP has separate build, authentication, and health gates; it is not a fourth deployment provider. A queued, skipped, cancelled, missing, or provider-blocked check is not a pass. A successful build is not proof of deployment. No auto-merge.
 - **Release controls:** focused repair branches and PRs are permitted. Human review and required CI/security checks remain mandatory. Production deployment, production database migrations, secret changes, paid upgrades, and production infrastructure mutations remain separately approval-gated.
 - **Communications safety:** provider configuration is not sender verification or delivery. Live WhatsApp/SMS/voice/email requires valid provider callbacks/signature checks, verified owner and destination, and explicit test authorization. Never publish credentials or claim delivery without provider evidence.
 - **Documentation ownership:** README is the entry point; `AGENTS.md` is the engineering contract; `agent.md` and `RyanAI.agent.skills.md` define agent operating/skill boundaries; `test.md` defines verification; `RyanAI architecture, security and patches.md` records architecture and safe patch rules; `RyanAI Documents.md` is the canonical index. Detailed source, migrations, workflow files, and runbooks override summaries.
-- **Current hosting responsibility mapping:** Render is priority 1, Railway priority 2, and Vercel priority 3/minimum. The governed Push Deploy workflow runs Render and Railway as independent provider jobs after the common exact-SHA gate; Vercel runs independently only when explicitly opted in. MCP services have separate build, authentication, discovery, and health gates. The live service inventory must be audited separately from repository configuration.
+- **Current hosting responsibility mapping:** Render is priority 1, Railway priority 2, and Vercel priority 3/minimum. The governed Push Deploy workflow runs Render and Railway as independent provider jobs after the common exact-SHA gate; Vercel also runs independently after the same gate; it is not optional. MCP services have separate build, authentication, discovery, and health gates. The live service inventory must be audited separately from repository configuration.
 
 
 RyanAI is an AI-assisted, human-governed engineering and operations platform. It brings together conversational assistance, agent orchestration, model routing, durable memory, software workspaces, communications, audiobook production, quantitative research, and operational controls behind authenticated APIs and reviewable workflows.
@@ -34,7 +35,7 @@ The shared control plane covers internal Comms work as well as deployment orches
 
 `PUSH DEPLOY` is the explicit release trigger. The release workflow requires an exact 40-character candidate SHA and first requires the exact-SHA CI/CD and security gate to pass. Missing, queued, skipped, cancelled, stale, provider-blocked, or failed checks do not count as passed.
 
-After the gate passes, **Render and Railway run as independent high-priority deployment jobs**. Vercel is minimum priority and runs independently only when the dispatch explicitly opts in. One provider failure must not prevent attempts to the other selected providers. Each attempted provider records its deployment identifier/status, source SHA, and runtime health result. Release success requires all mandatory providers, plus Vercel when opted in, to verify successfully.
+After the gate passes, **Render, Railway, and Vercel all run as independent provider jobs**. Render is priority 1, Railway priority 2, and Vercel priority 3/minimum; all three are required targets. One provider failure must not prevent attempts to the other two. Each provider records its deployment identifier/status, source SHA, and runtime health result. Release success requires all three providers to verify successfully.
 
 PA may be governed to trigger and monitor this workflow. The deployment receipt records workflow dispatch acceptance separately from completed provider deployment; a queued PA receipt is not a deployment success. The durable internal Comms task receives the release outcome. No documentation or UI action alone authorizes production deployment.
 
@@ -152,7 +153,7 @@ Persistence: Supabase PostgreSQL + pgvector for core relational data; Neon Postg
 
 The repository contains Render, Railway, and Vercel deployment configuration. The checked-in Render Blueprint describes web and API services; railway.json describes a Docker API service and health check; Vercel is the minimum-priority third deployment target. These files are configuration contracts, not proof that a deployment is active or healthy.
 
-RyanAI releases target exactly three production providers: Render, Railway, and Vercel. The `Push Deploy - Render, Railway, and Vercel` workflow governs production and requires the explicit `PUSH DEPLOY` choice, the exact current `main` SHA, and successful exact-head CI/security checks. Render and Railway are the mandatory high-priority attempts; Vercel is minimum priority and opt-in. The provider jobs run independently and record their own health evidence. The separate U2EB Render API, Web, and canonical MCP services use `checksPass` auto-deploy and may deploy only after their configured GitHub checks pass; this does not authorize production deployment. A successful image build is not proof that any platform deployed or passed runtime health.
+RyanAI releases target exactly three production providers: Render, Railway, and Vercel. The `Push Deploy - Render, Railway, and Vercel` workflow governs production and requires the explicit `PUSH DEPLOY` choice, the exact current `main` SHA, and successful exact-head CI/security checks. Render and Railway are the priority-1 and priority-2 attempts; Vercel is the priority-3/minimum attempt. All three are mandatory independent jobs after the common exact-SHA gate and record their own health evidence. The separate U2EB Render API, Web, and canonical MCP services use `checksPass` auto-deploy and may deploy only after their configured GitHub checks pass; this does not authorize production deployment. A successful image build is not proof that any platform deployed or passed runtime health.
 
 ### RyanAI Hybrid OS v1
 
@@ -2133,7 +2134,7 @@ The reviewed-main ruleset must require at least **one independent approving revi
 
 ## Governed provider deployment
 
-Production deployment is manual and requires the PUSH DEPLOY workflow-dispatch choice, the exact reviewed main commit SHA, and successful exact-SHA CI/security checks. Render (priority 1) and Railway (priority 2) are independent jobs after the shared release gate: a failure at either provider does not prevent the other provider from being attempted. Vercel is priority 3 and remains an explicit opt-in; when selected, it also runs independently after the gate. Each provider reports its own deployment and health outcome. A skipped Vercel job is not a pass. No deployment is started by an ordinary push or by CI completion alone.
+Production deployment is manual and requires the PUSH DEPLOY workflow-dispatch choice, the exact reviewed main commit SHA, and successful exact-SHA CI/security checks. Render (priority 1) and Railway (priority 2) are independent jobs after the shared release gate: a failure at either provider does not prevent the other provider from being attempted. Vercel is priority 3/minimum and always runs independently after the gate alongside Render and Railway. Each provider reports its own deployment and health outcome. A skipped Vercel job is not a pass. No deployment is started by an ordinary push or by CI completion alone.
 
 
 ### Release-gate duplicate-check and Vercel verification safeguards
@@ -2388,3 +2389,35 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies t
 ### Agent security control plane
 
 The agent worker validates each persisted objective against its approval-time SHA-256 plan hash before execution. Objective drift or a missing/malformed approval hash fails closed. Agent Memory Vault writes also pass through Gen-X and require a separately confirmed owner approval plus a live, owner-scoped AgentRun with an active lease. Agent-initiated deletion remains blocked. See `src/agent/securityControlPlane.ts`, `src/agent/operations.ts`, `src/agent/tools/memoryTools.ts`, and `src/server/memory/memoryService.ts`. No schema migration is introduced by these guards.
+
+### PA Agent UI request lifecycle
+
+The shared PA Agent and Darkside Copilot delegation panel cancels in-flight history reads on unmount and ignores stale responses from superseded refreshes. This is a frontend lifecycle safeguard; backend authorization and approval remain authoritative.
+
+
+### httpSMS gateway health
+
+RyanAI's optional httpSMS SMS provider now consumes authenticated Android gateway heartbeat events. The Comms health endpoint distinguishes `online`, `offline`, `stale`, and `unknown` gateway state, while SMS delivery remains governed by the existing dispatch/receipt path. This is provider-health evidence only; it does not claim SMS delivery and does not authorize deployment or external communication by itself.
+
+
+### Provider-neutral SMS contract
+
+The optional httpSMS adapter implements the shared SMS provider contract for outbound sends, authenticated webhook parsing, normalized delivery states, and provider/gateway health evidence. API reachability and Android gateway heartbeat state remain separate signals.
+
+
+The SMS channel now selects a provider-neutral adapter: Twilio remains the default, while `RYANAI_SMS_PROVIDER=httpsms` selects httpSMS. Both adapters expose the same send, webhook, delivery-state, and health contract; provider-specific authentication remains inside each adapter.
+
+
+Twilio inbound SMS parsing and Twilio SMS delivery-status normalization now pass through the shared `SmsProvider` boundary. The existing governed dispatch/receipt pipeline remains responsible for durable correlation, idempotency, and state advancement.
+
+
+SMS webhook authentication is centralized through the selected `SmsProvider` adapter. Twilio validates its signature against the exact configured public callback URL and enforces the configured Account SID; httpSMS validates its signed, time-bounded Bearer JWT. The provider-specific route paths remain separate for provider compatibility, but share the same verification/parsing orchestration.
+
+
+The shared SMS webhook boundary is implemented in `src/server/comms/smsWebhookBoundary.ts`; it dispatches verification and parsing to the selected provider adapter while preserving Twilio form payloads and httpSMS CloudEvents. Contract tests cover valid provider-native signatures and cross-provider credential rejection.
+
+
+Inbound SMS reply finalization uses a conditional `processing` → `replying` claim so concurrent provider webhook deliveries have a single reply winner. Once a reply is persisted as `replied`, later Twilio webhook retries return an empty TwiML response instead of emitting another `<Message>`. An interrupted `replying` state is deliberately fenced for reconciliation; it is not automatically resent because the original provider outcome may be ambiguous.
+
+
+Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCommsDispatch` before provider submission. The provider acceptance ID is persisted against that dispatch and communication record, allowing the existing signed Twilio status callback to append delivery receipts. Ambiguous send outcomes are fenced as `uncertain` and are not automatically resent. Outbound Twilio SMS uses the dedicated `TWILIO_STATUS_WEBHOOK_URL`; the inbound webhook URL is never reused as a delivery callback.

@@ -6,7 +6,7 @@ import formbody from '@fastify/formbody';
 import rawBody from 'fastify-raw-body';
 import { Resend } from 'resend';
 import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun } from './agentRuns.js';
-import { beginOutboundCommunication, claimInboundCommunication, completeOutboundCommunication, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
+import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
 import { addressOwnerMessage, getOwnerGreeting } from './personalization.js';
 import { waitForAutonomousTask } from '../../agent/operations.js';
 import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
@@ -15,6 +15,10 @@ import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunic
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
+import { HttpSmsProvider } from './httpSmsProvider.js';
+import { TwilioSmsProvider } from './twilioSmsProvider.js';
+import type { SmsProvider } from './smsProvider.js';
+import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
@@ -379,19 +383,37 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     if (!key || key.length < 16 || key.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(key)) return reply.code(400).send({ success: false, error: 'A valid 16–128 character idempotency key is required.' });
     if (!target || ((!messageBody) && !(channel === 'whatsapp' && approvedTemplateSid)) || messageBody.length > MAX_MESSAGE_LENGTH) return reply.code(400).send({ success: false, error: 'channel, recipient and a message of at most 4,000 characters are required.' });
     if (!E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient must be a valid E.164 phone number.' });
+    const smsProvider = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
+    const smsAdapter: SmsProvider | null = channel === 'sms'
+      ? smsProvider === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider()
+      : null;
+    const httpSms = smsAdapter instanceof HttpSmsProvider ? smsAdapter : null;
     const client = twilioClient();
-    if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    if (channel === 'sms') {
+      if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
+    } else if (!client) {
+      return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
+    const client = twilioClient();
+    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    } else if (!httpSms?.isConfigured()) {
+      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
+    }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
-    let callbackIsSecure: boolean;
-    try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
-    if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
-      return reply.code(503).send({ success: false, error: 'A matching HTTPS Twilio delivery-status callback and signature-verification URL are required. No provider request was sent.' });
+    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+      let callbackIsSecure: boolean;
+      try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
+      if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
+        return reply.code(503).send({ success: false, error: 'A matching HTTPS Twilio delivery-status callback and signature-verification URL are required. No provider request was sent.' });
+      }
     }
     let from = '';
     if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
-    else if (channel === 'sms' || channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
-    if (!from) return reply.code(503).send({ success: false, error: `Twilio ${channel} sender is not configured.` });
+    else if (channel === 'sms') from = smsProvider === 'httpsms' ? (process.env.HTTPSMS_PHONE_NUMBER?.trim() || '') : (process.env.TWILIO_PHONE_NUMBER?.trim() || '');
+    else if (channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
+    if (!from) return reply.code(503).send({ success: false, error: `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
     if (channel === 'voice' && !process.env.TWILIO_VOICE_ACTION_URL?.trim()) return reply.code(503).send({ success: false, error: 'Twilio voice action URL is not configured.' });
     const outboundBody = deliveryBody || '[WhatsApp approved template]';
     const approvalId = typeof request.body?.approvalId === 'string' ? request.body.approvalId.trim() : '';
@@ -440,7 +462,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         channel,
         recipient: target,
         idempotencyKey: key,
-        provider: 'twilio',
+        provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
       });
     } catch (error) {
       request.log.error({ err: error, channel }, 'Unable to reserve governed outbound dispatch');
@@ -497,6 +519,29 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
+      if (channel === 'sms') {
+        if (attachmentUrls.length && smsProvider === 'httpsms') {
+          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
+        }
+        const sent = await smsAdapter!.send({
+      if (channel === 'sms' && smsProvider === 'httpsms') {
+        if (attachmentUrls.length) {
+          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
+        }
+        const sent = await httpSms!.send({
+          from,
+          to: target,
+          body: deliveryBody,
+          requestId: key,
+        });
+        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
+        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
+        return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+      }
+      if (channel === 'whatsapp') {
+        return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+      }
       if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({
           from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
@@ -594,7 +639,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     enabled: isCommunicationsEnabled(),
     channels: {
       whatsapp: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER && process.env.TWILIO_WHATSAPP_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
-      sms: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
+      sms: process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() === 'httpsms'
+        ? Boolean(process.env.HTTPSMS_API_KEY && process.env.HTTPSMS_WEBHOOK_SIGNING_KEY && process.env.HTTPSMS_PHONE_NUMBER && process.env.HTTPSMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE)
+        : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
       voice: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_VOICE_WEBHOOK_URL && process.env.TWILIO_VOICE_ACTION_URL),
       email: false,
       inboundEmail: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_WEBHOOK_SECRET),
@@ -678,7 +725,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
       if (!claim.messageId) throw new Error('Voice message claim did not return a persisted message ID.');
       const queued = await enqueueInboundCommunicationRun({ messageId: claim.messageId, ownerUserId, providerMessageId: providerTurnId });
-      const completed = await waitForInboundCommunicationRun(queued.runId, ownerUserId);
+      const completed = await waitForInboundCommunicationRun(queued.runId, ownerUserId, 2_500);
       if (!completed.completed) return twimlSay('I am still processing that. Please give me a moment and try again.', true);
       if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
       const answer = addressOwnerResponse(completed.answer);
@@ -698,8 +745,21 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
   });
 
-  fastify.post('/api/webhooks/twilio/sms', { preHandler: webhookAuth('TWILIO_SMS_WEBHOOK_URL') }, async (request, reply) => {
-    const body = request.body as Record<string, string | undefined>;
+  fastify.post('/api/webhooks/twilio/sms', async (request, reply) => {
+    const smsProvider = new TwilioSmsProvider();
+    if (!smsProvider.isConfigured()) return reply.code(503).send({ error: 'Twilio SMS webhook is not configured.' });
+    let event;
+    try {
+      event = parseSmsProviderWebhook(smsProvider, {
+        url: request.url,
+        headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
+        body: request.body,
+      }, 'message.received');
+    } catch (error) {
+      request.log.warn({ err: error }, 'Rejected Twilio SMS webhook by provider adapter');
+      return reply.code(401).send({ error: 'Invalid Twilio SMS webhook.' });
+    }
+    const body = event.data as Record<string, string | undefined>;
     const sender = body.From ? normalizePhone(body.From) : '';
     const text = body.Body?.trim().slice(0, MAX_MESSAGE_LENGTH) || '';
     const owner = process.env.RYANAI_OWNER_PHONE?.trim();
@@ -729,7 +789,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         reply.type('text/xml');
         if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
-          return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(previousReply.slice(0, 1600))}</Message></Response>`;
+          // The original TwiML response may already have sent this reply.
+          // Replaying the same <Message> would create a second SMS, so retries
+          // acknowledge without issuing another provider send.
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
         if (claim.existing?.agentRunId) {
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
@@ -740,6 +803,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           }
           if (outboundReplyAllowed) {
             const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
+            const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.existing.messageId);
+            if (!replyClaimed) {
+              reply.type('application/json');
+              return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; no duplicate reply was sent.', retryable: true });
+            }
             await fastify.prisma.communicationMessage.update({
               where: { id: claim.existing.messageId },
               data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: claim.existing.agentRunId } },
@@ -782,18 +850,74 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
-      await fastify.prisma.communicationMessage.update({
-        where: { providerMessageId: body.MessageSid },
-        data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: queued.runId } },
+      const statusCallbackUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim() || '';
+      if (!E164.test(process.env.TWILIO_PHONE_NUMBER?.trim() || '') || !statusCallbackUrl.startsWith('https://')) {
+        return reply.code(503).send({ error: 'Twilio outbound sender and HTTPS status callback must be configured before replying. No provider request was sent.', retryable: true });
+      }
+      const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.messageId!);
+      if (!replyClaimed) {
+        reply.type('application/json');
+        return reply.code(503).send({ error: 'The inbound SMS reply is already being finalized; reconcile its durable dispatch before retrying.', retryable: false });
+      }
+      const replyKey = `twilio-inbound-reply:${body.MessageSid}`;
+      const replyReservation = await beginOutboundCommunication(fastify.prisma, {
+        channel: 'sms', externalAddress: sender, body: answer.slice(0, 1600),
+        idempotencyKey: replyKey, ownerUserId,
       });
-      await recordCommunication(fastify.prisma, {
-        channel: 'sms', externalAddress: sender, direction: 'outbound', body: answer,
-        providerMessageId: `sms-reply:${body.MessageSid}`,
-        status: 'response_generated', metadata: { inReplyTo: body.MessageSid },
-        ...(ownerUserId ? { ownerUserId } : {}),
+      const replyDispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
+        communicationMessageId: replyReservation.id, agentRunId: queued.runId,
+        channel: 'sms', recipient: sender, idempotencyKey: replyKey, provider: 'twilio',
+        metadata: { inReplyTo: body.MessageSid },
       });
-      reply.type('text/xml');
-      return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(answer.slice(0, 1600))}</Message></Response>`;
+      const replyClaim = await claimOutboundCommsDispatch(fastify.prisma, replyDispatch.id);
+      if (replyClaim.state === 'uncertain') {
+        await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id);
+        return reply.code(503).send({ error: 'The Twilio SMS reply dispatch is uncertain and requires reconciliation; it will not be resent.', retryable: false });
+      }
+      if (replyClaim.replayed && replyClaim.state !== 'dispatching') {
+        return { received: true, replied: ['accepted', 'delivered', 'reconciled'].includes(replyClaim.state), providerMessageId: replyDispatch.providerMessageId, dispatchState: replyClaim.state, replayed: true };
+      }
+      try {
+        const provider = new TwilioSmsProvider();
+        const sent = await provider.send({
+          from: process.env.TWILIO_PHONE_NUMBER?.trim() || '',
+          to: sender,
+          body: answer.slice(0, 1600),
+          requestId: replyKey,
+        });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: replyDispatch.id, providerMessageId: sent.providerMessageId });
+        await completeOutboundCommunication(fastify.prisma, { id: replyReservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
+        await recordCommunication(fastify.prisma, {
+          channel: 'sms', externalAddress: sender, direction: 'outbound', body: answer,
+          providerMessageId: sent.providerMessageId, status: 'response_generated',
+          metadata: { inReplyTo: body.MessageSid, provider: 'twilio', agentRunId: queued.runId }, ownerUserId,
+        });
+        await fastify.prisma.communicationMessage.update({
+          where: { id: claim.messageId! },
+          data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: queued.runId, provider: 'twilio', responseProviderMessageId: sent.providerMessageId } },
+        });
+        reply.type('text/xml');
+        return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+      } catch (sendError) {
+        const currentDispatch = await fastify.prisma.outboundCommsDispatch.findUnique({
+          where: { id: replyDispatch.id },
+          select: { state: true },
+        }).catch((persistError) => {
+          request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to inspect inbound SMS dispatch after provider error');
+          return null;
+        });
+        // A provider acceptance may already be durable even if a later
+        // communication-history write failed. Never downgrade that evidence.
+        if (currentDispatch?.state === 'dispatching') {
+          await markOutboundCommsDispatchUncertain(fastify.prisma, replyDispatch.id, 'twilio_inbound_sms_send_outcome_ambiguous').catch((persistError) => {
+            request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to persist uncertain inbound SMS dispatch');
+          });
+          await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id).catch((persistError) => {
+            request.log.error({ err: persistError, communicationMessageId: replyReservation.id }, 'Unable to persist unknown outbound SMS state');
+          });
+        }
+        throw sendError;
+      }
     } catch (error) {
       if (mediaStorageFailed) {
         await fastify.prisma.communicationMessage.updateMany({
@@ -806,6 +930,254 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       request.log.error({ err: error }, 'RyanAI SMS conversation failed');
       return reply.code(503).send({ error: 'Inbound SMS processing is temporarily unavailable; the provider may retry this webhook.', retryable: true });
     }
+  });
+
+  fastify.post('/api/webhooks/httpsms', async (request, reply) => {
+    const provider = new HttpSmsProvider();
+    if (!provider.isConfigured()) return reply.code(503).send({ error: 'httpSMS webhook is not configured.' });
+
+    let event;
+    try {
+      event = parseSmsProviderWebhook(
+        provider,
+        {
+          url: request.url,
+          headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
+          body: request.body,
+        },
+        typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
+      event = provider.parseWebhook(
+        typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
+        request.body,
+        typeof request.headers.authorization === 'string' ? request.headers.authorization : undefined,
+      );
+    } catch (error) {
+      request.log.warn({ err: error }, 'Rejected httpSMS webhook');
+      return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
+    }
+
+    const data = event.data;
+
+    if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
+      const heartbeat = HttpSmsProvider.recordHeartbeat(event);
+      request.log.info({
+        provider: 'httpsms',
+        gatewayState: heartbeat.state,
+        phoneId: heartbeat.phoneId,
+        monitorId: heartbeat.monitorId,
+        observedAt: heartbeat.observedAt,
+      }, 'httpSMS gateway heartbeat received');
+      return { received: true, eventType: event.type, gateway: heartbeat };
+    }
+
+    const providerMessageId = typeof data.message_id === 'string' ? data.message_id.trim() : '';
+    const ownerPhone = normalizePhone(process.env.HTTPSMS_PHONE_NUMBER?.trim() || '');
+    const contact = normalizePhone(typeof data.contact === 'string' ? data.contact : '');
+    const configuredOwner = normalizePhone(process.env.RYANAI_OWNER_PHONE?.trim() || '');
+    if (!ownerPhone || !configuredOwner) return reply.code(503).send({ error: 'RyanAI httpSMS owner routing is not configured.' });
+
+    const deliveryState = HttpSmsProvider.mapDeliveryState(event.type);
+    if (deliveryState && providerMessageId) {
+      const dispatch = await fastify.prisma.outboundCommsDispatch.findFirst({
+        where: { providerMessageId, provider: 'httpsms' },
+        select: { id: true, communicationMessageId: true },
+      });
+      if (!dispatch) {
+        request.log.warn({ providerMessageId, eventType: event.type }, 'httpSMS delivery event has no known outbound dispatch');
+        return { received: true, ignored: true };
+      }
+      await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
+        dispatchId: dispatch.id,
+        communicationMessageId: dispatch.communicationMessageId,
+        providerMessageId,
+        providerStatus: HttpSmsProvider.providerStatus(event.type, data),
+        deliveryState,
+        metadata: { httpSmsEventId: event.id, eventType: event.type },
+        ...(event.time ? { occurredAt: new Date(event.time) } : {}),
+      });
+      await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, {
+        dispatchId: dispatch.id,
+        deliveryState,
+      });
+      return { received: true, eventType: event.type, providerMessageId };
+    }
+
+    if (event.type !== 'message.phone.received') {
+      return { received: true, ignored: true, eventType: event.type };
+    }
+
+    const inboundMessageId = providerMessageId || event.id;
+    const text = typeof data.content === 'string' ? data.content.trim().slice(0, MAX_MESSAGE_LENGTH) : '';
+    if (!text || !contact || contact !== configuredOwner || normalizePhone(typeof data.owner === 'string' ? data.owner : '') !== ownerPhone) {
+      request.log.warn({ eventType: event.type, contact }, 'Rejected non-owner httpSMS inbound message');
+      return reply.code(403).send({ error: 'This assistant is privately configured.' });
+    }
+
+    const outboundReplyAllowed = isCommunicationsTestAuthorized();
+    const ownerUserId = getOwnerInboundUserId();
+    if (!ownerUserId) return reply.code(503).send({ error: 'Inbound SMS processing requires the verified owner Supabase user ID.' });
+
+    try {
+      const claim = await claimInboundCommunication(fastify.prisma, {
+        channel: 'sms',
+        externalAddress: contact,
+        body: text,
+        providerMessageId: inboundMessageId,
+        status: 'processing',
+        metadata: { httpSmsEventId: event.id, httpSmsEventType: event.type },
+        ownerUserId,
+      });
+
+      if (!claim.claimed) {
+        // A replayed inbound webhook must never issue a second provider request.
+        // If the original AgentRun already completed, recover its governed
+        // outbound dispatch and return its persisted outcome instead.
+        if (claim.existing?.agentRunId) {
+          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
+          if (resumed.completed && outboundReplyAllowed) {
+            const existingReply = await fastify.prisma.outboundCommsDispatch.findFirst({
+              where: {
+                agentRunId: claim.existing.agentRunId,
+                provider: 'httpsms',
+                channel: 'sms',
+              },
+              orderBy: { createdAt: 'desc' },
+              select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
+            });
+            if (existingReply) {
+              const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(existingReply.state)
+                && Boolean(existingReply.providerMessageId);
+              return {
+                received: true,
+                duplicate: true,
+                replied: alreadyAccepted,
+                providerMessageId: existingReply.providerMessageId,
+                dispatchState: existingReply.state,
+              };
+            }
+          }
+        }
+        return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };
+      }
+
+          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
+          if (resumed.completed && outboundReplyAllowed) {
+            const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
+            const replyKey = `httpsms-reply:${inboundMessageId}`;
+            const sent = await provider.send({ from: ownerPhone, to: contact, body: answer.slice(0, 1600), requestId: replyKey });
+            await recordCommunication(fastify.prisma, {
+              channel: 'sms', externalAddress: contact, direction: 'outbound', body: answer,
+              providerMessageId: sent.providerMessageId, status: 'response_generated',
+              metadata: { inReplyTo: inboundMessageId, provider: 'httpsms' }, ownerUserId,
+            });
+            return { received: true, duplicate: true, replied: true };
+          }
+        }
+        return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };
+      }
+
+      if (!claim.messageId) throw new Error('httpSMS inbound claim did not return a persisted message ID.');
+      const queued = await enqueueInboundCommunicationRun({
+        messageId: claim.messageId,
+        ownerUserId,
+        providerMessageId: inboundMessageId,
+      });
+      const completed = await waitForInboundCommunicationRun(queued.runId, ownerUserId);
+      if (!completed.completed) {
+        return reply.code(503).send({ error: 'The inbound SMS is still processing; httpSMS may retry this webhook.', retryable: true });
+      }
+
+      if (!outboundReplyAllowed) {
+        await fastify.prisma.communicationMessage.update({
+          where: { id: claim.messageId },
+          data: { status: 'received', metadata: { replySuppressed: true, agentRunId: queued.runId, provider: 'httpsms' } },
+        });
+        return { received: true, replied: false, replySuppressed: true };
+      }
+
+      const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
+      const replyKey = `httpsms-reply:${inboundMessageId}`;
+      const replyReservation = await beginOutboundCommunication(fastify.prisma, {
+        channel: 'sms',
+        externalAddress: contact,
+        body: answer.slice(0, 1600),
+        idempotencyKey: replyKey,
+        ownerUserId,
+      });
+      const replyDispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
+        communicationMessageId: replyReservation.id,
+        agentRunId: queued.runId,
+        channel: 'sms',
+        recipient: contact,
+        idempotencyKey: replyKey,
+        provider: 'httpsms',
+        metadata: { inReplyTo: inboundMessageId },
+      });
+      const replyClaim = await claimOutboundCommsDispatch(fastify.prisma, replyDispatch.id);
+      if (replyClaim.state === 'uncertain') {
+        return reply.code(503).send({ error: 'The httpSMS response dispatch is uncertain and will not be resent automatically.', retryable: false });
+      }
+      if (replyClaim.replayed && replyClaim.state !== 'dispatching') {
+        return { received: true, replied: true, providerMessageId: replyDispatch.providerMessageId, replayed: true };
+      }
+
+      const sent = await provider.send({ from: ownerPhone, to: contact, body: answer.slice(0, 1600), requestId: replyKey });
+      await markOutboundCommsDispatchAccepted(fastify.prisma, {
+        dispatchId: replyDispatch.id,
+        providerMessageId: sent.providerMessageId,
+      });
+      await completeOutboundCommunication(fastify.prisma, {
+        id: replyReservation.id,
+        providerMessageId: sent.providerMessageId,
+        status: sent.providerStatus,
+      });
+      await recordCommunication(fastify.prisma, {
+        channel: 'sms', externalAddress: contact, direction: 'outbound', body: answer,
+        providerMessageId: sent.providerMessageId, status: 'response_generated',
+        metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: queued.runId }, ownerUserId,
+      });
+      await fastify.prisma.communicationMessage.update({
+        where: { id: claim.messageId },
+        data: { status: 'replied', metadata: { reply: answer, agentRunId: queued.runId, provider: 'httpsms', responseProviderMessageId: sent.providerMessageId } },
+      });
+      return { received: true, replied: true, providerMessageId: sent.providerMessageId };
+    } catch (error) {
+      request.log.error({ err: error, eventId: event.id }, 'RyanAI httpSMS inbound processing failed');
+      return reply.code(503).send({ error: 'Inbound SMS processing is temporarily unavailable; httpSMS may retry this webhook.', retryable: true });
+    }
+  });
+
+  fastify.get('/api/comms/sms/health', async (request, reply) => {
+    if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
+    const providerId = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
+    const provider: SmsProvider = providerId === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider();
+    const health = await provider.healthCheck();
+    return reply.send({ provider: provider.providerId, ...health });
+  });
+
+  fastify.get('/api/comms/httpsms/health', async (request, reply) => {
+    if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
+  fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
+    const configured = new HttpSmsProvider().isConfigured();
+    const snapshot = HttpSmsProvider.gatewayHealthSnapshot();
+    const heartbeat = snapshot.heartbeat;
+    return reply.send({
+      provider: 'httpsms',
+      configured,
+      gateway: {
+        state: snapshot.state,
+        freshnessMs: snapshot.freshnessMs,
+        ...(heartbeat
+          ? {
+              phoneId: heartbeat.phoneId,
+              monitorId: heartbeat.monitorId,
+              lastHeartbeatAt: heartbeat.lastHeartbeatAt,
+              observedAt: heartbeat.observedAt,
+              eventId: heartbeat.eventId,
+            }
+          : {}),
+      },
+    });
   });
 
   fastify.post('/api/webhooks/resend/inbound', {

@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Modal from './Modal';
 import { BookOpen, Cpu, Database, GitBranch, Network, RefreshCw, ShieldCheck, Workflow } from 'lucide-react';
 import { usePlatformHealth } from '@/hooks/usePlatformHealth';
 import { getSnapshotFreshness } from '@/lib/healthFreshness';
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 
 interface AboutModalProps {
   open: boolean;
@@ -53,7 +54,24 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export default function AboutModal({ open, onClose }: AboutModalProps) {
   const buildId = import.meta.env.VITE_BUILD_ID;
+  const [githubStatus, setGithubStatus] = useState<'connected' | 'not_connected' | 'reauthorization_required' | 'repository_access_missing' | 'unverified' | 'configuration_unavailable' | 'not_configured' | 'checking'>('checking');
   const { health, error, checking, refresh } = usePlatformHealth(30_000);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setGithubStatus('checking');
+    void authenticatedFetch('/api/github/status', { headers: { Accept: 'application/json' } })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({})) as { status?: string };
+        if (!response.ok || typeof payload.status !== 'string') throw new Error('GitHub status unavailable');
+        if (active) setGithubStatus(payload.status as typeof githubStatus);
+      })
+      .catch(() => { if (active) setGithubStatus('unverified'); });
+    return () => { active = false; };
+  }, [open]);
+
+  const githubReadinessLabel = githubStatus === 'checking' ? 'Checking' : githubStatus === 'connected' ? 'Verified' : githubStatus === 'not_connected' ? 'Not connected' : githubStatus === 'configuration_unavailable' ? 'Server configuration incomplete' : githubStatus === 'not_configured' ? 'App not configured' : githubStatus === 'reauthorization_required' ? 'Reconnect required' : githubStatus === 'repository_access_missing' ? 'Repository access missing' : 'Not verified';
 
   const overallStatus = readinessLabel(checking, error, health);
   const serviceStatus = (key: string) => readinessLabel(checking, error, health, key);
@@ -178,7 +196,7 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
             </div>
             <div className="rounded-md bg-black/20 px-2 py-2">
               <dt className="text-[10px] text-ink-500">GitHub authorization</dt>
-              <dd className="mt-1 text-xs font-medium text-ink-200">Not probed</dd>
+              <dd className="mt-1 text-xs font-medium text-ink-200">{githubReadinessLabel}</dd>
             </div>
           </dl>
           {health?.timestamp && <p className="mt-2 text-[10px] text-ink-500">Probe timestamp: {new Date(health.timestamp).toLocaleString()}</p>}

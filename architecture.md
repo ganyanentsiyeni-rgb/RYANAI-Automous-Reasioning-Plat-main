@@ -30,7 +30,7 @@ The governed deployment sequence is:
 2. The release request identifies the exact 40-character candidate SHA.
 3. The workflow confirms that SHA is the current main commit.
 4. All required CI/CD and security checks for that exact SHA must complete successfully.
-5. Only then do the Render and Railway high-priority jobs start; Vercel starts independently only when explicitly opted in.
+5. Only then do all three provider jobs start independently: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
 6. The three provider jobs are independent.
 7. Each provider records deployment identity/status, source SHA, and runtime health.
 8. The durable internal Comms task reports the separate outcomes.
@@ -39,9 +39,9 @@ One provider's result never substitutes for another provider's result.
 
 ## 4. Provider independence
 
-The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is opt-in through the explicit `deploy_vercel` input. A provider failure or quota block is reported against that provider and must not suppress attempts to the other selected providers.
+The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is mandatory after the gate; the legacy `deploy_vercel` input is deprecated and ignored. A provider failure or quota block is reported against that provider and must not suppress attempts to either of the other providers.
 
-The overall release is successful only when Render and Railway, plus Vercel when opted in, complete their own deployment and runtime health checks.
+The overall release is successful only when Render, Railway, and Vercel each complete their own deployment and runtime health checks.
 
 ## 5. Comms message routing
 
@@ -388,3 +388,45 @@ At worker claim, before execution evidence is recorded or reasoning begins, the 
 ### Memory Vault agent-write boundary
 
 Agent-originated Memory Vault create/update operations are evaluated by Gen-X against the owner-scoped `ryanai_agent_memory` action. They require both a separate request-specific owner confirmation and an approved AgentRun; immediately before persistence, the API revalidates that the run belongs to the same user, remains approved and running, has a worker, and holds an unexpired lease. Agent deletion fails closed and remains a human-controlled operation. Scheduled agents do not receive the confirmation context and therefore cannot silently turn unattended tool output into durable memory. Human API memory operations retain their existing Gen-X route authorization. This increment does not add provenance columns or a database migration; hash-chained memory-write evidence and durable source attribution remain a follow-on increment before claiming full Memory Vault provenance coverage.
+
+## PA delegation UI request lifecycle (2026-11-29)
+
+The shared PA Agent/Darkside Copilot delegation panel aborts its active history request on unmount and uses a monotonically increasing refresh sequence to reject late responses from superseded refreshes. Manual, focus, and visibility refreshes share this lifecycle. The backend remains authoritative for owner scope, approval, capability policy, and execution.
+
+
+### httpSMS gateway health evidence
+
+The httpSMS Comms adapter distinguishes HTTP/API availability from Android gateway availability. Authenticated httpSMS heartbeat events are parsed as provider-health evidence, while SMS delivery events continue through `OutboundCommsDispatch` and append-only `CommsDeliveryReceipt`. An online heartbeat is considered fresh for one hour; after that the gateway is reported as stale until another heartbeat arrives. Heartbeat evidence does not mutate AgentRun status and does not substitute for provider-confirmed SMS delivery.
+
+
+### Provider-neutral SMS adapters
+
+SMS providers implement a shared contract covering send results, authenticated webhook parsing, normalized delivery states, and health evidence. The httpSMS implementation reports API reachability separately from Android gateway heartbeat state so Comms cannot infer gateway availability from API availability alone.
+
+
+### SMS provider boundary
+
+`SmsProvider` is the provider-neutral boundary for SMS. Twilio and httpSMS implement outbound sending, webhook verification/parsing, delivery-state normalization, and health reporting behind that interface. Provider-specific protocol/authentication details remain outside the Comms orchestration layer.
+
+
+### Twilio inbound/delivery boundary
+
+Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to `TwilioSmsProvider`. The durable Comms layer remains responsible for owner authorization, AgentRun processing, outbound dispatch correlation, append-only delivery receipts, and monotonic dispatch state.
+
+
+### SMS webhook trust boundary
+
+Both SMS webhook routes use one Comms-level verification/parsing helper and the selected provider's `verifyWebhook`/`parseWebhook` implementation. Twilio signature validation uses the exact configured callback URL and checks Account SID; httpSMS validates HS256 Bearer JWT signatures and temporal claims. Provider-specific callback URLs remain distinct. WhatsApp and voice webhook authorization are intentionally unchanged.
+
+
+The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selects the provider-native credential header, verifies the full request through `SmsProvider.verifyWebhook`, then delegates native payload parsing. Tests cover both valid payload formats and cross-provider signature rejection. Existing dispatch/receipt tests cover duplicate callback idempotency and monotonic delivery-state transitions.
+
+
+### Inbound SMS reply idempotency
+
+Inbound SMS claims are deduplicated by provider message ID and linked to one durable AgentRun. Reply finalization is separately fenced by an atomic conditional update from `processing` to `replying`; only the winner can persist the reply and return TwiML containing a `<Message>`. Replays of a `replied` message return empty TwiML, preventing a second provider send. If finalization is interrupted after the claim, `replying` remains an uncertain state and must be reconciled rather than automatically resent.
+
+
+### Durable Twilio inbound SMS replies
+
+After the inbound AgentRun completes, RyanAI claims reply finalization, reserves a provider-neutral outbound communication and governed `OutboundCommsDispatch`, then submits the SMS through `TwilioSmsProvider`. Provider acceptance is correlated by its message SID; the existing signed status callback appends immutable delivery receipts and advances dispatch state. Ambiguous provider outcomes become `uncertain`; recovery never blindly resends. A post-acceptance history-write failure must not downgrade the already accepted dispatch. `TWILIO_STATUS_WEBHOOK_URL` is the dedicated outbound status callback URL, distinct from `TWILIO_SMS_WEBHOOK_URL`.

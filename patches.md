@@ -1379,3 +1379,70 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - The API now revalidates the AgentRun against the same user, approved/running status, assigned worker, and live lease before an agent memory upsert reaches persistence.
 - Added policy and tool regression cases for missing owner confirmation, missing live approval, and denied deletion. Scheduled agents receive no memory-write approval context and therefore fail closed.
 - This is a security gate, not a complete provenance ledger: durable memory source attribution and hash-chained memory-write evidence remain a follow-on. No schema migration, deployment, production mutation, or governance change.
+- Merged to canonical `main` in PR #1162 as `057cdab348dcbbd2ab7b5a1559e6e80e91153f58`. The focused names-only validation passed on the PR head.
+- At the latest exact-main observation, 6 of 26 Actions check-runs had succeeded, 8 were in progress, 9 queued, and 3 skipped; no completed Actions check-run failure was present. Four Vercel commit statuses separately failed due to the provider deployment rate limit. The complete release gate therefore remains blocked.
+- No Render, Railway, or Vercel deployment was triggered; no production change, database operation, credential change, provider setting change, or governance change was performed.
+
+
+## 2026-11-29 — Reconcile provider release contract with Push Deploy workflow
+
+- Audited `.github/workflows/deploy-platforms.yml` on canonical main. After the exact-SHA CI/security gate succeeds and the explicit `PUSH DEPLOY` dispatch is authorized, it defines three independent mandatory jobs: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
+- The legacy `deploy_vercel` dispatch input is explicitly deprecated and ignored; Vercel is never skipped. Updated README and architecture summaries that incorrectly described Vercel as opt-in so documentation now matches executable workflow behavior.
+- Provider jobs depend only on the shared gate, not on each other; a provider failure therefore does not block attempts to the other two. No dispatch, deployment, provider setting, credential, production, database, or governance change was made.
+
+
+## 2026-11-29 — Read-only provider runtime audit and blockers
+
+- Render U2EB API, web, and MCP services are connected to the canonical GitHub repository on `main`, use `autoDeployTrigger: checksPass`, and are not suspended. Their latest attempted deployments on commit `4b96c25820f27fe8a5881cb42e2d6b45f54e07fb` all ended `build_failed`; Render event history identifies `pipeline_minutes_exhausted` for all three. The current free-plan build-minute exhaustion prevents a code-side repair or new image build. No paid upgrade or deploy retry was attempted.
+- Railway project `RyanAI` exposes one service, `ryanai-api`. Its staging source is the obsolete `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat`, not canonical `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. Its production and staging environments both mount the same `postgres-volume`; other PostgreSQL/Redis volumes are unattached. Both latest environment deployments are failed. Staging logs report PA API=true while database=false, Redis=false, checkpointer=false, and agentWorker=false; MCP and Neon audiobook DB are not configured.
+- A staging-only, staged (not live) source correction to canonical `main` was attempted under the previously authorized staging-only scope. Railway rejected the request with `account suspended`; no source change was staged or applied. No volume, environment, production source, credential, or deployment was changed. The shared PostgreSQL volume is a data-isolation risk and must not be detached, remounted, or altered without a separately reviewed migration/backup plan.
+- Vercel's runtime diagnostics could not be queried because the connected-account operation rejected the team link; four GitHub commit-status contexts continue to report deployment rate limiting. No Vercel deployment was attempted.
+- This audit is diagnostic evidence only. It does not establish a live healthy runtime. Required next gates are: resolve Render free-plan build-minute exhaustion without a paid upgrade, restore Railway account access and review database-volume isolation before any staging source apply, restore authorized Vercel team diagnostics/access, then complete exact-SHA CI/security and explicit Push Deploy authorization before deployment.
+
+
+## 2026-11-29 — PA delegation UI refresh lifecycle safety
+
+- Made PA Agent handoff history refreshes abortable and sequence-guarded. Unmount cancels the active request; a late response from an older refresh cannot overwrite newer confirmed delegation state.
+- Added component regression coverage for unmount cancellation and out-of-order refresh responses.
+- This is a frontend request-lifecycle repair only. Server-side owner scope, Gen-X approval policy, deployment gates, outbound Comms, and provider behavior are unchanged. Exact-head CI and security verification remain pending.
+
+
+## httpSMS gateway heartbeat evidence
+
+- The httpSMS adapter now accepts authenticated `phone.heartbeat.online` and `phone.heartbeat.offline` CloudEvents in addition to SMS events.
+- Heartbeat evidence remains separate from SMS delivery receipts and never marks a message failed.
+- The Comms health endpoint reports gateway state as `online`, `offline`, `stale`, or `unknown`; an online heartbeat older than one hour is treated as stale.
+- Heartbeat evidence is currently process-local; no database migration was introduced for this provider adapter.
+
+
+## Provider-neutral SMS contract
+
+Added a shared SMS provider contract and made the httpSMS adapter conform to it. The contract normalizes send results, webhook events, delivery states, provider status, and health evidence while preserving provider-specific authentication and gateway semantics inside the adapter.
+
+
+## SMS provider-neutralization
+
+Added the Twilio SMS adapter and routed outbound SMS through the shared `SmsProvider` contract. Added `/api/comms/sms/health` for owner-only normalized provider health. Twilio remains the default provider; httpSMS remains explicit opt-in via `RYANAI_SMS_PROVIDER=httpsms`.
+
+
+## Twilio SMS adapter completion
+
+Routed signed inbound Twilio SMS parsing through `TwilioSmsProvider` and delegated Twilio SMS delivery-status normalization to the same provider adapter. WhatsApp/voice status handling remains on the existing channel-aware callback path because those channels are still Twilio-specific.
+
+
+## SMS webhook boundary consolidation
+
+Centralized SMS webhook verification/parsing orchestration for Twilio and httpSMS. Removed the separate Twilio SMS route pre-handler in favor of the adapter contract, moved Twilio Account SID binding into the adapter, and retained the exact configured public callback URL for signature validation. WhatsApp and voice paths were not changed.
+
+
+Extracted SMS webhook verification/parsing into `smsWebhookBoundary.ts`, corrected stale httpSMS tests that referenced a nonexistent authorization method, and added shared-boundary tests for signed httpSMS CloudEvents, signed Twilio form callbacks, and cross-provider credential rejection. Existing dispatch tests exercise duplicate receipt replay and monotonic delivery transitions.
+
+
+## Inbound SMS reply single-winner finalization
+
+Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the conditional `processing` → `replying` transition. Cached replies now replay as empty TwiML rather than another `<Message>`. Added tests for reply-claim contention and interrupted finalization, preserving the no-blind-resend rule. A `replying` message after an interrupted write requires reconciliation; it is not automatically retried.
+
+
+## Durable Twilio inbound SMS reply dispatch
+
+Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.

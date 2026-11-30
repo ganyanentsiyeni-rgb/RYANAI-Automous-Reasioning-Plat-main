@@ -130,8 +130,18 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       ]);
       if (requestId !== refreshRequestId.current) return;
       const failures: string[] = [];
-      if (statusResult.status === 'fulfilled') setStatus(statusResult.value);
-      else failures.push(statusResult.reason instanceof Error ? statusResult.reason.message : 'Channel status is unavailable.');
+      if (statusResult.status === 'fulfilled') {
+        setStatus(statusResult.value);
+      } else {
+        const message = statusResult.reason instanceof Error ? statusResult.reason.message : 'Channel status is unavailable.';
+        setStatus({
+          status: 'configuration_snapshot',
+          enabled: false,
+          channels: { whatsapp: false, sms: false, voice: false, email: false, inboundEmail: false, attachments: false },
+          note: message,
+        });
+        failures.push(message);
+      }
       if (conversationsResult.status === 'fulfilled') {
         const nextConversations = conversationsResult.value;
         setConversations(nextConversations);
