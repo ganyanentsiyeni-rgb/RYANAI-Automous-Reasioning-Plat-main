@@ -1390,3 +1390,8 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Heartbeat evidence remains separate from SMS delivery receipts and never marks a message failed.
 - The Comms health endpoint reports gateway state as `online`, `offline`, `stale`, or `unknown`; an online heartbeat older than one hour is treated as stale.
 - Heartbeat evidence is currently process-local; no database migration was introduced for this provider adapter.
+
+
+## Provider-neutral SMS contract
+
+Added a shared SMS provider contract and made the httpSMS adapter conform to it. The contract normalizes send results, webhook events, delivery states, provider status, and health evidence while preserving provider-specific authentication and gateway semantics inside the adapter.
