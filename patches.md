@@ -1462,3 +1462,8 @@ The remaining Comms parser failure was caused by a duplicated `/api/comms/httpsm
 - The ephemeral PostgreSQL migration dry-run successfully reset the disposable Supabase stack, applied the committed Prisma migration chain, confirmed no Prisma-owned public-schema drift, and verified rollback of the AgentRun lease inverse DDL. Its later server build exposed four TypeScript issues: an incorrectly escaped authority-marker regex, an instance call to a static httpSMS heartbeat guard, and missing local binding of parsed CloudEvent data in the httpSMS route (reported at multiple use sites).
 - Corrected the authority-marker regex to use escaped literal square brackets, called `HttpSmsProvider.isHeartbeatEvent` as a static method, and bound the validated `event.data` payload once before processing delivery and inbound message events.
 - These are source corrections only. The failed exact-SHA job is historical evidence for the prior head; new CI/security checks must validate the updated head. No live database, provider, credential, deployment, merge, or governance action occurred.
+
+
+### CI execution follow-up — 2026-11-30
+
+The draft follow-up PR did not produce GitHub Actions workflow runs for its head SHA. A repair-branch push is being used to invoke the repository's configured `repair/**` push workflow, so the TypeScript corrections receive a fresh exact-SHA CI run. Results remain unverified until the workflow completes.
