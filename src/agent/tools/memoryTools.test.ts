@@ -100,7 +100,7 @@ describe('memory tools', () => {
   });
 
   it('rejects an expired or unapproved AgentRun before touching memory', async () => {
-    memoryEntry.agentRun.findFirst.mockResolvedValue(null);
+    memoryEntry.tx.agentRun.findFirst.mockResolvedValue(null);
     await expect(rememberFactTool.invoke(
       { key: 'language', value: 'TypeScript', category: 'preference' }, approvedMemoryWrite,
     )).rejects.toThrow(/live, approved AgentRun/);
