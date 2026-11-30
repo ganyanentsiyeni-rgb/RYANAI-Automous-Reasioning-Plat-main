@@ -1455,3 +1455,10 @@ Agent-originated Memory Vault upserts now run in one database transaction with t
 ### Follow-up CI syntax and lint repair
 
 The remaining Comms parser failure was caused by a duplicated `/api/comms/httpsms/health` route opener that left the first handler unclosed. The handler now has one owner-authenticated route boundary and returns the existing gateway heartbeat snapshot. The security control-plane test also reuses its top-level `node:crypto` import instead of a lint-forbidden `require()` call. Exact-SHA CI must verify both repairs; no merge or deployment is authorized by this change.
+
+
+## 2026-11-30 — Follow-up exact-SHA TypeScript build repairs
+
+- The ephemeral PostgreSQL migration dry-run successfully reset the disposable Supabase stack, applied the committed Prisma migration chain, confirmed no Prisma-owned public-schema drift, and verified rollback of the AgentRun lease inverse DDL. Its later server build exposed four TypeScript issues: an incorrectly escaped authority-marker regex, an instance call to a static httpSMS heartbeat guard, and missing local binding of parsed CloudEvent data in the httpSMS route (reported at multiple use sites).
+- Corrected the authority-marker regex to use escaped literal square brackets, called `HttpSmsProvider.isHeartbeatEvent` as a static method, and bound the validated `event.data` payload once before processing delivery and inbound message events.
+- These are source corrections only. The failed exact-SHA job is historical evidence for the prior head; new CI/security checks must validate the updated head. No live database, provider, credential, deployment, merge, or governance action occurred.
