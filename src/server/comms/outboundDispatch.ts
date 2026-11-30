@@ -240,6 +240,65 @@ export function buildCommsProviderEventKey(input: {
 }
 
 
+/**
+ * Reconcile an existing dispatch exclusively from append-only provider receipts.
+ * This function never contacts a provider, creates a dispatch, or mutates an AgentRun.
+ */
+export async function reconcileOutboundCommsDispatchFromReceipts(
+  prisma: PrismaClient,
+  dispatchId: string,
+): Promise<{ state: string; providerMessageId: string | null; receiptCount: number }> {
+  const dispatch = await prisma.outboundCommsDispatch.findUnique({
+    where: { id: dispatchId },
+    select: { id: true, state: true, providerMessageId: true },
+  });
+  if (!dispatch) throw new Error('Outbound dispatch was not found during receipt reconciliation.');
+
+  const receipts = await prisma.commsDeliveryReceipt.findMany({
+    where: { dispatchId },
+    orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+    select: { providerMessageId: true, deliveryState: true, providerStatus: true, occurredAt: true, createdAt: true },
+  });
+  const matching = receipts.filter((receipt) =>
+    !dispatch.providerMessageId || receipt.providerMessageId === dispatch.providerMessageId,
+  );
+  // Delivery is the strongest provider evidence and may supersede an earlier
+  // failure receipt even when callbacks were persisted out of order. Otherwise,
+  // use the latest failure/acceptance evidence without downgrading delivery.
+  const latestOutcome = matching.find((receipt) => receipt.deliveryState.toLowerCase() === 'delivered')
+    ?? matching.find((receipt) => ['failed', 'undelivered', 'accepted', 'sent'].includes(receipt.deliveryState.toLowerCase()));
+  let nextState = dispatch.state;
+  if (latestOutcome) {
+    const evidenceState = latestOutcome.deliveryState.toLowerCase();
+    const target = evidenceState === 'delivered' ? 'delivered'
+      : ['failed', 'undelivered'].includes(evidenceState) ? 'failed' : 'accepted';
+    const allowed = target === 'delivered'
+      ? ['reserved', 'dispatching', 'accepted', 'uncertain', 'failed', 'delivered']
+      : target === 'failed'
+        ? ['reserved', 'dispatching', 'accepted', 'uncertain', 'failed']
+        : ['reserved', 'dispatching', 'accepted', 'uncertain'];
+    const update = await prisma.outboundCommsDispatch.updateMany({
+      where: { id: dispatchId, state: { in: allowed } },
+      data: {
+        state: target,
+        ...(!dispatch.providerMessageId ? { providerMessageId: latestOutcome.providerMessageId } : {}),
+        updatedAt: new Date(),
+      },
+    });
+    if (update.count === 1) nextState = target;
+    else {
+      const current = await prisma.outboundCommsDispatch.findUnique({ where: { id: dispatchId }, select: { state: true } });
+      if (!current) throw new Error('Outbound dispatch disappeared during receipt reconciliation.');
+      nextState = current.state;
+    }
+  }
+  return {
+    state: nextState,
+    providerMessageId: dispatch.providerMessageId ?? matching[0]?.providerMessageId ?? null,
+    receiptCount: matching.length,
+  };
+}
+
 export async function advanceOutboundCommsDispatchFromReceipt(
   prisma: PrismaClient,
   input: { dispatchId: string; deliveryState: string },
