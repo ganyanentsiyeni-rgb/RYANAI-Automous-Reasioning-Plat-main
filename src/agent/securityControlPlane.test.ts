@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   assertCapabilitySubset,
@@ -52,7 +53,6 @@ describe('RyanAI Agent Security & Control Plane', () => {
 
 describe('approval-bound goal integrity', () => {
   it('accepts the exact objective that was approved', () => {
-    const { createHash } = require('node:crypto') as typeof import('node:crypto');
     const objective = 'Inspect repository and report findings.';
     const hash = createHash('sha256').update(objective, 'utf8').digest('hex');
     expect(() => assertObjectiveIntegrity(objective, hash)).not.toThrow();
