@@ -2390,3 +2390,8 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies t
 ### PA Agent UI request lifecycle
 
 The shared PA Agent and Darkside Copilot delegation panel cancels in-flight history reads on unmount and ignores stale responses from superseded refreshes. This is a frontend lifecycle safeguard; backend authorization and approval remain authoritative.
+
+
+### httpSMS gateway health
+
+RyanAI's optional httpSMS SMS provider now consumes authenticated Android gateway heartbeat events. The Comms health endpoint distinguishes `online`, `offline`, `stale`, and `unknown` gateway state, while SMS delivery remains governed by the existing dispatch/receipt path. This is provider-health evidence only; it does not claim SMS delivery and does not authorize deployment or external communication by itself.

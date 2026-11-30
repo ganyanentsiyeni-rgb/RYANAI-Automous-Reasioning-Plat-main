@@ -1382,3 +1382,11 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Made PA Agent handoff history refreshes abortable and sequence-guarded. Unmount cancels the active request; a late response from an older refresh cannot overwrite newer confirmed delegation state.
 - Added component regression coverage for unmount cancellation and out-of-order refresh responses.
 - This is a frontend request-lifecycle repair only. Server-side owner scope, Gen-X approval policy, deployment gates, outbound Comms, and provider behavior are unchanged. Exact-head CI and security verification remain pending.
+
+
+## httpSMS gateway heartbeat evidence
+
+- The httpSMS adapter now accepts authenticated `phone.heartbeat.online` and `phone.heartbeat.offline` CloudEvents in addition to SMS events.
+- Heartbeat evidence remains separate from SMS delivery receipts and never marks a message failed.
+- The Comms health endpoint reports gateway state as `online`, `offline`, `stale`, or `unknown`; an online heartbeat older than one hour is treated as stale.
+- Heartbeat evidence is currently process-local; no database migration was introduced for this provider adapter.
