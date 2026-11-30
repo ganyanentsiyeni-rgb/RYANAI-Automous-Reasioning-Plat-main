@@ -36,6 +36,10 @@ only three allowlisted read-only files, dropped Linux capabilities,
 no-new-privileges, a non-root UID, and bounded CPU, memory, process count and
 temporary storage. The network fixture is not Ollama and does not invoke a model.
 
+## Statistical inference utilities
+
+The dependency-free `scripts/benchmark-statistical-inference.mjs` module provides Wilson score intervals, Newcombe-Wilson intervals for differences between independent proportions, a pooled two-proportion z-test guarded by expected-cell counts, and descriptive ordinary least-squares regression. Its synthetic unit tests are included in `npm run test:benchmark:contracts`. These calculations do not produce gate verdicts, establish causality, or replace human review. Paired or clustered samples require a separately specified analysis.
+
 ## Explicit limitations
 
 - Isolation evidence describes a disposable test namespace only. It does not
