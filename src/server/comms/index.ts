@@ -1044,19 +1044,24 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
     const configured = new HttpSmsProvider().isConfigured();
-    const heartbeat = HttpSmsProvider.latestHeartbeat();
+    const snapshot = HttpSmsProvider.gatewayHealthSnapshot();
+    const heartbeat = snapshot.heartbeat;
     return reply.send({
       provider: 'httpsms',
       configured,
-      gateway: heartbeat
-        ? {
-            state: heartbeat.state,
-            phoneId: heartbeat.phoneId,
-            monitorId: heartbeat.monitorId,
-            lastHeartbeatAt: heartbeat.lastHeartbeatAt,
-            observedAt: heartbeat.observedAt,
-          }
-        : { state: 'unknown' },
+      gateway: {
+        state: snapshot.state,
+        freshnessMs: snapshot.freshnessMs,
+        ...(heartbeat
+          ? {
+              phoneId: heartbeat.phoneId,
+              monitorId: heartbeat.monitorId,
+              lastHeartbeatAt: heartbeat.lastHeartbeatAt,
+              observedAt: heartbeat.observedAt,
+              eventId: heartbeat.eventId,
+            }
+          : {}),
+      },
     });
   });
 
