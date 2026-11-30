@@ -2415,3 +2415,6 @@ The shared SMS webhook boundary is implemented in `src/server/comms/smsWebhookBo
 
 
 Inbound SMS reply finalization uses a conditional `processing` → `replying` claim so concurrent provider webhook deliveries have a single reply winner. Once a reply is persisted as `replied`, later Twilio webhook retries return an empty TwiML response instead of emitting another `<Message>`. An interrupted `replying` state is deliberately fenced for reconciliation; it is not automatically resent because the original provider outcome may be ambiguous.
+
+
+Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCommsDispatch` before provider submission. The provider acceptance ID is persisted against that dispatch and communication record, allowing the existing signed Twilio status callback to append delivery receipts. Ambiguous send outcomes are fenced as `uncertain` and are not automatically resent. Outbound Twilio SMS uses the dedicated `TWILIO_STATUS_WEBHOOK_URL`; the inbound webhook URL is never reused as a delivery callback.
