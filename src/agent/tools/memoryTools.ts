@@ -2,31 +2,42 @@ import { tool } from '@langchain/core/tools';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { z } from 'zod';
 import { requireUserId } from './toolContext.js';
+import { assertLiveApprovedAgentRunForPrincipal } from '../../server/memory/memoryService.js';
 
-function authorizeAgentMemoryMutation(
+async function authorizeAgentMemoryMutation(
   userId: string,
-  action: 'CREATE' | 'UPDATE' | 'DELETE',
+  actions: readonly ('CREATE' | 'UPDATE' | 'DELETE')[],
   config: { configurable?: Record<string, unknown> } | undefined,
-): void {
+): Promise<void> {
   const configurable = config?.configurable ?? {};
   const approval = configurable.ryanaiMemoryApproval;
   const trustedApproval = approval && typeof approval === 'object' && !Array.isArray(approval)
     ? approval as Record<string, unknown>
     : {};
-  const policy = evaluateGenXSecurityEvent({
-    agentId: 'ryanai-agent-worker',
-    principal: userId,
-    toolName: 'ryanai_agent_memory',
-    action,
-    target: 'self',
-    actorType: 'agent',
-    approvedAgentRun: trustedApproval.approvedAgentRun === true,
-    ownerConfirmed: trustedApproval.ownerConfirmed === true,
-  });
-  if (policy.decision !== 'ALLOW') {
-    throw new Error('Gen-X denied agent Memory Vault mutation (' + policy.ruleId + '): ' + policy.reason);
+  const approvedAgentRun = trustedApproval.approvedAgentRun === true;
+  const ownerConfirmed = trustedApproval.ownerConfirmed === true;
+  for (const action of actions) {
+    const policy = evaluateGenXSecurityEvent({
+      agentId: 'ryanai-agent-worker',
+      principal: userId,
+      toolName: 'ryanai_agent_memory',
+      action,
+      target: 'self',
+      actorType: 'agent',
+      approvedAgentRun,
+      ownerConfirmed,
+    });
+    if (policy.decision !== 'ALLOW') {
+      throw new Error('Gen-X denied agent Memory Vault mutation (' + policy.ruleId + '): ' + policy.reason);
+    }
   }
+  const agentRunId = trustedApproval.agentRunId;
+  if (typeof agentRunId !== 'string') {
+    throw new Error('Agent memory write requires a server-verified AgentRun ID.');
+  }
+  await assertLiveApprovedAgentRunForPrincipal(userId, agentRunId);
 }
+
 import {
   forgetUserFactForPrincipal,
   recallUserFactsForPrincipal,
@@ -36,7 +47,7 @@ import {
 export const rememberFactTool = tool(
   async ({ key, value, category }, config) => {
     const userId = requireUserId(config);
-    authorizeAgentMemoryMutation(userId, 'CREATE', config);
+    await authorizeAgentMemoryMutation(userId, ['CREATE', 'UPDATE'], config);
     return JSON.stringify(await rememberUserFactForPrincipal(userId, key, value, category));
   },
   {
@@ -67,7 +78,7 @@ export const recallMemoryTool = tool(
 export const forgetMemoryTool = tool(
   async ({ key }, config) => {
     const userId = requireUserId(config);
-    authorizeAgentMemoryMutation(userId, 'DELETE', config);
+    await authorizeAgentMemoryMutation(userId, ['DELETE'], config);
     return JSON.stringify(await forgetUserFactForPrincipal(userId, key));
   },
   {
