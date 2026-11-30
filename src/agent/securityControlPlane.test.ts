@@ -95,3 +95,96 @@ describe('approval-bound goal integrity', () => {
     expect(() => assertObjectiveIntegrity('Inspect only.', null)).toThrow(/missing or malformed/);
   });
 });
+
+
+describe('RyanAI offline evaluation manifest validation', () => {
+  const now = new Date('2026-11-30T00:00:00.000Z');
+  const manifest = () => ({
+    schemaVersion: 'ryanai-model-evaluation/v1',
+    modelId: 'reasoning.gigachat4_candidate',
+    upstreamRevision: 'a'.repeat(40),
+    artifactDigest: 'b'.repeat(64),
+    taskFamily: 'reasoning',
+    fixtureDigest: 'c'.repeat(64),
+    executionMode: 'offline_benchmark',
+    resourceCeiling: {
+      maxCpuCores: 16,
+      maxMemoryMiB: 65536,
+      maxGpuMemoryMiB: 0,
+      maxDurationSeconds: 3600,
+    },
+    expiresAt: '2026-12-01T00:00:00.000Z',
+    capabilities: ['evaluation.fixture.read', 'evaluation.inference', 'evaluation.evidence.append'],
+  });
+
+  it('accepts a complete, pinned, unexpired offline evaluation manifest', async () => {
+    const { validateRyanAIEvaluationManifest } = await import('./securityControlPlane.js');
+    const validated = validateRyanAIEvaluationManifest(manifest(), now);
+    expect(validated.executionMode).toBe('offline_benchmark');
+    expect(validated.upstreamRevision).toBe('a'.repeat(40));
+    expect(validated.capabilities).toHaveLength(3);
+  });
+
+  it('rejects floating model revisions and malformed artifact or fixture digests', async () => {
+    const { validateRyanAIEvaluationManifest } = await import('./securityControlPlane.js');
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), upstreamRevision: 'main' }, now))
+      .toThrow(/full immutable upstream commit SHA/);
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), artifactDigest: 'sha256:latest' }, now))
+      .toThrow(/artifact digest/);
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), fixtureDigest: 'fixture-v1' }, now))
+      .toThrow(/fixture digest/);
+  });
+
+  it('rejects a non-offline mode, expired manifest, and unsupported fields', async () => {
+    const { validateRyanAIEvaluationManifest } = await import('./securityControlPlane.js');
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), executionMode: 'production' }, now))
+      .toThrow(/must be offline_benchmark/);
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), expiresAt: '2026-11-29T23:59:59.000Z' }, now))
+      .toThrow(/has expired/);
+    expect(() => validateRyanAIEvaluationManifest({ ...manifest(), productionRouting: true }, now))
+      .toThrow(/missing or unsupported fields/);
+  });
+
+  it('rejects resource ceilings that are missing, fractional, or negative', async () => {
+    const { validateRyanAIEvaluationManifest } = await import('./securityControlPlane.js');
+    expect(() => validateRyanAIEvaluationManifest({
+      ...manifest(), resourceCeiling: { ...manifest().resourceCeiling, maxMemoryMiB: 1.5 },
+    }, now)).toThrow(/resource ceiling is invalid/);
+    expect(() => validateRyanAIEvaluationManifest({
+      ...manifest(), resourceCeiling: { ...manifest().resourceCeiling, maxGpuMemoryMiB: -1 },
+    }, now)).toThrow(/resource ceiling is invalid/);
+  });
+
+  it('rejects capability scope widening beyond fixture, inference, and evidence operations', async () => {
+    const { validateRyanAIEvaluationManifest } = await import('./securityControlPlane.js');
+    expect(() => validateRyanAIEvaluationManifest({
+      ...manifest(), capabilities: [...manifest().capabilities, 'repository.write'],
+    }, now)).toThrow(/scope widened outside the offline allowlist/);
+    expect(() => validateRyanAIEvaluationManifest({
+      ...manifest(), capabilities: ['evaluation.inference', 'comms.send'],
+    }, now)).toThrow(/scope widened outside the offline allowlist/);
+  });
+
+  it('binds the canonical manifest digest and rejects post-approval mutation', async () => {
+    const {
+      assertRyanAIEvaluationManifestIntegrity,
+      ryanAIEvaluationManifestDigest,
+    } = await import('./securityControlPlane.js');
+    const approved = manifest();
+    const digest = ryanAIEvaluationManifestDigest(approved);
+    expect(assertRyanAIEvaluationManifestIntegrity(approved, digest, now).modelId)
+      .toBe('reasoning.gigachat4_candidate');
+    expect(() => assertRyanAIEvaluationManifestIntegrity({
+      ...approved, fixtureDigest: 'd'.repeat(64),
+    }, digest, now)).toThrow(/manifest drift detected/);
+    expect(() => assertRyanAIEvaluationManifestIntegrity(approved, null, now))
+      .toThrow(/missing or malformed/);
+  });
+
+  it('produces the same digest regardless of object key insertion order', async () => {
+    const { ryanAIEvaluationManifestDigest } = await import('./securityControlPlane.js');
+    const original = manifest();
+    const reordered = Object.fromEntries(Object.entries(original).reverse());
+    expect(ryanAIEvaluationManifestDigest(original)).toBe(ryanAIEvaluationManifestDigest(reordered as typeof original));
+  });
+});
