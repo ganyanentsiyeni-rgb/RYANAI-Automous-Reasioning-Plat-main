@@ -400,3 +400,8 @@ Both SMS webhook routes use one Comms-level verification/parsing helper and the 
 
 
 The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selects the provider-native credential header, verifies the full request through `SmsProvider.verifyWebhook`, then delegates native payload parsing. Tests cover both valid payload formats and cross-provider signature rejection. Existing dispatch/receipt tests cover duplicate callback idempotency and monotonic delivery-state transitions.
+
+
+### Inbound SMS reply idempotency
+
+Inbound SMS claims are deduplicated by provider message ID and linked to one durable AgentRun. Reply finalization is separately fenced by an atomic conditional update from `processing` to `replying`; only the winner can persist the reply and return TwiML containing a `<Message>`. Replays of a `replied` message return empty TwiML, preventing a second provider send. If finalization is interrupted after the claim, `replying` remains an uncertain state and must be reconciled rather than automatically resent.
