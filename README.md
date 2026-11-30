@@ -2421,3 +2421,7 @@ Inbound SMS reply finalization uses a conditional `processing` → `replying` cl
 
 
 Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCommsDispatch` before provider submission. The provider acceptance ID is persisted against that dispatch and communication record, allowing the existing signed Twilio status callback to append delivery receipts. Ambiguous send outcomes are fenced as `uncertain` and are not automatically resent. Outbound Twilio SMS uses the dedicated `TWILIO_STATUS_WEBHOOK_URL`; the inbound webhook URL is never reused as a delivery callback.
+
+
+### Memory Vault provenance receipts
+Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.
