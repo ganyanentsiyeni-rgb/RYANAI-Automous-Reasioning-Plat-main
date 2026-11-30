@@ -48,6 +48,30 @@ describe('HttpSmsProvider', () => {
   });
 
 
+  it('accepts heartbeat events through the authenticated webhook parser', () => {
+    const key = 'test-http-sms-signing-key';
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const payload = Buffer.from(JSON.stringify({
+      id: 'heartbeat-event-parse',
+      type: 'phone.heartbeat.online',
+      data: { phone_id: 'phone-1' },
+    })).toString('base64url');
+    const signature = createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url');
+    const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
+    const event = provider.parseWebhook('phone.heartbeat.online', {
+      id: 'heartbeat-event-parse',
+      type: 'phone.heartbeat.online',
+      data: { phone_id: 'phone-1' },
+    }, (() => {
+      const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
+      const signed = createHmac('sha256', key).update(`${header}.${claims}`).digest('base64url`');
+      return `Bearer ${header}.${claims}.${signed}`;
+    })());
+    expect(event.type).toBe('phone.heartbeat.online');
+    expect(event.data).toMatchObject({ phone_id: 'phone-1' });
+  });
+
   it('recognizes and records httpSMS gateway heartbeat events', () => {
     const now = new Date().toISOString();
     const event = {
@@ -71,6 +95,8 @@ describe('HttpSmsProvider', () => {
       eventId: 'heartbeat-event-1',
     });
     expect(HttpSmsProvider.latestHeartbeat()).toMatchObject({ state: 'online', phoneId: 'phone-1' });
+    expect(HttpSmsProvider.gatewayHealthSnapshot(Date.parse(now) + 30_000)).toMatchObject({ state: 'online' });
+    expect(HttpSmsProvider.gatewayHealthSnapshot(Date.parse(now) + 3_600_001)).toMatchObject({ state: 'stale' });
     expect(HttpSmsProvider.isHeartbeatEvent('message.phone.received')).toBe(false);
   });
 
