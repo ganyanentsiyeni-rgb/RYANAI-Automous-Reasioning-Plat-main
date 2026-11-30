@@ -2403,3 +2403,6 @@ The optional httpSMS adapter implements the shared SMS provider contract for out
 
 
 The SMS channel now selects a provider-neutral adapter: Twilio remains the default, while `RYANAI_SMS_PROVIDER=httpsms` selects httpSMS. Both adapters expose the same send, webhook, delivery-state, and health contract; provider-specific authentication remains inside each adapter.
+
+
+Twilio inbound SMS parsing and Twilio SMS delivery-status normalization now pass through the shared `SmsProvider` boundary. The existing governed dispatch/receipt pipeline remains responsible for durable correlation, idempotency, and state advancement.
