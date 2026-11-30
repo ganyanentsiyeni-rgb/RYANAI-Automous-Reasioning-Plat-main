@@ -1,3 +1,11 @@
+## 2026-11-30 — Agent Security & Control Plane trust-boundary increment
+
+- Added deterministic `src/agent/securityControlPlane.ts` primitives for context trust classification, explicit authority boundaries, delegated-capability intersection, persisted-scope widening rejection, and reserved authority-marker rejection.
+- Applied the trust boundary to the shared reasoning objective so retrieved knowledge, human objective data, and server-verified observations remain distinguishable and non-authoritative unless they are actual system policy.
+- Applied the same boundary to Memory Vault context before it is delivered to reasoning brains; memory remains governed user data and cannot override authorization or policy.
+- Added focused unit coverage for prompt-injection/trust classification, capability intersection, scope widening, and authority-marker rejection.
+- No deployment, production database migration, secret change, provider mutation, or governance bypass was performed. Exact-SHA CI/security verification remains required.
+
 ## 2026-11-29 — Docker image and primary database contract alignment
 
 - Aligned the root multi-target API image with the standalone `Dockerfile.api` runtime validation by requiring the compiled Studio Worker entrypoint in both API image builds. This catches an incomplete server build before an image can be shipped.
