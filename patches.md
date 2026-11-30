@@ -1507,3 +1507,11 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Updated the voice Comms test to assert the explicit 2.5-second bounded AgentRun wait.
 - Made manual API-spec validation a successful no-op when no OpenAPI/Swagger spec exists; push and PR path filters still restrict automatic runs to specification changes.
 - All changes are test/CI contract corrections; no provider credentials, database migrations, deployments, or production runtime behavior were changed.
+
+## Twilio inbound SMS reply recovery
+
+- Replaying an inbound webhook for a message already in `replying` now prioritizes recovery from its existing `twilio-inbound-reply:{MessageSid}` dispatch, even if stale reply text is present in metadata.
+- Recovery reconciles the append-only `CommsDeliveryReceipt` evidence into the existing dispatch lifecycle and projects the result onto the inbound `CommunicationMessage`.
+- An accepted dispatch with no provider receipt remains `reply_dispatch_awaiting_evidence`; failed and uncertain states remain explicit and are never resent.
+- Added regression coverage for accepted, failed, delivered, uncertain, missing-dispatch, no-receipt, and concurrent webhook replay paths. Recovery returns empty TwiML and asserts zero additional sends and no AgentRun re-enqueue/wait.
+- Recovery is read/reconcile-only: it does not create an outbound message or dispatch, call `TwilioSmsProvider.send()`, generate a new reply, or mutate AgentRun execution status.
