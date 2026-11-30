@@ -450,3 +450,8 @@ The RIIP registry contains `specialist.orcacyber_zero_1_5` as an evaluation-only
 This is a registry and governance proposal only. No OrcaRouter adapter, endpoint, credential, environment variable, runtime routing, provider call, tool execution, network scan, exploit workflow, code remediation, merge, or deployment is introduced. The model has no authority. Findings must be corroborated against source evidence and deterministic checks; Gen-X and human approval remain the authorization boundary.
 
 Before any promotion, RyanAI requires exact model revision and provider identity, licence and privacy/data-region review, held-out security evaluation, false-positive/missed-finding analysis, latency and failure measurements, ZAR cost attribution, rollback evidence, and explicit human approval. See `governance/model-governance.yaml` and `docs/architecture/RIIP-MODEL-REGISTRY.md`.
+
+
+## 11. Benchmark statistical inference contract — 30 November 2026
+
+The existing benchmark subsystem remains mock-only until its independent readiness and authorization gates are satisfied. A dependency-free statistical utility module adds Wilson score intervals for binomial rates, Newcombe-Wilson intervals and a guarded pooled two-proportion z-test for independent samples, plus ordinary least-squares descriptive regression. Small expected cell counts withhold the asymptotic p-value. Regression is explicitly associational, not causal. These utilities calculate evidence summaries only: they cannot assign benchmark PASS, authorize provider calls, promote models, alter routing, or replace blinded human review and Gen-X authorization. Synthetic unit tests do not establish actual model performance or operational readiness.
