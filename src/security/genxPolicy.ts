@@ -82,6 +82,14 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       /^auth\.users\/[0-9a-f-]{36}$/i.test(event.target ?? '')) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-LIFECYCLE-CONFIRM-001', reason: 'Verified owner explicitly confirmed the lifecycle request record; no account mutation is authorized by this rule.', severity: 'HIGH' };
   }
+  // Agent memory writes require both a live approved AgentRun and a separate
+  // request-specific owner confirmation. A normal approved run alone is not
+  // consent to make durable memory changes. Agent deletion is never allowed here.
+  if (event.actorType === 'agent' && event.toolName === 'ryanai_agent_memory' &&
+      event.target === 'self' && event.approvedAgentRun === true &&
+      event.ownerConfirmed === true && (event.action === 'CREATE' || event.action === 'UPDATE')) {
+    return { decision: 'ALLOW', ruleId: 'GX-AGENT-MEMORY-WRITE-001', reason: 'A live approved AgentRun with request-specific owner confirmation may create or update only its owner-scoped memory; provenance remains separately recorded.', severity: 'HIGH' };
+  }
   // Authenticated human requests may manage only their own Memory Vault records.
   // Agent/service callers do not inherit this exception; their mutations still require approval.
   if (event.actorType === 'human' && event.toolName === 'api_user_memory' && event.target === 'self' &&
