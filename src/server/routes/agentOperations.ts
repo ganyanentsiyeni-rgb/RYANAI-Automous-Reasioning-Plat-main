@@ -233,6 +233,56 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     return { success: true, status: 'approved', taskId: run.id, approvedBy: request.authUser.id, approvedAt: now };
   });
 
+  fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/revoke', async (request, reply) => {
+    const user = request.authUser;
+    if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    const run = await fastify.prisma.agentRun.findUnique({
+      where: { id: request.params.id },
+      select: { id: true, userId: true, status: true, approvalStatus: true },
+    });
+    if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (user.role !== 'admin' && run.userId !== user.id) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (run.approvalStatus === 'revoked') return { success: true, status: 'revoked', alreadyRevoked: true, taskId: run.id };
+    if (run.approvalStatus !== 'approved' || !['queued', 'running'].includes(run.status)) {
+      return reply.code(409).send({ error: 'Only an approved queued or running AgentRun can be revoked.', status: run.status, approvalStatus: run.approvalStatus });
+    }
+    const now = new Date();
+    const revoked = await fastify.prisma.$transaction(async (tx) => {
+      const changed = await tx.agentRun.updateMany({
+        where: { id: run.id, status: run.status, approvalStatus: 'approved' },
+        data: {
+          approvalStatus: 'revoked',
+          cancelRequestedAt: now,
+          status: run.status === 'queued' ? 'cancelled' : 'running',
+          completedAt: run.status === 'queued' ? now : undefined,
+          error: 'Approval revoked by an authorized RyanAI user.',
+        },
+      });
+      if (changed.count !== 1) return false;
+      await appendRunEvidence(tx, {
+        runId: run.id,
+        eventType: 'approval.revoked',
+        actorId: user.id,
+        payload: {
+          previousApprovalStatus: 'approved',
+          approvalStatus: 'revoked',
+          previousRunStatus: run.status,
+          cancellationRequestedAt: now.toISOString(),
+        },
+      });
+      return true;
+    });
+    if (!revoked) return reply.code(409).send({ error: 'AgentRun approval changed concurrently; refresh and retry.' });
+    return {
+      success: true,
+      status: 'revoked',
+      taskId: run.id,
+      executionStatus: run.status === 'queued' ? 'cancelled' : 'cancellation_requested',
+      revokedBy: user.id,
+      revokedAt: now,
+    };
+  });
+
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/reject', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });

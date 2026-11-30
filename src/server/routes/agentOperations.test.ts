@@ -7,6 +7,11 @@ const paService = vi.hoisted(() => ({
 }));
 const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
+const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
+const database = vi.hoisted(() => ({
+  agentRun: { findUnique: vi.fn(), updateMany: vi.fn() },
+  $transaction: vi.fn(),
+}));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
@@ -20,6 +25,7 @@ vi.mock('../../agent/operations.js', () => operations);
 vi.mock('../../agent/paDelegationService.js', () => paService);
 vi.mock('../comms/agentRuns.js', () => comms);
 vi.mock('../../security/genxPolicy.js', () => genx);
+vi.mock('../../agent/engineeringEvidence.js', () => evidence);
 vi.mock('../../agent/knowledgeAgent.js', () => ({
   listBrainKnowledge: operations.listBrainKnowledge,
   publishBrainKnowledge: operations.publishBrainKnowledge,
@@ -30,6 +36,7 @@ let app: FastifyInstance;
 beforeAll(async () => {
   app = Fastify();
   app.decorateRequest('authUser', null);
+  app.decorate('prisma', database as never);
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
     const role = request.headers['x-test-role'];
@@ -40,6 +47,8 @@ beforeAll(async () => {
 afterAll(() => app.close());
 beforeEach(() => {
   vi.clearAllMocks();
+  database.$transaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({ agentRun: { updateMany: database.agentRun.updateMany } }));
+  evidence.appendRunEvidence.mockResolvedValue({ id: 'evidence-1' });
   genx.evaluateGenXSecurityEvent.mockImplementation((event: { action: string; toolName: string }) => {
     if (event.action === 'EXECUTE') return { decision: 'DENY', ruleId: 'GX-EXEC-001', reason: 'Execution is denied.', severity: 'CRITICAL' };
     if (event.action === 'CREATE' || event.action === 'UPDATE') return { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Human approval required.', severity: 'HIGH' };
@@ -279,6 +288,63 @@ describe('agent operations routes', () => {
     expect(response.statusCode).toBe(200);
     expect(paService.listPADelegations).toHaveBeenCalledWith('user-2');
     expect(response.json().delegations).toHaveLength(1);
+  });
+
+  it('requires authentication before revoking an AgentRun approval', async () => {
+    const response = await app.inject({ method: 'POST', url: '/api/agent/ops/tasks/run-revoke/revoke', payload: {} });
+    expect(response.statusCode).toBe(401);
+    expect(database.agentRun.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('does not disclose or revoke another user’s AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-revoke', userId: 'owner-1', status: 'queued', approvalStatus: 'approved',
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-revoke/revoke',
+      headers: { 'x-test-user': 'user-2' }, payload: {},
+    });
+    expect(response.statusCode).toBe(404);
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
+  it('atomically revokes an owner’s queued AgentRun and appends durable evidence', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-revoke', userId: 'user-1', status: 'queued', approvalStatus: 'approved',
+    });
+    database.agentRun.updateMany.mockResolvedValue({ count: 1 });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-revoke/revoke',
+      headers: { 'x-test-user': 'user-1' }, payload: {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, status: 'revoked', taskId: 'run-revoke', executionStatus: 'cancelled', revokedBy: 'user-1' });
+    expect(database.agentRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'run-revoke', status: 'queued', approvalStatus: 'approved' },
+      data: expect.objectContaining({ approvalStatus: 'revoked', status: 'cancelled', cancelRequestedAt: expect.any(Date) }),
+    }));
+    expect(evidence.appendRunEvidence).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-revoke', eventType: 'approval.revoked', actorId: 'user-1',
+      payload: expect.objectContaining({ approvalStatus: 'revoked', previousRunStatus: 'queued' }),
+    }));
+  });
+
+  it('revokes a running AgentRun without releasing its worker lease prematurely', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-running', userId: 'user-1', status: 'running', approvalStatus: 'approved',
+    });
+    database.agentRun.updateMany.mockResolvedValue({ count: 1 });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-running/revoke',
+      headers: { 'x-test-user': 'user-1' }, payload: {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'revoked', executionStatus: 'cancellation_requested' });
+    expect(database.agentRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'run-running', status: 'running', approvalStatus: 'approved' },
+      data: expect.objectContaining({ approvalStatus: 'revoked', status: 'running', cancelRequestedAt: expect.any(Date) }),
+    }));
   });
 
   it('rejects a pending PA delegation for its authenticated owner', async () => {

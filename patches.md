@@ -1552,3 +1552,11 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Record the verified owner and approval timestamp for owner-authenticated inbound reasoning runs; outbound communication remains separately gated and is not authorized by this reasoning approval.
 - Add focused hash assertions to the Comms-assist and PA child-task tests. No schema migration, provider invocation, outbound dispatch, production operation, merge, or deployment.
 - Exact-SHA CI/security verification is required; no test pass is claimed until the workflows complete.
+
+
+## 2026-11-30 — AgentRun approval revocation fencing
+
+- Extend the existing AgentRun execution-boundary predicate and heartbeat update to require the durable `approvalStatus` to remain `approved`, while preserving the base worker/attempt/lease predicate for the cancellation finalizer to release revoked runs cleanly.
+- Re-read the durable lease and approval state inside every model invocation retry attempt, including the default configured brain adapter path (not only the selected-model override path).
+- Add regression coverage proving that the boundary predicate includes current approval and fails closed when it is no longer active.
+- This is the worker-side fence only. An authenticated, atomic revocation endpoint and append-only revocation evidence are still to be added. No schema migration, external provider invocation, production mutation, merge, or deployment.
