@@ -14,6 +14,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+    commsDeliveryReceipt: { findMany: vi.fn().mockResolvedValue([]) },
     outboundCommsDispatch: {
       create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
       findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
@@ -109,6 +110,7 @@ beforeEach(() => {
   vi.stubEnv('RYANAI_OWNER_TITLE', 'Sir G');
   vi.stubEnv('RYANAI_OWNER_LANGUAGE', 've-ZA');
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
+  prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([]);
   prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
   prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
   prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
@@ -267,6 +269,78 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
     }));
+  });
+
+  it('recovers a replying SMS from its existing delivered receipt without creating or sending another SMS', async () => {
+    const payload = { MessageSid: 'SM-recover-delivered-1', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-replying-delivered', status: 'replying', metadata: { agentRunId: 'sms-run-existing' },
+      agentRunId: 'sms-run-existing', body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+      id: 'dispatch-existing-reply', state: 'accepted', providerMessageId: 'SM-OUTBOUND-EXISTING',
+      communicationMessageId: 'outbound-message-existing',
+    });
+    prismaMock.commsDeliveryReceipt.findMany.mockResolvedValueOnce([{
+      providerMessageId: 'SM-OUTBOUND-EXISTING', deliveryState: 'delivered', providerStatus: 'delivered',
+      occurredAt: new Date('2026-11-30T10:00:00.000Z'), createdAt: new Date('2026-11-30T10:00:01.000Z'),
+    }]);
+
+    const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/xml');
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(prismaMock.outboundCommsDispatch.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { idempotencyKey: 'twilio-inbound-reply:SM-recover-delivered-1' },
+    }));
+    expect(prismaMock.commsDeliveryReceipt.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { dispatchId: 'dispatch-existing-reply' },
+    }));
+    expect(prismaMock.outboundCommsDispatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'dispatch-existing-reply', state: { in: expect.arrayContaining(['accepted', 'uncertain']) } },
+      data: expect.objectContaining({ state: 'delivered' }),
+    }));
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sms-replying-delivered' },
+      data: expect.objectContaining({ status: 'replied', metadata: expect.objectContaining({
+        replyDispatchId: 'dispatch-existing-reply', responseProviderMessageId: 'SM-OUTBOUND-EXISTING',
+        replyRecovery: expect.objectContaining({ state: 'delivered', receiptCount: 1 }),
+      }) }),
+    }));
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1); // inbound idempotency claim only
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges a replying SMS with no dispatch without rerunning the AgentRun or creating a dispatch', async () => {
+    const payload = { MessageSid: 'SM-recover-no-dispatch', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-replying-no-dispatch', status: 'replying', metadata: null,
+      agentRunId: 'sms-run-existing', body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
+
+    const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sms-replying-no-dispatch' },
+      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required', metadata: expect.objectContaining({
+        reconciliationRequired: true,
+        replyRecovery: expect.objectContaining({ state: 'missing_dispatch' }),
+      }) }),
+    }));
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(prismaMock.commsDeliveryReceipt.findMany).not.toHaveBeenCalled();
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
   it('returns retryable 503 when durable SMS AgentRun enqueue fails', async () => {
