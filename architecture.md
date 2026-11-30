@@ -377,3 +377,8 @@ The shared PA Agent/Darkside Copilot delegation panel aborts its active history 
 ### httpSMS gateway health evidence
 
 The httpSMS Comms adapter distinguishes HTTP/API availability from Android gateway availability. Authenticated httpSMS heartbeat events are parsed as provider-health evidence, while SMS delivery events continue through `OutboundCommsDispatch` and append-only `CommsDeliveryReceipt`. An online heartbeat is considered fresh for one hour; after that the gateway is reported as stale until another heartbeat arrives. Heartbeat evidence does not mutate AgentRun status and does not substitute for provider-confirmed SMS delivery.
+
+
+### Provider-neutral SMS adapters
+
+SMS providers implement a shared contract covering send results, authenticated webhook parsing, normalized delivery states, and health evidence. The httpSMS implementation reports API reachability separately from Android gateway heartbeat state so Comms cannot infer gateway availability from API availability alone.
