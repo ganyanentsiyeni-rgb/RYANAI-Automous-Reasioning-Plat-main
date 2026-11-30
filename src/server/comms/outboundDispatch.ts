@@ -262,9 +262,11 @@ export async function reconcileOutboundCommsDispatchFromReceipts(
   const matching = receipts.filter((receipt) =>
     !dispatch.providerMessageId || receipt.providerMessageId === dispatch.providerMessageId,
   );
-  const latestOutcome = matching.find((receipt) =>
-    ['delivered', 'failed', 'accepted', 'sent'].includes(receipt.deliveryState.toLowerCase()),
-  );
+  // Delivery is the strongest provider evidence and may supersede an earlier
+  // failure receipt even when callbacks were persisted out of order. Otherwise,
+  // use the latest failure/acceptance evidence without downgrading delivery.
+  const latestOutcome = matching.find((receipt) => receipt.deliveryState.toLowerCase() === 'delivered')
+    ?? matching.find((receipt) => ['failed', 'accepted', 'sent'].includes(receipt.deliveryState.toLowerCase()));
   let nextState = dispatch.state;
   if (latestOutcome) {
     const evidenceState = latestOutcome.deliveryState.toLowerCase();
