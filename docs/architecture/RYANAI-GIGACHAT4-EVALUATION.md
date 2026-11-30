@@ -151,3 +151,56 @@ No automatic promotion, merge, deployment, production activation, database migra
 ## 9. Current decision
 
 GigaChat 4 is a **candidate for offline evaluation only**. No adapter, endpoint, credential, model weights, provider invocation, production route, or infrastructure has been added. The next engineering change must first resolve the RyanAI-only compatibility gate in section 5 without introducing Gen-X or Jarvis.
+
+
+## 10. RyanAI-native control-plane audit — 30 November 2026
+
+A read-only source inspection was performed against the repository's current default branch. This audit does not modify the shared policy or any existing runtime path.
+
+### Confirmed existing primitives
+
+`src/agent/securityControlPlane.ts` provides deterministic, side-effect-free helpers for:
+
+- trust classification of system, server-verified, human-request, retrieved, memory, tool, model, and external-event context;
+- rendering explicit trust boundaries;
+- intersecting requested capabilities with persisted approved capabilities and implemented handler capabilities;
+- rejecting capability-scope widening;
+- rejecting reserved authority markers in untrusted context; and
+- checking objective integrity against an approval-time SHA-256 digest.
+
+These are useful RyanAI security primitives, but the module explicitly does not grant authority. It does not authenticate a principal, resolve a human approval record, make a policy decision, or issue a revocable authorization receipt. Its current human-request disclaimer also delegates authorization elsewhere. Therefore it is not, by itself, a complete invocation authorizer.
+
+### Confirmed incompatible existing specialist boundary
+
+`src/agent/specialists/adapterRegistry.ts` currently:
+
+- requires an injected `SpecialistInvocationAuthorizer`;
+- documents that authorizer as delegating to the existing external policy authority;
+- requires a policy version and authorization reference for every invocation; and
+- fails closed when a complete allowed decision is not returned.
+
+This registry cannot safely be reused for the RyanAI-only GigaChat evaluation until its authorization contract is replaced by an established RyanAI-owned, human-approved decision path. Do not inject a permissive stub, fabricate policy receipts, or treat a benchmark flag as authorization.
+
+### Required RyanAI-native contract before runtime implementation
+
+The next design change must identify or establish, within the existing RyanAI Security Control Plane and persisted approval infrastructure:
+
+1. Authenticated RyanAI principal and owner/tenant scope.
+2. A persisted, human-approved evaluation request bound to the exact model ID, immutable revision, task family, dataset/fixture digest, execution mode, resource ceiling, and expiry.
+3. A deterministic RyanAI policy decision that verifies the approval is current, unrevoked, in-scope, and bound to the requesting principal and task.
+4. A short-lived, non-transferable authorization receipt with a stable audit reference; no bearer secret is stored in model metadata.
+5. A second validation immediately before inference, including cancellation, expiry, revocation, and objective-integrity checks.
+6. Append-only evidence recording the policy version, approval reference, principal scope, model revision, fixture digest, invocation outcome, and timestamps without persisting secrets or unnecessary private payloads.
+7. Explicit denial of all production execution, privileged tools, repository/database writes, external communications, merge, and deployment capabilities for this evaluation profile.
+
+The authorization decision must be made by deterministic RyanAI-owned code using persisted human approval. Model output, benchmark input, provider metadata, and a model-generated tool proposal must never participate in authorizing the invocation.
+
+### Implementation order
+
+- First map the existing persisted approval schema and server-side authorization call sites.
+- Reuse the existing RyanAI identity, approval, AgentRun, and evidence mechanisms where they satisfy the contract above.
+- If a required capability is genuinely absent, propose the smallest additive extension to those existing RyanAI-owned mechanisms; do not create a parallel registry, identity system, approval database, or orchestration service.
+- Add unit, integration, denial-path, revocation, expiry, scope-widening, and audit-evidence tests before connecting any provider.
+- Only after those tests and the exact-SHA CI/security gates pass may an offline-only adapter implementation be proposed.
+
+No code in the shared security control plane, shared RIIP policy, specialist registry, identity system, approval records, or production runtime was changed by this audit.
