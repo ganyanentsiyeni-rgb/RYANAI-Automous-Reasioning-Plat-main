@@ -315,7 +315,7 @@ async function processAgentRun(
   ) => recordRunEvidence({ runId: run.id, eventType: 'region.' + state, payload: { region, ...details } });
   const stopHeartbeat = startAgentRunLeaseHeartbeat(
     { id: run.id, workerId: run.worker_id, attempts: run.attempts },
-    (where, heartbeatAt, leaseExpiresAt) => prisma.agentRun.updateMany({ where: { ...where, cancelRequestedAt: null }, data: { heartbeatAt, leaseExpiresAt } }),
+    (where, heartbeatAt, leaseExpiresAt) => prisma.agentRun.updateMany({ where: { ...where, cancelRequestedAt: null, approvalStatus: 'approved' }, data: { heartbeatAt, leaseExpiresAt } }),
     (error) => {
       console.error('[agent-worker] Lease ownership/heartbeat lost for run ' + run.id + ': ' + (error instanceof Error ? error.message : String(error)));
       if (!cancellation.signal.aborted) {
