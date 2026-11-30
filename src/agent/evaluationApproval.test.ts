@@ -130,7 +130,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     };
     const hash = sha256([
       'evaluation-run-1', '1', 'approval.approved', 'reviewer-1', '', JSON.stringify(payload),
-    ].join('\\n'));
+    ].join('\n'));
     const evidence = [{
       id: 'evidence-1', runId: 'evaluation-run-1', sequence: 1,
       eventType: 'approval.approved', actorId: 'reviewer-1', payload,
@@ -190,7 +190,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
 
   it('rejects duplicate approval events, manifest drift, and expiry', async () => {
     const duplicate = invocationFixture();
-    const second = { ...duplicate.evidence[0], id: 'evidence-2', sequence: 2, previousHash: duplicate.evidence[0].hash, hash: sha256(['evaluation-run-1', '2', 'approval.approved', 'reviewer-1', duplicate.evidence[0].hash, JSON.stringify(duplicate.evidence[0].payload)].join('\\n')) };
+    const second = { ...duplicate.evidence[0], id: 'evidence-2', sequence: 2, previousHash: duplicate.evidence[0].hash, hash: sha256(['evaluation-run-1', '2', 'approval.approved', 'reviewer-1', duplicate.evidence[0].hash, JSON.stringify(duplicate.evidence[0].payload)].join('\n')) };
     duplicate.run.evidence.push(second);
     await expect(revalidateRyanAIEvaluationBeforeInference(duplicate.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
