@@ -13,7 +13,7 @@ import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachment
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
-import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt } from './outboundDispatch.js';
+import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
@@ -788,48 +788,61 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           && !Array.isArray(claim.existing.metadata)
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         reply.type('text/xml');
-        if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
+        if (claim.existing?.status !== 'replying' && typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
           // The original TwiML response may already have sent this reply.
           // Replaying the same <Message> would create a second SMS, so retries
           // acknowledge without issuing another provider send.
           return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
-        if (claim.existing?.status === 'replying' && claim.existing.agentRunId && outboundReplyAllowed) {
+        if (claim.existing?.status === 'replying') {
+          // Recovery is strictly read/reconcile-only. The existing dispatch and
+          // append-only receipts are the sole evidence; never resume the AgentRun
+          // or create/send another outbound message from this webhook replay.
+          const replyKey = `twilio-inbound-reply:${body.MessageSid}`;
           const dispatch = await fastify.prisma.outboundCommsDispatch.findUnique({
-            where: { idempotencyKey: `twilio-inbound-reply:${body.MessageSid}` },
+            where: { idempotencyKey: replyKey },
             select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
           });
-          if (dispatch && ['accepted', 'delivered', 'reconciled'].includes(dispatch.state) && dispatch.providerMessageId) {
+          const metadata = claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+            ? claim.existing.metadata as Record<string, unknown> : {};
+          if (!dispatch) {
             await fastify.prisma.communicationMessage.update({
               where: { id: claim.existing.messageId },
-              data: { status: 'replied', metadata: {
-                ...(claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
-                  ? claim.existing.metadata as Record<string, unknown> : {}),
-                provider: 'twilio', responseProviderMessageId: dispatch.providerMessageId,
-                replyDispatchId: dispatch.id, reconciledFromProviderEvidence: true,
-              } },
-            });
-            reply.type('text/xml');
-            return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
-          }
-          if (dispatch?.state === 'uncertain' || dispatch?.state === 'failed') {
-            await fastify.prisma.communicationMessage.update({
-              where: { id: claim.existing.messageId },
-              data: { status: 'reply_dispatch_unknown', metadata: {
-                ...(claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
-                  ? claim.existing.metadata as Record<string, unknown> : {}),
-                replyDispatchId: dispatch.id, dispatchState: dispatch.state,
+              data: { status: 'reply_dispatch_recovery_required', metadata: {
+                ...metadata, replyRecovery: { state: 'missing_dispatch', idempotencyKey: replyKey, reconciledAt: new Date().toISOString() },
                 reconciliationRequired: true,
               } },
             });
-            return reply.code(503).send({ error: 'The inbound SMS reply has no confirmed provider delivery. Dispatch reconciliation is required; it will not be resent.', retryable: false });
+            return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
           }
-          return reply.code(503).send({
-            error: dispatch
-              ? `Inbound SMS reply dispatch remains ${dispatch.state}; no second provider request was made.`
-              : 'Inbound SMS reply finalization was interrupted before a dispatch could be confirmed. Manual reconciliation is required.',
-            retryable: false,
+          const reconciled = await reconcileOutboundCommsDispatchFromReceipts(fastify.prisma, dispatch.id);
+          const terminalDelivered = reconciled.state === 'delivered';
+          const accepted = ['accepted', 'delivered', 'reconciled'].includes(reconciled.state)
+            && Boolean(reconciled.providerMessageId);
+          const failed = reconciled.state === 'failed';
+          const status = terminalDelivered ? 'replied'
+            : accepted ? 'reply_accepted'
+              : failed || reconciled.state === 'uncertain' ? 'reply_dispatch_unknown'
+                : 'reply_dispatch_recovery_required';
+          await fastify.prisma.communicationMessage.update({
+            where: { id: claim.existing.messageId },
+            data: { status, metadata: {
+              ...metadata,
+              provider: 'twilio',
+              ...(reconciled.providerMessageId ? { responseProviderMessageId: reconciled.providerMessageId } : {}),
+              replyDispatchId: dispatch.id,
+              replyRecovery: {
+                state: reconciled.state,
+                receiptCount: reconciled.receiptCount,
+                providerMessageId: reconciled.providerMessageId,
+                reconciledAt: new Date().toISOString(),
+                reconciliationRequired: !accepted || failed,
+              },
+              reconciliationRequired: !accepted || failed,
+            } },
           });
+          reply.type('text/xml');
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
         if (claim.existing?.agentRunId) {
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
