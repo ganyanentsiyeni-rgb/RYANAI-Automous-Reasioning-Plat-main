@@ -852,6 +852,19 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
 
     const data = event.data;
+
+    if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
+      const heartbeat = HttpSmsProvider.recordHeartbeat(event);
+      request.log.info({
+        provider: 'httpsms',
+        gatewayState: heartbeat.state,
+        phoneId: heartbeat.phoneId,
+        monitorId: heartbeat.monitorId,
+        observedAt: heartbeat.observedAt,
+      }, 'httpSMS gateway heartbeat received');
+      return { received: true, eventType: event.type, gateway: heartbeat };
+    }
+
     const providerMessageId = typeof data.message_id === 'string' ? data.message_id.trim() : '';
     const ownerPhone = normalizePhone(process.env.HTTPSMS_PHONE_NUMBER?.trim() || '');
     const contact = normalizePhone(typeof data.contact === 'string' ? data.contact : '');
@@ -1027,6 +1040,24 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       request.log.error({ err: error, eventId: event.id }, 'RyanAI httpSMS inbound processing failed');
       return reply.code(503).send({ error: 'Inbound SMS processing is temporarily unavailable; httpSMS may retry this webhook.', retryable: true });
     }
+  });
+
+  fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
+    const configured = new HttpSmsProvider().isConfigured();
+    const heartbeat = HttpSmsProvider.latestHeartbeat();
+    return reply.send({
+      provider: 'httpsms',
+      configured,
+      gateway: heartbeat
+        ? {
+            state: heartbeat.state,
+            phoneId: heartbeat.phoneId,
+            monitorId: heartbeat.monitorId,
+            lastHeartbeatAt: heartbeat.lastHeartbeatAt,
+            observedAt: heartbeat.observedAt,
+          }
+        : { state: 'unknown' },
+    });
   });
 
   fastify.post('/api/webhooks/resend/inbound', {
