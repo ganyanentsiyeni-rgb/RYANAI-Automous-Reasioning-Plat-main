@@ -405,3 +405,8 @@ The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selec
 ### Inbound SMS reply idempotency
 
 Inbound SMS claims are deduplicated by provider message ID and linked to one durable AgentRun. Reply finalization is separately fenced by an atomic conditional update from `processing` to `replying`; only the winner can persist the reply and return TwiML containing a `<Message>`. Replays of a `replied` message return empty TwiML, preventing a second provider send. If finalization is interrupted after the claim, `replying` remains an uncertain state and must be reconciled rather than automatically resent.
+
+
+### Durable Twilio inbound SMS replies
+
+After the inbound AgentRun completes, RyanAI claims reply finalization, reserves a provider-neutral outbound communication and governed `OutboundCommsDispatch`, then submits the SMS through `TwilioSmsProvider`. Provider acceptance is correlated by its message SID; the existing signed status callback appends immutable delivery receipts and advances dispatch state. Ambiguous provider outcomes become `uncertain`; recovery never blindly resends. A post-acceptance history-write failure must not downgrade the already accepted dispatch. `TWILIO_STATUS_WEBHOOK_URL` is the dedicated outbound status callback URL, distinct from `TWILIO_SMS_WEBHOOK_URL`.
