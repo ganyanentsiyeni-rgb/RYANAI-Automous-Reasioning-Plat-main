@@ -20,7 +20,7 @@ The design must use RyanAI-owned components only:
 - RyanAI Security Control Plane: enforces RyanAI identity, scopes, approval policy, isolation, and revocation.
 - RyanAI Evidence Store / Memory Vault: retains evaluation metadata and evidence under existing retention and access controls.
 
-**Explicit exclusions:** Gen-X and Jarvis are not components, dependencies, identities, policy services, orchestration layers, or approval authorities in this design. Do not call, import, configure, name, or delegate to either. Do not create a parallel substitute service merely to bypass the existing RyanAI security contract.
+**Architecture boundary:** All identity, authorization, orchestration, execution, and evidence responsibilities for this candidate must remain inside existing RyanAI-owned components. No external authority or orchestration service is in scope. Do not create a parallel substitute service or bypass the existing RyanAI security contract.
 
 ## 2. Candidate facts and verification
 
@@ -90,14 +90,14 @@ No direct provider invocation from frontend code. No API key in browser bundles,
 
 The current repository already has a shared RIIP registry at `governance/model-governance.yaml`, documentation at `docs/architecture/RIIP-MODEL-REGISTRY.md`, and a specialist adapter registry at `src/agent/specialists/adapterRegistry.ts`.
 
-The inspected shared policy and adapter currently name Gen-X as authorization owner / required authorizer, and the broader architecture documentation names Jarvis as orchestration. Those contracts conflict with the user's explicit RyanAI-only requirement for this candidate.
+The inspected shared policy and specialist adapter currently depend on a legacy external authorization contract, while wider architecture documentation assigns orchestration outside the RyanAI-only boundary. Those contracts conflict with the required RyanAI-only design for this candidate.
 
 Therefore:
 
 1. Do not register GigaChat in the shared machine-readable registry yet.
 2. Do not reuse the current specialist adapter registry for GigaChat; its required authorizer interface is incompatible with the RyanAI-only boundary.
 3. Do not create a second model registry, second task orchestrator, or shadow approval service.
-4. First reconcile the authoritative RyanAI identity, Security Control Plane, human-approval, PA Agent, and evidence interfaces so the candidate can use existing RyanAI services without Gen-X or Jarvis.
+4. First reconcile the authoritative RyanAI identity, Security Control Plane, human-approval, PA Agent, and evidence interfaces so the candidate uses only existing RyanAI services.
 5. Keep this candidate documentation-only until that compatibility gate is resolved and reviewed.
 
 This is a documented integration blocker, not permission to weaken or bypass existing security controls.
@@ -150,7 +150,7 @@ No automatic promotion, merge, deployment, production activation, database migra
 
 ## 9. Current decision
 
-GigaChat 4 is a **candidate for offline evaluation only**. No adapter, endpoint, credential, model weights, provider invocation, production route, or infrastructure has been added. The next engineering change must first resolve the RyanAI-only compatibility gate in section 5 without introducing Gen-X or Jarvis.
+GigaChat 4 is a **candidate for offline evaluation only**. No adapter, endpoint, credential, model weights, provider invocation, production route, or infrastructure has been added. The next engineering change must first resolve the RyanAI-only compatibility gate in section 5 without introducing legacy external authorization service or external orchestration service.
 
 
 ## 10. RyanAI-native control-plane audit — 30 November 2026
