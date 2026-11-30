@@ -215,8 +215,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/approve', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
-    const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true } });
+    const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, queueType: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true } });
     if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (run.queueType !== 'reasoning') return reply.code(409).send({ error: 'Generic approval cannot approve non-reasoning AgentRuns; use the isolated RyanAI evaluation approval boundary.', status: 'BLOCKED' });
     if (run.approvalStatus === 'approved') return { success: true, status: 'approved', alreadyApproved: true, taskId: run.id };
     if (run.approvalStatus !== 'pending' || run.status !== 'queued') return reply.code(409).send({ error: 'AgentRun is not awaiting approval.', status: run.status, approvalStatus: run.approvalStatus });
     if (!run.planHash) return reply.code(409).send({ error: 'AgentRun is missing its immutable approval request hash; approval is blocked.', status: 'BLOCKED' });
