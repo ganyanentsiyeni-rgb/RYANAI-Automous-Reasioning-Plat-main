@@ -37,6 +37,30 @@ describe('RyanAI Agent Security & Control Plane', () => {
     )).toEqual(['repository.inspect']);
   });
 
+  it('removes capabilities absent from either approval or handler implementation', () => {
+    expect(intersectCapabilities(
+      ['repository.inspect', 'deployment.execute', 'unknown.capability'],
+      ['repository.inspect', 'deployment.execute'],
+      ['repository.inspect'],
+    )).toEqual(['repository.inspect']);
+  });
+
+  it('deduplicates requested capabilities and returns an empty set when nothing is jointly allowed', () => {
+    expect(intersectCapabilities(
+      ['repository.inspect', 'repository.inspect', 'deployment.execute'],
+      ['repository.inspect'],
+      ['deployment.execute'],
+    )).toEqual([]);
+  });
+
+  it('does not treat an empty approved scope as implicit permission', () => {
+    expect(intersectCapabilities(
+      ['repository.inspect'],
+      [],
+      ['repository.inspect'],
+    )).toEqual([]);
+  });
+
   it('rejects persisted scope widening', () => {
     expect(() => assertCapabilitySubset(
       ['repository.inspect', 'deployment.execute'],
@@ -59,7 +83,6 @@ describe('approval-bound goal integrity', () => {
   });
 
   it('rejects objective drift after approval', () => {
-    const { createHash } = require('node:crypto') as typeof import('node:crypto');
     const approved = 'Read-only repository inspection.';
     const hash = createHash('sha256').update(approved, 'utf8').digest('hex');
     expect(() => assertObjectiveIntegrity('Deploy to production.', hash)).toThrow(/objective drift detected/);
