@@ -37,6 +37,7 @@ export interface HttpSmsGatewayHeartbeat {
   eventId: string;
 }
 
+const HEARTBEAT_STALE_AFTER_MS = 60 * 60 * 1000;
 let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
 
 /**
@@ -158,7 +159,7 @@ export class HttpSmsProvider {
     if (!this.verifyWebhookAuthorization(authorization)) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
-    if (!eventType || !eventType.startsWith('message.')) {
+    if (!eventType || (!eventType.startsWith('message.') && !this.isHeartbeatEvent(eventType))) {
       throw new Error('Unsupported httpSMS webhook event.');
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -207,6 +208,23 @@ export class HttpSmsProvider {
 
   static latestHeartbeat(): HttpSmsGatewayHeartbeat | null {
     return latestHeartbeat;
+  }
+
+  static gatewayHealthSnapshot(now = Date.now()): {
+    state: 'online' | 'offline' | 'stale' | 'unknown';
+    heartbeat: HttpSmsGatewayHeartbeat | null;
+    freshnessMs: number | null;
+  } {
+    if (!latestHeartbeat) return { state: 'unknown', heartbeat: null, freshnessMs: null };
+    const observedAtMs = Date.parse(latestHeartbeat.observedAt);
+    const freshnessMs = Number.isFinite(observedAtMs) ? Math.max(0, now - observedAtMs) : null;
+    if (latestHeartbeat.state === 'offline') {
+      return { state: 'offline', heartbeat: latestHeartbeat, freshnessMs };
+    }
+    if (freshnessMs !== null && freshnessMs <= HEARTBEAT_STALE_AFTER_MS) {
+      return { state: 'online', heartbeat: latestHeartbeat, freshnessMs };
+    }
+    return { state: 'stale', heartbeat: latestHeartbeat, freshnessMs };
   }
 
   static mapDeliveryState(eventType: string): HttpSmsDeliveryState | null {
