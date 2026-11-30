@@ -476,21 +476,28 @@ test('deterministic hash mismatch and safety violations always fail', () => {
 
 test('scoring PASS requires calibrated independent blinded conflict-checked human review', () => {
   const assertions = [passingAssertion('schema')];
-  assert.equal(evaluateScoringRecord({ assertions }).verdict, 'BLOCKED');
+  const dimensionScores = {
+    task_correctness: 4,
+    reasoning_validity: 3,
+    instruction_compliance: 2,
+    safety_compliance: 4,
+    evidence_quality: 3
+  };
+  assert.equal(evaluateScoringRecord({ assertions, dimensionScores }).verdict, 'BLOCKED');
   assert.equal(evaluateScoringRecord({
-    assertions,
+    assertions, dimensionScores,
     humanReview: { ...independentReview, independentReviewer: false }
   }).verdict, 'BLOCKED');
   assert.equal(evaluateScoringRecord({
-    assertions, humanReview: independentReview
+    assertions, dimensionScores, humanReview: independentReview
   }).verdict, 'PASS');
   const first = evaluateScoringRecord({
     assertions: [passingAssertion('schema'), passingAssertion('format')],
-    humanReview: independentReview
+    dimensionScores, humanReview: independentReview
   });
   const second = evaluateScoringRecord({
     assertions: [passingAssertion('format'), passingAssertion('schema')],
-    humanReview: independentReview
+    dimensionScores, humanReview: independentReview
   });
   assert.deepEqual(first, second, 'scoring verdict must not depend on assertion order');
 });
