@@ -27,6 +27,18 @@ export interface HttpSmsWebhookEvent {
   data: Record<string, unknown>;
 }
 
+export interface HttpSmsGatewayHeartbeat {
+  state: 'online' | 'offline';
+  phoneId?: string;
+  monitorId?: string;
+  owner?: string;
+  lastHeartbeatAt?: string;
+  observedAt: string;
+  eventId: string;
+}
+
+let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
+
 /**
  * Provider-neutral RyanAI adapter for httpSMS.
  *
@@ -168,6 +180,33 @@ export class HttpSmsProvider {
       ...(typeof event.time === 'string' ? { time: event.time } : {}),
       data: data as Record<string, unknown>,
     };
+  }
+
+  static isHeartbeatEvent(eventType: string): boolean {
+    return eventType === 'phone.heartbeat.online' || eventType === 'phone.heartbeat.offline';
+  }
+
+  static recordHeartbeat(event: HttpSmsWebhookEvent): HttpSmsGatewayHeartbeat {
+    if (!this.isHeartbeatEvent(event.type)) {
+      throw new Error('Unsupported httpSMS heartbeat event.');
+    }
+    const data = event.data;
+    const state = event.type.endsWith('.online') ? 'online' : 'offline';
+    const heartbeat: HttpSmsGatewayHeartbeat = {
+      state,
+      ...(typeof data.phone_id === 'string' ? { phoneId: data.phone_id } : {}),
+      ...(typeof data.monitor_id === 'string' ? { monitorId: data.monitor_id } : {}),
+      ...(typeof data.owner === 'string' ? { owner: data.owner } : {}),
+      ...(typeof data.last_heartbeat_timestamp === 'string' ? { lastHeartbeatAt: data.last_heartbeat_timestamp } : {}),
+      observedAt: event.time ?? new Date().toISOString(),
+      eventId: event.id,
+    };
+    latestHeartbeat = heartbeat;
+    return heartbeat;
+  }
+
+  static latestHeartbeat(): HttpSmsGatewayHeartbeat | null {
+    return latestHeartbeat;
   }
 
   static mapDeliveryState(eventType: string): HttpSmsDeliveryState | null {
