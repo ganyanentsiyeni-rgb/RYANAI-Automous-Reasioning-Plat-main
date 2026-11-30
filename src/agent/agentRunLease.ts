@@ -12,7 +12,6 @@ export function agentRunLeaseFilter(lease: AgentRunLease, now = new Date()) {
     workerId: lease.workerId,
     attempts: lease.attempts,
     leaseExpiresAt: { gt: now },
-    approvalStatus: 'approved' as const,
   };
 }
 
@@ -62,13 +61,13 @@ export function startAgentRunLeaseHeartbeat(
 /** Re-read the durable lease before a side-effect boundary; cancellation and stale ownership both fail closed. */
 export async function assertAgentRunLeaseActive(
   lease: AgentRunLease,
-  isActive: (where: ReturnType<typeof agentRunLeaseFilter> & { cancelRequestedAt: null }) => Promise<boolean>,
+  isActive: (where: ReturnType<typeof agentRunLeaseFilter> & { cancelRequestedAt: null; approvalStatus: 'approved' }) => Promise<boolean>,
   signal?: AbortSignal,
 ): Promise<void> {
   if (signal?.aborted) {
     throw signal.reason instanceof Error ? signal.reason : new Error('Agent run cancelled or worker lease lost.');
   }
-  const active = await isActive({ ...agentRunLeaseFilter(lease), cancelRequestedAt: null });
+  const active = await isActive({ ...agentRunLeaseFilter(lease), cancelRequestedAt: null, approvalStatus: 'approved' });
   if (!active || signal?.aborted) {
     throw signal?.reason instanceof Error ? signal.reason : new Error('Agent run cancelled or worker lease ownership was lost.');
   }
