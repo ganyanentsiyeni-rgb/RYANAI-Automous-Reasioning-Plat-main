@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent } from './smsProvider.js';
+import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent, SmsWebhookRequest } from './smsProvider.js';
 
 export type HttpSmsDeliveryState = SmsDeliveryState;
 
@@ -97,7 +97,8 @@ export class HttpSmsProvider implements SmsProvider {
     };
   }
 
-  verifyWebhookAuthorization(header: string | undefined): boolean {
+  verifyWebhook(request: SmsWebhookRequest): boolean {
+    const header = request.headers.authorization;
     if (!this.webhookSigningKey || !header) return false;
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) return false;
@@ -137,7 +138,7 @@ export class HttpSmsProvider implements SmsProvider {
     payload: unknown,
     authorization: string | undefined,
   ): HttpSmsWebhookEvent {
-    if (!this.verifyWebhookAuthorization(authorization)) {
+    if (!this.verifyWebhook({ url: '', headers: { authorization }, body: payload })) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
     if (!eventType || (!eventType.startsWith('message.') && !this.isHeartbeatEvent(eventType))) {
