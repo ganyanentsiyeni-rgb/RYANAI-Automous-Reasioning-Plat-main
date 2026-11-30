@@ -731,7 +731,19 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
   });
 
   fastify.post('/api/webhooks/twilio/sms', { preHandler: webhookAuth('TWILIO_SMS_WEBHOOK_URL') }, async (request, reply) => {
-    const body = request.body as Record<string, string | undefined>;
+    const smsProvider = new TwilioSmsProvider();
+    let event;
+    try {
+      event = smsProvider.parseWebhook(
+        'message.received',
+        request.body,
+        typeof request.headers['x-twilio-signature'] === 'string' ? request.headers['x-twilio-signature'] : undefined,
+      );
+    } catch (error) {
+      request.log.warn({ err: error }, 'Rejected Twilio SMS webhook by provider adapter');
+      return reply.code(401).send({ error: 'Invalid Twilio SMS webhook.' });
+    }
+    const body = event.data as Record<string, string | undefined>;
     const sender = body.From ? normalizePhone(body.From) : '';
     const text = body.Body?.trim().slice(0, MAX_MESSAGE_LENGTH) || '';
     const owner = process.env.RYANAI_OWNER_PHONE?.trim();
