@@ -395,10 +395,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
     const client = twilioClient();
-    if (channel !== 'sms' || smsProvider !== 'httpsms') {
-      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
-    } else if (!httpSms?.isConfigured()) {
-      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
+    if (channel === 'sms') {
+      if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
+    } else if (!client) {
+      return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
@@ -541,6 +541,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
       if (channel === 'whatsapp') {
         return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({
@@ -789,6 +790,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         reply.type('text/xml');
         if (claim.existing?.status !== 'replying' && typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
+        if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
           // The original TwiML response may already have sent this reply.
           // Replaying the same <Message> would create a second SMS, so retries
           // acknowledge without issuing another provider send.
@@ -999,15 +1001,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
       event = provider.parseWebhook(
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-        request.body,
-        typeof request.headers.authorization === 'string' ? request.headers.authorization : undefined,
       );
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected httpSMS webhook');
       return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
     }
-
-    const data = event.data;
 
     if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
       const heartbeat = HttpSmsProvider.recordHeartbeat(event);
@@ -1019,6 +1017,12 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         observedAt: heartbeat.observedAt,
       }, 'httpSMS gateway heartbeat received');
       return { received: true, eventType: event.type, gateway: heartbeat };
+    }
+
+    const data = event.data as Record<string, unknown>;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      request.log.warn({ eventType: event.type }, 'Rejected httpSMS webhook without event data');
+      return reply.code(400).send({ error: 'Invalid httpSMS webhook data.' });
     }
 
     const providerMessageId = typeof data.message_id === 'string' ? data.message_id.trim() : '';
@@ -1081,47 +1085,20 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
       if (!claim.claimed) {
         // A replayed inbound webhook must never issue a second provider request.
-        // If the original AgentRun already completed, recover its governed
-        // outbound dispatch and return its persisted outcome instead.
+        // Recover only the persisted dispatch outcome for the original AgentRun.
         if (claim.existing?.agentRunId) {
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
           if (resumed.completed && outboundReplyAllowed) {
             const existingReply = await fastify.prisma.outboundCommsDispatch.findFirst({
-              where: {
-                agentRunId: claim.existing.agentRunId,
-                provider: 'httpsms',
-                channel: 'sms',
-              },
+              where: { agentRunId: claim.existing.agentRunId, provider: 'httpsms', channel: 'sms' },
               orderBy: { createdAt: 'desc' },
               select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
             });
             if (existingReply) {
               const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(existingReply.state)
                 && Boolean(existingReply.providerMessageId);
-              return {
-                received: true,
-                duplicate: true,
-                replied: alreadyAccepted,
-                providerMessageId: existingReply.providerMessageId,
-                dispatchState: existingReply.state,
-              };
+              return { received: true, duplicate: true, replied: alreadyAccepted, providerMessageId: existingReply.providerMessageId, dispatchState: existingReply.state };
             }
-          }
-        }
-        return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };
-      }
-
-          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
-          if (resumed.completed && outboundReplyAllowed) {
-            const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
-            const replyKey = `httpsms-reply:${inboundMessageId}`;
-            const sent = await provider.send({ from: ownerPhone, to: contact, body: answer.slice(0, 1600), requestId: replyKey });
-            await recordCommunication(fastify.prisma, {
-              channel: 'sms', externalAddress: contact, direction: 'outbound', body: answer,
-              providerMessageId: sent.providerMessageId, status: 'response_generated',
-              metadata: { inReplyTo: inboundMessageId, provider: 'httpsms' }, ownerUserId,
-            });
-            return { received: true, duplicate: true, replied: true };
           }
         }
         return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };

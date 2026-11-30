@@ -7,32 +7,10 @@ export type HttpSmsSendInput = SmsSendInput;
 export type HttpSmsSendResult = SmsSendResult;
 export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
-export type HttpSmsDeliveryState =
-  | 'accepted'
-  | 'sent'
-  | 'delivered'
-  | 'failed'
-  | 'undelivered';
-
-export interface HttpSmsSendInput {
-  from: string;
-  to: string;
-  body: string;
-  requestId?: string;
-}
-
-export interface HttpSmsSendResult {
-  providerMessageId: string;
-  providerStatus: string;
-  deliveryState: HttpSmsDeliveryState;
-}
-
-export interface HttpSmsWebhookEvent {
-  id: string;
-  type: string;
-  time?: string;
-  data: Record<string, unknown>;
-}
+export type HttpSmsDeliveryState = SmsDeliveryState;
+export type HttpSmsSendInput = SmsSendInput;
+export type HttpSmsSendResult = SmsSendResult;
+export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
 export interface HttpSmsGatewayHeartbeat {
   state: 'online' | 'offline';
@@ -127,6 +105,9 @@ export class HttpSmsProvider {
 
   verifyWebhook(request: SmsWebhookRequest): boolean {
     const header = request.headers.authorization;
+    return this.verifyWebhookAuthorization(request.headers.authorization);
+  }
+
   verifyWebhookAuthorization(header: string | undefined): boolean {
     if (!this.webhookSigningKey || !header) return false;
     const match = header.match(/^Bearer\s+(.+)$/i);
@@ -171,7 +152,7 @@ export class HttpSmsProvider {
     if (!this.verifyWebhookAuthorization(authorization)) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
-    if (!eventType || (!eventType.startsWith('message.') && !this.isHeartbeatEvent(eventType))) {
+    if (!eventType || (!eventType.startsWith('message.') && !HttpSmsProvider.isHeartbeatEvent(eventType))) {
       throw new Error('Unsupported httpSMS webhook event.');
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {

@@ -28,6 +28,7 @@ import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
 import { withTelemetrySpan } from '../telemetry/core.js';
 import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
 import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
+import { assertObjectiveIntegrity } from './securityControlPlane.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
@@ -324,6 +325,7 @@ async function processAgentRun(
     cancellation.signal,
   );
     await assertExecutionLeaseActive();
+    assertObjectiveIntegrity(run.objective, run.plan_hash);
     await recordRunEvidence({ runId: run.id, eventType: run.attempts > 1 ? 'execution.recovered' : 'execution.started', payload: { workerId: run.worker_id, attempt: run.attempts, approvalStatus: run.approval_status, planHash: run.approved_plan_hash, baseCommitSha: run.approved_commit_sha, proposedDiffHash: run.approved_diff_hash } });
     activeRegion = 'execution';
     await recordRegion('execution', 'started', { attempt: run.attempts });

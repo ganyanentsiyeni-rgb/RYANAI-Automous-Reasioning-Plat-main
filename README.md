@@ -2386,6 +2386,9 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies t
 - The approved Neon audiobook migration `20261105093000_initial_audiobook_store` has been applied to project `ancient-frost-85604914`, production `main`, after validation on a temporary branch. The four expected tables and the matching Prisma migration ledger entry/checksum were verified. No existing audiobook rows were modified.
 - MongoDB Atlas production and staging clusters were inventoried through the administrative connector. PR #1152 was merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`; it adds the optional Node driver lifecycle, bounded ping-only health/readiness, and graceful shutdown. TruffleHog passed on the merged SHA. At the audit checkpoint, 7 Actions check-runs had passed, 3 were skipped, and 20 remained queued/in progress; four Vercel commit statuses were failed due to deployment rate limiting. The updated API has not been deployed or runtime-verified. No collection/document writes, migrations, or dual writes are implemented.
 
+### Agent security control plane
+
+The agent worker validates each persisted objective against its approval-time SHA-256 plan hash before execution. Objective drift or a missing/malformed approval hash fails closed. Agent Memory Vault writes also pass through Gen-X and require a separately confirmed owner approval plus a live, owner-scoped AgentRun with an active lease. Agent-initiated deletion remains blocked. See `src/agent/securityControlPlane.ts`, `src/agent/operations.ts`, `src/agent/tools/memoryTools.ts`, and `src/server/memory/memoryService.ts`. No schema migration is introduced by these guards.
 
 ### PA Agent UI request lifecycle
 
@@ -2421,3 +2424,5 @@ Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCo
 
 
 Twilio inbound SMS recovery now inspects the existing `OutboundCommsDispatch` on webhook replay. Confirmed accepted/delivered/reconciled provider evidence repairs an interrupted inbound `replying` record without sending again. Uncertain or failed dispatches are marked for reconciliation; reserved, in-flight, or missing dispatches are acknowledged as unresolved and never trigger a second provider request. A signed `/api/webhooks/twilio/status` callback validates against `TWILIO_STATUS_WEBHOOK_URL`, appends idempotent delivery receipts, and advances dispatch state. If a callback arrives before provider SID persistence, the endpoint returns a retryable response.
+### Memory Vault provenance receipts
+Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.

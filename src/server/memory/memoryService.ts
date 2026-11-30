@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { appendRunEvidence, sha256 } from '../../agent/engineeringEvidence.js';
 
 /**
  * Single API-owned persistence boundary for user memory.
@@ -160,6 +161,85 @@ export async function forgetUserFact(memory: MemoryDelegate, verifiedUserId: str
   if (!normalizedKey || normalizedKey.length > 100) throw new Error('Memory key must be between 1 and 100 characters.');
   const { count } = await memory.deleteMany({ where: { userId, key: normalizedKey } });
   return { deleted: count };
+}
+
+/**
+ * Persist an owner-confirmed agent memory write and its provenance receipt atomically.
+ * The AgentRun row is locked before lease validation, memory mutation, and hash-chain append.
+ * Only a content hash is stored in evidence; the memory value remains in the owner-scoped vault.
+ */
+export async function rememberUserFactForApprovedAgentRun(
+  verifiedUserId: string,
+  agentRunId: string,
+  key: string,
+  value: string,
+  category = 'preference',
+) {
+  const userId = requirePrincipal(verifiedUserId);
+  if (!UUID_PATTERN.test(agentRunId)) throw new Error('A valid AgentRun ID is required for agent memory writes.');
+  const normalizedKey = key.trim();
+  if (!normalizedKey || normalizedKey.length > 100) throw new Error('Memory key must be between 1 and 100 characters.');
+  const normalizedValue = normalizeValue(value);
+  const normalizedCategory = normalizeCategory(category);
+  const { prisma } = await import('../../lib/prisma.js');
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM public.agent_runs WHERE id = ${agentRunId} FOR UPDATE`;
+    const run = await tx.agentRun.findFirst({
+      where: {
+        id: agentRunId,
+        userId,
+        approvalStatus: 'approved',
+        status: 'running',
+        workerId: { not: null },
+        leaseExpiresAt: { gt: new Date() },
+      },
+      select: { id: true, workerId: true },
+    });
+    if (!run) throw new Error('Agent memory write requires a live, approved AgentRun owned by this user.');
+    const entry = await tx.memoryEntry.upsert({
+      where: { userId_key: { userId, key: normalizedKey } },
+      create: { userId, key: normalizedKey, value: normalizedValue, category: normalizedCategory },
+      update: { value: normalizedValue, category: normalizedCategory },
+      select: { key: true },
+    });
+    await appendRunEvidence(tx, {
+      runId: agentRunId,
+      eventType: 'memory.write',
+      actorId: run.workerId,
+      payload: {
+        schema: 'ryanai-memory-provenance/v1',
+        ownerId: userId,
+        agentRunId,
+        agentIdentity: 'ryanai-agent-worker',
+        operation: 'upsert',
+        memoryKey: normalizedKey,
+        category: normalizedCategory,
+        contentSha256: sha256(normalizedValue),
+        contentTrust: 'model_output_untrusted_until_owner_confirmed',
+        authorization: 'genx_owner_confirmed_live_approved_agent_run',
+      },
+    });
+    return { saved: true, key: entry.key, evidenceRecorded: true };
+  });
+}
+
+/** Revalidate the live, owner-bound AgentRun before an agent can write durable memory. */
+export async function assertLiveApprovedAgentRunForPrincipal(verifiedUserId: string, agentRunId: string): Promise<void> {
+  const userId = requirePrincipal(verifiedUserId);
+  if (!UUID_PATTERN.test(agentRunId)) throw new Error('A valid AgentRun ID is required for agent memory writes.');
+  const { prisma } = await import('../../lib/prisma.js');
+  const run = await prisma.agentRun.findFirst({
+    where: {
+      id: agentRunId,
+      userId,
+      approvalStatus: 'approved',
+      status: 'running',
+      workerId: { not: null },
+      leaseExpiresAt: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+  if (!run) throw new Error('Agent memory write requires a live, approved AgentRun owned by this user.');
 }
 
 export async function readRecentUserMemory(memory: MemoryDelegate, verifiedUserId: string) {

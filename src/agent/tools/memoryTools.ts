@@ -1,20 +1,57 @@
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { requireUserId } from './toolContext.js';
+import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import {
   forgetUserFactForPrincipal,
   recallUserFactsForPrincipal,
-  rememberUserFactForPrincipal,
+  rememberUserFactForApprovedAgentRun,
 } from '../../server/memory/memoryService.js';
+import { requireUserId } from './toolContext.js';
+
+async function authorizeAgentMemoryMutation(
+  userId: string,
+  actions: readonly ('CREATE' | 'UPDATE' | 'DELETE')[],
+  config: { configurable?: Record<string, unknown> } | undefined,
+): Promise<string> {
+  const configurable = config?.configurable ?? {};
+  const approval = configurable.ryanaiMemoryApproval;
+  const trustedApproval = approval && typeof approval === 'object' && !Array.isArray(approval)
+    ? approval as Record<string, unknown>
+    : {};
+  const approvedAgentRun = trustedApproval.approvedAgentRun === true;
+  const ownerConfirmed = trustedApproval.ownerConfirmed === true;
+  for (const action of actions) {
+    const policy = evaluateGenXSecurityEvent({
+      agentId: 'ryanai-agent-worker',
+      principal: userId,
+      toolName: 'ryanai_agent_memory',
+      action,
+      target: 'self',
+      actorType: 'agent',
+      approvedAgentRun,
+      ownerConfirmed,
+    });
+    if (policy.decision !== 'ALLOW') {
+      throw new Error('Gen-X denied agent Memory Vault mutation (' + policy.ruleId + '): ' + policy.reason);
+    }
+  }
+  const agentRunId = trustedApproval.agentRunId;
+  if (typeof agentRunId !== 'string') {
+    throw new Error('Agent memory write requires a server-verified AgentRun ID.');
+  }
+  return agentRunId;
+}
+
 
 export const rememberFactTool = tool(
   async ({ key, value, category }, config) => {
     const userId = requireUserId(config);
-    return JSON.stringify(await rememberUserFactForPrincipal(userId, key, value, category));
+    const agentRunId = await authorizeAgentMemoryMutation(userId, ['CREATE', 'UPDATE'], config);
+    return JSON.stringify(await rememberUserFactForApprovedAgentRun(userId, agentRunId, key, value, category));
   },
   {
     name: 'remember_fact',
-    description: 'Saves a fact or preference through the API-owned, account-scoped memory service. Saving an existing key replaces its value.',
+    description: 'Saves a fact or preference through the API-owned, account-scoped memory service. Saving an existing key replaces its value. Gen-X requires a live approved AgentRun and separate request-specific owner confirmation.',
     schema: z.object({
       key: z.string().min(1).max(100).describe('Short label, for example "preferred_language"'),
       value: z.string().min(1).max(2000).describe('The fact to remember'),
@@ -40,11 +77,12 @@ export const recallMemoryTool = tool(
 export const forgetMemoryTool = tool(
   async ({ key }, config) => {
     const userId = requireUserId(config);
+    await authorizeAgentMemoryMutation(userId, ['DELETE'], config);
     return JSON.stringify(await forgetUserFactForPrincipal(userId, key));
   },
   {
     name: 'forget_memory',
-    description: 'Deletes one saved fact by its exact key through the API-owned, account-scoped memory service.',
+    description: 'Requests deletion of one saved fact by exact key. Agent deletion is fail-closed by Gen-X and requires a separate human-controlled path.',
     schema: z.object({
       key: z.string().min(1).max(100).describe('Exact key of the fact to delete'),
     }),
