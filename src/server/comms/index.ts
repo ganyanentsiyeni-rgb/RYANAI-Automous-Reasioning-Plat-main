@@ -15,6 +15,7 @@ import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunic
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
+import { HttpSmsProvider } from './httpSmsProvider.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
@@ -379,19 +380,28 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     if (!key || key.length < 16 || key.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(key)) return reply.code(400).send({ success: false, error: 'A valid 16–128 character idempotency key is required.' });
     if (!target || ((!messageBody) && !(channel === 'whatsapp' && approvedTemplateSid)) || messageBody.length > MAX_MESSAGE_LENGTH) return reply.code(400).send({ success: false, error: 'channel, recipient and a message of at most 4,000 characters are required.' });
     if (!E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient must be a valid E.164 phone number.' });
+    const smsProvider = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
+    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
     const client = twilioClient();
-    if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    } else if (!httpSms?.isConfigured()) {
+      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
+    }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
-    let callbackIsSecure: boolean;
-    try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
-    if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
-      return reply.code(503).send({ success: false, error: 'A matching HTTPS Twilio delivery-status callback and signature-verification URL are required. No provider request was sent.' });
+    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+      let callbackIsSecure: boolean;
+      try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
+      if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
+        return reply.code(503).send({ success: false, error: 'A matching HTTPS Twilio delivery-status callback and signature-verification URL are required. No provider request was sent.' });
+      }
     }
     let from = '';
     if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
-    else if (channel === 'sms' || channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
-    if (!from) return reply.code(503).send({ success: false, error: `Twilio ${channel} sender is not configured.` });
+    else if (channel === 'sms') from = smsProvider === 'httpsms' ? (process.env.HTTPSMS_PHONE_NUMBER?.trim() || '') : (process.env.TWILIO_PHONE_NUMBER?.trim() || '');
+    else if (channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
+    if (!from) return reply.code(503).send({ success: false, error: `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
     if (channel === 'voice' && !process.env.TWILIO_VOICE_ACTION_URL?.trim()) return reply.code(503).send({ success: false, error: 'Twilio voice action URL is not configured.' });
     const outboundBody = deliveryBody || '[WhatsApp approved template]';
     const approvalId = typeof request.body?.approvalId === 'string' ? request.body.approvalId.trim() : '';
@@ -440,7 +450,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         channel,
         recipient: target,
         idempotencyKey: key,
-        provider: 'twilio',
+        provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
       });
     } catch (error) {
       request.log.error({ err: error, channel }, 'Unable to reserve governed outbound dispatch');
@@ -497,6 +507,21 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
+      if (channel === 'sms' && smsProvider === 'httpsms') {
+        if (attachmentUrls.length) {
+          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
+        }
+        const sent = await httpSms!.send({
+          from,
+          to: target,
+          body: deliveryBody,
+          requestId: key,
+        });
+        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
+        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
+        return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+      }
       if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({
           from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
@@ -594,7 +619,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     enabled: isCommunicationsEnabled(),
     channels: {
       whatsapp: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_WHATSAPP_NUMBER && process.env.TWILIO_WHATSAPP_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
-      sms: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
+      sms: process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() === 'httpsms'
+        ? Boolean(process.env.HTTPSMS_API_KEY && process.env.HTTPSMS_WEBHOOK_SIGNING_KEY && process.env.HTTPSMS_PHONE_NUMBER && process.env.HTTPSMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE)
+        : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
       voice: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_VOICE_WEBHOOK_URL && process.env.TWILIO_VOICE_ACTION_URL),
       email: false,
       inboundEmail: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_WEBHOOK_SECRET),
