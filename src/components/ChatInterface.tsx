@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { AlertCircle, LoaderCircle, Send, Square, Terminal } from 'lucide-react';
+import { AlertCircle, LoaderCircle, Send, Square, Terminal, Trash2 } from 'lucide-react';
 import { getAvailableModels, DEFAULT_MODEL } from '@/lib/models';
 import type { ModelId } from '@/lib/types';
 import type { CopilotSettings } from '@/lib/settingsPreferences';
@@ -62,6 +62,15 @@ export default function ChatInterface({ initialModel = DEFAULT_MODEL, copilotSet
     setRunning(false);
   }
 
+  function clearConsole() {
+    if (running) return;
+    setPrompt('');
+    setOutput('');
+    setError('');
+    setProgress('');
+    setLastRun(null);
+  }
+
   return (
     <section className="flex h-full min-h-[24rem] flex-col gap-3 rounded-lg border border-cyan-500/20 bg-ink-900/70 p-3 text-ink-200" aria-label="Inference console">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/10 pb-3">
@@ -69,7 +78,7 @@ export default function ChatInterface({ initialModel = DEFAULT_MODEL, copilotSet
           <Terminal size={17} className="text-cyan-300" />
           <div>
             <h3 className="text-sm font-semibold text-cyan-200">Inference Console</h3>
-            <p className="text-[11px] text-ink-500">Authenticated RyanAI reasoning API</p>
+            <p className="text-[11px] text-ink-500">Authenticated RyanAI reasoning API · provider health is checked at execution time</p>
           </div>
         </div>
         <label className="flex items-center gap-2 text-xs text-ink-400">
@@ -90,6 +99,10 @@ export default function ChatInterface({ initialModel = DEFAULT_MODEL, copilotSet
         <div className="flex items-center justify-between gap-2">
           <span className="text-[10px] text-ink-500">{prompt.length.toLocaleString()} / 20,000</span>
           <div className="flex items-center gap-2">
+            {!running && (prompt || output || error) && <button type="button" onClick={clearConsole}
+              className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-ink-300 hover:bg-white/5">
+              <Trash2 size={13} />Clear
+            </button>}
             {running && <button type="button" onClick={cancelInference}
               className="inline-flex items-center gap-2 rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-300/10">
               <Square size={13} />Cancel
@@ -113,7 +126,7 @@ export default function ChatInterface({ initialModel = DEFAULT_MODEL, copilotSet
         {!running && !output && !error && <p className="text-xs text-ink-600">Output will appear here after a successful authenticated inference request.</p>}
         {output && <pre aria-live="polite" className="whitespace-pre-wrap break-words font-sans text-sm leading-6 text-ink-200">{output}</pre>}
       </div>
-      <p className="text-[10px] text-ink-600">Reasoning progress and brain handoffs are streamed from the authenticated API; the completed model response appears when the run finishes. Provider availability depends on server configuration, and model catalog entries do not prove provider health.</p>
+      <p className="text-[10px] text-ink-600">Selected model: {getAvailableModels().find(item => item.id === model)?.description || 'Provider metadata unavailable.'} Reasoning progress and brain handoffs are streamed from the authenticated API; the completed model response appears when the run finishes. Provider availability depends on server configuration, and model catalog entries do not prove provider health.</p>
     </section>
   );
 }
