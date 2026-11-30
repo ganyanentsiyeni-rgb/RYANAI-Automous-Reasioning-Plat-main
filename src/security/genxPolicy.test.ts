@@ -222,6 +222,23 @@ describe('Gen-X deterministic security enforcement', () => {
       .toBe('REQUIRE_APPROVAL');
   });
 
+  it('requires both an approved AgentRun and request-specific owner confirmation for agent memory writes', () => {
+    const write = {
+      agentId: 'ryanai-agent-worker', principal: 'owner-user',
+      toolName: 'ryanai_agent_memory', action: 'CREATE' as const,
+      target: 'self', actorType: 'agent' as const,
+      approvedAgentRun: true, ownerConfirmed: true,
+    };
+    expect(evaluateGenXSecurityEvent(write)).toMatchObject({
+      decision: 'ALLOW', ruleId: 'GX-AGENT-MEMORY-WRITE-001',
+    });
+    expect(evaluateGenXSecurityEvent({ ...write, ownerConfirmed: false }).decision).toBe('REQUIRE_APPROVAL');
+    expect(evaluateGenXSecurityEvent({ ...write, approvedAgentRun: false }).decision).toBe('REQUIRE_APPROVAL');
+    expect(evaluateGenXSecurityEvent({ ...write, actorType: 'human' }).decision).toBe('REQUIRE_APPROVAL');
+    expect(evaluateGenXSecurityEvent({ ...write, target: 'another-user' }).decision).toBe('REQUIRE_APPROVAL');
+    expect(evaluateGenXSecurityEvent({ ...write, action: 'DELETE' }).decision).toBe('REQUIRE_APPROVAL');
+  });
+
   it('allows approved owner-bound AgentRuns to use only the configured reasoning provider', () => {
     expect(evaluateGenXSecurityEvent({
       agentId: 'ryanai-agent-worker', principal: 'owner-user',
