@@ -1450,3 +1450,8 @@ Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow:
 
 ### Memory Vault provenance receipts
 Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.
+
+
+### Follow-up CI syntax and lint repair
+
+The remaining Comms parser failure was caused by a duplicated `/api/comms/httpsms/health` route opener that left the first handler unclosed. The handler now has one owner-authenticated route boundary and returns the existing gateway heartbeat snapshot. The security control-plane test also reuses its top-level `node:crypto` import instead of a lint-forbidden `require()` call. Exact-SHA CI must verify both repairs; no merge or deployment is authorized by this change.
