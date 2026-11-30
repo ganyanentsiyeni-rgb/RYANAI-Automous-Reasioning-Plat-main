@@ -42,6 +42,26 @@ function twilioClient() {
   const token = process.env.TWILIO_AUTH_TOKEN?.trim();
   return sid && token ? twilio(sid, token) : null;
 }
+function parseSmsProviderWebhook(
+  provider: SmsProvider,
+  request: FastifyRequest,
+  eventType: string | undefined,
+): ReturnType<SmsProvider['parseWebhook']> {
+  const authorization = typeof request.headers.authorization === 'string'
+    ? request.headers.authorization
+    : typeof request.headers['x-twilio-signature'] === 'string'
+      ? request.headers['x-twilio-signature']
+      : undefined;
+  const headers = Object.fromEntries(
+    Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
+  ) as Record<string, string | undefined>;
+  const webhookRequest = { url: request.url, headers, body: request.body };
+  if (!provider.verifyWebhook(webhookRequest)) {
+    throw new Error(`Invalid ${provider.providerId} webhook authorization.`);
+  }
+  return provider.parseWebhook(eventType, request.body, authorization);
+}
+
 function webhookAuth(urlEnv: string) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const token = process.env.TWILIO_AUTH_TOKEN?.trim();
@@ -734,11 +754,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const smsProvider = new TwilioSmsProvider();
     let event;
     try {
-      event = smsProvider.parseWebhook(
-        'message.received',
-        request.body,
-        typeof request.headers['x-twilio-signature'] === 'string' ? request.headers['x-twilio-signature'] : undefined,
-      );
+      event = parseSmsProviderWebhook(smsProvider, request, 'message.received');
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected Twilio SMS webhook by provider adapter');
       return reply.code(401).send({ error: 'Invalid Twilio SMS webhook.' });
@@ -858,10 +874,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
     let event;
     try {
-      event = provider.parseWebhook(
+      event = parseSmsProviderWebhook(
+        provider,
+        request,
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-        request.body,
-        typeof request.headers.authorization === 'string' ? request.headers.authorization : undefined,
       );
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected httpSMS webhook');
