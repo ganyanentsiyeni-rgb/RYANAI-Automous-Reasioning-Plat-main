@@ -930,16 +930,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           url: request.url,
           headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
           body: request.body,
-      event = parseSmsProviderWebhook(
-        provider,
-        {
-          url: request.url,
-          headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
-          body: request.body,
         },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
       );
-
     if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
       const heartbeat = HttpSmsProvider.recordHeartbeat(event);
       request.log.info({
@@ -1015,7 +1008,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         // If the original AgentRun already completed, recover its governed
         // outbound dispatch and return its persisted outcome instead.
         if (claim.existing?.agentRunId) {
-          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
           if (resumed.completed && outboundReplyAllowed) {
             const existingReply = await fastify.prisma.outboundCommsDispatch.findFirst({
               where: {
