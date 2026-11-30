@@ -1,0 +1,138 @@
+import twilio from 'twilio';
+import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent } from './smsProvider.js';
+
+export class TwilioSmsProvider implements SmsProvider {
+  readonly providerId = 'twilio';
+  private readonly accountSid: string;
+  private readonly authToken: string;
+  private readonly fromNumber: string;
+  private readonly webhookUrl: string;
+
+  constructor(options?: {
+    accountSid?: string;
+    authToken?: string;
+    fromNumber?: string;
+    webhookUrl?: string;
+  }) {
+    this.accountSid = options?.accountSid ?? process.env.TWILIO_ACCOUNT_SID?.trim() ?? '';
+    this.authToken = options?.authToken ?? process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
+    this.fromNumber = options?.fromNumber ?? process.env.TWILIO_PHONE_NUMBER?.trim() ?? '';
+    this.webhookUrl = options?.webhookUrl ?? process.env.TWILIO_SMS_WEBHOOK_URL?.trim() ?? '';
+  }
+
+  isConfigured(): boolean {
+    return Boolean(this.accountSid && this.authToken && this.fromNumber && this.webhookUrl);
+  }
+
+  async send(input: SmsSendInput): Promise<SmsSendResult> {
+    if (!this.accountSid || !this.authToken) throw new Error('Twilio credentials are not configured.');
+    if (!this.fromNumber) throw new Error('Twilio SMS sender is not configured.');
+    if (!/^\+[1-9]\d{7,14}$/.test(input.to) || !/^\+[1-9]\d{7,14}$/.test(input.from)) {
+      throw new Error('Twilio SMS sender and recipient must be valid E.164 numbers.');
+    }
+    if (!input.body.trim() || input.body.length > 4000) {
+      throw new Error('Twilio SMS message must contain 1–4,000 characters.');
+    }
+
+    const client = twilio(this.accountSid, this.authToken);
+    const message = await client.messages.create({
+      from: input.from,
+      to: input.to,
+      body: input.body,
+      ...(input.requestId ? { validityPeriod: undefined } : {}),
+      statusCallback: this.webhookUrl,
+    });
+
+    return {
+      providerMessageId: message.sid,
+      providerStatus: message.status,
+      deliveryState: 'accepted',
+    };
+  }
+
+  verifyWebhookAuthorization(header: string | undefined): boolean {
+    if (!this.authToken || !this.webhookUrl || typeof header !== 'string') return false;
+    return twilio.validateRequest(this.authToken, header, this.webhookUrl, {});
+  }
+
+  parseWebhook(
+    eventType: string | undefined,
+    payload: unknown,
+    authorization: string | undefined,
+  ): SmsWebhookEvent {
+    if (!this.verifyWebhookAuthorization(authorization)) {
+      throw new Error('Invalid Twilio webhook authorization.');
+    }
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      throw new Error('Invalid Twilio webhook payload.');
+    }
+    const data = payload as Record<string, unknown>;
+    const id = typeof data.MessageSid === 'string' ? data.MessageSid : '';
+    if (!id) throw new Error('Twilio webhook is missing MessageSid.');
+    return {
+      id,
+      type: eventType || 'message.status',
+      data,
+    };
+  }
+
+  normalizeDeliveryState(event: SmsWebhookEvent): SmsDeliveryState | null {
+    const status = String(event.data.MessageStatus ?? '').toLowerCase();
+    switch (status) {
+      case 'queued':
+      case 'accepted':
+      case 'sending':
+        return 'accepted';
+      case 'sent':
+        return 'sent';
+      case 'delivered':
+        return 'delivered';
+      case 'failed':
+        return 'failed';
+      case 'undelivered':
+        return 'undelivered';
+      default:
+        return null;
+    }
+  }
+
+  normalizeProviderStatus(event: SmsWebhookEvent): string {
+    return typeof event.data.MessageStatus === 'string'
+      ? event.data.MessageStatus
+      : event.type;
+  }
+
+  async healthCheck(): Promise<SmsProviderHealth> {
+    const checkedAt = new Date().toISOString();
+    if (!this.accountSid || !this.authToken || !this.fromNumber || !this.webhookUrl) {
+      return {
+        configured: false,
+        apiReachable: false,
+        gatewayState: 'unknown',
+        checkedAt,
+        safeNote: 'Twilio SMS configuration is incomplete.',
+      };
+    }
+
+    try {
+      const account = await twilio(this.accountSid, this.authToken).api.accounts(this.accountSid).fetch();
+      return {
+        configured: true,
+        apiReachable: account.status === 'active',
+        gatewayState: 'unknown',
+        checkedAt,
+        safeNote: account.status === 'active'
+          ? 'Twilio account health probe succeeded.'
+          : `Twilio account status is ${account.status}.`,
+      };
+    } catch {
+      return {
+        configured: true,
+        apiReachable: false,
+        gatewayState: 'unknown',
+        checkedAt,
+        safeNote: 'Twilio account health probe failed before provider confirmation.',
+      };
+    }
+  }
+}
