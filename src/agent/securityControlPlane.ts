@@ -171,7 +171,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function canonicalJson(value: unknown): string {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value) ?? 'null';
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
   if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
   if (isPlainRecord(value)) {
@@ -270,7 +270,7 @@ export function validateRyanAIEvaluationManifest(
 }
 
 /** Stable SHA-256 of the canonical manifest; this does not authorize execution. */
-export function ryanAIEvaluationManifestDigest(value: RyanAIEvaluationManifest): string {
+export function ryanAIEvaluationManifestDigest(value: unknown): string {
   const manifest = validateRyanAIEvaluationManifest(value, new Date(0));
   return createHash('sha256').update(canonicalJson(manifest), 'utf8').digest('hex');
 }
