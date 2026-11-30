@@ -161,7 +161,8 @@ export class HttpSmsProvider {
 
     const event = payload as Record<string, unknown>;
     const data = event.data;
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    const heartbeat = HttpSmsProvider.isHeartbeatEvent(eventType);
+    if (!heartbeat && (!data || typeof data !== 'object' || Array.isArray(data))) {
       throw new Error('httpSMS CloudEvent is missing data.');
     }
 
@@ -172,7 +173,7 @@ export class HttpSmsProvider {
       id,
       type: eventType,
       ...(typeof event.time === 'string' ? { time: event.time } : {}),
-      data: data as Record<string, unknown>,
+      data: (heartbeat && (!data || typeof data !== 'object' || Array.isArray(data)) ? {} : data) as Record<string, unknown>,
     };
   }
 
