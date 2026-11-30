@@ -7,17 +7,20 @@ export class TwilioSmsProvider implements SmsProvider {
   private readonly authToken: string;
   private readonly fromNumber: string;
   private readonly webhookUrl: string;
+  private readonly statusCallbackUrl: string;
 
   constructor(options?: {
     accountSid?: string;
     authToken?: string;
     fromNumber?: string;
     webhookUrl?: string;
+    statusCallbackUrl?: string;
   }) {
     this.accountSid = options?.accountSid ?? process.env.TWILIO_ACCOUNT_SID?.trim() ?? '';
     this.authToken = options?.authToken ?? process.env.TWILIO_AUTH_TOKEN?.trim() ?? '';
     this.fromNumber = options?.fromNumber ?? process.env.TWILIO_PHONE_NUMBER?.trim() ?? '';
     this.webhookUrl = options?.webhookUrl ?? process.env.TWILIO_SMS_WEBHOOK_URL?.trim() ?? '';
+    this.statusCallbackUrl = options?.statusCallbackUrl ?? process.env.TWILIO_STATUS_WEBHOOK_URL?.trim() ?? '';
   }
 
   isConfigured(): boolean {
@@ -27,6 +30,7 @@ export class TwilioSmsProvider implements SmsProvider {
   async send(input: SmsSendInput): Promise<SmsSendResult> {
     if (!this.accountSid || !this.authToken) throw new Error('Twilio credentials are not configured.');
     if (!this.fromNumber) throw new Error('Twilio SMS sender is not configured.');
+    if (!this.statusCallbackUrl || !this.statusCallbackUrl.startsWith('https://')) throw new Error('Twilio HTTPS delivery-status callback is not configured.');
     if (!/^\+[1-9]\d{7,14}$/.test(input.to) || !/^\+[1-9]\d{7,14}$/.test(input.from)) {
       throw new Error('Twilio SMS sender and recipient must be valid E.164 numbers.');
     }
@@ -39,7 +43,7 @@ export class TwilioSmsProvider implements SmsProvider {
       from: input.from,
       to: input.to,
       body: input.body,
-      statusCallback: this.webhookUrl,
+      statusCallback: this.statusCallbackUrl,
     });
 
     return {
