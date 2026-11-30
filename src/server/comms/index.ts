@@ -881,12 +881,23 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         reply.type('text/xml');
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       } catch (sendError) {
-        await markOutboundCommsDispatchUncertain(fastify.prisma, replyDispatch.id, 'twilio_inbound_sms_send_outcome_ambiguous').catch((persistError) => {
-          request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to persist uncertain inbound SMS dispatch');
+        const currentDispatch = await fastify.prisma.outboundCommsDispatch.findUnique({
+          where: { id: replyDispatch.id },
+          select: { state: true },
+        }).catch((persistError) => {
+          request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to inspect inbound SMS dispatch after provider error');
+          return null;
         });
-        await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id).catch((persistError) => {
-          request.log.error({ err: persistError, communicationMessageId: replyReservation.id }, 'Unable to persist unknown outbound SMS state');
-        });
+        // A provider acceptance may already be durable even if a later
+        // communication-history write failed. Never downgrade that evidence.
+        if (currentDispatch?.state === 'dispatching') {
+          await markOutboundCommsDispatchUncertain(fastify.prisma, replyDispatch.id, 'twilio_inbound_sms_send_outcome_ambiguous').catch((persistError) => {
+            request.log.error({ err: persistError, dispatchId: replyDispatch.id }, 'Unable to persist uncertain inbound SMS dispatch');
+          });
+          await markOutboundCommunicationUnknown(fastify.prisma, replyReservation.id).catch((persistError) => {
+            request.log.error({ err: persistError, communicationMessageId: replyReservation.id }, 'Unable to persist unknown outbound SMS state');
+          });
+        }
         throw sendError;
       }
     } catch (error) {
