@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 
@@ -45,6 +45,56 @@ describe('HttpSmsProvider', () => {
     const signature = createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url');
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
     expect(provider.verifyWebhookAuthorization(`Bearer ${header}.${payload}.${signature}`)).toBe(false);
+  });
+
+
+  it('requires a provider message ID before accepting an outbound send', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ data: { status: 'PENDING' } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )));
+    const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: 'secret' });
+    await expect(provider.send({
+      from: '+27821234567',
+      to: '+27829876543',
+      body: 'test message',
+      requestId: 'dispatch-123',
+    })).rejects.toThrow('provider message ID');
+    vi.unstubAllGlobals();
+  });
+
+  it('sends an E.164 message with the governed request ID', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ data: { id: 'msg-123', status: 'PENDING' } }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new HttpSmsProvider({ baseUrl: 'https://example.test', apiKey: 'api-key', webhookSigningKey: 'secret' });
+    const result = await provider.send({
+      from: '+27821234567',
+      to: '+27829876543',
+      body: 'test message',
+      requestId: 'dispatch-123',
+    });
+    expect(result).toEqual({
+      providerMessageId: 'msg-123',
+      providerStatus: 'PENDING',
+      deliveryState: 'accepted',
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/v1/messages/send',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-api-key': 'api-key' }),
+        body: JSON.stringify({
+          from: '+27821234567',
+          to: '+27829876543',
+          content: 'test message',
+          request_id: 'dispatch-123',
+        }),
+      }),
+    );
+    vi.unstubAllGlobals();
   });
 
   it('rejects an unsigned webhook payload', () => {
