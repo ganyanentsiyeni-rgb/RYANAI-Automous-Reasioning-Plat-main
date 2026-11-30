@@ -382,3 +382,8 @@ The httpSMS Comms adapter distinguishes HTTP/API availability from Android gatew
 ### Provider-neutral SMS adapters
 
 SMS providers implement a shared contract covering send results, authenticated webhook parsing, normalized delivery states, and health evidence. The httpSMS implementation reports API reachability separately from Android gateway heartbeat state so Comms cannot infer gateway availability from API availability alone.
+
+
+### SMS provider boundary
+
+`SmsProvider` is the provider-neutral boundary for SMS. Twilio and httpSMS implement outbound sending, webhook verification/parsing, delivery-state normalization, and health reporting behind that interface. Provider-specific protocol/authentication details remain outside the Comms orchestration layer.
