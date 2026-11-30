@@ -1446,3 +1446,7 @@ Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the 
 ## Durable Twilio inbound SMS reply dispatch
 
 Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.
+
+
+### Memory Vault provenance receipts
+Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.

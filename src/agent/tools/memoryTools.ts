@@ -2,10 +2,9 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import {
-  assertLiveApprovedAgentRunForPrincipal,
   forgetUserFactForPrincipal,
   recallUserFactsForPrincipal,
-  rememberUserFactForPrincipal,
+  rememberUserFactForApprovedAgentRun,
 } from '../../server/memory/memoryService.js';
 import { requireUserId } from './toolContext.js';
 
@@ -13,7 +12,7 @@ async function authorizeAgentMemoryMutation(
   userId: string,
   actions: readonly ('CREATE' | 'UPDATE' | 'DELETE')[],
   config: { configurable?: Record<string, unknown> } | undefined,
-): Promise<void> {
+): Promise<string> {
   const configurable = config?.configurable ?? {};
   const approval = configurable.ryanaiMemoryApproval;
   const trustedApproval = approval && typeof approval === 'object' && !Array.isArray(approval)
@@ -40,15 +39,15 @@ async function authorizeAgentMemoryMutation(
   if (typeof agentRunId !== 'string') {
     throw new Error('Agent memory write requires a server-verified AgentRun ID.');
   }
-  await assertLiveApprovedAgentRunForPrincipal(userId, agentRunId);
+  return agentRunId;
 }
 
 
 export const rememberFactTool = tool(
   async ({ key, value, category }, config) => {
     const userId = requireUserId(config);
-    await authorizeAgentMemoryMutation(userId, ['CREATE', 'UPDATE'], config);
-    return JSON.stringify(await rememberUserFactForPrincipal(userId, key, value, category));
+    const agentRunId = await authorizeAgentMemoryMutation(userId, ['CREATE', 'UPDATE'], config);
+    return JSON.stringify(await rememberUserFactForApprovedAgentRun(userId, agentRunId, key, value, category));
   },
   {
     name: 'remember_fact',
