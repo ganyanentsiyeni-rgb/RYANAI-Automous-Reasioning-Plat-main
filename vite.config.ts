@@ -1,5 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
-import { validateFrontendEnvironment } from './src/config/frontendEnv';
+import { validateFrontendEnvironment } from './src/config/frontendEnv.js';
 import { configDefaults } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -120,10 +120,15 @@ export default defineConfig(({ mode }) => {
   }
 
   const primaryApiUrl =
-    env.VITE_API_BASE_URL ?? process.env.VITE_API_BASE_URL;
+    env.VITE_API_BASE_URL?.trim() ||
+    process.env.VITE_API_BASE_URL?.trim();
+
   const legacyApiUrl =
-    env.VITE_API_URL ?? process.env.VITE_API_URL;
-  const configuredApiUrl = primaryApiUrl?.trim() || legacyApiUrl?.trim();
+    env.VITE_API_URL?.trim() ||
+    process.env.VITE_API_URL?.trim();
+
+  const configuredApiUrl = primaryApiUrl || legacyApiUrl;
+
   const frontendEnvironment =
     env.VITE_APP_ENV?.trim() || process.env.VITE_APP_ENV?.trim();
   const isHostedProductionBuild =
