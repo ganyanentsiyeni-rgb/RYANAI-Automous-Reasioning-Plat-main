@@ -794,6 +794,43 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           // acknowledge without issuing another provider send.
           return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
+        if (claim.existing?.status === 'replying' && claim.existing.agentRunId && outboundReplyAllowed) {
+          const dispatch = await fastify.prisma.outboundCommsDispatch.findUnique({
+            where: { idempotencyKey: `twilio-inbound-reply:${body.MessageSid}` },
+            select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
+          });
+          if (dispatch && ['accepted', 'delivered', 'reconciled'].includes(dispatch.state) && dispatch.providerMessageId) {
+            await fastify.prisma.communicationMessage.update({
+              where: { id: claim.existing.messageId },
+              data: { status: 'replied', metadata: {
+                ...(claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+                  ? claim.existing.metadata as Record<string, unknown> : {}),
+                provider: 'twilio', responseProviderMessageId: dispatch.providerMessageId,
+                replyDispatchId: dispatch.id, reconciledFromProviderEvidence: true,
+              } },
+            });
+            reply.type('text/xml');
+            return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+          }
+          if (dispatch?.state === 'uncertain' || dispatch?.state === 'failed') {
+            await fastify.prisma.communicationMessage.update({
+              where: { id: claim.existing.messageId },
+              data: { status: 'reply_dispatch_unknown', metadata: {
+                ...(claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+                  ? claim.existing.metadata as Record<string, unknown> : {}),
+                replyDispatchId: dispatch.id, dispatchState: dispatch.state,
+                reconciliationRequired: true,
+              } },
+            });
+            return reply.code(503).send({ error: 'The inbound SMS reply has no confirmed provider delivery. Dispatch reconciliation is required; it will not be resent.', retryable: false });
+          }
+          return reply.code(503).send({
+            error: dispatch
+              ? `Inbound SMS reply dispatch remains ${dispatch.state}; no second provider request was made.`
+              : 'Inbound SMS reply finalization was interrupted before a dispatch could be confirmed. Manual reconciliation is required.',
+            retryable: false,
+          });
+        }
         if (claim.existing?.agentRunId) {
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
           if (!resumed.completed) {
