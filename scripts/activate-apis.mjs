@@ -24,6 +24,7 @@ const PROVIDERS = {
 const COMMUNICATIONS = {
   whatsapp: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_WHATSAPP_NUMBER', 'TWILIO_WHATSAPP_WEBHOOK_URL', 'RYANAI_OWNER_PHONE'],
   sms: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'TWILIO_SMS_WEBHOOK_URL', 'RYANAI_OWNER_PHONE'],
+  smsHttpSms: ['HTTPSMS_API_KEY', 'HTTPSMS_PHONE_NUMBER', 'HTTPSMS_WEBHOOK_SIGNING_KEY', 'HTTPSMS_WEBHOOK_URL', 'RYANAI_OWNER_PHONE'],
   voice: ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'TWILIO_VOICE_WEBHOOK_URL', 'TWILIO_VOICE_ACTION_URL', 'RYANAI_OWNER_PHONE'],
   email: ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RYANAI_OWNER_EMAIL'],
   inboundEmail: ['RESEND_API_KEY', 'RESEND_WEBHOOK_SECRET', 'RYANAI_OWNER_EMAIL'],
@@ -76,10 +77,17 @@ export function configurationReport(config) {
     cloudflareTunnel: { status: present(config, 'CLOUDFLARE_TUNNEL_TOKEN') ? 'configured_unverified_not_started' : 'disabled' },
   };
 
-  const communications = Object.fromEntries(Object.entries(COMMUNICATIONS).map(([channel, keys]) => {
+  const communications = Object.fromEntries(Object.entries(COMMUNICATIONS)
+    .filter(([channel]) => channel !== 'smsHttpSms')
+    .map(([channel, keys]) => {
+      const configured = keys.every((key) => present(config, key));
+      return [channel, { status: configured ? 'configured_unverified' : 'missing_credentials' }];
+    }));
+  if (String(config.RYANAI_SMS_PROVIDER || '').trim().toLowerCase() === 'httpsms') {
+    const keys = COMMUNICATIONS.smsHttpSms;
     const configured = keys.every((key) => present(config, key));
-    return [channel, { status: configured ? 'configured_unverified' : 'missing_credentials' }];
-  }));
+    communications.sms = { status: configured ? 'configured_unverified' : 'missing_credentials', provider: 'httpsms' };
+  }
 
   return {
     core: { status: Object.values(core).every(Boolean) ? 'configured' : 'blocked', checks: core },
