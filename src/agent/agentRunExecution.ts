@@ -1,4 +1,5 @@
 import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from './paJarvisHandshake.js';
+import { assertCapabilitySubset, assertNoAuthorityMarker, governContext, renderGovernedContext } from './securityControlPlane.js';
 
 import { planExecution, type ExecutionChange, type ExecutionPlan } from './executionPlanner.js';
 
@@ -71,7 +72,9 @@ export function parsePAExecutionScope(value: unknown): PAExecutionScope | null {
       new Set(candidate.capabilities).size !== candidate.capabilities.length) {
     throw new Error('PA execution scope is malformed or outside the capability allowlist.');
   }
-  return { delegationId: candidate.paDelegationId, capabilities: candidate.capabilities as PADelegationCapability[] };
+  const capabilities = candidate.capabilities as PADelegationCapability[];
+  assertCapabilitySubset(capabilities, PA_DELEGATION_CAPABILITIES);
+  return { delegationId: candidate.paDelegationId, capabilities };
 }
 
 /** Refuse to report delegated work as complete until every approved capability has a real worker handler. */
@@ -126,7 +129,15 @@ export function buildSharedReasoningObjective(
   plannedObjective: string,
   verifiedCapabilityContext: string | null,
 ): string {
-  return [knowledge, plannedObjective, verifiedCapabilityContext]
-    .filter((part): part is string => typeof part === 'string' && part.length > 0)
-    .join('\n\n');
+  const parts = [
+    typeof knowledge === 'string' && knowledge.length > 0
+      ? renderGovernedContext(governContext('brain-knowledge', 'retrieved_data', knowledge))
+      : null,
+    renderGovernedContext(governContext('human-objective', 'human_request', plannedObjective)),
+    typeof verifiedCapabilityContext === 'string' && verifiedCapabilityContext.length > 0
+      ? renderGovernedContext(governContext('server-verified-capability-context', 'server_verified', verifiedCapabilityContext))
+      : null,
+  ].filter((part): part is string => Boolean(part));
+  for (const part of parts) assertNoAuthorityMarker(part);
+  return parts.join('\n\n');
 }

@@ -91,6 +91,19 @@ A worker profile is startable only when every task type declared in `RYANAI_WORK
 Repository inventory task handlers are registered by the typed specialist handler module and are available to both server-managed and CLI worker bootstraps. Inventory is bounded by repository-root confinement, maximum recursion depth, file count, and per-file size; it does not execute discovered scripts or read environment values. The standalone Node inventory command remains an independent read-only utility. Server TypeScript modules must not import the `.mjs` command entrypoint, which can cause TypeScript to emit over an input file (`TS5055`).
 
 
+## 10. Agent Security & Control Plane — 30 November 2026
+
+The repository now includes deterministic control-plane primitives in `src/agent/securityControlPlane.ts` for long-horizon agent execution:
+
+- reasoning context is explicitly classified as system, server-verified, human-request, retrieved-data, memory-data, tool-output, model-output, or external-event context;
+- non-system context is rendered with an explicit `authority=none` boundary and is never treated as permission;
+- delegated capability authority is computed as the intersection of requested, persisted-approved, and implemented handler capabilities;
+- persisted capability scope cannot be widened at the execution boundary;
+- reserved authority markers in untrusted context are rejected fail-closed;
+- Memory Vault context is explicitly labelled governed user data before it reaches reasoning brains.
+
+These primitives enforce the existing principle rather than replacing Gen-X authorization: **AI proposes; Gen-X authorizes; Jarvis coordinates; tools execute; evidence proves; Memory Vault remembers.** They do not grant autonomous authority, bypass approval, or authorize deployment, migration, credential changes, or external communications.
+
 ## 9. PA sourced skill registry
 
 PA has a governed sourced-skill registry at `src/skills/paSourcedSkills.ts`. It converts useful external patterns and approved project skills into bounded PA capabilities with explicit provenance, capabilities, risk, execution mode, and enabled state.
@@ -368,6 +381,13 @@ The only committed migration under `prisma/audiobook/migrations/20261105093000_i
 
 PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds the official Node driver, optional connection initialization from `database.yml`, bounded ping-only health/readiness reporting, and graceful shutdown. The npm lockfile was generated on a GitHub-hosted runner and committed; the temporary lockfile helper was removed. TruffleHog passed on the merged SHA. At the current audit checkpoint, the overall Actions run remains incomplete and four Vercel commit-status contexts are failed due to deployment rate limiting. MongoDB remains optional and cannot gate core API readiness. No MongoDB collection/document writes, migrations, dual writes, or data movement are included. Application-level connectivity remains unverified until a separately authorized deployment is completed and the API runtime's ping is observed.
 
+### Approval-bound goal integrity and drift detection
+
+At worker claim, before execution evidence is recorded or reasoning begins, the worker recomputes SHA-256 over the persisted AgentRun objective and compares it with the immutable approval-time `plan_hash`. Missing, malformed, or mismatched hashes fail closed. This prevents an approved run's objective from silently changing between approval and execution. The guard is implemented by `assertObjectiveIntegrity` and enforced at the worker boundary in `src/agent/operations.ts`; no new database columns or migration are required.
+
+### Memory Vault agent-write boundary
+
+Agent-originated Memory Vault create/update operations are evaluated by Gen-X against the owner-scoped `ryanai_agent_memory` action. They require both a separate request-specific owner confirmation and an approved AgentRun; immediately before persistence, the API revalidates that the run belongs to the same user, remains approved and running, has a worker, and holds an unexpired lease. Agent deletion fails closed and remains a human-controlled operation. Scheduled agents do not receive the confirmation context and therefore cannot silently turn unattended tool output into durable memory. Human API memory operations retain their existing Gen-X route authorization. This increment does not add provenance columns or a database migration; hash-chained memory-write evidence and durable source attribution remain a follow-on increment before claiming full Memory Vault provenance coverage.
 
 ## PA delegation UI request lifecycle (2026-11-29)
 

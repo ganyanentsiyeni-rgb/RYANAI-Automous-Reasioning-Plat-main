@@ -162,6 +162,25 @@ export async function forgetUserFact(memory: MemoryDelegate, verifiedUserId: str
   return { deleted: count };
 }
 
+/** Revalidate the live, owner-bound AgentRun before an agent can write durable memory. */
+export async function assertLiveApprovedAgentRunForPrincipal(verifiedUserId: string, agentRunId: string): Promise<void> {
+  const userId = requirePrincipal(verifiedUserId);
+  if (!UUID_PATTERN.test(agentRunId)) throw new Error('A valid AgentRun ID is required for agent memory writes.');
+  const { prisma } = await import('../../lib/prisma.js');
+  const run = await prisma.agentRun.findFirst({
+    where: {
+      id: agentRunId,
+      userId,
+      approvalStatus: 'approved',
+      status: 'running',
+      workerId: { not: null },
+      leaseExpiresAt: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+  if (!run) throw new Error('Agent memory write requires a live, approved AgentRun owned by this user.');
+}
+
 export async function readRecentUserMemory(memory: MemoryDelegate, verifiedUserId: string) {
   const userId = requirePrincipal(verifiedUserId);
   return memory.findMany({

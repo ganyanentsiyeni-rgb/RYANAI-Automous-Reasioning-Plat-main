@@ -1,3 +1,11 @@
+## 2026-11-30 — Agent Security & Control Plane trust-boundary increment
+
+- Added deterministic `src/agent/securityControlPlane.ts` primitives for context trust classification, explicit authority boundaries, delegated-capability intersection, persisted-scope widening rejection, and reserved authority-marker rejection.
+- Applied the trust boundary to the shared reasoning objective so retrieved knowledge, human objective data, and server-verified observations remain distinguishable and non-authoritative unless they are actual system policy.
+- Applied the same boundary to Memory Vault context before it is delivered to reasoning brains; memory remains governed user data and cannot override authorization or policy.
+- Added focused unit coverage for prompt-injection/trust classification, capability intersection, scope widening, and authority-marker rejection.
+- No deployment, production database migration, secret change, provider mutation, or governance bypass was performed. Exact-SHA CI/security verification remains required.
+
 ## 2026-11-29 — Docker image and primary database contract alignment
 
 - Aligned the root multi-target API image with the standalone `Dockerfile.api` runtime validation by requiring the compiled Studio Worker entrypoint in both API image builds. This catches an incomplete server build before an image can be shipped.
@@ -1356,6 +1364,21 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 
 - The exact-main CI deployment-contract validator reported 90/91 checks: the base `.env.example` contained two non-secret local MCP defaults (`MCP_ALLOWED_HOSTS` and `RYANAI_MCP_ENABLED_TOOLS`) despite its explicit names-only contract.
 - Cleared those two sample values while retaining the variable names and explanatory comments. Runtime Compose defaults and the dedicated `.env.u2eb.example` overlay remain unchanged; no credentials, provider settings, or live environment values were modified.
+- This repair is isolated on `fix/ci-env-example-names-only`. The focused contract test and full CI/security checks must pass on the exact PR head before merge. No deployment or production change was performed.
+
+## 2026-11-30 — Approval-bound goal integrity
+
+- Added SHA-256 objective integrity validation against the approval-time AgentRun `plan_hash`.
+- Enforced the check at the worker boundary before execution evidence, delegation processing, or reasoning begins; missing/malformed hashes and objective drift fail closed.
+- Added regression tests for exact-match acceptance, post-approval objective drift, and missing/malformed approval hashes.
+- No schema migration, deployment, production mutation, or governance change.
+
+## 2026-11-30 — Gen-X gate for agent Memory Vault mutations
+
+- Added a dedicated Gen-X rule for owner-scoped agent memory create/update actions. Both a separately confirmed owner request and approved AgentRun context are required; agent deletion remains denied/approval-gated.
+- The API now revalidates the AgentRun against the same user, approved/running status, assigned worker, and live lease before an agent memory upsert reaches persistence.
+- Added policy and tool regression cases for missing owner confirmation, missing live approval, and denied deletion. Scheduled agents receive no memory-write approval context and therefore fail closed.
+- This is a security gate, not a complete provenance ledger: durable memory source attribution and hash-chained memory-write evidence remain a follow-on. No schema migration, deployment, production mutation, or governance change.
 - Merged to canonical `main` in PR #1162 as `057cdab348dcbbd2ab7b5a1559e6e80e91153f58`. The focused names-only validation passed on the PR head.
 - At the latest exact-main observation, 6 of 26 Actions check-runs had succeeded, 8 were in progress, 9 queued, and 3 skipped; no completed Actions check-run failure was present. Four Vercel commit statuses separately failed due to the provider deployment rate limit. The complete release gate therefore remains blocked.
 - No Render, Railway, or Vercel deployment was triggered; no production change, database operation, credential change, provider setting change, or governance change was performed.
