@@ -173,3 +173,22 @@ model_registry:
     authority: none
     activation: shared_skill_only_pending_runtime_and_failure_recovery_evaluation
     evaluation_required: true
+
+  - id: specialist.orcacyber_zero_1_5
+    provider: orcarouter
+    provider_model_id: orca/orcacyber-zero-1.5
+    role: defensive_security_analysis
+    status: evaluation_only
+    task_families: [code_review, vulnerability_triage, secure_design_review]
+    modalities:
+      input: [text]
+      output: [text]
+    authority: none
+    activation: offline_benchmark_only_pending_provider_identity_licence_privacy_cost_and_security_review
+    evaluation_required: true
+    provider_claims_verified: false
+    network_access: false
+    tool_execution: false
+    permitted_data: sanitized_public_or_synthetic_security_fixtures_only
+    prohibited_data: [secrets, credentials, private_customer_data, production_source_without_separate_approval]
+    promotion_requires: [exact_model_revision, licence_review, privacy_and_region_review, held_out_security_benchmark, false_positive_and_miss_analysis, ZAR_cost_analysis, latency_and_failure_report, rollback_evidence, human_approval]
