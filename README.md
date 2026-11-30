@@ -2406,3 +2406,6 @@ The SMS channel now selects a provider-neutral adapter: Twilio remains the defau
 
 
 Twilio inbound SMS parsing and Twilio SMS delivery-status normalization now pass through the shared `SmsProvider` boundary. The existing governed dispatch/receipt pipeline remains responsible for durable correlation, idempotency, and state advancement.
+
+
+SMS webhook authentication is centralized through the selected `SmsProvider` adapter. Twilio validates its signature against the exact configured public callback URL and enforces the configured Account SID; httpSMS validates its signed, time-bounded Bearer JWT. The provider-specific route paths remain separate for provider compatibility, but share the same verification/parsing orchestration.
