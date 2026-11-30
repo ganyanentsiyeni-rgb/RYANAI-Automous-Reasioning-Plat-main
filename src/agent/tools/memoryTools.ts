@@ -1,8 +1,13 @@
 import { tool } from '@langchain/core/tools';
-import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { z } from 'zod';
+import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
+import {
+  assertLiveApprovedAgentRunForPrincipal,
+  forgetUserFactForPrincipal,
+  recallUserFactsForPrincipal,
+  rememberUserFactForPrincipal,
+} from '../../server/memory/memoryService.js';
 import { requireUserId } from './toolContext.js';
-import { assertLiveApprovedAgentRunForPrincipal } from '../../server/memory/memoryService.js';
 
 async function authorizeAgentMemoryMutation(
   userId: string,
@@ -38,11 +43,6 @@ async function authorizeAgentMemoryMutation(
   await assertLiveApprovedAgentRunForPrincipal(userId, agentRunId);
 }
 
-import {
-  forgetUserFactForPrincipal,
-  recallUserFactsForPrincipal,
-  rememberUserFactForPrincipal,
-} from '../../server/memory/memoryService.js';
 
 export const rememberFactTool = tool(
   async ({ key, value, category }, config) => {
