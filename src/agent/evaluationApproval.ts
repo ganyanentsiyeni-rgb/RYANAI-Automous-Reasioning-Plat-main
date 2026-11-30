@@ -1,6 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence, verifyEvidenceChain } from './engineeringEvidence.js';
-import { ryanAIEvaluationManifestDigest, validateRyanAIEvaluationManifest } from './securityControlPlane.js';
+import { assertPersistedRyanAIEvaluationApproval, ryanAIEvaluationManifestDigest, validateRyanAIEvaluationManifest } from './securityControlPlane.js';
 
 export type EvaluationApprovalResult =
   | { approved: true; runId: string; manifestDigest: string; approvedAt: Date }
