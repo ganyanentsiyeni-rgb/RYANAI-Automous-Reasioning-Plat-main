@@ -112,8 +112,17 @@ describe('durable agent worker lease fencing', () => {
     )).resolves.toBeUndefined();
     expect(isActive).toHaveBeenCalledWith({
       id: 'run-boundary', status: 'running', workerId: 'worker-boundary',
-      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, cancelRequestedAt: null,
+      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, cancelRequestedAt: null, approvalStatus: 'approved',
     });
+  });
+
+  it('fails closed when approval has been revoked before the execution boundary', async () => {
+    const isActive = vi.fn().mockResolvedValue(false);
+    await expect(assertAgentRunLeaseActive(
+      { id: 'run-revoked', workerId: 'worker-r', attempts: 1 },
+      isActive,
+    )).rejects.toThrow('Agent run cancelled or worker lease ownership was lost.');
+    expect(isActive).toHaveBeenCalledWith(expect.objectContaining({ approvalStatus: 'approved' }));
   });
 
   it('fails closed when cancellation or lease loss is visible at the boundary', async () => {
