@@ -11,6 +11,7 @@ describe('durable agent worker lease fencing', () => {
       workerId: 'worker-a',
       attempts: 2,
       leaseExpiresAt: { gt: expect.any(Date) },
+      approvalStatus: 'approved',
     });
   });
 
@@ -29,6 +30,7 @@ describe('durable agent worker lease fencing', () => {
     expect(where).toMatchObject({
       id: 'run-2', status: 'running', workerId: 'worker-b', attempts: 1,
       leaseExpiresAt: { gt: expect.any(Date) },
+      approvalStatus: 'approved',
     });
     expect(heartbeatAt).toBeInstanceOf(Date);
     expect(leaseExpiresAt.getTime()).toBe(heartbeatAt.getTime() + 30_000);
@@ -112,8 +114,17 @@ describe('durable agent worker lease fencing', () => {
     )).resolves.toBeUndefined();
     expect(isActive).toHaveBeenCalledWith({
       id: 'run-boundary', status: 'running', workerId: 'worker-boundary',
-      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, cancelRequestedAt: null,
+      attempts: 4, leaseExpiresAt: { gt: expect.any(Date) }, approvalStatus: 'approved', cancelRequestedAt: null,
     });
+  });
+
+  it('fails closed when durable approval has been revoked at the boundary', async () => {
+    const isActive = vi.fn().mockResolvedValue(false);
+    await expect(assertAgentRunLeaseActive(
+      { id: 'run-revoked', workerId: 'worker-r', attempts: 1 },
+      isActive,
+    )).rejects.toThrow('Agent run cancelled or worker lease ownership was lost.');
+    expect(isActive).toHaveBeenCalledWith(expect.objectContaining({ approvalStatus: 'approved' }));
   });
 
   it('fails closed when cancellation or lease loss is visible at the boundary', async () => {
