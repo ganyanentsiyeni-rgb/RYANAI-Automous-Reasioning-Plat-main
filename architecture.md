@@ -430,3 +430,7 @@ Inbound SMS claims are deduplicated by provider message ID and linked to one dur
 ### Durable Twilio inbound SMS replies
 
 After the inbound AgentRun completes, RyanAI claims reply finalization, reserves a provider-neutral outbound communication and governed `OutboundCommsDispatch`, then submits the SMS through `TwilioSmsProvider`. Provider acceptance is correlated by its message SID; the existing signed status callback appends immutable delivery receipts and advances dispatch state. Ambiguous provider outcomes become `uncertain`; recovery never blindly resends. A post-acceptance history-write failure must not downgrade the already accepted dispatch. `TWILIO_STATUS_WEBHOOK_URL` is the dedicated outbound status callback URL, distinct from `TWILIO_SMS_WEBHOOK_URL`.
+
+
+### Memory Vault provenance receipts
+Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.
