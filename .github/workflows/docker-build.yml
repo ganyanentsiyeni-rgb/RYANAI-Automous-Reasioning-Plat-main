@@ -53,6 +53,8 @@ jobs:
           JWT_SECRET=ci_only_jwt_secret_1234567890_abcdefgh
           MCP_AUTH_TOKEN=ci_only_mcp_token_1234567890_abcdefgh
           MCP_PROXY_DELEGATION_TOKEN=ci_only_compose_validation_placeholder
+          RYANAI_MCP_DELEGATION_SECRET=ci_only_mcp_delegation_secret_1234567890_abcdefgh
+          RYANAI_MCP_SERVICE_TOKEN=ci_only_mcp_service_token_1234567890_abcdefgh
           MCPJUNGLE_DB_PASSWORD=ci_only_mcpjungle_db_password_1234567890
           CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev
           EOF
