@@ -414,7 +414,7 @@ describe('Twilio conversational voice webhooks', () => {
     expect(enqueueInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith({
       messageId: 'voice-message-1', ownerUserId: '11111111-1111-4111-8111-111111111111', providerMessageId: 'voice:CA123:' + turnId,
     });
-    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('voice-run-1', '11111111-1111-4111-8111-111111111111');
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('voice-run-1', '11111111-1111-4111-8111-111111111111', 2_500);
   });
 
   it('replays the persisted answer for a duplicate signed voice turn without enqueueing another run', async () => {

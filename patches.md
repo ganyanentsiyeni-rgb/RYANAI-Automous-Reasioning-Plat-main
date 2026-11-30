@@ -1491,3 +1491,14 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Process provider heartbeat events before validating message-event data. Heartbeats do not require a message payload; non-heartbeat events still require a non-array object payload.
 - This follow-up is isolated in a draft PR because the earlier PR merge did not contain this ordering correction. Exact-SHA CI/security verification remains pending.
 - No deployment or production operation is authorized.
+
+
+## 2026-11-30 — CI regression fixture corrections
+
+- Removed a duplicate Vitest import that prevented `src/server/comms/httpSmsProvider.test.ts` from compiling.
+- Updated the shared-reasoning objective assertion to preserve the required human-objective trust-boundary wrapper rather than expecting raw ungoverned text.
+- Corrected the memory-tool test to stub the transactional AgentRun lease lookup actually used by the memory service.
+- Updated the Twilio inbound webhook fixture to include the configured `AccountSid`, which is part of the signed provider payload and account-binding check.
+- Updated the voice Comms test to assert the explicit 2.5-second bounded AgentRun wait.
+- Made manual API-spec validation a successful no-op when no OpenAPI/Swagger spec exists; push and PR path filters still restrict automatic runs to specification changes.
+- All changes are test/CI contract corrections; no provider credentials, database migrations, deployments, or production runtime behavior were changed.

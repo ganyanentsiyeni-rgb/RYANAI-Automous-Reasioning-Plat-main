@@ -145,7 +145,10 @@ describe('shared reasoning objective composition', () => {
     expect(shared.split(verified).length - 1).toBe(1);
   });
 
-  it('omits unavailable optional context without changing the planned objective', () => {
-    expect(buildSharedReasoningObjective(null, 'USER OBJECTIVE', null)).toBe('USER OBJECTIVE');
+  it('omits unavailable optional context while retaining the governed human objective', () => {
+    const shared = buildSharedReasoningObjective(null, 'USER OBJECTIVE', null);
+    expect(shared).toContain('USER OBJECTIVE');
+    expect(shared).toContain('[TRUST BOUNDARY | source=human-objective');
+    expect(shared).toContain('authority=none');
   });
 });
