@@ -1473,3 +1473,8 @@ The remaining Comms parser failure was caused by a duplicated `/api/comms/httpsm
 ### CI execution follow-up — 2026-11-30
 
 The draft follow-up PR did not produce GitHub Actions workflow runs for its head SHA. A repair-branch push is being used to invoke the repository's configured `repair/**` push workflow, so the TypeScript corrections receive a fresh exact-SHA CI run. Results remain unverified until the workflow completes.
+
+### httpSMS heartbeat validation ordering (2026-11-30)
+- Moved heartbeat-event handling ahead of message-data validation in the httpSMS inbound webhook.
+- Heartbeat events can now update gateway health without requiring a message `data` object; ordinary message events still fail closed when their payload is missing, non-object, or an array.
+- Verification is pending on the updated PR head; this change does not authorize merge or deployment.
