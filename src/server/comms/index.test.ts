@@ -404,6 +404,38 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
+  it('handles concurrent webhook replays from the same delivered receipt without duplicate sends', async () => {
+    const payload = { MessageSid: 'SM-recover-concurrent-1', From: '+15555550123', Body: 'Please check my system' };
+    const existingInbound = {
+      id: 'sms-replying-concurrent', status: 'replying', metadata: { reply: 'stale reply metadata' },
+      agentRunId: 'sms-run-existing', body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    };
+    const existingDispatch = {
+      id: 'dispatch-concurrent-reply', state: 'accepted', providerMessageId: 'SM-OUTBOUND-CONCURRENT',
+      communicationMessageId: 'outbound-message-concurrent',
+    };
+    prismaMock.communicationMessage.create.mockRejectedValue({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValue(existingInbound);
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue(existingDispatch);
+    prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([{
+      providerMessageId: 'SM-OUTBOUND-CONCURRENT', deliveryState: 'delivered', providerStatus: 'delivered',
+      occurredAt: new Date('2026-11-30T10:00:00.000Z'), createdAt: new Date('2026-11-30T10:00:01.000Z'),
+    }]);
+
+    const responses = await Promise.all([
+      send('/api/webhooks/twilio/sms', smsUrl, payload),
+      send('/api/webhooks/twilio/sms', smsUrl, payload),
+    ]);
+
+    expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
+    expect(responses.every((response) => response.body === '<?xml version="1.0" encoding="UTF-8"?><Response/>')).toBe(true);
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(twilioSend).not.toHaveBeenCalled();
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
   it('acknowledges a replying SMS with no dispatch without rerunning the AgentRun or creating a dispatch', async () => {
     const payload = { MessageSid: 'SM-recover-no-dispatch', From: '+15555550123', Body: 'Please check my system' };
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
