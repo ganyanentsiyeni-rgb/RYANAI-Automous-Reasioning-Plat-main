@@ -372,3 +372,8 @@ PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds
 ## PA delegation UI request lifecycle (2026-11-29)
 
 The shared PA Agent/Darkside Copilot delegation panel aborts its active history request on unmount and uses a monotonically increasing refresh sequence to reject late responses from superseded refreshes. Manual, focus, and visibility refreshes share this lifecycle. The backend remains authoritative for owner scope, approval, capability policy, and execution.
+
+
+### httpSMS gateway health evidence
+
+The httpSMS Comms adapter distinguishes HTTP/API availability from Android gateway availability. Authenticated httpSMS heartbeat events are parsed as provider-health evidence, while SMS delivery events continue through `OutboundCommsDispatch` and append-only `CommsDeliveryReceipt`. An online heartbeat is considered fresh for one hour; after that the gateway is reported as stale until another heartbeat arrives. Heartbeat evidence does not mutate AgentRun status and does not substitute for provider-confirmed SMS delivery.
