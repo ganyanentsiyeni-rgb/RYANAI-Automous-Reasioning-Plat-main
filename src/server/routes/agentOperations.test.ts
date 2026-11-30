@@ -347,6 +347,52 @@ describe('agent operations routes', () => {
     }));
   });
 
+  it('allows an administrator to revoke another user’s approved queued AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-admin-revoke', userId: 'owner-1', status: 'queued', approvalStatus: 'approved',
+    });
+    database.agentRun.updateMany.mockResolvedValue({ count: 1 });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-admin-revoke/revoke',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' }, payload: {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'revoked', taskId: 'run-admin-revoke', revokedBy: 'admin-1' });
+    expect(database.agentRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'run-admin-revoke', status: 'queued', approvalStatus: 'approved' },
+    }));
+    expect(evidence.appendRunEvidence).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-admin-revoke', eventType: 'approval.revoked', actorId: 'admin-1',
+    }));
+  });
+
+  it('returns an idempotent result for an already-revoked AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-already-revoked', userId: 'user-1', status: 'cancelled', approvalStatus: 'revoked',
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-already-revoked/revoke',
+      headers: { 'x-test-user': 'user-1' }, payload: {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'revoked', alreadyRevoked: true, taskId: 'run-already-revoked' });
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
+  it('does not append revocation evidence when the atomic approval update loses a race', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-revoke-race', userId: 'user-1', status: 'queued', approvalStatus: 'approved',
+    });
+    database.agentRun.updateMany.mockResolvedValue({ count: 0 });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-revoke-race/revoke',
+      headers: { 'x-test-user': 'user-1' }, payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
   it('rejects a pending PA delegation for its authenticated owner', async () => {
     paService.rejectPADelegation.mockResolvedValue(true);
     const response = await app.inject({
