@@ -13,7 +13,8 @@ export function parseSmsProviderWebhook(
   if (!provider.verifyWebhook(request)) {
     throw new Error(`Invalid ${provider.providerId} webhook authorization.`);
   }
-  const authorization = request.headers.authorization
-    ?? request.headers['x-twilio-signature'];
+  const authorization = provider.providerId === 'twilio'
+    ? request.headers['x-twilio-signature']
+    : request.headers.authorization;
   return provider.parseWebhook(eventType, request.body, authorization);
 }
