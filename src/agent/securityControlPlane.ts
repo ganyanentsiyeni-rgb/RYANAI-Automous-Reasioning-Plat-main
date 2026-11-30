@@ -291,3 +291,90 @@ export function assertRyanAIEvaluationManifestIntegrity(
   }
   return manifest;
 }
+
+
+export interface PersistedRyanAIEvaluationApproval {
+  run: {
+    id: string;
+    userId: string;
+    queueType: string;
+    status: string;
+    approvalStatus: string;
+    approvedBy: string | null;
+    approvedAt: Date | null;
+    planHash: string | null;
+    approvedPlanHash: string | null;
+    cancelRequestedAt: Date | null;
+    planSnapshot: unknown;
+  };
+  authenticatedPrincipalId: string;
+  evidence: {
+    eventType: string;
+    actorId: string | null;
+    payload: unknown;
+  } | null;
+}
+
+/**
+ * Validate a loaded AgentRun and its persisted approval event for the
+ * evaluation-only path. The caller must fetch these records from the
+ * authoritative database inside its own transaction/consistency boundary.
+ * This function does not authenticate the principal or query the database.
+ */
+export function assertPersistedRyanAIEvaluationApproval(
+  input: PersistedRyanAIEvaluationApproval,
+  expectedManifestDigest: string,
+  now: Date = new Date(),
+): void {
+  if (!input || !input.run || !input.evidence) {
+    throw new Error('Persisted evaluation approval record and evidence are required.');
+  }
+  const { run, evidence } = input;
+  if (typeof input.authenticatedPrincipalId !== 'string' || !input.authenticatedPrincipalId.trim()) {
+    throw new Error('Authenticated RyanAI principal is required.');
+  }
+  if (run.userId !== input.authenticatedPrincipalId) {
+    throw new Error('Evaluation AgentRun owner does not match the authenticated principal.');
+  }
+  if (run.queueType !== 'evaluation') {
+    throw new Error('AgentRun is not assigned to the isolated evaluation queue.');
+  }
+  if (run.status !== 'queued' && run.status !== 'running') {
+    throw new Error('Evaluation AgentRun is not in an executable state.');
+  }
+  if (run.approvalStatus !== 'approved' || !run.approvedBy || !run.approvedAt) {
+    throw new Error('Evaluation AgentRun lacks a persisted human approval.');
+  }
+  if (run.approvedBy !== evidence.actorId || evidence.eventType !== 'approval.approved') {
+    throw new Error('Evaluation approval evidence actor or event does not match the persisted decision.');
+  }
+  if (run.approvedBy === run.userId) {
+    throw new Error('Evaluation approval must be performed by an authorized reviewer distinct from the owner.');
+  }
+  if (!run.planHash || run.approvedPlanHash !== run.planHash) {
+    throw new Error('Evaluation approval is not bound to the current manifest plan hash.');
+  }
+  if (run.cancelRequestedAt !== null) {
+    throw new Error('Evaluation AgentRun has been cancelled or revoked.');
+  }
+  if (typeof expectedManifestDigest !== 'string' || !/^[a-f0-9]{64}$/i.test(expectedManifestDigest)) {
+    throw new Error('Expected evaluation manifest digest is missing or malformed.');
+  }
+  if (!isPlainRecord(evidence.payload)
+    || evidence.payload.manifestDigest !== expectedManifestDigest
+    || evidence.payload.executionMode !== 'offline_benchmark'
+    || evidence.payload.approvalScope !== 'model_evaluation') {
+    throw new Error('Persisted approval evidence does not bind the exact offline evaluation manifest and scope.');
+  }
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new Error('Evaluation approval validation time is invalid.');
+  }
+  const approvedAt = run.approvedAt instanceof Date ? run.approvedAt.getTime() : NaN;
+  if (!Number.isFinite(approvedAt) || approvedAt > now.getTime()) {
+    throw new Error('Evaluation approval timestamp is invalid or in the future.');
+  }
+  const snapshot = validateRyanAIEvaluationManifest(run.planSnapshot, now);
+  if (ryanAIEvaluationManifestDigest(snapshot) !== expectedManifestDigest) {
+    throw new Error('Persisted AgentRun manifest does not match the approval evidence digest.');
+  }
+}
