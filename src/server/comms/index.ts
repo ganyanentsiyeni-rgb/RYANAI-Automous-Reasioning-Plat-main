@@ -18,6 +18,7 @@ import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
 import type { SmsProvider } from './smsProvider.js';
+import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
@@ -42,26 +43,6 @@ function twilioClient() {
   const token = process.env.TWILIO_AUTH_TOKEN?.trim();
   return sid && token ? twilio(sid, token) : null;
 }
-function parseSmsProviderWebhook(
-  provider: SmsProvider,
-  request: FastifyRequest,
-  eventType: string | undefined,
-): ReturnType<SmsProvider['parseWebhook']> {
-  const authorization = typeof request.headers.authorization === 'string'
-    ? request.headers.authorization
-    : typeof request.headers['x-twilio-signature'] === 'string'
-      ? request.headers['x-twilio-signature']
-      : undefined;
-  const headers = Object.fromEntries(
-    Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
-  ) as Record<string, string | undefined>;
-  const webhookRequest = { url: request.url, headers, body: request.body };
-  if (!provider.verifyWebhook(webhookRequest)) {
-    throw new Error(`Invalid ${provider.providerId} webhook authorization.`);
-  }
-  return provider.parseWebhook(eventType, request.body, authorization);
-}
-
 function webhookAuth(urlEnv: string) {
   return async (request: FastifyRequest, reply: FastifyReply) => {
     const token = process.env.TWILIO_AUTH_TOKEN?.trim();
@@ -755,7 +736,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     if (!smsProvider.isConfigured()) return reply.code(503).send({ error: 'Twilio SMS webhook is not configured.' });
     let event;
     try {
-      event = parseSmsProviderWebhook(smsProvider, request, 'message.received');
+      event = parseSmsProviderWebhook(smsProvider, {
+        url: request.url,
+        headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
+        body: request.body,
+      }, 'message.received');
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected Twilio SMS webhook by provider adapter');
       return reply.code(401).send({ error: 'Invalid Twilio SMS webhook.' });
@@ -877,7 +862,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     try {
       event = parseSmsProviderWebhook(
         provider,
-        request,
+        {
+          url: request.url,
+          headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
+          body: request.body,
+        },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
       );
     } catch (error) {
