@@ -232,6 +232,9 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent(write)).toMatchObject({
       decision: 'ALLOW', ruleId: 'GX-AGENT-MEMORY-WRITE-001',
     });
+    expect(evaluateGenXSecurityEvent({ ...write, action: 'UPDATE' })).toMatchObject({
+      decision: 'ALLOW', ruleId: 'GX-AGENT-MEMORY-WRITE-001',
+    });
     expect(evaluateGenXSecurityEvent({ ...write, ownerConfirmed: false }).decision).toBe('REQUIRE_APPROVAL');
     expect(evaluateGenXSecurityEvent({ ...write, approvedAgentRun: false }).decision).toBe('REQUIRE_APPROVAL');
     expect(evaluateGenXSecurityEvent({ ...write, actorType: 'human' }).decision).toBe('REQUIRE_APPROVAL');
