@@ -393,6 +393,19 @@ describe('agent operations routes', () => {
     expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
   });
 
+  it('refuses to revoke a completed AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-completed', userId: 'user-1', status: 'completed', approvalStatus: 'approved',
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-completed/revoke',
+      headers: { 'x-test-user': 'user-1' }, payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
   it('rejects a pending PA delegation for its authenticated owner', async () => {
     paService.rejectPADelegation.mockResolvedValue(true);
     const response = await app.inject({
