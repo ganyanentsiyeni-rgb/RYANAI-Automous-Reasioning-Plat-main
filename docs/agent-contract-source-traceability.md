@@ -56,3 +56,14 @@
 This is a source-traceability review of committed code and documentation at the baseline SHA above. It is not a full static-analysis run, test execution, code-coverage report, database inspection, or runtime audit. No findings here authorize changing production behavior.
 
 The next implementation should be narrow: first add tests around confirmed high-risk gaps, starting with capability enforcement and the distinct AgentRun/StudioTask execution paths. Do not add a new framework or dependency until the existing contracts are reconciled.
+
+
+## Focused worker-boundary follow-up (source audit)
+
+The follow-up inspection of `src/agent/operations.ts` and `src/agent/agentRunExecution.ts` confirms the AgentRun worker revalidates the owner-scoped PA delegation record, approved run/delegation status, delegation ID, and equality between persisted requested capabilities and the run's persisted execution scope before entering capability handlers. It fails closed unless every approved capability has a concrete worker handler. Gen-X decisions and active AgentRun lease checks surround repository inspection, AI Inspector execution, Push Deploy workflow dispatch, and internal-only Comms task creation. Capability evidence and completion receipts are recorded. A Push Deploy receipt means workflow dispatch was accepted, not that provider deployment succeeded.
+
+The concrete worker-handler set is now centralized as `PA_WORKER_IMPLEMENTED_CAPABILITIES` in `src/agent/agentRunExecution.ts` and consumed by the worker. It currently contains `repository.inspect`, `ai-inspector.inspect`, `comms.task.create`, and `deployment.execute`. The other globally allowlisted PA capabilities (`diagnostics.run`, `patch.propose`, `tests.run`, and `evidence.record`) do not have AgentRun worker handlers in this path and therefore fail closed if approved and queued. This is an implementation gap, not evidence those capabilities are implemented.
+
+The Push Deploy adapter is hard-bound to the canonical repository, `deploy-platforms.yml`, and `main`. It verifies the supplied full SHA is still current `main` before dispatch. The workflow then reruns exact-SHA CI/CD, checks required exact-SHA CI/security producers and latest commit statuses, and only after the gate succeeds starts independent Render, Railway, and Vercel jobs. Dispatch acceptance is not deployment success.
+
+Limits: this is static source inspection. It does not prove live workflow configuration, credentials, check results, provider execution, worker liveness, or deployed SHA. No deployment or production change was performed.
