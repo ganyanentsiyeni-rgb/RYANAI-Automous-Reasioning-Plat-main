@@ -211,7 +211,7 @@ describe('persisted RyanAI evaluation approval validation', () => {
     return {
       digest,
       input: {
-        authenticatedPrincipalId: 'owner-1',
+        authenticatedPrincipalId: 'reviewer-1',
         run: {
           id: 'run-1',
           userId: 'owner-1',
@@ -244,12 +244,12 @@ describe('persisted RyanAI evaluation approval validation', () => {
     expect(() => assertPersistedRyanAIEvaluationApproval(input, digest, now)).not.toThrow();
   });
 
-  it('rejects cross-owner access and a missing authenticated principal', async () => {
+  it('rejects an unauthenticated or different reviewer principal', async () => {
     const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
     const { input, digest } = await approvalInput();
     expect(() => assertPersistedRyanAIEvaluationApproval({
-      ...input, authenticatedPrincipalId: 'different-owner',
-    }, digest, now)).toThrow(/owner does not match/);
+      ...input, authenticatedPrincipalId: 'different-reviewer',
+    }, digest, now)).toThrow(/reviewer does not match/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, authenticatedPrincipalId: '',
     }, digest, now)).toThrow(/Authenticated RyanAI principal/);
