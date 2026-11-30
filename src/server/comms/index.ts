@@ -789,8 +789,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           && !Array.isArray(claim.existing.metadata)
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         reply.type('text/xml');
-        if (claim.existing?.status !== 'replying' && typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
-        if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed) {
+        if (typeof previousReply === 'string' && previousReply.length && outboundReplyAllowed && claim.existing?.status !== 'replying') {
           // The original TwiML response may already have sent this reply.
           // Replaying the same <Message> would create a second SMS, so retries
           // acknowledge without issuing another provider send.
@@ -819,14 +818,17 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           }
           const reconciled = await reconcileOutboundCommsDispatchFromReceipts(fastify.prisma, dispatch.id);
           const terminalDelivered = reconciled.state === 'delivered';
-          const accepted = ['accepted', 'delivered', 'reconciled'].includes(reconciled.state)
+          const accepted = reconciled.receiptCount > 0
+            && ['accepted', 'delivered', 'reconciled'].includes(reconciled.state)
             && Boolean(reconciled.providerMessageId);
           const failed = reconciled.state === 'failed';
+          const awaitingEvidence = reconciled.receiptCount === 0 && ['accepted', 'reserved', 'dispatching'].includes(reconciled.state);
           const status = terminalDelivered ? 'replied'
-            : accepted ? 'reply_accepted'
-              : failed ? 'reply_dispatch_failed'
-                : reconciled.state === 'uncertain' ? 'reply_dispatch_unknown'
-                  : 'reply_dispatch_recovery_required';
+            : failed ? 'reply_dispatch_failed'
+              : reconciled.state === 'uncertain' ? 'reply_dispatch_unknown'
+                : awaitingEvidence ? 'reply_dispatch_awaiting_evidence'
+                  : accepted ? 'reply_accepted'
+                    : 'reply_dispatch_recovery_required';
           await fastify.prisma.communicationMessage.update({
             where: { id: claim.existing.messageId },
             data: { status, metadata: {

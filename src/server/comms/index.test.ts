@@ -365,6 +365,77 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: 'accepted receipt', dispatchState: 'accepted', providerMessageId: 'SM-ACCEPTED', receipt: { providerMessageId: 'SM-ACCEPTED', deliveryState: 'accepted', providerStatus: 'queued', occurredAt: new Date(), createdAt: new Date() }, expectedStatus: 'reply_accepted', expectedRecovery: 'accepted' },
+    { name: 'failed receipt', dispatchState: 'accepted', providerMessageId: 'SM-FAILED', receipt: { providerMessageId: 'SM-FAILED', deliveryState: 'failed', providerStatus: 'failed', occurredAt: new Date(), createdAt: new Date() }, expectedStatus: 'reply_dispatch_failed', expectedRecovery: 'failed' },
+    { name: 'uncertain dispatch', dispatchState: 'uncertain', providerMessageId: null, receipt: null, expectedStatus: 'reply_dispatch_unknown', expectedRecovery: 'uncertain' },
+    { name: 'accepted dispatch without a provider receipt', dispatchState: 'accepted', providerMessageId: 'SM-WAITING', receipt: null, expectedStatus: 'reply_dispatch_awaiting_evidence', expectedRecovery: 'accepted' },
+  ])('reconciles $name without sending or rerunning the AgentRun', async (scenario) => {
+    const payload = { MessageSid: `SM-recover-${scenario.expectedRecovery}-${scenario.expectedStatus}`, From: '+15555550123', Body: 'Please check my system' };
+    const existingDispatch = {
+      id: 'dispatch-existing-reply', state: scenario.dispatchState, providerMessageId: scenario.providerMessageId,
+      communicationMessageId: 'outbound-message-existing',
+    };
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-replying-receipt-case', status: 'replying', metadata: { reply: 'stale reply metadata' },
+      agentRunId: 'sms-run-existing', body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    prismaMock.outboundCommsDispatch.findUnique
+      .mockResolvedValueOnce(existingDispatch)
+      .mockResolvedValueOnce(existingDispatch);
+    prismaMock.commsDeliveryReceipt.findMany.mockResolvedValueOnce(scenario.receipt ? [scenario.receipt] : []);
+
+    const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/xml');
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sms-replying-receipt-case' },
+      data: expect.objectContaining({ status: scenario.expectedStatus, metadata: expect.objectContaining({
+        replyRecovery: expect.objectContaining({ state: scenario.expectedRecovery, receiptCount: scenario.receipt ? 1 : 0 }),
+      }) }),
+    }));
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(twilioSend).not.toHaveBeenCalled();
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
+  it('handles concurrent webhook replays from the same delivered receipt without duplicate sends', async () => {
+    const payload = { MessageSid: 'SM-recover-concurrent-1', From: '+15555550123', Body: 'Please check my system' };
+    const existingInbound = {
+      id: 'sms-replying-concurrent', status: 'replying', metadata: { reply: 'stale reply metadata' },
+      agentRunId: 'sms-run-existing', body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    };
+    const existingDispatch = {
+      id: 'dispatch-concurrent-reply', state: 'accepted', providerMessageId: 'SM-OUTBOUND-CONCURRENT',
+      communicationMessageId: 'outbound-message-concurrent',
+    };
+    prismaMock.communicationMessage.create.mockRejectedValue({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValue(existingInbound);
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue(existingDispatch);
+    prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([{
+      providerMessageId: 'SM-OUTBOUND-CONCURRENT', deliveryState: 'delivered', providerStatus: 'delivered',
+      occurredAt: new Date('2026-11-30T10:00:00.000Z'), createdAt: new Date('2026-11-30T10:00:01.000Z'),
+    }]);
+
+    const responses = await Promise.all([
+      send('/api/webhooks/twilio/sms', smsUrl, payload),
+      send('/api/webhooks/twilio/sms', smsUrl, payload),
+    ]);
+
+    expect(responses.map((response) => response.statusCode)).toEqual([200, 200]);
+    expect(responses.every((response) => response.body === '<?xml version="1.0" encoding="UTF-8"?><Response/>')).toBe(true);
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(twilioSend).not.toHaveBeenCalled();
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
   it('acknowledges a replying SMS with no dispatch without rerunning the AgentRun or creating a dispatch', async () => {
     const payload = { MessageSid: 'SM-recover-no-dispatch', From: '+15555550123', Body: 'Please check my system' };
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
