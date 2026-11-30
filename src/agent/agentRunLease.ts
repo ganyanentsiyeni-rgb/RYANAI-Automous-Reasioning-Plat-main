@@ -12,6 +12,7 @@ export function agentRunLeaseFilter(lease: AgentRunLease, now = new Date()) {
     workerId: lease.workerId,
     attempts: lease.attempts,
     leaseExpiresAt: { gt: now },
+    approvalStatus: 'approved' as const,
   };
 }
 
