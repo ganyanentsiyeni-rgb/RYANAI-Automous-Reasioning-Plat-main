@@ -6,6 +6,7 @@ import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledge
 import { normalizeOfflineTaskBatch } from '../../agent/offlineTaskSync.js';
 import { createPADelegation, listPADelegations, getPADelegation, approvePADelegation, rejectPADelegation } from '../../agent/paDelegationService.js';
 import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from '../../agent/paJarvisHandshake.js';
+import { PA_WORKER_IMPLEMENTED_CAPABILITIES } from '../../agent/agentRunExecution.js';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { enqueueCommsAssistRun } from '../comms/agentRuns.js';
@@ -25,6 +26,11 @@ const PA_CAPABILITY_POLICY: Record<PADelegationCapability, { toolName: string; a
   'comms.task.create': { toolName: 'comms_internal_task_create', action: 'CREATE', target: 'internal-comms-task' },
   'deployment.execute': { toolName: 'github_workflow_dispatch', action: 'CREATE', target: 'push-deploy:main' },
 };
+
+function unsupportedAgentRunCapabilities(capabilities: readonly PADelegationCapability[]): PADelegationCapability[] {
+  const implemented = new Set<PADelegationCapability>(PA_WORKER_IMPLEMENTED_CAPABILITIES);
+  return capabilities.filter((capability) => !implemented.has(capability));
+}
 
 function policyEnvironment(): 'development' | 'staging' | 'production' {
   return process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
@@ -59,6 +65,11 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const user = request.authUser;
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.body.objective.trim().length < 5) return reply.code(400).send({ error: 'Delegation objective must contain at least five non-whitespace characters.' });
+    const unsupportedCapabilities = unsupportedAgentRunCapabilities(request.body.capabilities);
+    if (unsupportedCapabilities.length > 0) return reply.code(400).send({
+      error: 'Requested capabilities are not implemented by the RyanAI AgentRun worker.',
+      unsupportedCapabilities,
+    });
     if (request.body.capabilities.includes('deployment.execute') && !request.body.capabilities.includes('comms.task.create')) {
       return reply.code(400).send({ error: 'Deployment requests must include comms.task.create so Comms can report the release result.' });
     }
@@ -132,6 +143,11 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const rawCapabilities = Array.isArray(delegation.requestedCapabilities) ? delegation.requestedCapabilities : [];
     const capabilities = rawCapabilities.filter((item): item is PADelegationCapability => typeof item === 'string' && PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability));
     if (capabilities.length === 0 || capabilities.length !== rawCapabilities.length) return reply.code(400).send({ error: 'PA delegation has no valid capability scope.' });
+    const unsupportedCapabilities = unsupportedAgentRunCapabilities(capabilities);
+    if (unsupportedCapabilities.length > 0) return reply.code(409).send({
+      error: 'This PA delegation cannot be approved because its requested capabilities are not implemented by the RyanAI AgentRun worker.',
+      unsupportedCapabilities,
+    });
     const reasoningPolicy = evaluateGenXSecurityEvent({
       agentId: 'ryanai-pa', principal: user.id, toolName: 'api_reasoning_request',
       action: 'NETWORK', target: 'configured-approved-provider', environment: policyEnvironment(), actorType: 'human',
