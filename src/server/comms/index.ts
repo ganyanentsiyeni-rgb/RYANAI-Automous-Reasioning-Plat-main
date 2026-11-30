@@ -822,8 +822,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           const failed = reconciled.state === 'failed';
           const status = terminalDelivered ? 'replied'
             : accepted ? 'reply_accepted'
-              : failed || reconciled.state === 'uncertain' ? 'reply_dispatch_unknown'
-                : 'reply_dispatch_recovery_required';
+              : failed ? 'reply_dispatch_failed'
+                : reconciled.state === 'uncertain' ? 'reply_dispatch_unknown'
+                  : 'reply_dispatch_recovery_required';
           await fastify.prisma.communicationMessage.update({
             where: { id: claim.existing.messageId },
             data: { status, metadata: {
