@@ -195,7 +195,6 @@ describe('outbound Comms dispatch', () => {
       data: expect.objectContaining({ state: 'uncertain' }),
     }));
   });
-});
 
   it('reconciles an undelivered provider receipt as a failed dispatch', async () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
@@ -223,6 +222,7 @@ describe('outbound Comms dispatch', () => {
       data: expect.objectContaining({ state: 'failed' }),
     }));
   });
+});
 
 describe('append-only Comms delivery receipts', () => {
   it('deduplicates the same authenticated provider callback without updating the prior receipt', async () => {
