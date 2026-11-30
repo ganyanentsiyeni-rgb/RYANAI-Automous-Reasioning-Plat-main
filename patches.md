@@ -1515,3 +1515,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - An accepted dispatch with no provider receipt remains `reply_dispatch_awaiting_evidence`; failed and uncertain states remain explicit and are never resent.
 - Added regression coverage for accepted, failed, delivered, uncertain, missing-dispatch, no-receipt, and concurrent webhook replay paths. Recovery returns empty TwiML and asserts zero additional sends and no AgentRun re-enqueue/wait.
 - Recovery is read/reconcile-only: it does not create an outbound message or dispatch, call `TwilioSmsProvider.send()`, generate a new reply, or mutate AgentRun execution status.
+
+
+## 2026-11-30 — OrcaCyber Zero 1.5 security candidate governance proposal
+
+- Added `specialist.orcacyber_zero_1_5` to the RIIP model registry as an evaluation-only defensive security analysis candidate, scoped to code review, vulnerability triage, and secure-design review.
+- Bound evaluation to offline sanitized public or synthetic fixtures. The candidate has no authority, network access, or tool execution; secrets, credentials, private customer data, and production source are excluded absent separate approval.
+- Documented the required promotion evidence: exact model revision, provider identity/licence/privacy review, held-out security benchmark, false-positive and missed-finding analysis, latency/failure measurements, ZAR cost analysis, rollback evidence, and human approval.
+- This is governance/documentation metadata only. No OrcaRouter adapter, endpoint, credential, environment variable, live provider call, runtime routing, security scan, exploitation, code remediation, merge, or deployment was added or performed.
+- Validation status: not executed in this environment. Exact-head CI/security checks must be observed before any merge consideration; this proposal remains a draft review item.
