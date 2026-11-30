@@ -750,8 +750,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
   });
 
-  fastify.post('/api/webhooks/twilio/sms', { preHandler: webhookAuth('TWILIO_SMS_WEBHOOK_URL') }, async (request, reply) => {
+  fastify.post('/api/webhooks/twilio/sms', async (request, reply) => {
     const smsProvider = new TwilioSmsProvider();
+    if (!smsProvider.isConfigured()) return reply.code(503).send({ error: 'Twilio SMS webhook is not configured.' });
     let event;
     try {
       event = parseSmsProviderWebhook(smsProvider, request, 'message.received');
