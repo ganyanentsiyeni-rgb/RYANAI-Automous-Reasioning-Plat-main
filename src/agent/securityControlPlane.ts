@@ -333,8 +333,8 @@ export function assertPersistedRyanAIEvaluationApproval(
   if (typeof input.authenticatedPrincipalId !== 'string' || !input.authenticatedPrincipalId.trim()) {
     throw new Error('Authenticated RyanAI principal is required.');
   }
-  if (run.userId !== input.authenticatedPrincipalId) {
-    throw new Error('Evaluation AgentRun owner does not match the authenticated principal.');
+  if (run.approvedBy !== input.authenticatedPrincipalId) {
+    throw new Error('Persisted evaluation reviewer does not match the authenticated principal.');
   }
   if (run.queueType !== 'evaluation') {
     throw new Error('AgentRun is not assigned to the isolated evaluation queue.');
