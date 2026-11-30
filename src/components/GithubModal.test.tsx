@@ -44,6 +44,7 @@ async function click(button: Element | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.mockReset();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -79,7 +80,7 @@ describe('GitHub App integration modal', () => {
     api.mockResolvedValueOnce(response({ status: 'not_configured', connected: false }));
 
     await mount();
-    await vi.waitFor(() => expect(container.textContent).toContain('Configuration unavailable'));
+    await vi.waitFor(() => expect(container.textContent).toContain('Server configuration incomplete'));
     expect(container.textContent).toContain('saved local connection still exists');
     const disconnect = Array.from(container.querySelectorAll('button'))
       .find(button => button.textContent?.includes('Disconnect GitHub'));

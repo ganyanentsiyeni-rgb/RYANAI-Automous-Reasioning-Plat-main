@@ -428,7 +428,7 @@ describe('Plugin integrations centre', () => {
     await vi.waitFor(() => expect(container.textContent).toContain('GitHub temporarily unavailable.'));
     expect(container.textContent).toContain('@synthetic-owner');
     expect(container.textContent).toContain('Verified repository: ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main');
-    expect(container.textContent).toContain('unverified');
+    expect(container.textContent).toContain('Connected · repository access verified');
   });
 
 });
