@@ -6,6 +6,8 @@
  * intersection for delegated work. It never grants authority.
  */
 
+import { createHash } from 'node:crypto';
+
 export type ContextTrust =
   | 'system'
   | 'server_verified'
@@ -96,5 +98,16 @@ export function assertNoAuthorityMarker(content: string): void {
   const authorityMarker = /\\[(?:AUTHORITY|SYSTEM|GEN-X-APPROVAL|EXECUTION-AUTHORITY)\\]/i;
   if (authorityMarker.test(content)) {
     throw new Error('Untrusted context contains a reserved authority marker.');
+  }
+}
+
+/** Detect objective drift against the immutable approval-time SHA-256 digest. */
+export function assertObjectiveIntegrity(objective: string, approvedObjectiveHash: string | null | undefined): void {
+  if (typeof approvedObjectiveHash !== 'string' || !/^[a-f0-9]{64}$/i.test(approvedObjectiveHash)) {
+    throw new Error('Approved objective integrity hash is missing or malformed.');
+  }
+  const actual = createHash('sha256').update(objective, 'utf8').digest('hex');
+  if (actual !== approvedObjectiveHash.toLowerCase()) {
+    throw new Error('Agent objective drift detected: objective no longer matches approval-time integrity hash.');
   }
 }
