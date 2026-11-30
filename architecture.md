@@ -380,3 +380,7 @@ The only committed migration under `prisma/audiobook/migrations/20261105093000_i
 ## 2026-11-29 — MongoDB Atlas runtime integration proposal
 
 PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds the official Node driver, optional connection initialization from `database.yml`, bounded ping-only health/readiness reporting, and graceful shutdown. The npm lockfile was generated on a GitHub-hosted runner and committed; the temporary lockfile helper was removed. TruffleHog passed on the merged SHA. At the current audit checkpoint, the overall Actions run remains incomplete and four Vercel commit-status contexts are failed due to deployment rate limiting. MongoDB remains optional and cannot gate core API readiness. No MongoDB collection/document writes, migrations, dual writes, or data movement are included. Application-level connectivity remains unverified until a separately authorized deployment is completed and the API runtime's ping is observed.
+
+### Approval-bound goal integrity and drift detection
+
+At worker claim, before execution evidence is recorded or reasoning begins, the worker recomputes SHA-256 over the persisted AgentRun objective and compares it with the immutable approval-time `plan_hash`. Missing, malformed, or mismatched hashes fail closed. This prevents an approved run's objective from silently changing between approval and execution. The guard is implemented by `assertObjectiveIntegrity` and enforced at the worker boundary in `src/agent/operations.ts`; no new database columns or migration are required.
