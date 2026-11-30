@@ -1543,3 +1543,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Added regression assertions for newline serialization and marker false positives.
 - This is a narrow source/test correction only. It does not implement invocation authorization, persist approvals, grant capabilities, alter runtime routing, or authorize model/provider calls.
 - Exact-head CI/security validation is pending. No merge, deployment, production operation, database migration, or credential change is included.
+
+
+## 2026-11-30 — Comms AgentRun objective integrity
+
+- Persist the SHA-256 objective integrity hash when creating inbound communication, owner-authenticated Comms-assist, and approved PA-to-Comms child AgentRuns, matching the worker's existing `assertObjectiveIntegrity` requirement.
+- Normalize Comms task objective serialization to actual newline separators so persisted objectives and deterministic replay comparisons use the same representation.
+- Record the verified owner and approval timestamp for owner-authenticated inbound reasoning runs; outbound communication remains separately gated and is not authorized by this reasoning approval.
+- Add focused hash assertions to the Comms-assist and PA child-task tests. No schema migration, provider invocation, outbound dispatch, production operation, merge, or deployment.
+- Exact-SHA CI/security verification is required; no test pass is claimed until the workflows complete.
