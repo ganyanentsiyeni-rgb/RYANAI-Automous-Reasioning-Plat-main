@@ -210,6 +210,10 @@ export class HttpSmsProvider {
     return latestHeartbeat;
   }
 
+  static resetHeartbeatForTests(): void {
+    latestHeartbeat = null;
+  }
+
   static gatewayHealthSnapshot(now = Date.now()): {
     state: 'online' | 'offline' | 'stale' | 'unknown';
     heartbeat: HttpSmsGatewayHeartbeat | null;
