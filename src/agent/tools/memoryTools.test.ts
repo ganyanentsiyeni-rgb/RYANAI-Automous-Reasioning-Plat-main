@@ -52,14 +52,15 @@ describe('memory tools', () => {
       { key: 'language', value: 'TypeScript', category: 'preference' },
       approvedMemoryWrite,
     );
-    expect(memoryEntry.agentRun.findFirst).toHaveBeenCalledWith({
-      where: {
+    expect(memoryEntry.tx.agentRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
         id: '123e4567-e89b-42d3-a456-426614174000', userId: 'user-1',
         approvalStatus: 'approved', status: 'running', workerId: { not: null },
         leaseExpiresAt: { gt: expect.any(Date) },
-      },
-      select: { id: true },
-    });
+      }),
+      select: { id: true, workerId: true },
+    }));
+    expect(memoryEntry.tx.$queryRaw).toHaveBeenCalled();
     expect(memoryEntry.tx.memoryEntry.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { userId_key: { userId: 'user-1', key: 'language' } },
       create: { userId: 'user-1', key: 'language', value: 'TypeScript', category: 'preference' },
@@ -71,6 +72,14 @@ describe('memory tools', () => {
         payload: expect.objectContaining({ schema: 'ryanai-memory-provenance/v1', ownerId: 'user-1', contentTrust: 'model_output_untrusted_until_owner_confirmed' }),
       }),
     }));
+  });
+
+  it('does not report a memory write as successful when provenance append fails', async () => {
+    memoryEntry.tx.agentRunEvidence.create.mockRejectedValueOnce(new Error('evidence append failed'));
+    await expect(rememberFactTool.invoke(
+      { key: 'language', value: 'TypeScript', category: 'preference' }, approvedMemoryWrite,
+    )).rejects.toThrow('evidence append failed');
+    expect(memoryEntry.tx.memoryEntry.upsert).toHaveBeenCalled();
   });
 
   it('searches only the memory of the signed-in user', async () => {
