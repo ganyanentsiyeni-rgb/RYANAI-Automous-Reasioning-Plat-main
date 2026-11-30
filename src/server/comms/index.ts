@@ -911,7 +911,37 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
 
       if (!claim.claimed) {
+        // A replayed inbound webhook must never issue a second provider request.
+        // If the original AgentRun already completed, recover its governed
+        // outbound dispatch and return its persisted outcome instead.
         if (claim.existing?.agentRunId) {
+          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
+          if (resumed.completed && outboundReplyAllowed) {
+            const existingReply = await fastify.prisma.outboundCommsDispatch.findFirst({
+              where: {
+                agentRunId: claim.existing.agentRunId,
+                provider: 'httpsms',
+                channel: 'sms',
+              },
+              orderBy: { createdAt: 'desc' },
+              select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
+            });
+            if (existingReply) {
+              const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(existingReply.state)
+                && Boolean(existingReply.providerMessageId);
+              return {
+                received: true,
+                duplicate: true,
+                replied: alreadyAccepted,
+                providerMessageId: existingReply.providerMessageId,
+                dispatchState: existingReply.state,
+              };
+            }
+          }
+        }
+        return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };
+      }
+
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
           if (resumed.completed && outboundReplyAllowed) {
             const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
