@@ -2395,3 +2395,26 @@ The shared PA Agent and Darkside Copilot delegation panel cancels in-flight hist
 ### httpSMS gateway health
 
 RyanAI's optional httpSMS SMS provider now consumes authenticated Android gateway heartbeat events. The Comms health endpoint distinguishes `online`, `offline`, `stale`, and `unknown` gateway state, while SMS delivery remains governed by the existing dispatch/receipt path. This is provider-health evidence only; it does not claim SMS delivery and does not authorize deployment or external communication by itself.
+
+
+### Provider-neutral SMS contract
+
+The optional httpSMS adapter implements the shared SMS provider contract for outbound sends, authenticated webhook parsing, normalized delivery states, and provider/gateway health evidence. API reachability and Android gateway heartbeat state remain separate signals.
+
+
+The SMS channel now selects a provider-neutral adapter: Twilio remains the default, while `RYANAI_SMS_PROVIDER=httpsms` selects httpSMS. Both adapters expose the same send, webhook, delivery-state, and health contract; provider-specific authentication remains inside each adapter.
+
+
+Twilio inbound SMS parsing and Twilio SMS delivery-status normalization now pass through the shared `SmsProvider` boundary. The existing governed dispatch/receipt pipeline remains responsible for durable correlation, idempotency, and state advancement.
+
+
+SMS webhook authentication is centralized through the selected `SmsProvider` adapter. Twilio validates its signature against the exact configured public callback URL and enforces the configured Account SID; httpSMS validates its signed, time-bounded Bearer JWT. The provider-specific route paths remain separate for provider compatibility, but share the same verification/parsing orchestration.
+
+
+The shared SMS webhook boundary is implemented in `src/server/comms/smsWebhookBoundary.ts`; it dispatches verification and parsing to the selected provider adapter while preserving Twilio form payloads and httpSMS CloudEvents. Contract tests cover valid provider-native signatures and cross-provider credential rejection.
+
+
+Inbound SMS reply finalization uses a conditional `processing` → `replying` claim so concurrent provider webhook deliveries have a single reply winner. Once a reply is persisted as `replied`, later Twilio webhook retries return an empty TwiML response instead of emitting another `<Message>`. An interrupted `replying` state is deliberately fenced for reconciliation; it is not automatically resent because the original provider outcome may be ambiguous.
+
+
+Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCommsDispatch` before provider submission. The provider acceptance ID is persisted against that dispatch and communication record, allowing the existing signed Twilio status callback to append delivery receipts. Ambiguous send outcomes are fenced as `uncertain` and are not automatically resent. Outbound Twilio SMS uses the dedicated `TWILIO_STATUS_WEBHOOK_URL`; the inbound webhook URL is never reused as a delivery callback.

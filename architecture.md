@@ -377,3 +377,36 @@ The shared PA Agent/Darkside Copilot delegation panel aborts its active history 
 ### httpSMS gateway health evidence
 
 The httpSMS Comms adapter distinguishes HTTP/API availability from Android gateway availability. Authenticated httpSMS heartbeat events are parsed as provider-health evidence, while SMS delivery events continue through `OutboundCommsDispatch` and append-only `CommsDeliveryReceipt`. An online heartbeat is considered fresh for one hour; after that the gateway is reported as stale until another heartbeat arrives. Heartbeat evidence does not mutate AgentRun status and does not substitute for provider-confirmed SMS delivery.
+
+
+### Provider-neutral SMS adapters
+
+SMS providers implement a shared contract covering send results, authenticated webhook parsing, normalized delivery states, and health evidence. The httpSMS implementation reports API reachability separately from Android gateway heartbeat state so Comms cannot infer gateway availability from API availability alone.
+
+
+### SMS provider boundary
+
+`SmsProvider` is the provider-neutral boundary for SMS. Twilio and httpSMS implement outbound sending, webhook verification/parsing, delivery-state normalization, and health reporting behind that interface. Provider-specific protocol/authentication details remain outside the Comms orchestration layer.
+
+
+### Twilio inbound/delivery boundary
+
+Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to `TwilioSmsProvider`. The durable Comms layer remains responsible for owner authorization, AgentRun processing, outbound dispatch correlation, append-only delivery receipts, and monotonic dispatch state.
+
+
+### SMS webhook trust boundary
+
+Both SMS webhook routes use one Comms-level verification/parsing helper and the selected provider's `verifyWebhook`/`parseWebhook` implementation. Twilio signature validation uses the exact configured callback URL and checks Account SID; httpSMS validates HS256 Bearer JWT signatures and temporal claims. Provider-specific callback URLs remain distinct. WhatsApp and voice webhook authorization are intentionally unchanged.
+
+
+The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selects the provider-native credential header, verifies the full request through `SmsProvider.verifyWebhook`, then delegates native payload parsing. Tests cover both valid payload formats and cross-provider signature rejection. Existing dispatch/receipt tests cover duplicate callback idempotency and monotonic delivery-state transitions.
+
+
+### Inbound SMS reply idempotency
+
+Inbound SMS claims are deduplicated by provider message ID and linked to one durable AgentRun. Reply finalization is separately fenced by an atomic conditional update from `processing` to `replying`; only the winner can persist the reply and return TwiML containing a `<Message>`. Replays of a `replied` message return empty TwiML, preventing a second provider send. If finalization is interrupted after the claim, `replying` remains an uncertain state and must be reconciled rather than automatically resent.
+
+
+### Durable Twilio inbound SMS replies
+
+After the inbound AgentRun completes, RyanAI claims reply finalization, reserves a provider-neutral outbound communication and governed `OutboundCommsDispatch`, then submits the SMS through `TwilioSmsProvider`. Provider acceptance is correlated by its message SID; the existing signed status callback appends immutable delivery receipts and advances dispatch state. Ambiguous provider outcomes become `uncertain`; recovery never blindly resends. A post-acceptance history-write failure must not downgrade the already accepted dispatch. `TWILIO_STATUS_WEBHOOK_URL` is the dedicated outbound status callback URL, distinct from `TWILIO_SMS_WEBHOOK_URL`.

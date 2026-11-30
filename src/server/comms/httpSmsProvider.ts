@@ -1,4 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent, SmsWebhookRequest } from './smsProvider.js';
+
+export type HttpSmsDeliveryState = SmsDeliveryState;
+
+export type HttpSmsSendInput = SmsSendInput;
+export type HttpSmsSendResult = SmsSendResult;
+export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
 export type HttpSmsDeliveryState =
   | 'accepted'
@@ -46,6 +53,8 @@ let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
  * This module deliberately contains no Prisma or AgentRun logic. The Comms
  * layer owns authorization, dispatch persistence, and delivery receipts.
  */
+export class HttpSmsProvider implements SmsProvider {
+  readonly providerId = 'httpsms';
 export class HttpSmsProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string;
@@ -116,6 +125,8 @@ export class HttpSmsProvider {
     };
   }
 
+  verifyWebhook(request: SmsWebhookRequest): boolean {
+    const header = request.headers.authorization;
   verifyWebhookAuthorization(header: string | undefined): boolean {
     if (!this.webhookSigningKey || !header) return false;
     const match = header.match(/^Bearer\s+(.+)$/i);
@@ -156,6 +167,7 @@ export class HttpSmsProvider {
     payload: unknown,
     authorization: string | undefined,
   ): HttpSmsWebhookEvent {
+    if (!this.verifyWebhook({ url: '', headers: { authorization }, body: payload })) {
     if (!this.verifyWebhookAuthorization(authorization)) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
@@ -210,6 +222,10 @@ export class HttpSmsProvider {
     return latestHeartbeat;
   }
 
+  static resetHeartbeatForTests(): void {
+    latestHeartbeat = null;
+  }
+
   static gatewayHealthSnapshot(now = Date.now()): {
     state: 'online' | 'offline' | 'stale' | 'unknown';
     heartbeat: HttpSmsGatewayHeartbeat | null;
@@ -225,6 +241,38 @@ export class HttpSmsProvider {
       return { state: 'online', heartbeat: latestHeartbeat, freshnessMs };
     }
     return { state: 'stale', heartbeat: latestHeartbeat, freshnessMs };
+  }
+
+  normalizeDeliveryState(event: HttpSmsWebhookEvent): HttpSmsDeliveryState | null {
+    return HttpSmsProvider.mapDeliveryState(event.type);
+  }
+
+  normalizeProviderStatus(event: HttpSmsWebhookEvent): string {
+    return HttpSmsProvider.providerStatus(event.type, event.data);
+  }
+
+  async healthCheck(): Promise<SmsProviderHealth> {
+    const checkedAt = new Date().toISOString();
+    const gateway = HttpSmsProvider.gatewayHealthSnapshot();
+    if (!this.apiKey) {
+      return { configured: false, apiReachable: false, gatewayState: gateway.state, checkedAt, safeNote: 'httpSMS API key is not configured.' };
+    }
+    try {
+      const response = await fetch(`${this.baseUrl}/v1/messages`, {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'x-api-key': this.apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      return {
+        configured: true,
+        apiReachable: response.ok,
+        gatewayState: gateway.state,
+        checkedAt,
+        safeNote: response.ok ? 'httpSMS API probe succeeded.' : `httpSMS API probe returned HTTP ${response.status}.`,
+      };
+    } catch {
+      return { configured: true, apiReachable: false, gatewayState: gateway.state, checkedAt, safeNote: 'httpSMS API probe failed before an HTTP response.' };
+    }
   }
 
   static mapDeliveryState(eventType: string): HttpSmsDeliveryState | null {

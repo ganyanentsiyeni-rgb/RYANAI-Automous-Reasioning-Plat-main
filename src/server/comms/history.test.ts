@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
-import { claimInboundCommunication, recordCommunication, beginOutboundCommunication, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError } from './history.js';
+import { claimInboundCommunication, claimInboundCommunicationReply, recordCommunication, beginOutboundCommunication, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError } from './history.js';
 
 function prismaMock(create: ReturnType<typeof vi.fn>, findUnique = vi.fn()) {
   return {
@@ -358,5 +358,22 @@ describe('recordCommunication idempotent reply history', () => {
       update: expect.not.objectContaining({ body: expect.anything() }),
     }));
     expect(messageUpsert.mock.calls[1][0].update).not.toHaveProperty('body');
+  });
+});
+
+describe('claimInboundCommunicationReply', () => {
+  it('allows exactly one conditional winner to finalize an inbound reply', async () => {
+    const updateMany = vi.fn()
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 0 });
+    const prisma = { communicationMessage: { updateMany } } as unknown as PrismaClient;
+
+    await expect(claimInboundCommunicationReply(prisma, 'inbound-1')).resolves.toBe(true);
+    await expect(claimInboundCommunicationReply(prisma, 'inbound-1')).resolves.toBe(false);
+    expect(updateMany).toHaveBeenNthCalledWith(1, {
+      where: { id: 'inbound-1', direction: 'inbound', status: 'processing' },
+      data: { status: 'replying' },
+    });
+    expect(updateMany).toHaveBeenCalledTimes(2);
   });
 });

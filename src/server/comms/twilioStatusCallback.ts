@@ -6,6 +6,7 @@ import type { CommsDeliveryState, RyanAIEvent } from '../selfPatch/ryanAIEventCo
 import { ryanAIPaEventBridge } from '../selfPatch/ryanAIPaEventBridge.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { advanceOutboundCommsDispatchFromReceipt } from './outboundDispatch.js';
+import { TwilioSmsProvider } from './twilioSmsProvider.js';
 
 type TwilioStatusBody = Record<string, string | undefined>;
 
@@ -96,7 +97,18 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
     if (!['whatsapp', 'sms', 'voice'].includes(channel)) {
       return reply.code(400).send({ accepted: false, state: 'unsupported_channel' });
     }
-    const deliveryState = mapTwilioDeliveryState(channel, providerStatus);
+    let deliveryState = mapTwilioDeliveryState(channel, providerStatus);
+    if (channel === 'sms') {
+      const smsProvider = new TwilioSmsProvider();
+      const normalized = smsProvider.normalizeDeliveryState({
+        id: providerMessageId,
+        type: 'message.status',
+        data: body,
+      });
+      if (normalized === 'delivered') deliveryState = 'delivered';
+      else if (normalized === 'failed' || normalized === 'undelivered') deliveryState = 'failed';
+      else if (normalized === 'sent' || normalized === 'accepted') deliveryState = 'accepted_by_provider';
+    }
     const metadata = {
       accountSid: body.AccountSid ?? null,
       errorCode: body.ErrorCode ?? null,

@@ -14,6 +14,11 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+    outboundCommsDispatch: {
+      create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
+      findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     communicationMessage: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -29,6 +34,26 @@ vi.mock('./agentRuns.js', () => ({
   enqueueCommsAssistRun,
 }));
 vi.mock('../../agent/operations.js', () => ({ waitForAutonomousTask }));
+
+vi.mock('./twilioSmsProvider.js', () => ({
+  TwilioSmsProvider: class {
+    readonly providerId = 'twilio';
+    isConfigured() { return true; }
+    verifyWebhook(request: { headers: Record<string, string | undefined> }) {
+      return request.headers['x-twilio-signature'] !== 'invalid-signature';
+    }
+    parseWebhook(_type: string, payload: Record<string, string>, _authorization?: string) {
+      return { id: payload.MessageSid, type: 'message.received', data: payload };
+    }
+    async send() {
+      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
+    }
+    normalizeDeliveryState() { return 'accepted'; }
+    normalizeProviderStatus() { return 'queued'; }
+    async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
+  },
+}));
+
 
 const apps: FastifyInstance[] = [];
 const token = 'synthetic-voice-auth-token';
@@ -84,6 +109,9 @@ beforeEach(() => {
   vi.stubEnv('RYANAI_OWNER_TITLE', 'Sir G');
   vi.stubEnv('RYANAI_OWNER_LANGUAGE', 've-ZA');
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
+  prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
+  prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
+  prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
   enqueueInboundCommunicationRun.mockResolvedValue({ runId: 'voice-run-1', status: 'queued', replayed: false, notified: true });
   waitForInboundCommunicationRun.mockResolvedValue({ completed: true, answer: 'RyanAI says hello & welcome' });
   enqueueCommsAssistRun.mockResolvedValue({ runId: 'assist-run-1', status: 'queued' });
@@ -122,11 +150,38 @@ describe('Twilio inbound SMS retry handling', () => {
     const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
 
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('Already processed.');
+    expect(response.body).toContain('<Response/>');
+    expect(response.body).not.toContain('<Message>');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
-    // A replay returns the stored reply and must not write a second outbound row.
+    // A replay must not emit a second TwiML Message or write a second outbound row.
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-duplicate-1' },
+    }));
+  });
+
+
+  it('does not emit a second SMS when a concurrent replay loses the reply-finalization claim', async () => {
+    const payload = { MessageSid: 'SM-reply-race-1', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-existing-reply-race',
+      status: 'processing',
+      metadata: null,
+      agentRunId: 'sms-run-existing',
+      body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    // The other concurrent webhook already owns the processing -> replying transition.
+    prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'This answer is already being finalized.' });
+
+    const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ retryable: true });
+    expect(response.body).toContain('already being finalized');
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'sms-reply:SM-reply-race-1' },
     }));
   });
 
@@ -184,6 +239,34 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(response.json()).toMatchObject({ retryable: true });
     expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('sms-run-existing', '11111111-1111-4111-8111-111111111111');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
+
+  it('keeps an interrupted reply finalization fenced instead of sending again', async () => {
+    const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(first.statusCode).toBe(503);
+
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-finalization-uncertain',
+      status: 'replying',
+      metadata: null,
+      agentRunId: 'sms-run-existing',
+      body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
+
+    const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(retry.statusCode).toBe(503);
+    expect(retry.json()).toMatchObject({ retryable: true });
+    expect(retry.body).toContain('already being finalized');
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
+    }));
   });
 
   it('returns retryable 503 when durable SMS AgentRun enqueue fails', async () => {

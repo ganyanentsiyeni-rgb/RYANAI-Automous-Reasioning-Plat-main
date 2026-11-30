@@ -1390,3 +1390,36 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 - Heartbeat evidence remains separate from SMS delivery receipts and never marks a message failed.
 - The Comms health endpoint reports gateway state as `online`, `offline`, `stale`, or `unknown`; an online heartbeat older than one hour is treated as stale.
 - Heartbeat evidence is currently process-local; no database migration was introduced for this provider adapter.
+
+
+## Provider-neutral SMS contract
+
+Added a shared SMS provider contract and made the httpSMS adapter conform to it. The contract normalizes send results, webhook events, delivery states, provider status, and health evidence while preserving provider-specific authentication and gateway semantics inside the adapter.
+
+
+## SMS provider-neutralization
+
+Added the Twilio SMS adapter and routed outbound SMS through the shared `SmsProvider` contract. Added `/api/comms/sms/health` for owner-only normalized provider health. Twilio remains the default provider; httpSMS remains explicit opt-in via `RYANAI_SMS_PROVIDER=httpsms`.
+
+
+## Twilio SMS adapter completion
+
+Routed signed inbound Twilio SMS parsing through `TwilioSmsProvider` and delegated Twilio SMS delivery-status normalization to the same provider adapter. WhatsApp/voice status handling remains on the existing channel-aware callback path because those channels are still Twilio-specific.
+
+
+## SMS webhook boundary consolidation
+
+Centralized SMS webhook verification/parsing orchestration for Twilio and httpSMS. Removed the separate Twilio SMS route pre-handler in favor of the adapter contract, moved Twilio Account SID binding into the adapter, and retained the exact configured public callback URL for signature validation. WhatsApp and voice paths were not changed.
+
+
+Extracted SMS webhook verification/parsing into `smsWebhookBoundary.ts`, corrected stale httpSMS tests that referenced a nonexistent authorization method, and added shared-boundary tests for signed httpSMS CloudEvents, signed Twilio form callbacks, and cross-provider credential rejection. Existing dispatch tests exercise duplicate receipt replay and monotonic delivery transitions.
+
+
+## Inbound SMS reply single-winner finalization
+
+Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the conditional `processing` → `replying` transition. Cached replies now replay as empty TwiML rather than another `<Message>`. Added tests for reply-claim contention and interrupted finalization, preserving the no-blind-resend rule. A `replying` message after an interrupted write requires reconciliation; it is not automatically retried.
+
+
+## Durable Twilio inbound SMS reply dispatch
+
+Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.
