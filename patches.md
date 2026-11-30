@@ -1457,6 +1457,12 @@ Agent-originated Memory Vault upserts now run in one database transaction with t
 The remaining Comms parser failure was caused by a duplicated `/api/comms/httpsms/health` route opener that left the first handler unclosed. The handler now has one owner-authenticated route boundary and returns the existing gateway heartbeat snapshot. The security control-plane test also reuses its top-level `node:crypto` import instead of a lint-forbidden `require()` call. Exact-SHA CI must verify both repairs; no merge or deployment is authorized by this change.
 
 
+## 2026-11-30 — CI TypeScript follow-up
+
+- Corrected the reserved authority-marker regular expression character class in `src/agent/securityControlPlane.ts`.
+- Changed the httpSMS heartbeat validator call to its static class method in `src/server/comms/httpSmsProvider.ts`.
+- Added validation and extraction of the parsed CloudEvent `data` payload before the inbound/delivery handler reads it in `src/server/comms/index.ts`.
+- These changes address TypeScript diagnostics observed on PR #1183 head `fef620fa92cf7fad27dceaae95ebb23cb2f5f5fa`. They are submitted for CI verification; no test pass is claimed here.
 ## 2026-11-30 — Follow-up exact-SHA TypeScript build repairs
 
 - The ephemeral PostgreSQL migration dry-run successfully reset the disposable Supabase stack, applied the committed Prisma migration chain, confirmed no Prisma-owned public-schema drift, and verified rollback of the AgentRun lease inverse DDL. Its later server build exposed four TypeScript issues: an incorrectly escaped authority-marker regex, an instance call to a static httpSMS heartbeat guard, and missing local binding of parsed CloudEvent data in the httpSMS route (reported at multiple use sites).
