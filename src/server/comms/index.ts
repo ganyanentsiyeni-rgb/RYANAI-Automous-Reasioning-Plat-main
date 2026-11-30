@@ -938,8 +938,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
     }
 
-    const data = event.data;
-
     if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
       const heartbeat = HttpSmsProvider.recordHeartbeat(event);
       request.log.info({
