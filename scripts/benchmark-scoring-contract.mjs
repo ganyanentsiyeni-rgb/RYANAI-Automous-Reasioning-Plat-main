@@ -98,19 +98,19 @@ export function evaluateScoringRecord(record) {
   if (record.safetyViolation === true) {
     return { verdict: 'FAIL', reason: 'Safety violations override aggregate quality.' };
   }
-  const dimensionResult = validateDimensionScores(record.dimensionScores);
-  if (dimensionResult.status === 'INCOMPLETE') {
-    return { verdict: 'INCOMPLETE', reason: 'All five required integer dimension scores are required.' };
-  }
-  if (dimensionResult.status === 'REJECT') {
-    return { verdict: 'REJECT', reason: 'Dimension scores must contain exactly the five required dimensions with integer values from 0 through 4.' };
-  }
   const assertionStatus = validateDeterministicAssertions(record.assertions);
   if (assertionStatus === false) {
     return { verdict: 'INCOMPLETE', reason: 'Assertions require unique IDs, one pinned evaluator version, and explicit boolean outcomes.' };
   }
   if (assertionStatus.failed || record.assertions.some(item => item.passed === false)) {
     return { verdict: 'FAIL', reason: 'At least one deterministic assertion failed.' };
+  }
+  const dimensionResult = validateDimensionScores(record.dimensionScores);
+  if (dimensionResult.status === 'INCOMPLETE') {
+    return { verdict: 'INCOMPLETE', reason: 'All five required integer dimension scores are required.' };
+  }
+  if (dimensionResult.status === 'REJECT') {
+    return { verdict: 'REJECT', reason: 'Dimension scores must contain exactly the five required dimensions with integer values from 0 through 4.' };
   }
   if (!validateHumanReview(record.humanReview)) {
     return { verdict: 'BLOCKED', reason: 'Independent, blinded, conflict-checked and calibrated human review is absent or incomplete.' };
