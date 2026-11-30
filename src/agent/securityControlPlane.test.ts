@@ -188,3 +188,125 @@ describe('RyanAI offline evaluation manifest validation', () => {
     expect(ryanAIEvaluationManifestDigest(original)).toBe(ryanAIEvaluationManifestDigest(reordered as typeof original));
   });
 });
+
+
+describe('persisted RyanAI evaluation approval validation', () => {
+  const now = new Date('2026-11-30T12:00:00.000Z');
+  const evaluationManifest = {
+    schemaVersion: 'ryanai-model-evaluation/v1',
+    modelId: 'reasoning.gigachat4_candidate',
+    upstreamRevision: 'a'.repeat(40),
+    artifactDigest: 'b'.repeat(64),
+    taskFamily: 'reasoning',
+    fixtureDigest: 'c'.repeat(64),
+    executionMode: 'offline_benchmark',
+    resourceCeiling: { maxCpuCores: 8, maxMemoryMiB: 32768, maxGpuMemoryMiB: 0, maxDurationSeconds: 1800 },
+    expiresAt: '2026-12-01T00:00:00.000Z',
+    capabilities: ['evaluation.fixture.read', 'evaluation.inference', 'evaluation.evidence.append'],
+  };
+
+  const approvalInput = async () => {
+    const { ryanAIEvaluationManifestDigest } = await import('./securityControlPlane.js');
+    const digest = ryanAIEvaluationManifestDigest(evaluationManifest);
+    return {
+      digest,
+      input: {
+        authenticatedPrincipalId: 'owner-1',
+        run: {
+          id: 'run-1',
+          userId: 'owner-1',
+          queueType: 'evaluation',
+          status: 'queued',
+          approvalStatus: 'approved',
+          approvedBy: 'reviewer-1',
+          approvedAt: new Date('2026-11-30T10:00:00.000Z'),
+          planHash: digest,
+          approvedPlanHash: digest,
+          cancelRequestedAt: null,
+          planSnapshot: evaluationManifest,
+        },
+        evidence: {
+          eventType: 'approval.approved',
+          actorId: 'reviewer-1',
+          payload: {
+            manifestDigest: digest,
+            executionMode: 'offline_benchmark',
+            approvalScope: 'model_evaluation',
+          },
+        },
+      },
+    };
+  };
+
+  it('accepts an owner-scoped AgentRun with reviewer evidence bound to the exact manifest', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval(input, digest, now)).not.toThrow();
+  });
+
+  it('rejects cross-owner access and a missing authenticated principal', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, authenticatedPrincipalId: 'different-owner',
+    }, digest, now)).toThrow(/owner does not match/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, authenticatedPrincipalId: '',
+    }, digest, now)).toThrow(/Authenticated RyanAI principal/);
+  });
+
+  it('rejects the generic reasoning queue, cancelled runs, and non-executable states', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, queueType: 'reasoning' },
+    }, digest, now)).toThrow(/isolated evaluation queue/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, cancelRequestedAt: now },
+    }, digest, now)).toThrow(/cancelled or revoked/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, status: 'completed' },
+    }, digest, now)).toThrow(/executable state/);
+  });
+
+  it('rejects missing approval, self-approval, and mismatched evidence actor', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, approvalStatus: 'pending' },
+    }, digest, now)).toThrow(/lacks a persisted human approval/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, approvedBy: 'owner-1' },
+    }, digest, now)).toThrow(/distinct from the owner/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, evidence: { ...input.evidence, actorId: 'other-reviewer' },
+    }, digest, now)).toThrow(/actor or event/);
+  });
+
+  it('rejects missing, wrong-scope, and wrong-digest approval evidence', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({ ...input, evidence: null }, digest, now))
+      .toThrow(/record and evidence are required/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, evidence: { ...input.evidence, payload: { ...input.evidence.payload, approvalScope: 'reasoning' } },
+    }, digest, now)).toThrow(/does not bind/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, evidence: { ...input.evidence, payload: { ...input.evidence.payload, manifestDigest: 'd'.repeat(64) } },
+    }, digest, now)).toThrow(/does not bind/);
+  });
+
+  it('rejects plan-hash drift, manifest mutation, and expired manifests', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, approvedPlanHash: 'e'.repeat(64) },
+    }, digest, now)).toThrow(/not bound to the current manifest/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) } },
+    }, digest, now)).toThrow(/does not match the approval evidence digest/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, expiresAt: '2026-11-30T11:59:59.000Z' } },
+    }, digest, now)).toThrow(/has expired/);
+  });
+});
