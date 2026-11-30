@@ -67,6 +67,17 @@ export class TwilioSmsProvider implements SmsProvider {
     return twilio.validateRequest(this.authToken, signature, this.webhookUrl, body);
   }
 
+  verifyStatusWebhook(request: SmsWebhookRequest): boolean {
+    if (!this.authToken || !this.statusCallbackUrl) return false;
+    const signature = request.headers['x-twilio-signature'];
+    if (typeof signature !== 'string') return false;
+    const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
+      ? request.body as Record<string, string>
+      : {};
+    if (this.accountSid && body.AccountSid !== this.accountSid) return false;
+    return twilio.validateRequest(this.authToken, signature, this.statusCallbackUrl, body);
+  }
+
   parseWebhook(
     eventType: string | undefined,
     payload: unknown,
