@@ -275,7 +275,7 @@ A second deterministic helper now validates the minimum persisted AgentRun appro
 
 The associated unit tests cover cross-owner access, missing principal/evidence, wrong queue, cancellation, invalid state, missing/self approval, evidence actor/scope/digest mismatch, plan-hash drift, manifest mutation, and expiry.
 
-**Important remaining integration gap:** the existing authenticated approval route currently lists and approves only `queueType: 'reasoning'` AgentRuns and appends a generic `approval.approved` payload without an evaluation manifest digest or evaluation scope. This new helper therefore cannot yet pass against a real evaluation AgentRun created through that route. The helper also does not authenticate the principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. A future route/evaluator must do those operations in the authoritative server/database boundary and re-read the run and evidence immediately before inference. No existing route or worker was changed in this step.
+**Historical integration gap (subsequently addressed by the isolated admission implementation below):** this pure helper by itself does not authenticate a principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. Those responsibilities now belong to the administrator-only evaluation approval route and transactional service documented below. The immediate pre-inference evaluator boundary remains unimplemented and mandatory before any provider connection.
 
 
 ### Isolated evaluation approval admission — implementation status
