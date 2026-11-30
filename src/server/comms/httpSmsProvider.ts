@@ -7,6 +7,33 @@ export type HttpSmsSendInput = SmsSendInput;
 export type HttpSmsSendResult = SmsSendResult;
 export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
+export type HttpSmsDeliveryState =
+  | 'accepted'
+  | 'sent'
+  | 'delivered'
+  | 'failed'
+  | 'undelivered';
+
+export interface HttpSmsSendInput {
+  from: string;
+  to: string;
+  body: string;
+  requestId?: string;
+}
+
+export interface HttpSmsSendResult {
+  providerMessageId: string;
+  providerStatus: string;
+  deliveryState: HttpSmsDeliveryState;
+}
+
+export interface HttpSmsWebhookEvent {
+  id: string;
+  type: string;
+  time?: string;
+  data: Record<string, unknown>;
+}
+
 export interface HttpSmsGatewayHeartbeat {
   state: 'online' | 'offline';
   phoneId?: string;
@@ -28,6 +55,7 @@ let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
  */
 export class HttpSmsProvider implements SmsProvider {
   readonly providerId = 'httpsms';
+export class HttpSmsProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly webhookSigningKey: string;
@@ -99,6 +127,7 @@ export class HttpSmsProvider implements SmsProvider {
 
   verifyWebhook(request: SmsWebhookRequest): boolean {
     const header = request.headers.authorization;
+  verifyWebhookAuthorization(header: string | undefined): boolean {
     if (!this.webhookSigningKey || !header) return false;
     const match = header.match(/^Bearer\s+(.+)$/i);
     if (!match) return false;
@@ -139,6 +168,7 @@ export class HttpSmsProvider implements SmsProvider {
     authorization: string | undefined,
   ): HttpSmsWebhookEvent {
     if (!this.verifyWebhook({ url: '', headers: { authorization }, body: payload })) {
+    if (!this.verifyWebhookAuthorization(authorization)) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
     if (!eventType || (!eventType.startsWith('message.') && !this.isHeartbeatEvent(eventType))) {

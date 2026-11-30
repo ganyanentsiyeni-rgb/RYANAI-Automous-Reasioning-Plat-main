@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 
@@ -26,6 +27,8 @@ describe('HttpSmsProvider', () => {
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
     expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${token}` }, body: {} })).toBe(true);
     expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${token.slice(0, -1)}x` }, body: {} })).toBe(false);
+    expect(provider.verifyWebhookAuthorization(`Bearer ${token}`)).toBe(true);
+    expect(provider.verifyWebhookAuthorization(`Bearer ${token.slice(0, -1)}x`)).toBe(false);
   });
 
   it('rejects expired and not-yet-valid webhook tokens', () => {
@@ -40,6 +43,8 @@ describe('HttpSmsProvider', () => {
     const now = Math.floor(Date.now() / 1000);
     expect(provider.verifyWebhook({ url: '', headers: { authorization: sign({ nbf: now - 10, exp: now - 1 }) }, body: {} })).toBe(false);
     expect(provider.verifyWebhook({ url: '', headers: { authorization: sign({ nbf: now + 30, exp: now + 300 }) }, body: {} })).toBe(false);
+    expect(provider.verifyWebhookAuthorization(sign({ nbf: now - 10, exp: now - 1 }))).toBe(false);
+    expect(provider.verifyWebhookAuthorization(sign({ nbf: now + 30, exp: now + 300 }))).toBe(false);
   });
 
   it('rejects a token without required temporal claims', () => {
@@ -49,6 +54,7 @@ describe('HttpSmsProvider', () => {
     const signature = createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url');
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
     expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${header}.${payload}.${signature}` }, body: {} })).toBe(false);
+    expect(provider.verifyWebhookAuthorization(`Bearer ${header}.${payload}.${signature}`)).toBe(false);
   });
 
 
@@ -124,6 +130,7 @@ describe('HttpSmsProvider', () => {
       body: 'test message',
       requestId: 'dispatch-123',
     })).rejects.toThrow('provider message ID');
+    vi.unstubAllGlobals();
   });
 
   it('sends an E.164 message with the governed request ID', async () => {

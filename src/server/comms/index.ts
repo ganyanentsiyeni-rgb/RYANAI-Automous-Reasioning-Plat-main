@@ -393,6 +393,12 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
     } else if (!client) {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
+    const client = twilioClient();
+    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
+    } else if (!httpSms?.isConfigured()) {
+      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
@@ -518,6 +524,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
         }
         const sent = await smsAdapter!.send({
+      if (channel === 'sms' && smsProvider === 'httpsms') {
+        if (attachmentUrls.length) {
+          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
+        }
+        const sent = await httpSms!.send({
           from,
           to: target,
           body: deliveryBody,
@@ -529,6 +540,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp') {
+        return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+      }
+      if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({
           from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
           to: channel === 'whatsapp' ? `whatsapp:${target}` : target,
@@ -932,6 +946,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           body: request.body,
         },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
+      event = provider.parseWebhook(
+        typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
+        request.body,
+        typeof request.headers.authorization === 'string' ? request.headers.authorization : undefined,
       );
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected httpSMS webhook');
@@ -1139,6 +1157,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/comms/httpsms/health', async (request, reply) => {
     if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
+  fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
     const configured = new HttpSmsProvider().isConfigured();
     const snapshot = HttpSmsProvider.gatewayHealthSnapshot();
     const heartbeat = snapshot.heartbeat;
