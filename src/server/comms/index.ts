@@ -16,6 +16,8 @@ import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction,
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
+import { TwilioSmsProvider } from './twilioSmsProvider.js';
+import type { SmsProvider } from './smsProvider.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
@@ -381,12 +383,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     if (!target || ((!messageBody) && !(channel === 'whatsapp' && approvedTemplateSid)) || messageBody.length > MAX_MESSAGE_LENGTH) return reply.code(400).send({ success: false, error: 'channel, recipient and a message of at most 4,000 characters are required.' });
     if (!E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient must be a valid E.164 phone number.' });
     const smsProvider = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
-    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
+    const smsAdapter: SmsProvider | null = channel === 'sms'
+      ? smsProvider === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider()
+      : null;
+    const httpSms = smsAdapter instanceof HttpSmsProvider ? smsAdapter : null;
     const client = twilioClient();
-    if (channel !== 'sms' || smsProvider !== 'httpsms') {
-      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
-    } else if (!httpSms?.isConfigured()) {
-      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
+    if (channel === 'sms') {
+      if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
+    } else if (!client) {
+      return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
@@ -507,11 +512,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
-      if (channel === 'sms' && smsProvider === 'httpsms') {
-        if (attachmentUrls.length) {
+      if (channel === 'sms') {
+        if (attachmentUrls.length && smsProvider === 'httpsms') {
           return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
         }
-        const sent = await httpSms!.send({
+        const sent = await smsAdapter!.send({
           from,
           to: target,
           body: deliveryBody,
@@ -520,9 +525,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
         await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
         await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
-        return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
-      if (channel === 'whatsapp' || channel === 'sms') {
+      if (channel === 'whatsapp') {
         const sent = await client!.messages.create({
           from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
           to: channel === 'whatsapp' ? `whatsapp:${target}` : target,
