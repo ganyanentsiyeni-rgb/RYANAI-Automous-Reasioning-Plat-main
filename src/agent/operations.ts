@@ -100,6 +100,13 @@ async function invokeWithRecovery(
       throw new Error(brain + ' brain credential is not configured');
     }
     return await invokeWithCancellationRetry(async () => {
+    if (run) {
+      await assertAgentRunLeaseActive(
+        { id: run.id, workerId: run.worker_id, attempts: run.attempts },
+        async (where) => Boolean(await prisma.agentRun.findFirst({ where, select: { id: true } })),
+        cancellationSignal,
+      );
+    }
     if (run) await updateRunHandoffs(run, brain, 'running');
     const started = Date.now();
     const timeoutSignal = AbortSignal.timeout(20_000);
