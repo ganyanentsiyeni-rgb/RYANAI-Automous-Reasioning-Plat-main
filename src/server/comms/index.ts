@@ -393,12 +393,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
     } else if (!client) {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
-    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
-    const client = twilioClient();
-    if (channel !== 'sms' || smsProvider !== 'httpsms') {
-      if (!client) return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
-    } else if (!httpSms?.isConfigured()) {
-      return reply.code(503).send({ success: false, error: 'httpSMS is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
@@ -936,19 +930,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           url: request.url,
           headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
           body: request.body,
+      event = parseSmsProviderWebhook(
+        provider,
+        {
+          url: request.url,
+          headers: Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value])) as Record<string, string | undefined>,
+          body: request.body,
         },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-      event = provider.parseWebhook(
-        typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-        request.body,
-        typeof request.headers.authorization === 'string' ? request.headers.authorization : undefined,
       );
-    } catch (error) {
-      request.log.warn({ err: error }, 'Rejected httpSMS webhook');
-      return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
-    }
-
-    const data = event.data;
 
     if (HttpSmsProvider.isHeartbeatEvent(event.type)) {
       const heartbeat = HttpSmsProvider.recordHeartbeat(event);
@@ -1053,21 +1043,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
 
           const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
-          if (resumed.completed && outboundReplyAllowed) {
-            const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
-            const replyKey = `httpsms-reply:${inboundMessageId}`;
-            const sent = await provider.send({ from: ownerPhone, to: contact, body: answer.slice(0, 1600), requestId: replyKey });
-            await recordCommunication(fastify.prisma, {
-              channel: 'sms', externalAddress: contact, direction: 'outbound', body: answer,
-              providerMessageId: sent.providerMessageId, status: 'response_generated',
-              metadata: { inReplyTo: inboundMessageId, provider: 'httpsms' }, ownerUserId,
-            });
-            return { received: true, duplicate: true, replied: true };
-          }
-        }
-        return { received: true, duplicate: true, status: claim.existing?.status ?? 'unknown' };
-      }
-
       if (!claim.messageId) throw new Error('httpSMS inbound claim did not return a persisted message ID.');
       const queued = await enqueueInboundCommunicationRun({
         messageId: claim.messageId,
