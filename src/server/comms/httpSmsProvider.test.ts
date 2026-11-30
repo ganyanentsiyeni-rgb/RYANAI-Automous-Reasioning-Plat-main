@@ -48,6 +48,46 @@ describe('HttpSmsProvider', () => {
   });
 
 
+  it('recognizes and records httpSMS gateway heartbeat events', () => {
+    const now = new Date().toISOString();
+    const event = {
+      id: 'heartbeat-event-1',
+      type: 'phone.heartbeat.online',
+      time: now,
+      data: {
+        phone_id: 'phone-1',
+        monitor_id: 'monitor-1',
+        owner: '+27821234567',
+        last_heartbeat_timestamp: now,
+      },
+    };
+    expect(HttpSmsProvider.isHeartbeatEvent(event.type)).toBe(true);
+    expect(HttpSmsProvider.recordHeartbeat(event)).toMatchObject({
+      state: 'online',
+      phoneId: 'phone-1',
+      monitorId: 'monitor-1',
+      owner: '+27821234567',
+      lastHeartbeatAt: now,
+      eventId: 'heartbeat-event-1',
+    });
+    expect(HttpSmsProvider.latestHeartbeat()).toMatchObject({ state: 'online', phoneId: 'phone-1' });
+    expect(HttpSmsProvider.isHeartbeatEvent('message.phone.received')).toBe(false);
+  });
+
+  it('records gateway offline heartbeat events without treating them as message failures', () => {
+    const event = {
+      id: 'heartbeat-event-2',
+      type: 'phone.heartbeat.offline',
+      data: { phone_id: 'phone-1', monitor_id: 'monitor-1' },
+    };
+    expect(HttpSmsProvider.recordHeartbeat(event)).toMatchObject({
+      state: 'offline',
+      phoneId: 'phone-1',
+      monitorId: 'monitor-1',
+    });
+    expect(HttpSmsProvider.mapDeliveryState(event.type)).toBeNull();
+  });
+
   it('requires a provider message ID before accepting an outbound send', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(
       JSON.stringify({ data: { status: 'PENDING' } }),
