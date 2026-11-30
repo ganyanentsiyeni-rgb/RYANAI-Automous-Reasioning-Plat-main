@@ -1418,3 +1418,8 @@ Extracted SMS webhook verification/parsing into `smsWebhookBoundary.ts`, correct
 ## Inbound SMS reply single-winner finalization
 
 Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the conditional `processing` → `replying` transition. Cached replies now replay as empty TwiML rather than another `<Message>`. Added tests for reply-claim contention and interrupted finalization, preserving the no-blind-resend rule. A `replying` message after an interrupted write requires reconciliation; it is not automatically retried.
+
+
+## Durable Twilio inbound SMS reply dispatch
+
+Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.
