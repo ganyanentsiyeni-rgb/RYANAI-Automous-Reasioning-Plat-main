@@ -12,7 +12,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: single-owner-release-gate-${{ github.event.pull_request.number || github.event.review.pull_request_url }}
+  group: single-owner-release-gate-${{ github.event.pull_request.number || github.event.review.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -24,11 +24,23 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            const pull = context.payload.pull_request;
-            if (!pull) {
-              core.setFailed('Pull request payload is missing; refusing to pass the human-review gate.');
+            // pull_request events expose payload.pull_request. Review events
+            // expose payload.review.pull_request. Resolve the number, then
+            // fetch the live PR so the decision always uses its current head.
+            const pullNumber =
+              context.payload.pull_request?.number ??
+              context.payload.review?.pull_request?.number;
+
+            if (!pullNumber) {
+              core.setFailed('Pull request number is missing from the event payload; refusing to pass the human-review gate.');
               return;
             }
+
+            const { data: pull } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pullNumber
+            });
 
             if (pull.draft) {
               core.setFailed('Draft PRs cannot satisfy the human-review gate.');
@@ -42,15 +54,21 @@ jobs:
               return;
             }
 
-            const { data: reviews } = await github.rest.pulls.listReviews({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: pull.number,
-              per_page: 100
-            });
+            // Paginate to avoid silently ignoring older/newer reviews when
+            // a PR has more than 100 review submissions.
+            const reviews = await github.paginate(
+              github.rest.pulls.listReviews,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                pull_number: pullNumber,
+                per_page: 100
+              }
+            );
 
             // Only each reviewer's latest submitted review counts. A later
-            // COMMENTED or CHANGES_REQUESTED review supersedes an approval.
+            // COMMENTED, CHANGES_REQUESTED, or DISMISSED review supersedes
+            // that reviewer's earlier approval.
             const latestByReviewer = new Map();
             for (const review of reviews) {
               const login = review.user?.login?.toLowerCase();
@@ -74,4 +92,4 @@ jobs:
               return;
             }
 
-            core.info(`Independent human approval verified for PR #${pull.number} at ${head}: ${qualifying.map(([login]) => login).join(', ')}`);
+            core.info(`Independent human approval verified for PR #${pullNumber} at ${head}: ${qualifying.map(([login]) => login).join(', ')}`);
