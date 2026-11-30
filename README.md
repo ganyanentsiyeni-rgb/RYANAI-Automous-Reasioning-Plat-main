@@ -1899,6 +1899,7 @@ This index links the repository's main engineering, architecture, security, prod
 - [Benchmark operational readiness](docs/architecture/BENCHMARK-OPERATIONAL-READINESS.md)
 - [Benchmark executable checks](docs/architecture/BENCHMARK-GATE-EXECUTABLE-CHECKS.md)
 - [Offline benchmark harness proposal](docs/architecture/OFFLINE-BENCHMARK-HARNESS-IMPLEMENTATION-PROPOSAL.md)
+- [Benchmark statistical inference contract](docs/architecture/BENCHMARK-STATISTICAL-INFERENCE.md)
 - [Model-independent multimodal security](docs/architecture/MODEL_INDEPENDENT_MULTIMODAL_SECURITY.md)
 - [Ghostunnel mTLS foundation](docs/architecture/GHOSTUNNEL-MTLS-FOUNDATION.md)
 - [OpenTelemetry agent observability design](docs/architecture/RYANAI-OPENTELEMETRY-AGENT-OBSERVABILITY-DESIGN.md)

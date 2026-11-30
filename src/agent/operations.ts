@@ -16,7 +16,7 @@ import { publishAgentTaskNotification } from './queueNotifications.js';
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
-import { assertPAExecutionHandlersAvailable, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
 import { enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
 import { dispatchConnectedGitHubPushDeploy } from '../server/routes/githubIntegration.js';
@@ -350,7 +350,7 @@ async function processAgentRun(
       }
       await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities } });
       // Every approved capability must have a concrete worker-boundary handler.
-      assertPAExecutionHandlersAvailable(paScope, ['repository.inspect', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute']);
+      assertPAExecutionHandlersAvailable(paScope, PA_WORKER_IMPLEMENTED_CAPABILITIES);
       if (paScope.capabilities.includes('repository.inspect')) {
         const inspectionPolicy = evaluateGenXSecurityEvent({
           agentId: 'ryanai-pa',
