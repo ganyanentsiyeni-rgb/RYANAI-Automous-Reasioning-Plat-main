@@ -122,11 +122,38 @@ describe('Twilio inbound SMS retry handling', () => {
     const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
 
     expect(response.statusCode).toBe(200);
-    expect(response.body).toContain('Already processed.');
+    expect(response.body).toContain('<Response/>');
+    expect(response.body).not.toContain('<Message>');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
-    // A replay returns the stored reply and must not write a second outbound row.
+    // A replay must not emit a second TwiML Message or write a second outbound row.
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-duplicate-1' },
+    }));
+  });
+
+
+  it('does not emit a second SMS when a concurrent replay loses the reply-finalization claim', async () => {
+    const payload = { MessageSid: 'SM-reply-race-1', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-existing-reply-race',
+      status: 'processing',
+      metadata: null,
+      agentRunId: 'sms-run-existing',
+      body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    // The other concurrent webhook already owns the processing -> replying transition.
+    prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'This answer is already being finalized.' });
+
+    const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({ retryable: true });
+    expect(response.body).toContain('already being finalized');
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'sms-reply:SM-reply-race-1' },
     }));
   });
 
