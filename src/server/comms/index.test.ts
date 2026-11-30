@@ -14,6 +14,11 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+    outboundCommsDispatch: {
+      create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
+      findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     communicationMessage: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -104,6 +109,9 @@ beforeEach(() => {
   vi.stubEnv('RYANAI_OWNER_TITLE', 'Sir G');
   vi.stubEnv('RYANAI_OWNER_LANGUAGE', 've-ZA');
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
+  prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
+  prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
+  prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
   enqueueInboundCommunicationRun.mockResolvedValue({ runId: 'voice-run-1', status: 'queued', replayed: false, notified: true });
   waitForInboundCommunicationRun.mockResolvedValue({ completed: true, answer: 'RyanAI says hello & welcome' });
   enqueueCommsAssistRun.mockResolvedValue({ runId: 'assist-run-1', status: 'queued' });
