@@ -4,11 +4,12 @@ import twilio from 'twilio';
 import { commsPlugin } from './index.js';
 import { installAuthentication } from '../routes/auth.js';
 
-const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun, waitForAutonomousTask, prismaMock } = vi.hoisted(() => ({
+const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun, waitForAutonomousTask, twilioSend, prismaMock } = vi.hoisted(() => ({
   enqueueInboundCommunicationRun: vi.fn(),
   waitForInboundCommunicationRun: vi.fn(),
   enqueueCommsAssistRun: vi.fn(),
   waitForAutonomousTask: vi.fn(),
+  twilioSend: vi.fn(),
   prismaMock: {
     agentRun: { findFirst: vi.fn().mockResolvedValue(null) },
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -46,9 +47,7 @@ vi.mock('./twilioSmsProvider.js', () => ({
     parseWebhook(_type: string, payload: Record<string, string>, _authorization?: string) {
       return { id: payload.MessageSid, type: 'message.received', data: payload };
     }
-    async send() {
-      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
-    }
+    send(...args: unknown[]) { return twilioSend(...args); }
     normalizeDeliveryState() { return 'accepted'; }
     normalizeProviderStatus() { return 'queued'; }
     async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
@@ -118,6 +117,7 @@ beforeEach(() => {
   waitForInboundCommunicationRun.mockResolvedValue({ completed: true, answer: 'RyanAI says hello & welcome' });
   enqueueCommsAssistRun.mockResolvedValue({ runId: 'assist-run-1', status: 'queued' });
   waitForAutonomousTask.mockResolvedValue({ result: 'RyanAI says hello & welcome' });
+  twilioSend.mockResolvedValue({ providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' });
 });
 
 afterEach(async () => {
@@ -311,6 +311,7 @@ describe('Twilio inbound SMS retry handling', () => {
       }) }),
     }));
     expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(twilioSend).not.toHaveBeenCalled();
     expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1); // inbound idempotency claim only
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
@@ -338,6 +339,7 @@ describe('Twilio inbound SMS retry handling', () => {
       }) }),
     }));
     expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+    expect(twilioSend).not.toHaveBeenCalled();
     expect(prismaMock.commsDeliveryReceipt.findMany).not.toHaveBeenCalled();
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
