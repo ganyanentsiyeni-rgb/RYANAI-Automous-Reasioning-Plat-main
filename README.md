@@ -2418,3 +2418,6 @@ Inbound SMS reply finalization uses a conditional `processing` → `replying` cl
 
 
 Inbound Twilio SMS replies now reserve an outbound communication and `OutboundCommsDispatch` before provider submission. The provider acceptance ID is persisted against that dispatch and communication record, allowing the existing signed Twilio status callback to append delivery receipts. Ambiguous send outcomes are fenced as `uncertain` and are not automatically resent. Outbound Twilio SMS uses the dedicated `TWILIO_STATUS_WEBHOOK_URL`; the inbound webhook URL is never reused as a delivery callback.
+
+
+Twilio inbound SMS recovery now inspects the existing `OutboundCommsDispatch` on webhook replay. Confirmed accepted/delivered/reconciled provider evidence repairs an interrupted inbound `replying` record without sending again. Uncertain or failed dispatches are marked for reconciliation; reserved, in-flight, or missing dispatches are acknowledged as unresolved and never trigger a second provider request. A signed `/api/webhooks/twilio/status` callback validates against `TWILIO_STATUS_WEBHOOK_URL`, appends idempotent delivery receipts, and advances dispatch state. If a callback arrives before provider SID persistence, the endpoint returns a retryable response.
