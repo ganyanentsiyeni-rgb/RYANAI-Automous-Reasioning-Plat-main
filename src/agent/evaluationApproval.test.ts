@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ryanAIEvaluationManifestDigest } from './securityControlPlane.js';
-import { approveRyanAIEvaluationRun } from './evaluationApproval.js';
+import { approveRyanAIEvaluationRun, revalidateRyanAIEvaluationBeforeInference } from './evaluationApproval.js';
+import { sha256 } from './engineeringEvidence.js';
+import type { Prisma } from '@prisma/client';
 
 const manifest = {
   schemaVersion: 'ryanai-model-evaluation/v1',
@@ -109,5 +111,103 @@ describe('RyanAI isolated evaluation approval transaction', () => {
     expect(result).toEqual({ approved: false, reason: 'evidence_chain_invalid' });
     expect(tx.agentRun.updateMany).not.toHaveBeenCalled();
     expect(tx.agentRunEvidence.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('RyanAI evaluation pre-inference authorization revalidation', () => {
+  const now = new Date('2026-11-30T12:00:00.000Z');
+  const approvalManifest = {
+    ...manifest,
+    expiresAt: '2026-12-01T00:00:00.000Z',
+  };
+  const approvalDigest = ryanAIEvaluationManifestDigest(approvalManifest);
+
+  function invocationFixture(overrides: Record<string, unknown> = {}) {
+    const payload = {
+      approvalScope: 'model_evaluation',
+      executionMode: 'offline_benchmark',
+      manifestDigest: approvalDigest,
+    };
+    const hash = sha256([
+      'evaluation-run-1', '1', 'approval.approved', 'reviewer-1', '', JSON.stringify(payload),
+    ].join('\\n'));
+    const evidence = [{
+      id: 'evidence-1', runId: 'evaluation-run-1', sequence: 1,
+      eventType: 'approval.approved', actorId: 'reviewer-1', payload,
+      previousHash: null, hash, createdAt: new Date('2026-11-30T10:00:00.000Z'),
+    }];
+    const run = {
+      ...{
+        id: 'evaluation-run-1', userId: 'owner-1', queueType: 'evaluation',
+        status: 'running', approvalStatus: 'approved', approvedBy: 'reviewer-1',
+        approvedAt: new Date('2026-11-30T10:00:00.000Z'),
+        planHash: approvalDigest, approvedPlanHash: approvalDigest,
+        cancelRequestedAt: null, planSnapshot: approvalManifest,
+      },
+      ...overrides,
+      evidence,
+    };
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValue([]),
+      agentRun: { findUnique: vi.fn().mockResolvedValue(run) },
+    } as unknown as Prisma.TransactionClient;
+    return { tx, run, evidence };
+  }
+
+  it('locks and reloads the AgentRun, verifies the full chain, and returns the exact approved manifest', async () => {
+    const { tx } = invocationFixture();
+    const result = await revalidateRyanAIEvaluationBeforeInference(tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: approvalDigest, now,
+    });
+    expect(result).toMatchObject({
+      runId: 'evaluation-run-1', manifestDigest: approvalDigest,
+      manifest: { executionMode: 'offline_benchmark', modelId: 'reasoning.candidate' },
+    });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed on cancellation, principal mismatch, and evidence tampering', async () => {
+    const cancelled = invocationFixture({ cancelRequestedAt: now });
+    await expect(revalidateRyanAIEvaluationBeforeInference(cancelled.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/cancelled or revoked/);
+
+    const wrongPrincipal = invocationFixture();
+    await expect(revalidateRyanAIEvaluationBeforeInference(wrongPrincipal.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'other-reviewer',
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/reviewer does not match/);
+
+    const tampered = invocationFixture();
+    tampered.evidence[0].hash = 'f'.repeat(64);
+    await expect(revalidateRyanAIEvaluationBeforeInference(tampered.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/evidence chain is invalid/);
+  });
+
+  it('rejects duplicate approval events, manifest drift, and expiry', async () => {
+    const duplicate = invocationFixture();
+    const second = { ...duplicate.evidence[0], id: 'evidence-2', sequence: 2 };
+    duplicate.run.evidence.push(second);
+    await expect(revalidateRyanAIEvaluationBeforeInference(duplicate.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/exactly one approval event/);
+
+    const drift = invocationFixture({ planSnapshot: { ...approvalManifest, fixtureDigest: 'd'.repeat(64) } });
+    await expect(revalidateRyanAIEvaluationBeforeInference(drift.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/manifest|digest/i);
+
+    const expiredManifest = { ...approvalManifest, expiresAt: '2026-11-30T11:59:59.000Z' };
+    const expired = invocationFixture({ planSnapshot: expiredManifest });
+    await expect(revalidateRyanAIEvaluationBeforeInference(expired.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      expectedManifestDigest: ryanAIEvaluationManifestDigest(expiredManifest), now,
+    })).rejects.toThrow(/expired/);
   });
 });
