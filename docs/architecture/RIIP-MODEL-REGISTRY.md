@@ -21,3 +21,14 @@ Keep the orchestrator and PostgreSQL/pgvector persistence independent of provide
 ## Scope of this baseline
 
 This registry and its validator establish policy and onboarding discipline. They do not yet add runtime model routing, provider credentials, model downloads, a model-serving deployment, or automatic promotion.
+
+
+## OrcaCyber Zero 1.5 — proposal-only candidate
+
+The `specialist.orcacyber_zero_1_5` registry entry is an evaluation-only candidate for defensive code review, vulnerability triage, and secure-design review. Its provider model identifier is `orca/orcacyber-zero-1.5` on the separately identified OrcaRouter service.
+
+This is policy metadata only. It does **not** add an adapter, endpoint, API key, provider credential, model routing path, live invocation, or deployment. The vendor's security capability and benchmark statements remain unverified until independently tested.
+
+Evaluation is offline and limited to sanitized public or synthetic fixtures. Do not submit secrets, credentials, private customer data, or production source without separate approval. Network access and model tool execution are prohibited. Model output is untrusted evidence and cannot authorize scans, exploitation, code changes, approvals, merges, or deployments.
+
+Promotion requires an exact model revision, provider identity and licence review, privacy/data-region review, held-out security benchmark, false-positive and missed-finding analysis, latency/failure reporting, ZAR cost analysis, rollback evidence, and human approval. A registry entry does not create a provider connection or permission.
