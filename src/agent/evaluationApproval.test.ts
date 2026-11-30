@@ -53,7 +53,7 @@ describe('RyanAI isolated evaluation approval transaction', () => {
       runId: run.id, reviewerId: 'reviewer-1', now,
     });
     expect(result).toMatchObject({ approved: true, runId: run.id, manifestDigest: digest, approvedAt: now });
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(2);
     expect(tx.agentRun.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ queueType: 'evaluation', approvalStatus: 'pending', planHash: digest, cancelRequestedAt: null }),
       data: expect.objectContaining({ approvalStatus: 'approved', approvedBy: 'reviewer-1', approvedPlanHash: digest }),
