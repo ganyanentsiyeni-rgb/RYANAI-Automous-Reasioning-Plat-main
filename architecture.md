@@ -397,3 +397,6 @@ Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to
 ### SMS webhook trust boundary
 
 Both SMS webhook routes use one Comms-level verification/parsing helper and the selected provider's `verifyWebhook`/`parseWebhook` implementation. Twilio signature validation uses the exact configured callback URL and checks Account SID; httpSMS validates HS256 Bearer JWT signatures and temporal claims. Provider-specific callback URLs remain distinct. WhatsApp and voice webhook authorization are intentionally unchanged.
+
+
+The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selects the provider-native credential header, verifies the full request through `SmsProvider.verifyWebhook`, then delegates native payload parsing. Tests cover both valid payload formats and cross-provider signature rejection. Existing dispatch/receipt tests cover duplicate callback idempotency and monotonic delivery-state transitions.
