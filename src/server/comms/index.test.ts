@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createHmac } from 'node:crypto';
 import twilio from 'twilio';
 import { commsPlugin } from './index.js';
 import { installAuthentication } from '../routes/auth.js';
@@ -122,6 +123,50 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   vi.unstubAllEnvs();
   vi.resetAllMocks();
+});
+
+describe('httpSMS heartbeat webhook handling', () => {
+  it('accepts an authenticated heartbeat CloudEvent without a data payload', async () => {
+    const signingKey = 'test-http-sms-heartbeat-signing-key';
+    vi.stubEnv('HTTPSMS_API_KEY', 'test-http-sms-api-key');
+    vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', signingKey);
+
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
+    const signature = createHmac('sha256', signingKey).update(`${header}.${claims}`).digest('base64url');
+    const authorization = `Bearer ${header}.${claims}.${signature}`;
+
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/httpsms',
+      payload: {
+        id: 'heartbeat-without-data',
+        type: 'phone.heartbeat.online',
+        time: new Date().toISOString(),
+      },
+      headers: {
+        'content-type': 'application/json',
+        authorization,
+        'x-event-type': 'phone.heartbeat.online',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      received: true,
+      eventType: 'phone.heartbeat.online',
+      gateway: { state: 'online', eventId: 'heartbeat-without-data' },
+    });
+    expect(prismaMock.communicationMessage.create).not.toHaveBeenCalled();
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+  });
 });
 
 describe('Twilio inbound SMS retry handling', () => {
