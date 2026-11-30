@@ -160,6 +160,20 @@ describe('HttpSmsProvider', () => {
     vi.unstubAllGlobals();
   });
 
+
+  it('implements the provider-neutral SMS contract and reports API/gateway health separately', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const provider = new HttpSmsProvider({ baseUrl: 'https://example.test', apiKey: 'api-key', webhookSigningKey: 'secret' });
+    const health = await provider.healthCheck();
+    expect(provider.providerId).toBe('httpsms');
+    expect(health).toMatchObject({ configured: true, apiReachable: true, gatewayState: 'unknown' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/v1/messages',
+      expect.objectContaining({ method: 'GET', headers: expect.objectContaining({ 'x-api-key': 'api-key' }) }),
+    );
+  });
+
   it('rejects an unsigned webhook payload', () => {
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: 'secret' });
     expect(() => provider.parseWebhook('message.phone.received', {
