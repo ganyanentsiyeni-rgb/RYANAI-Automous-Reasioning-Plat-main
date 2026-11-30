@@ -143,7 +143,7 @@ export class HttpSmsProvider implements SmsProvider {
     if (!this.verifyWebhook({ url: '', headers: { authorization }, body: payload })) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }
-    if (!eventType || (!eventType.startsWith('message.') && !this.isHeartbeatEvent(eventType))) {
+    if (!eventType || (!eventType.startsWith('message.') && !HttpSmsProvider.isHeartbeatEvent(eventType))) {
       throw new Error('Unsupported httpSMS webhook event.');
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
