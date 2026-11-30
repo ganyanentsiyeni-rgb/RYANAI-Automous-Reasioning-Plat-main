@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertPAExecutionHandlersAvailable, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, parseAgentRunExecutionChange, parsePAExecutionScope, planQueuedAgentRun } from './agentRunExecution.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, parseAgentRunExecutionChange, parsePAExecutionScope, planQueuedAgentRun } from './agentRunExecution.js';
 
 describe('durable agent-run execution planning', () => {
   it('defaults missing, malformed and unknown persisted scope to full reconciliation', () => {
@@ -90,6 +90,16 @@ describe('PA capability handler availability', () => {
     const inspectorScope = { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: ['ai-inspector.inspect'] as const };
     expect(() => assertPAExecutionHandlersAvailable(inspectorScope, ['ai-inspector.inspect'])).not.toThrow();
     expect(() => assertPAExecutionHandlersAvailable({ ...repositoryScope, capabilities: ['diagnostics.run'] as const }, ['repository.inspect'])).toThrow(/diagnostics.run/);
+  });
+
+  it('keeps the worker implementation registry explicit and fails closed for remaining allowlisted capabilities', () => {
+    expect(PA_WORKER_IMPLEMENTED_CAPABILITIES).toEqual(['repository.inspect', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute']);
+    for (const capability of ['diagnostics.run', 'patch.propose', 'tests.run', 'evidence.record'] as const) {
+      expect(() => assertPAExecutionHandlersAvailable(
+        { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: [capability] },
+        PA_WORKER_IMPLEMENTED_CAPABILITIES,
+      )).toThrow(/worker handlers are not implemented/);
+    }
   });
 
   it('allows a scope only when every capability has a registered handler', () => {
