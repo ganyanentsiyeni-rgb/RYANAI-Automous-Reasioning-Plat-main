@@ -6,28 +6,30 @@ import { auditAgentReadiness } from './audit-agent-readiness.mjs';
 
 test('deployment targets remain disabled unless explicitly enabled', () => {
   const results = auditDeploymentTargets({});
-  assert.equal(results.length, 5);
+  assert.equal(results.length, 3);
   assert.ok(results.every((target) => target.status === 'DISABLED'));
   assert.ok(results.every((target) => target.deploymentAttempted === false));
 });
 
 test('enabled deployment with missing configuration is blocked', () => {
-  const results = auditDeploymentTargets({ AWS_ECS_DEPLOY_ENABLED: 'true' });
-  const aws = results.find((target) => target.name === 'AWS ECS staging');
-  assert.equal(aws.status, 'BLOCKED');
-  assert.ok(aws.missing.includes('AWS_REGION') && aws.missing.includes('AWS_ROLE_TO_ASSUME'));
-  assert.equal(aws.deploymentAttempted, false);
+  const results = auditDeploymentTargets({ VERCEL_DEPLOY_ENABLED: 'true' });
+  const vercel = results.find((target) => target.name === 'Vercel');
+  assert.equal(vercel.status, 'BLOCKED');
+  assert.deepEqual(vercel.missing, ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID', 'VERCEL_HEALTH_URL']);
+  assert.equal(vercel.deploymentAttempted, false);
 });
 
-test('fully configured optional target reports ready without deploying', () => {
+test('fully configured Vercel target reports ready without deploying', () => {
   const env = {
-    DATADOG_SYNTHETICS_ENABLED: 'true',
-    DD_API_KEY: 'test-only',
-    DD_APP_KEY: 'test-only',
+    VERCEL_DEPLOY_ENABLED: 'true',
+    VERCEL_TOKEN: 'test-only',
+    VERCEL_ORG_ID: 'test-org',
+    VERCEL_PROJECT_ID: 'test-project',
+    VERCEL_HEALTH_URL: 'https://vercel.example.test/health',
   };
-  const datadog = auditDeploymentTargets(env).find((target) => target.name === 'Datadog Synthetics');
-  assert.equal(datadog.status, 'READY');
-  assert.equal(datadog.deploymentAttempted, false);
+  const vercel = auditDeploymentTargets(env).find((target) => target.name === 'Vercel');
+  assert.equal(vercel.status, 'READY');
+  assert.equal(vercel.deploymentAttempted, false);
 });
 
 test('agent audit distinguishes code definitions from verified live agents', () => {
@@ -266,13 +268,14 @@ test('production migration requires an independent reviewer; Render staging is n
   assert.ok(migrationRunner.includes("searchParams.get('sslaccept') !== 'strict'"));
 });
 
-test('Render and Railway are the only default deployment providers with distinct roles', () => {
+test('Render, Railway, and Vercel are the only default deployment providers with distinct priorities', () => {
   const results = auditDeploymentTargets({});
   const defaults = results.filter((target) => target.default);
-  assert.deepEqual(defaults.map((target) => target.name), ['Render', 'Railway']);
+  assert.deepEqual(defaults.map((target) => target.name), ['Render', 'Railway', 'Vercel']);
   assert.deepEqual(defaults.map((target) => target.role), [
-    'frontend-delivery-and-api',
-    'Docker-and-persistent-workloads',
+    'priority-1-production-deployment',
+    'priority-2-production-deployment',
+    'priority-3-minimum-production-deployment',
   ]);
   assert.ok(defaults.every((target) => target.status === 'DISABLED'));
 });
