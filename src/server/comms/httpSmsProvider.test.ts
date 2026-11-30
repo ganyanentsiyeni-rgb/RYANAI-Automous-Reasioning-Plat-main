@@ -65,7 +65,7 @@ describe('HttpSmsProvider', () => {
       data: { phone_id: 'phone-1' },
     }, (() => {
       const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
-      const signed = createHmac('sha256', key).update(`${header}.${claims}`).digest('base64url`');
+      const signed = createHmac('sha256', key).update(`${header}.${claims}`).digest('base64url');
       return `Bearer ${header}.${claims}.${signed}`;
     })());
     expect(event.type).toBe('phone.heartbeat.online');
