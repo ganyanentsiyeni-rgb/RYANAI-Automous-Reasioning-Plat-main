@@ -190,7 +190,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
 
   it('rejects duplicate approval events, manifest drift, and expiry', async () => {
     const duplicate = invocationFixture();
-    const second = { ...duplicate.evidence[0], id: 'evidence-2', sequence: 2 };
+    const second = { ...duplicate.evidence[0], id: 'evidence-2', sequence: 2, previousHash: duplicate.evidence[0].hash, hash: sha256(['evaluation-run-1', '2', 'approval.approved', 'reviewer-1', duplicate.evidence[0].hash, JSON.stringify(duplicate.evidence[0].payload)].join('\\n')) };
     duplicate.run.evidence.push(second);
     await expect(revalidateRyanAIEvaluationBeforeInference(duplicate.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
@@ -207,7 +207,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     const expired = invocationFixture({ planSnapshot: expiredManifest });
     await expect(revalidateRyanAIEvaluationBeforeInference(expired.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
-      expectedManifestDigest: ryanAIEvaluationManifestDigest(expiredManifest), now,
+      expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/expired/);
   });
 });
