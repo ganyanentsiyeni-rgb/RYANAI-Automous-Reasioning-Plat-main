@@ -294,6 +294,21 @@ describe('agent operations routes', () => {
     expect(paService.rejectPADelegation).toHaveBeenCalledWith('user-1', '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', 'user-1');
   });
 
+  it('blocks generic approval for evaluation-queue AgentRuns before transaction or evidence writes', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-evaluation', userId: 'owner-1', queueType: 'evaluation', status: 'queued', approvalStatus: 'pending',
+      planSnapshot: { schemaVersion: 'ryanai-model-evaluation/v1' }, planHash: 'a'.repeat(64), baseCommitSha: null, proposedDiffHash: null,
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-evaluation/approve',
+      headers: { 'x-test-user': 'reviewer-1', 'x-test-role': 'admin' }, payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ status: 'BLOCKED' });
+    expect(database.$transaction).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
   it('accepts an authenticated offline replay batch with stable task IDs', async () => {
     operations.dispatchAutonomousTask.mockImplementation(async (_userId, objective, _scope, _model, taskId) => ({
       id: taskId ?? 'generated-run', status: 'queued', objective, createdAt: new Date('2026-11-07T20:00:00.000Z'),
