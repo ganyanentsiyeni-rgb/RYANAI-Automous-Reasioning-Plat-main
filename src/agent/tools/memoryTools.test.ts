@@ -6,7 +6,7 @@ const memoryEntry = vi.hoisted(() => ({
   deleteMany: vi.fn(),
   agentRun: { findFirst: vi.fn() },
 }));
-vi.mock('../../lib/prisma.js', () => ({ prisma: { memoryEntry } }));
+vi.mock('../../lib/prisma.js', () => ({ prisma: { memoryEntry, agentRun: memoryEntry.agentRun } }));
 
 import {
   forgetMemoryTool,
