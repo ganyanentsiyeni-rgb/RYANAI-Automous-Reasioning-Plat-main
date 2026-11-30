@@ -1405,3 +1405,8 @@ Added the Twilio SMS adapter and routed outbound SMS through the shared `SmsProv
 ## Twilio SMS adapter completion
 
 Routed signed inbound Twilio SMS parsing through `TwilioSmsProvider` and delegated Twilio SMS delivery-status normalization to the same provider adapter. WhatsApp/voice status handling remains on the existing channel-aware callback path because those channels are still Twilio-specific.
+
+
+## SMS webhook boundary consolidation
+
+Centralized SMS webhook verification/parsing orchestration for Twilio and httpSMS. Removed the separate Twilio SMS route pre-handler in favor of the adapter contract, moved Twilio Account SID binding into the adapter, and retained the exact configured public callback URL for signature validation. WhatsApp and voice paths were not changed.
