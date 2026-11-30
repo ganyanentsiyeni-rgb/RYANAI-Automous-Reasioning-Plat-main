@@ -1395,3 +1395,8 @@ The PR Docker workflow no longer runs a separate application/MCP/Compose validat
 ## Provider-neutral SMS contract
 
 Added a shared SMS provider contract and made the httpSMS adapter conform to it. The contract normalizes send results, webhook events, delivery states, provider status, and health evidence while preserving provider-specific authentication and gateway semantics inside the adapter.
+
+
+## SMS provider-neutralization
+
+Added the Twilio SMS adapter and routed outbound SMS through the shared `SmsProvider` contract. Added `/api/comms/sms/health` for owner-only normalized provider health. Twilio remains the default provider; httpSMS remains explicit opt-in via `RYANAI_SMS_PROVIDER=httpsms`.
