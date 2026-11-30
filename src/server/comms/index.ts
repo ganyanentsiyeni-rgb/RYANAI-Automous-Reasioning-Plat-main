@@ -836,6 +836,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       const answer = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
+      const statusCallbackUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim() || '';
+      if (!E164.test(process.env.TWILIO_PHONE_NUMBER?.trim() || '') || !statusCallbackUrl.startsWith('https://')) {
+        return reply.code(503).send({ error: 'Twilio outbound sender and HTTPS status callback must be configured before replying. No provider request was sent.', retryable: true });
+      }
       const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.messageId!);
       if (!replyClaimed) {
         reply.type('application/json');
