@@ -24,8 +24,8 @@ describe('HttpSmsProvider', () => {
     const token = `${header}.${payload}.${signature}`;
 
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
-    expect(provider.verifyWebhookAuthorization(`Bearer ${token}`)).toBe(true);
-    expect(provider.verifyWebhookAuthorization(`Bearer ${token.slice(0, -1)}x`)).toBe(false);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${token}` }, body: {} })).toBe(true);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${token.slice(0, -1)}x` }, body: {} })).toBe(false);
   });
 
   it('rejects expired and not-yet-valid webhook tokens', () => {
@@ -38,8 +38,8 @@ describe('HttpSmsProvider', () => {
     };
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
     const now = Math.floor(Date.now() / 1000);
-    expect(provider.verifyWebhookAuthorization(sign({ nbf: now - 10, exp: now - 1 }))).toBe(false);
-    expect(provider.verifyWebhookAuthorization(sign({ nbf: now + 30, exp: now + 300 }))).toBe(false);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: sign({ nbf: now - 10, exp: now - 1 }) }, body: {} })).toBe(false);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: sign({ nbf: now + 30, exp: now + 300 }) }, body: {} })).toBe(false);
   });
 
   it('rejects a token without required temporal claims', () => {
@@ -48,7 +48,7 @@ describe('HttpSmsProvider', () => {
     const payload = Buffer.from(JSON.stringify({ sub: 'httpsms' })).toString('base64url');
     const signature = createHmac('sha256', key).update(`${header}.${payload}`).digest('base64url');
     const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
-    expect(provider.verifyWebhookAuthorization(`Bearer ${header}.${payload}.${signature}`)).toBe(false);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: `Bearer ${header}.${payload}.${signature}` }, body: {} })).toBe(false);
   });
 
 
@@ -181,4 +181,21 @@ describe('HttpSmsProvider', () => {
       data: { contact: '+27821234567', content: 'hello' },
     }, undefined)).toThrow('Invalid httpSMS webhook authorization.');
   });
+  it('rejects webhook requests with missing or malformed authorization headers', () => {
+    const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: 'secret' });
+    expect(provider.verifyWebhook({ url: '', headers: {}, body: {} })).toBe(false);
+    expect(provider.verifyWebhook({ url: '', headers: { authorization: 'Basic abc' }, body: {} })).toBe(false);
+  });
+
+  it('rejects a validly signed token when the CloudEvent envelope is malformed', () => {
+    const key = 'test-http-sms-signing-key';
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
+    const signature = createHmac('sha256', key).update(`${header}.${claims}`).digest('base64url');
+    const provider = new HttpSmsProvider({ apiKey: 'api-key', webhookSigningKey: key });
+    expect(() => provider.parseWebhook('message.phone.received', { data: {} }, `Bearer ${header}.${claims}.${signature}`))
+      .toThrow('missing an event ID');
+  });
+
 });
