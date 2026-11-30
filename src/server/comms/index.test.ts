@@ -213,6 +213,34 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
+
+  it('keeps an interrupted reply finalization fenced instead of sending again', async () => {
+    const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(first.statusCode).toBe(503);
+
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'sms-finalization-uncertain',
+      status: 'replying',
+      metadata: null,
+      agentRunId: 'sms-run-existing',
+      body: payload.Body,
+      conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+    prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
+
+    const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(retry.statusCode).toBe(503);
+    expect(retry.json()).toMatchObject({ retryable: true });
+    expect(retry.body).toContain('already being finalized');
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
+    }));
+  });
+
   it('returns retryable 503 when durable SMS AgentRun enqueue fails', async () => {
     enqueueInboundCommunicationRun.mockRejectedValueOnce(new Error('database unavailable'));
 
