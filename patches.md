@@ -1400,3 +1400,8 @@ Added a shared SMS provider contract and made the httpSMS adapter conform to it.
 ## SMS provider-neutralization
 
 Added the Twilio SMS adapter and routed outbound SMS through the shared `SmsProvider` contract. Added `/api/comms/sms/health` for owner-only normalized provider health. Twilio remains the default provider; httpSMS remains explicit opt-in via `RYANAI_SMS_PROVIDER=httpsms`.
+
+
+## Twilio SMS adapter completion
+
+Routed signed inbound Twilio SMS parsing through `TwilioSmsProvider` and delegated Twilio SMS delivery-status normalization to the same provider adapter. WhatsApp/voice status handling remains on the existing channel-aware callback path because those channels are still Twilio-specific.
