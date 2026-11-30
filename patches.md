@@ -1423,3 +1423,8 @@ Added `claimInboundCommunicationReply` and wired Twilio inbound SMS through the 
 ## Durable Twilio inbound SMS reply dispatch
 
 Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow: reserve communication, reserve and claim dispatch, submit via `TwilioSmsProvider`, persist provider message SID, and rely on signed status callbacks for receipts. Ambiguous sends are marked uncertain and not retried automatically. Added a guard to preserve provider-accepted dispatch state if subsequent history persistence fails. Twilio outbound sends now use `TWILIO_STATUS_WEBHOOK_URL`, separate from the inbound SMS webhook URL.
+
+
+## Twilio callback and inbound reply recovery
+
+Added signed `/api/webhooks/twilio/status` callback handling using the dedicated callback URL and Account SID validation. Delivery events append idempotent receipts and advance dispatch state; callbacks arriving before SID persistence receive a retryable response. Inbound SMS replay now repairs interrupted `replying` records from confirmed dispatch evidence, marks uncertain/failed dispatches for reconciliation, and leaves other ambiguous states fenced without resending.
