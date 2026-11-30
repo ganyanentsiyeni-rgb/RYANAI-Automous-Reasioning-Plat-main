@@ -260,3 +260,19 @@ The RyanAI Security Control Plane now contains a side-effect-free evaluation-man
 **Security limitation:** these helpers validate manifest shape, expiry, capability names, and digest integrity only. They do not authenticate the caller, load or verify AgentRun approval evidence, check revocation or cancellation state, issue authorization, or invoke a model. They must not be treated as an authorization decision or wired directly to a provider. Those checks remain mandatory at the persisted RyanAI evaluation admission and immediate pre-inference boundaries.
 
 The tests cover pinned revision and digest validation, offline-only mode, expiry, strict resource ceilings, capability-scope widening, manifest mutation, missing digest, and canonical key ordering. No schema, migration, worker, provider, credential, infrastructure, or production routing changes are included.
+
+
+### Persisted approval evidence validation — pure boundary checks
+
+A second deterministic helper now validates the minimum persisted AgentRun approval facts supplied by a future evaluator:
+
+- the authenticated principal identifier supplied by the caller matches the AgentRun owner;
+- the run uses the dedicated `evaluation` queue and is still queued/running, approved, and not cancellation-requested;
+- the persisted approver is present, distinct from the owner, and matches the actor on the `approval.approved` evidence event;
+- the approved plan hash still matches the AgentRun plan hash;
+- the approval evidence payload binds the exact manifest digest, `offline_benchmark` mode, and `model_evaluation` scope; and
+- the persisted plan snapshot still validates and hashes to that exact digest, including its expiry.
+
+The associated unit tests cover cross-owner access, missing principal/evidence, wrong queue, cancellation, invalid state, missing/self approval, evidence actor/scope/digest mismatch, plan-hash drift, manifest mutation, and expiry.
+
+**Important remaining integration gap:** the existing authenticated approval route currently lists and approves only `queueType: 'reasoning'` AgentRuns and appends a generic `approval.approved` payload without an evaluation manifest digest or evaluation scope. This new helper therefore cannot yet pass against a real evaluation AgentRun created through that route. The helper also does not authenticate the principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. A future route/evaluator must do those operations in the authoritative server/database boundary and re-read the run and evidence immediately before inference. No existing route or worker was changed in this step.
