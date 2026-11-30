@@ -2387,4 +2387,4 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies t
 
 ### Agent security control plane
 
-The agent worker validates each persisted objective against its approval-time SHA-256 plan hash before execution. Objective drift or a missing/malformed approval hash fails closed. See `src/agent/securityControlPlane.ts` and `src/agent/operations.ts`; no schema migration is required for this guard.
+The agent worker validates each persisted objective against its approval-time SHA-256 plan hash before execution. Objective drift or a missing/malformed approval hash fails closed. Agent Memory Vault writes also pass through Gen-X and require a separately confirmed owner approval plus a live, owner-scoped AgentRun with an active lease. Agent-initiated deletion remains blocked. See `src/agent/securityControlPlane.ts`, `src/agent/operations.ts`, `src/agent/tools/memoryTools.ts`, and `src/server/memory/memoryService.ts`. No schema migration is introduced by these guards.
