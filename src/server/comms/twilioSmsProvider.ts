@@ -1,5 +1,5 @@
 import twilio from 'twilio';
-import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent } from './smsProvider.js';
+import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent, SmsWebhookRequest } from './smsProvider.js';
 
 export class TwilioSmsProvider implements SmsProvider {
   readonly providerId = 'twilio';
@@ -49,9 +49,14 @@ export class TwilioSmsProvider implements SmsProvider {
     };
   }
 
-  verifyWebhookAuthorization(header: string | undefined): boolean {
-    if (!this.authToken || !this.webhookUrl || typeof header !== 'string') return false;
-    return twilio.validateRequest(this.authToken, header, this.webhookUrl, {});
+  verifyWebhook(request: SmsWebhookRequest): boolean {
+    if (!this.authToken || !this.webhookUrl) return false;
+    const signature = request.headers['x-twilio-signature'];
+    if (typeof signature !== 'string') return false;
+    const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
+      ? request.body as Record<string, string>
+      : {};
+    return twilio.validateRequest(this.authToken, signature, request.url || this.webhookUrl, body);
   }
 
   parseWebhook(
@@ -59,7 +64,7 @@ export class TwilioSmsProvider implements SmsProvider {
     payload: unknown,
     authorization: string | undefined,
   ): SmsWebhookEvent {
-    if (!this.verifyWebhookAuthorization(authorization)) {
+    if (!this.verifyWebhook({ url: '', headers: { 'x-twilio-signature': authorization }, body: payload })) {
       throw new Error('Invalid Twilio webhook authorization.');
     }
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
