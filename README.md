@@ -2400,3 +2400,6 @@ RyanAI's optional httpSMS SMS provider now consumes authenticated Android gatewa
 ### Provider-neutral SMS contract
 
 The optional httpSMS adapter implements the shared SMS provider contract for outbound sends, authenticated webhook parsing, normalized delivery states, and provider/gateway health evidence. API reachability and Android gateway heartbeat state remain separate signals.
+
+
+The SMS channel now selects a provider-neutral adapter: Twilio remains the default, while `RYANAI_SMS_PROVIDER=httpsms` selects httpSMS. Both adapters expose the same send, webhook, delivery-state, and health contract; provider-specific authentication remains inside each adapter.
