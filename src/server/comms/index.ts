@@ -705,7 +705,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
       if (!claim.messageId) throw new Error('Voice message claim did not return a persisted message ID.');
       const queued = await enqueueInboundCommunicationRun({ messageId: claim.messageId, ownerUserId, providerMessageId: providerTurnId });
-      const completed = await waitForInboundCommunicationRun(queued.runId, ownerUserId);
+      const completed = await waitForInboundCommunicationRun(queued.runId, ownerUserId, 2_500);
       if (!completed.completed) return twimlSay('I am still processing that. Please give me a moment and try again.', true);
       if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
       const answer = addressOwnerResponse(completed.answer);
