@@ -59,6 +59,7 @@ describe('approval-bound goal integrity', () => {
   });
 
   it('rejects objective drift after approval', () => {
+    const { createHash } = require('node:crypto') as typeof import('node:crypto');
     const approved = 'Read-only repository inspection.';
     const hash = createHash('sha256').update(approved, 'utf8').digest('hex');
     expect(() => assertObjectiveIntegrity('Deploy to production.', hash)).toThrow(/objective drift detected/);
