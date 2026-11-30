@@ -1478,3 +1478,10 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Process provider heartbeat events before validating message-event data. Heartbeats do not require a message payload; non-heartbeat events still require a non-array object payload.
 - This follow-up is isolated in a draft PR because the earlier PR merge did not contain this ordering correction. Exact-SHA CI/security verification remains pending.
 - No deployment or production operation is authorized.
+
+
+### httpSMS heartbeat CloudEvent compatibility and route regression (2026-11-30)
+- Accept authenticated `phone.heartbeat.online` and `phone.heartbeat.offline` CloudEvents even when the provider omits the optional `data` object; normalize missing heartbeat data to an empty object.
+- Continue requiring a non-array object `data` payload for all message events.
+- Add a route-level regression test proving an authenticated heartbeat without `data` is acknowledged and does not enqueue an inbound message or touch message persistence.
+- CI/security verification is pending for this branch. No merge, deployment, production operation, or provider credential change is included.
