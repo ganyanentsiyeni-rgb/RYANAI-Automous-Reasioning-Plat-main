@@ -8,6 +8,7 @@ import {
   advanceOutboundCommsDispatchFromReceipt,
   reconcileOutboundCommsDispatch,
   reconcileStaleOutboundCommsDispatches,
+  reconcileOutboundCommsDispatchFromReceipts,
   reserveOutboundCommsDispatch,
 } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
@@ -195,6 +196,33 @@ describe('outbound Comms dispatch', () => {
     }));
   });
 });
+
+  it('reconciles an undelivered provider receipt as a failed dispatch', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'dispatch-undelivered',
+      state: 'uncertain',
+      providerMessageId: 'SM-undelivered',
+    });
+    const findMany = vi.fn().mockResolvedValue([{
+      providerMessageId: 'SM-undelivered',
+      deliveryState: 'undelivered',
+      providerStatus: 'undelivered',
+      occurredAt: new Date('2026-11-30T10:00:00.000Z'),
+      createdAt: new Date('2026-11-30T10:00:01.000Z'),
+    }]);
+    const prisma = {
+      outboundCommsDispatch: { findUnique, updateMany },
+      commsDeliveryReceipt: { findMany },
+    } as unknown as PrismaClient;
+
+    await expect(reconcileOutboundCommsDispatchFromReceipts(prisma, 'dispatch-undelivered'))
+      .resolves.toEqual({ state: 'failed', providerMessageId: 'SM-undelivered', receiptCount: 1 });
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'dispatch-undelivered', state: { in: ['reserved', 'dispatching', 'accepted', 'uncertain', 'failed'] } },
+      data: expect.objectContaining({ state: 'failed' }),
+    }));
+  });
 
 describe('append-only Comms delivery receipts', () => {
   it('deduplicates the same authenticated provider callback without updating the prior receipt', async () => {
