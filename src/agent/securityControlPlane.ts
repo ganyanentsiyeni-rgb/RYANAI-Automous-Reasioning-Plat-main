@@ -95,7 +95,7 @@ export function assertCapabilitySubset(
  * not ordinary words such as "approved" that may occur in user data.
  */
 export function assertNoAuthorityMarker(content: string): void {
-  const authorityMarker = /\\[(?:AUTHORITY|SYSTEM|GEN-X-APPROVAL|EXECUTION-AUTHORITY)\\]/i;
+  const authorityMarker = /\[(?:AUTHORITY|SYSTEM|GEN-X-APPROVAL|EXECUTION-AUTHORITY)\]/i;
   if (authorityMarker.test(content)) {
     throw new Error('Untrusted context contains a reserved authority marker.');
   }
