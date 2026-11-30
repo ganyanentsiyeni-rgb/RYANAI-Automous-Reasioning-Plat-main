@@ -12,7 +12,7 @@ async function authorizeAgentMemoryMutation(
   userId: string,
   actions: readonly ('CREATE' | 'UPDATE' | 'DELETE')[],
   config: { configurable?: Record<string, unknown> } | undefined,
-): Promise<void> {
+): Promise<string> {
   const configurable = config?.configurable ?? {};
   const approval = configurable.ryanaiMemoryApproval;
   const trustedApproval = approval && typeof approval === 'object' && !Array.isArray(approval)
