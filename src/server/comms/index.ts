@@ -1047,6 +1047,14 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
   });
 
+  fastify.get('/api/comms/sms/health', async (request, reply) => {
+    if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
+    const providerId = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
+    const provider: SmsProvider = providerId === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider();
+    const health = await provider.healthCheck();
+    return reply.send({ provider: provider.providerId, ...health });
+  });
+
   fastify.get('/api/comms/httpsms/health', async (request, reply) => {
     if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
     const configured = new HttpSmsProvider().isConfigured();
