@@ -1,31 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import type { SmsDeliveryState, SmsProvider, SmsProviderHealth, SmsSendInput, SmsSendResult, SmsWebhookEvent } from './smsProvider.js';
 
-export type HttpSmsDeliveryState =
-  | 'accepted'
-  | 'sent'
-  | 'delivered'
-  | 'failed'
-  | 'undelivered';
+export type HttpSmsDeliveryState = SmsDeliveryState;
 
-export interface HttpSmsSendInput {
-  from: string;
-  to: string;
-  body: string;
-  requestId?: string;
-}
-
-export interface HttpSmsSendResult {
-  providerMessageId: string;
-  providerStatus: string;
-  deliveryState: HttpSmsDeliveryState;
-}
-
-export interface HttpSmsWebhookEvent {
-  id: string;
-  type: string;
-  time?: string;
-  data: Record<string, unknown>;
-}
+export type HttpSmsSendInput = SmsSendInput;
+export type HttpSmsSendResult = SmsSendResult;
+export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
 export interface HttpSmsGatewayHeartbeat {
   state: 'online' | 'offline';
@@ -46,7 +26,8 @@ let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
  * This module deliberately contains no Prisma or AgentRun logic. The Comms
  * layer owns authorization, dispatch persistence, and delivery receipts.
  */
-export class HttpSmsProvider {
+export class HttpSmsProvider implements SmsProvider {
+  readonly providerId = 'httpsms';
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly webhookSigningKey: string;
@@ -229,6 +210,38 @@ export class HttpSmsProvider {
       return { state: 'online', heartbeat: latestHeartbeat, freshnessMs };
     }
     return { state: 'stale', heartbeat: latestHeartbeat, freshnessMs };
+  }
+
+  normalizeDeliveryState(event: HttpSmsWebhookEvent): HttpSmsDeliveryState | null {
+    return HttpSmsProvider.mapDeliveryState(event.type);
+  }
+
+  normalizeProviderStatus(event: HttpSmsWebhookEvent): string {
+    return HttpSmsProvider.providerStatus(event.type, event.data);
+  }
+
+  async healthCheck(): Promise<SmsProviderHealth> {
+    const checkedAt = new Date().toISOString();
+    const gateway = HttpSmsProvider.gatewayHealthSnapshot();
+    if (!this.apiKey) {
+      return { configured: false, apiReachable: false, gatewayState: gateway.state, checkedAt, safeNote: 'httpSMS API key is not configured.' };
+    }
+    try {
+      const response = await fetch(`${this.baseUrl}/v1/messages`, {
+        method: 'GET',
+        headers: { Accept: 'application/json', 'x-api-key': this.apiKey },
+        signal: AbortSignal.timeout(10_000),
+      });
+      return {
+        configured: true,
+        apiReachable: response.ok,
+        gatewayState: gateway.state,
+        checkedAt,
+        safeNote: response.ok ? 'httpSMS API probe succeeded.' : `httpSMS API probe returned HTTP ${response.status}.`,
+      };
+    } catch {
+      return { configured: true, apiReachable: false, gatewayState: gateway.state, checkedAt, safeNote: 'httpSMS API probe failed before an HTTP response.' };
+    }
   }
 
   static mapDeliveryState(eventType: string): HttpSmsDeliveryState | null {
