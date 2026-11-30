@@ -14,6 +14,12 @@ import {
 } from './memoryTools.js';
 
 const asUser = { configurable: { userId: 'user-1' } };
+const approvedMemoryWrite = {
+  configurable: {
+    userId: 'user-1',
+    ryanaiMemoryApproval: { approvedAgentRun: true, ownerConfirmed: true },
+  },
+};
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -22,7 +28,7 @@ describe('memory tools', () => {
     memoryEntry.upsert.mockResolvedValue({ key: 'language' });
     await rememberFactTool.invoke(
       { key: 'language', value: 'TypeScript', category: 'preference' },
-      asUser,
+      approvedMemoryWrite,
     );
     expect(memoryEntry.upsert).toHaveBeenCalledWith({
       where: { userId_key: { userId: 'user-1', key: 'language' } },
@@ -42,13 +48,17 @@ describe('memory tools', () => {
     );
   });
 
-  it('deletes only the entry of the signed-in user', async () => {
-    memoryEntry.deleteMany.mockResolvedValue({ count: 1 });
-    const result = await forgetMemoryTool.invoke({ key: 'language' }, asUser);
-    expect(memoryEntry.deleteMany).toHaveBeenCalledWith({
-      where: { userId: 'user-1', key: 'language' },
-    });
-    expect(JSON.parse(result)).toEqual({ deleted: 1 });
+  it('fails closed for agent memory deletion even with an approved write context', async () => {
+    await expect(forgetMemoryTool.invoke({ key: 'language' }, approvedMemoryWrite))
+      .rejects.toThrow(/Gen-X denied agent Memory Vault mutation/);
+    expect(memoryEntry.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('requires separate Gen-X owner confirmation before saving a fact', async () => {
+    await expect(rememberFactTool.invoke(
+      { key: 'language', value: 'TypeScript', category: 'preference' }, asUser,
+    )).rejects.toThrow(/Gen-X denied agent Memory Vault mutation/);
+    expect(memoryEntry.upsert).not.toHaveBeenCalled();
   });
 
   it('fails without an authenticated user and does not touch the database', async () => {
