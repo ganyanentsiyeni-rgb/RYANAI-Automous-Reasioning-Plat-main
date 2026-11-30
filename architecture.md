@@ -392,3 +392,8 @@ SMS providers implement a shared contract covering send results, authenticated w
 ### Twilio inbound/delivery boundary
 
 Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to `TwilioSmsProvider`. The durable Comms layer remains responsible for owner authorization, AgentRun processing, outbound dispatch correlation, append-only delivery receipts, and monotonic dispatch state.
+
+
+### SMS webhook trust boundary
+
+Both SMS webhook routes use one Comms-level verification/parsing helper and the selected provider's `verifyWebhook`/`parseWebhook` implementation. Twilio signature validation uses the exact configured callback URL and checks Account SID; httpSMS validates HS256 Bearer JWT signatures and temporal claims. Provider-specific callback URLs remain distinct. WhatsApp and voice webhook authorization are intentionally unchanged.
