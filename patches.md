@@ -1566,3 +1566,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Re-read the durable lease and approval state inside every model invocation retry attempt, including the default configured brain adapter path (not only the selected-model override path).
 - Add regression coverage proving that the boundary predicate includes current approval and fails closed when it is no longer active.
 - This is the worker-side fence only. An authenticated, atomic revocation endpoint and append-only revocation evidence are still to be added. No schema migration, external provider invocation, production mutation, merge, or deployment.
+
+
+## 2026-11-30 — Revocation endpoint and regression coverage
+
+- Add an authenticated owner/admin endpoint that atomically changes an approved queued or running AgentRun to revoked and records append-only `approval.revoked` evidence.
+- Queued runs become cancelled immediately; running runs retain their worker lease with a durable cancellation request so the owning worker can finalize safely.
+- Add coverage for administrator authorization, idempotent repeat requests, and a lost compare-and-set race; correct the duplicate lease-test declaration present in the current main test file.
+- Preserve the existing approval/lease fence and cancellation-finalizer behavior. No schema migration, provider invocation, production mutation, merge, or deployment.
+- CI/security and test execution remain unverified until exact-SHA workflows complete.
