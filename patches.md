@@ -1428,3 +1428,11 @@ Replaced the TwiML `<Message>` auto-reply with a durable outbound dispatch flow:
 ## Twilio callback and inbound reply recovery
 
 Added signed `/api/webhooks/twilio/status` callback handling using the dedicated callback URL and Account SID validation. Delivery events append idempotent receipts and advance dispatch state; callbacks arriving before SID persistence receive a retryable response. Inbound SMS replay now repairs interrupted `replying` records from confirmed dispatch evidence, marks uncertain/failed dispatches for reconciliation, and leaves other ambiguous states fenced without resending.
+
+
+## Inbound SMS `replying` receipt-driven recovery
+
+- A retried Twilio inbound event in `replying` now resolves the existing dispatch by `twilio-inbound-reply:{MessageSid}` and reads its append-only `CommsDeliveryReceipt` rows.
+- Recovery reconciles the existing dispatch from provider evidence, prioritizing delivered evidence over out-of-order failure callbacks, then updates the inbound message status and structured recovery metadata.
+- Every recovery outcome returns empty TwiML. Missing, uncertain, or failed evidence remains explicitly flagged for reconciliation; no second outbound communication or dispatch is created, no Twilio send is invoked, and the linked AgentRun is not rerun or mutated.
+- Added regression coverage for delivered-receipt recovery and missing-dispatch recovery, including explicit no-send/no-new-dispatch/no-AgentRun assertions. CI execution remains pending.
