@@ -266,7 +266,7 @@ The tests cover pinned revision and digest validation, offline-only mode, expiry
 
 A second deterministic helper now validates the minimum persisted AgentRun approval facts supplied by a future evaluator:
 
-- the authenticated principal identifier supplied by the caller matches the AgentRun owner;
+- the authenticated principal identifier supplied by the caller matches the persisted reviewer recorded on the AgentRun;
 - the run uses the dedicated `evaluation` queue and is still queued/running, approved, and not cancellation-requested;
 - the persisted approver is present, distinct from the owner, and matches the actor on the `approval.approved` evidence event;
 - the approved plan hash still matches the AgentRun plan hash;
@@ -290,3 +290,15 @@ The evaluation admission boundary now has a RyanAI-owned transactional service a
 - The generic reasoning approval endpoint continues to reject non-reasoning queue records. The evaluation approval route does not notify or activate the generic reasoning worker and returns `execution: not_started`.
 
 Focused service tests cover successful manifest-bound approval, owner self-review denial, wrong queue, cancellation, manifest-hash drift, and corrupted prior evidence. These tests have been added but have not yet been executed in CI. This admission route is not an evaluation runner: no provider invocation, model download, inference, external communications, or production activation is implemented.
+
+### Immediate pre-inference revalidation — implementation status
+
+A database-backed RyanAI revalidation function now exists in `src/agent/evaluationApproval.ts`:
+
+- It requires a transaction client, locks the AgentRun row, and reloads the current AgentRun plus its complete ordered AgentRunEvidence history.
+- It verifies the full hash chain and requires exactly one `approval.approved` event.
+- It checks that the authenticated principal matches the persisted reviewer, the reviewer differs from the owner, the run remains in the isolated evaluation queue and an executable queued/running state, and approval state is still present.
+- It revalidates cancellation, manifest expiry, the canonical manifest digest, `planHash`, `approvedPlanHash`, and the explicit `offline_benchmark` / `model_evaluation` approval evidence scope.
+- It returns the validated manifest and digest only. It does not call a provider, issue a transferable authorization token, start a worker, or grant any capability beyond the declared evaluation profile.
+
+Focused tests have been added for successful revalidation, cancellation, principal mismatch, evidence tampering, duplicate approval events, manifest drift, and expiry. These tests have not yet been executed in CI. The function must be called within a fresh transaction immediately before any future provider invocation; a provider adapter and evaluation worker remain intentionally unimplemented. No model download or provider connection is authorized by this change.
