@@ -91,6 +91,19 @@ A worker profile is startable only when every task type declared in `RYANAI_WORK
 Repository inventory task handlers are registered by the typed specialist handler module and are available to both server-managed and CLI worker bootstraps. Inventory is bounded by repository-root confinement, maximum recursion depth, file count, and per-file size; it does not execute discovered scripts or read environment values. The standalone Node inventory command remains an independent read-only utility. Server TypeScript modules must not import the `.mjs` command entrypoint, which can cause TypeScript to emit over an input file (`TS5055`).
 
 
+## 10. Agent Security & Control Plane — 30 November 2026
+
+The repository now includes deterministic control-plane primitives in `src/agent/securityControlPlane.ts` for long-horizon agent execution:
+
+- reasoning context is explicitly classified as system, server-verified, human-request, retrieved-data, memory-data, tool-output, model-output, or external-event context;
+- non-system context is rendered with an explicit `authority=none` boundary and is never treated as permission;
+- delegated capability authority is computed as the intersection of requested, persisted-approved, and implemented handler capabilities;
+- persisted capability scope cannot be widened at the execution boundary;
+- reserved authority markers in untrusted context are rejected fail-closed;
+- Memory Vault context is explicitly labelled governed user data before it reaches reasoning brains.
+
+These primitives enforce the existing principle rather than replacing Gen-X authorization: **AI proposes; Gen-X authorizes; Jarvis coordinates; tools execute; evidence proves; Memory Vault remembers.** They do not grant autonomous authority, bypass approval, or authorize deployment, migration, credential changes, or external communications.
+
 ## 9. PA sourced skill registry
 
 PA has a governed sourced-skill registry at `src/skills/paSourcedSkills.ts`. It converts useful external patterns and approved project skills into bounded PA capabilities with explicit provenance, capabilities, risk, execution mode, and enabled state.
