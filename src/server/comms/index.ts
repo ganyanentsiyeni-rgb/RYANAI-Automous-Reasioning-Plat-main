@@ -519,11 +519,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
-      if (channel === 'sms') {
-        if (attachmentUrls.length && smsProvider === 'httpsms') {
-          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
-        }
-        const sent = await smsAdapter!.send({
       if (channel === 'sms' && smsProvider === 'httpsms') {
         if (attachmentUrls.length) {
           return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
@@ -537,10 +532,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
         await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
         await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
-        return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
-      }
-      if (channel === 'whatsapp') {
-        return reply.code(202).send({ success: true, channel, provider: 'httpsms', providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
         return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
@@ -1001,9 +992,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           body: request.body,
         },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-      event = provider.parseWebhook(
-        typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
-      );
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected httpSMS webhook');
       return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
