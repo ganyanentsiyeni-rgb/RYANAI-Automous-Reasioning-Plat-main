@@ -1572,3 +1572,15 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Added focused tests for stale and wrong-worker lease rejection.
 - No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, merge, or deployment was added.
 - Validation status: the new tests have not been executed; exact-SHA CI/security verification remains pending.
+## 2026-11-30 — Worker approval-state fencing
+
+- Extend the existing worker lease revalidation predicate to require the durable AgentRun approval state to remain `approved`, in addition to matching worker, attempt, live lease, and no cancellation.
+- Stop lease heartbeats when approval is no longer active, and re-read the durable approval immediately before each provider/model invocation attempt so a claimed task cannot continue solely on stale claim-time approval.
+- Add a regression test for approval loss at the execution boundary. This reuses AgentRun and AgentRunEvidence; no new authority registry, schema migration, provider call, production mutation, merge, or deployment.
+- Exact-SHA CI/security verification is required; no test pass is claimed before workflow completion.
+## 2026-11-30 — AgentRun approval revocation fencing
+
+- Extend the existing AgentRun execution-boundary predicate and heartbeat update to require the durable `approvalStatus` to remain `approved`, while preserving the base worker/attempt/lease predicate for the cancellation finalizer to release revoked runs cleanly.
+- Re-read the durable lease and approval state inside every model invocation retry attempt, including the default configured brain adapter path (not only the selected-model override path).
+- Add regression coverage proving that the boundary predicate includes current approval and fails closed when it is no longer active.
+- This is the worker-side fence only. An authenticated, atomic revocation endpoint and append-only revocation evidence are still to be added. No schema migration, external provider invocation, production mutation, merge, or deployment.

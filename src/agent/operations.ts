@@ -100,6 +100,13 @@ async function invokeWithRecovery(
       throw new Error(brain + ' brain credential is not configured');
     }
     return await invokeWithCancellationRetry(async () => {
+    if (run) {
+      await assertAgentRunLeaseActive(
+        { id: run.id, workerId: run.worker_id, attempts: run.attempts },
+        async (where) => Boolean(await prisma.agentRun.findFirst({ where, select: { id: true } })),
+        cancellationSignal,
+      );
+    }
     if (run) await updateRunHandoffs(run, brain, 'running');
     const started = Date.now();
     const timeoutSignal = AbortSignal.timeout(20_000);
@@ -308,7 +315,7 @@ async function processAgentRun(
   ) => recordRunEvidence({ runId: run.id, eventType: 'region.' + state, payload: { region, ...details } });
   const stopHeartbeat = startAgentRunLeaseHeartbeat(
     { id: run.id, workerId: run.worker_id, attempts: run.attempts },
-    (where, heartbeatAt, leaseExpiresAt) => prisma.agentRun.updateMany({ where: { ...where, cancelRequestedAt: null }, data: { heartbeatAt, leaseExpiresAt } }),
+    (where, heartbeatAt, leaseExpiresAt) => prisma.agentRun.updateMany({ where: { ...where, cancelRequestedAt: null, approvalStatus: 'approved' }, data: { heartbeatAt, leaseExpiresAt } }),
     (error) => {
       console.error('[agent-worker] Lease ownership/heartbeat lost for run ' + run.id + ': ' + (error instanceof Error ? error.message : String(error)));
       if (!cancellation.signal.aborted) {

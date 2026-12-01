@@ -267,6 +267,7 @@ The tests cover pinned revision and digest validation, offline-only mode, expiry
 A second deterministic helper now validates the minimum persisted AgentRun approval facts supplied by a future evaluator:
 
 - the authenticated principal identifier supplied by the caller matches the persisted reviewer recorded on the AgentRun;
+- the authenticated principal identifier supplied by the caller matches the AgentRun owner;
 - the run uses the dedicated `evaluation` queue and is still queued/running, approved, and not cancellation-requested;
 - the persisted approver is present, distinct from the owner, and matches the actor on the `approval.approved` evidence event;
 - the approved plan hash still matches the AgentRun plan hash;
@@ -303,3 +304,4 @@ A database-backed RyanAI revalidation function now exists in `src/agent/evaluati
 - It returns the validated manifest and digest only. It does not call a provider, issue a transferable authorization token, start a worker, or grant any capability beyond the declared evaluation profile.
 
 Focused tests have been added for successful revalidation, cancellation, principal mismatch, evidence tampering, stale/wrong worker lease, duplicate approval events, manifest drift, and expiry. These tests have not yet been executed in CI. The function must be called within a fresh transaction immediately before any future provider invocation; a provider adapter and evaluation worker remain intentionally unimplemented. No model download or provider connection is authorized by this change.
+**Important remaining integration gap:** the existing authenticated approval route currently lists and approves only `queueType: 'reasoning'` AgentRuns and appends a generic `approval.approved` payload without an evaluation manifest digest or evaluation scope. This new helper therefore cannot yet pass against a real evaluation AgentRun created through that route. The helper also does not authenticate the principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. A future route/evaluator must do those operations in the authoritative server/database boundary and re-read the run and evidence immediately before inference. No existing route or worker was changed in this step.
