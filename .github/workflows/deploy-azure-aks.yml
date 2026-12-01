@@ -116,7 +116,7 @@ jobs:
           ' rendered-staging-manifests.yaml
 
       - name: Sign in to Azure with GitHub OIDC
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -133,7 +133,7 @@ jobs:
           echo "AZURE_IMAGE_URI=$IMAGE" >> "$GITHUB_ENV"
 
       - name: Configure AKS context
-        uses: azure/aks-set-context@v4
+        uses: azure/aks-set-context@v5
         with:
           resource-group: ${{ env.AZURE_RESOURCE_GROUP }}
           cluster-name: ${{ env.AZURE_CLUSTER_NAME }}

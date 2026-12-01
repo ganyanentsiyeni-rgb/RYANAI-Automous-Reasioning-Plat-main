@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out the exact workflow revision
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Validate confirmation and administrator credential
         env:
