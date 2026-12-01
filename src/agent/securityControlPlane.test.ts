@@ -211,7 +211,6 @@ describe('persisted RyanAI evaluation approval validation', () => {
     return {
       digest,
       input: {
-        authenticatedPrincipalId: 'owner-1',
         authenticatedPrincipalId: 'reviewer-1',
         run: {
           id: 'run-1',
@@ -258,7 +257,7 @@ describe('persisted RyanAI evaluation approval validation', () => {
     const { input, digest } = await approvalInput();
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, authenticatedPrincipalId: 'different-owner',
-    }, digest, now)).toThrow(/owner does not match/);
+    }, digest, now)).toThrow(/reviewer does not match/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, authenticatedPrincipalId: '',
     }, digest, now)).toThrow(/Authenticated RyanAI principal/);
@@ -285,8 +284,8 @@ describe('persisted RyanAI evaluation approval validation', () => {
       ...input, run: { ...input.run, approvalStatus: 'pending' },
     }, digest, now)).toThrow(/lacks a persisted human approval/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
-      ...input, run: { ...input.run, approvedBy: 'owner-1' },
-    }, digest, now)).toThrow(/distinct from the owner/);
+      ...input, authenticatedPrincipalId: 'owner-1', run: { ...input.run, approvedBy: 'owner-1' },
+    }, digest, now)).toThrow(/must not be the authenticated reviewer/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, evidence: { ...input.evidence, actorId: 'other-reviewer' },
     }, digest, now)).toThrow(/actor or event/);
