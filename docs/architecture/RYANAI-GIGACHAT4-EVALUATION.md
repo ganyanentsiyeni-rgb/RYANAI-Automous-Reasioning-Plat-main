@@ -266,6 +266,7 @@ The tests cover pinned revision and digest validation, offline-only mode, expiry
 
 A second deterministic helper now validates the minimum persisted AgentRun approval facts supplied by a future evaluator:
 
+- the authenticated principal identifier supplied by the caller matches the persisted reviewer recorded on the AgentRun;
 - the authenticated principal identifier supplied by the caller matches the AgentRun owner;
 - the run uses the dedicated `evaluation` queue and is still queued/running, approved, and not cancellation-requested;
 - the persisted approver is present, distinct from the owner, and matches the actor on the `approval.approved` evidence event;
@@ -275,4 +276,32 @@ A second deterministic helper now validates the minimum persisted AgentRun appro
 
 The associated unit tests cover cross-owner access, missing principal/evidence, wrong queue, cancellation, invalid state, missing/self approval, evidence actor/scope/digest mismatch, plan-hash drift, manifest mutation, and expiry.
 
+**Historical integration gap (subsequently addressed by the isolated admission implementation below):** this pure helper by itself does not authenticate a principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. Those responsibilities now belong to the administrator-only evaluation approval route and transactional service documented below. The immediate pre-inference evaluator boundary remains unimplemented and mandatory before any provider connection.
+
+
+### Isolated evaluation approval admission — implementation status
+
+The evaluation admission boundary now has a RyanAI-owned transactional service and an administrator-only route:
+
+- `POST /api/agent/ops/evaluations/:id/approve` requires an authenticated administrator. The reviewer must be distinct from the AgentRun owner.
+- The service locks the AgentRun row before loading its evidence, requires the dedicated `evaluation` queue, queued/pending state, and no cancellation request, and validates the persisted manifest and expiry.
+- The canonical manifest digest must already equal `planHash`; approval persists the same digest as `approvedPlanHash`.
+- The complete existing AgentRunEvidence history is verified before approval. Invalid sequence, previous-hash linkage, or event hash blocks the decision.
+- The approval state update and digest/scope-bound `approval.approved` evidence append occur inside the same database transaction. A failed evidence append rolls back the approval update.
+- The generic reasoning approval endpoint continues to reject non-reasoning queue records. The evaluation approval route does not notify or activate the generic reasoning worker and returns `execution: not_started`.
+
+Focused service tests cover successful manifest-bound approval, owner self-review denial, wrong queue, cancellation, manifest-hash drift, and corrupted prior evidence. These tests have been added but have not yet been executed in CI. This admission route is not an evaluation runner: no provider invocation, model download, inference, external communications, or production activation is implemented.
+
+### Immediate pre-inference revalidation — implementation status
+
+A database-backed RyanAI revalidation function now exists in `src/agent/evaluationApproval.ts`:
+
+- It requires a transaction client, locks the AgentRun row, and reloads the current AgentRun plus its complete ordered AgentRunEvidence history.
+- It requires a live evaluation worker lease bound to the expected worker ID and attempt, with a non-expired lease and no cancellation request.
+- It verifies the full hash chain and requires exactly one `approval.approved` event.
+- It checks that the authenticated principal matches the persisted reviewer, the reviewer differs from the owner, the run remains in the isolated evaluation queue and an executable queued/running state, and approval state is still present.
+- It revalidates cancellation, manifest expiry, the canonical manifest digest, `planHash`, `approvedPlanHash`, and the explicit `offline_benchmark` / `model_evaluation` approval evidence scope.
+- It returns the validated manifest and digest only. It does not call a provider, issue a transferable authorization token, start a worker, or grant any capability beyond the declared evaluation profile.
+
+Focused tests have been added for successful revalidation, cancellation, principal mismatch, evidence tampering, stale/wrong worker lease, duplicate approval events, manifest drift, and expiry. These tests have not yet been executed in CI. The function must be called within a fresh transaction immediately before any future provider invocation; a provider adapter and evaluation worker remain intentionally unimplemented. No model download or provider connection is authorized by this change.
 **Important remaining integration gap:** the existing authenticated approval route currently lists and approves only `queueType: 'reasoning'` AgentRuns and appends a generic `approval.approved` payload without an evaluation manifest digest or evaluation scope. This new helper therefore cannot yet pass against a real evaluation AgentRun created through that route. The helper also does not authenticate the principal, fetch records, verify the full AgentRunEvidence hash chain, establish reviewer role, or make a database transaction atomic. A future route/evaluator must do those operations in the authoritative server/database boundary and re-read the run and evidence immediately before inference. No existing route or worker was changed in this step.
