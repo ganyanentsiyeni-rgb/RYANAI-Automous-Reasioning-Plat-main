@@ -263,6 +263,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(503).send({ status: 'unavailable', error: 'Evaluation approval could not be persisted atomically.' });
     }
   });
+
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/revoke', async (request, reply) => {
     const user = request.authUser;
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });

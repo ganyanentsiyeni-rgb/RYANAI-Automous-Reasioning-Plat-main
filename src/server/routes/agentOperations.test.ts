@@ -13,11 +13,6 @@ const database = vi.hoisted(() => ({
 }));
 const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
-const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
-const database = vi.hoisted(() => ({
-  agentRun: { findUnique: vi.fn(), updateMany: vi.fn() },
-  $transaction: vi.fn(),
-}));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
@@ -33,7 +28,6 @@ vi.mock('../../agent/evaluationApproval.js', () => evaluation);
 vi.mock('../../agent/paDelegationService.js', () => paService);
 vi.mock('../comms/agentRuns.js', () => comms);
 vi.mock('../../security/genxPolicy.js', () => genx);
-vi.mock('../../agent/engineeringEvidence.js', () => evidence);
 vi.mock('../../agent/knowledgeAgent.js', () => ({
   listBrainKnowledge: operations.listBrainKnowledge,
   publishBrainKnowledge: operations.publishBrainKnowledge,
@@ -45,7 +39,6 @@ beforeAll(async () => {
   app = Fastify();
   app.decorate('prisma', database as never);
   app.decorateRequest('authUser', null);
-  app.decorate('prisma', database as never);
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
     const role = request.headers['x-test-role'];
