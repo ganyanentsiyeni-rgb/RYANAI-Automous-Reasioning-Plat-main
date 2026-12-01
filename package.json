@@ -259,7 +259,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@ngrok/ngrok": "^1.8.0",
+    "@ngrok/ngrok": "^1.8.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/cli": "^2.2.0",
