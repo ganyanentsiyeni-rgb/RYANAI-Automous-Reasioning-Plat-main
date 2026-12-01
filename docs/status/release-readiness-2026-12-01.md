@@ -14,6 +14,7 @@ Legend: **Verified** = observed by a tool call in this session (time noted). **N
 | Open PRs | REST `GET /pulls?state=open` returned `[]` at the time of the 2026-12-01 check. The report listed 7 open PRs (#1210–#1217); those are no longer open. | Verified (correction) |
 | Check runs on `main` head at clone time | `Build image for AKS`, `Deploy to Amazon ECS`, `Deploy to AKS` skipped; `Validate configuration files` and `aerial-contract` queued. Most `push` workflow runs were `pending` or `queued` at 06:46–06:50Z. | Verified (snapshot, not a result) |
 | `main` after PR #1234 and PR #1236 | PR #1234 merged 2026-12-01T07:05:16Z (merge commit `0b151138b58404ef6c3b114ca19354a719cf6c7e`). Its check runs were still queued, or had been cancelled after the owner's merge commit at 07:04:58Z, when it merged; no CI result was observed for it. PR #1236 merged 2026-12-01T07:13:27Z as squash commit `c55155aec8a20c9226df17dd3e501a974039c6b2`. Parser scan of `src/` at that commit: 0 diagnostics. All 13 CI and security workflow runs on `c55155a` were `pending` at the time of check; the 2 deploy workflows were skipped. | Verified (merge events and parser scan); CI **not** run |
+| Automated code review (Codex) on PR #1234, #1236 and #1237 | Each Codex review summary reports `Failed` on its latest head because the usage limit for code reviews had been reached. No code-review result exists for those heads. Observed in PR comments at 07:04Z, 07:13Z and 07:25Z. | Verified (PR comments); **no review result** |
 | Default-branch security alerts | GitHub push output reported 2 Dependabot vulnerabilities on the default branch: 1 critical, 1 moderate. Details were not retrieved. | Verified (count only); **Not verified** in detail |
 
 ## 2. Source defect on `main` (new finding) and repair
@@ -83,9 +84,9 @@ Collections, users, and access lists were not inspected. The report omitted Mong
 
 `mcp__Render__list_services` requires an explicit workspace. The only workspace the account returned is `RyanAI-2` (`tea-dbteno6c6qcc7390gjlg`). Per tool guidance, that choice was not made without the owner's confirmation, so the U2EB service and deploy states are **not** verified.
 
-### Vercel — **Not verified**
+### Vercel — **Not verified** by a Vercel tool; deployment failures seen in PR comments
 
-No Vercel tool was loaded in this session. The only Vercel evidence is the Neon `vercel_marketplace` provenance above and the report's own statements, which were not re-checked.
+No Vercel tool was loaded in this session. The Vercel evidence is the Neon `vercel_marketplace` provenance above, the report's own statements (not re-checked), and bot comments on the PRs. The bot comments show deployments failing on 2026-12-01 between 06:56Z and 07:23Z with `api-deployments-free-per-day` ("Resource is limited - try again in 24 hours"), and on 2026-11-23 with a `vercel.json` error ("Invalid vercel.json file provided"; "installCommand, buildCommand, outputDirectory cannot be used with services"). These are the bot's messages, not a Vercel API result.
 
 ## 4. Caveats on the original report
 
@@ -97,8 +98,8 @@ No Vercel tool was loaded in this session. The only Vercel evidence is the Neon 
 ## 5. Decisions required (not implemented)
 
 1. **Vercel in or out** of the required release set (see caveat 3).
-2. **Security control-plane rule (owner confirmation).** `assertPersistedRyanAIEvaluationApproval` now rejects an approval where the run owner is the authenticated reviewer, per #1233 (`c1ae9736b`). That is separation of duties. The stale owner-equals-principal check that conflicted with it was removed in #1236. The related tests were realigned to the check order but have not been executed. The owner should confirm this rule, since it changes authorization semantics.
-3. **Branch protection.** The report says required status checks are off and the ruleset requires zero reviews. AGENTS.md makes human review and required checks mandatory. Restoring them is an owner action. PRs #1234 and #1236 were both merged before their CI checks had completed. Branch protection settings were not read in this session.
+2. **Security control-plane rule (owner-approved by comment).** `assertPersistedRyanAIEvaluationApproval` rejects an approval where the run owner is the authenticated reviewer, per #1233 (`c1ae9736b`). That is separation of duties. The stale owner-equals-principal check that conflicted with it was removed in #1236. The owner approved this rule by comment on PR #1237 (`Approved`, 2026-12-01T07:27:38Z, `ganyanentsiyeni-rgb`). That is a PR comment, not a formal review. The related tests were realigned to the check order but have not been executed.
+3. **Branch protection.** The report says required status checks are off and the ruleset requires zero reviews. AGENTS.md makes human review and required checks mandatory. Restoring them is an owner action. PRs #1234, #1236 and #1237 were all merged before their CI checks had completed. #1237 was marked ready for review and merged about eight seconds apart, at 07:25:38Z and 07:25:46Z. Branch protection settings were not read in this session.
 4. **Render workspace.** Confirm `RyanAI-2` (or name another) so Render can be verified.
 5. **Supabase remediation.** The 13 SECURITY DEFINER grants, the 88 GraphQL exposures, the 15 anonymous-sign-in policies, and the mutable `search_path` functions need owner-approved changes. None were made.
 6. **CI on `main`.** Confirm that the workflows on `c55155a` complete and pass before any release decision. Until then, no required check has passed on the current `main`.
