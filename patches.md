@@ -1575,3 +1575,10 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Add coverage for administrator authorization, idempotent repeat requests, and a lost compare-and-set race; correct the duplicate lease-test declaration present in the current main test file.
 - Preserve the existing approval/lease fence and cancellation-finalizer behavior. No schema migration, provider invocation, production mutation, merge, or deployment.
 - CI/security and test execution remain unverified until exact-SHA workflows complete.
+
+## 2026-12-01 — Verification CI baseline syntax repair
+
+- Exact-SHA CI for the isolated AgentRun revocation verification branch exposed pre-existing TypeScript syntax corruption in the Comms/httpSMS files that was unrelated to the revocation changes: duplicated declarations, an unterminated conditional, and a duplicated webhook/provider call.
+- Repair only restores the existing intended control flow; no new authorization path, provider behavior, database migration, credential change, deployment, or production operation was introduced.
+- The repair is required for the branch's CI build/test jobs to reach the AgentRun verification coverage.
+- Exact-SHA CI remains the source of truth; no pass is claimed until the new workflow completes.
