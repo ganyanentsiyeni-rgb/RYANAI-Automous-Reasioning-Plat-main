@@ -192,7 +192,7 @@
     "@fastify/cors": "^11.4.2",
     "@fastify/env": "^7.0.0",
     "@fastify/formbody": "^9.0.0",
-    "@fastify/jwt": "^10.2.6",
+    "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.2.0",
     "@fastify/redis": "^9.0.0",
     "@fastify/websocket": "^11.3.0",
