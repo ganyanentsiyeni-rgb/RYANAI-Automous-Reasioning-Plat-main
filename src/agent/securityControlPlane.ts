@@ -335,6 +335,7 @@ export function assertPersistedRyanAIEvaluationApproval(
   }
   if (run.approvedBy !== input.authenticatedPrincipalId) {
     throw new Error('Persisted evaluation reviewer does not match the authenticated principal.');
+  }
   if (run.userId !== input.authenticatedPrincipalId) {
     throw new Error('Evaluation AgentRun owner does not match the authenticated principal.');
   }
@@ -355,6 +356,7 @@ export function assertPersistedRyanAIEvaluationApproval(
   }
   if (run.planHash !== expectedManifestDigest || run.approvedPlanHash !== expectedManifestDigest) {
     throw new Error('Evaluation approval is not bound to the exact manifest digest and plan hash.');
+  }
   if (!run.planHash || run.approvedPlanHash !== run.planHash) {
     throw new Error('Evaluation approval is not bound to the current manifest plan hash.');
   }
