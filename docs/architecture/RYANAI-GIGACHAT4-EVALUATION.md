@@ -296,9 +296,10 @@ Focused service tests cover successful manifest-bound approval, owner self-revie
 A database-backed RyanAI revalidation function now exists in `src/agent/evaluationApproval.ts`:
 
 - It requires a transaction client, locks the AgentRun row, and reloads the current AgentRun plus its complete ordered AgentRunEvidence history.
+- It requires a live evaluation worker lease bound to the expected worker ID and attempt, with a non-expired lease and no cancellation request.
 - It verifies the full hash chain and requires exactly one `approval.approved` event.
 - It checks that the authenticated principal matches the persisted reviewer, the reviewer differs from the owner, the run remains in the isolated evaluation queue and an executable queued/running state, and approval state is still present.
 - It revalidates cancellation, manifest expiry, the canonical manifest digest, `planHash`, `approvedPlanHash`, and the explicit `offline_benchmark` / `model_evaluation` approval evidence scope.
 - It returns the validated manifest and digest only. It does not call a provider, issue a transferable authorization token, start a worker, or grant any capability beyond the declared evaluation profile.
 
-Focused tests have been added for successful revalidation, cancellation, principal mismatch, evidence tampering, duplicate approval events, manifest drift, and expiry. These tests have not yet been executed in CI. The function must be called within a fresh transaction immediately before any future provider invocation; a provider adapter and evaluation worker remain intentionally unimplemented. No model download or provider connection is authorized by this change.
+Focused tests have been added for successful revalidation, cancellation, principal mismatch, evidence tampering, stale/wrong worker lease, duplicate approval events, manifest drift, and expiry. These tests have not yet been executed in CI. The function must be called within a fresh transaction immediately before any future provider invocation; a provider adapter and evaluation worker remain intentionally unimplemented. No model download or provider connection is authorized by this change.
