@@ -200,7 +200,7 @@
     "@grafana/faro-react": "^2.12.1",
     "@grafana/faro-web-sdk": "^2.15.0",
     "@grafana/faro-web-tracing": "^2.14.0",
-    "@langchain/core": "^1.2.11",
+    "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.4",
     "@langchain/langgraph-checkpoint-postgres": "^1.1.4",
     "@langchain/openai": "^1.5.13",
