@@ -27,11 +27,13 @@ MCP	🟡 Needs runtime verification
 Web UI	🟡 Build/runtime verification needed
 CI	🔴 Not yet clean
 GitHub governance	🔴 Approval gate reported not enforced (0-review ruleset, not re-read on 1 Dec); required-check configuration needs remediation
+GitHub protection	🟡 Configured but currently blocking merges
 Render	🔴 Blocked by build-minute constraint
 Railway	🟡 Needs deployment verification
 Vercel	🟡 Minimum-priority deployment path
 Production deployment	🔴 Do not deploy yet
 Overall	🟡 Advanced engineering system, but release gates remain open
+Overall	🟡 Advanced but not release-ready
 
 
 
@@ -627,6 +629,7 @@ Then deployment is explicitly triggered.
 This is the correct policy.
 
 Per AGENTS.md (21 Nov 2026), a release is an explicitly dispatched operation: PUSH_DEPLOY, exact-head CI and security success, and runtime verification on every required platform (Railway, Render and Vercel). The existing deploy-render and deploy-railway staging workflows are the reference implementation for the intended deployment pattern.
+Per AGENTS.md (21 Nov 2026), a release is an explicitly dispatched operation: PUSH_DEPLOY, exact-head CI and security success, and runtime verification on every required platform (Railway, Render and Vercel). The existing deploy-render and deploy-railway workflows are the staging models.
 
 
 ---
@@ -1060,6 +1063,47 @@ No force-push to main.
 ---
 
 34. The real acceptance test
+        ↓
+2. Finish Ollama provider validation
+        ↓
+3. Finish GigaChat provider validation
+        ↓
+4. Fix local PostgreSQL authentication (Docker Postgres) [add the observed error; no earlier section describes it]
+        ↓
+5. Fix database schema/migrations
+        ↓
+6. Stabilize Redis
+        ↓
+7. Run API readiness tests
+        ↓
+8. Run AgentRun end-to-end test
+        ↓
+9. Run provider end-to-end test
+        ↓
+10. Run Web → API → AgentRun test
+        ↓
+11. Clean duplicate GitHub required checks
+        ↓
+12. Get every required CI/security check green
+        ↓
+13. Exact-SHA verification
+        ↓
+14. Explicit Push Deploy
+        ↓
+15. Render verification
+        ↓
+16. Railway verification
+        ↓
+17. Vercel minimum verification (only if Vercel stays in scope)
+        ↓
+18. Record evidence
+        ↓
+19. Update README.md / patches.md / architecture.md
+
+
+---
+
+33. The real acceptance test
 
 The most valuable test now is not another isolated unit test.
 
@@ -1116,6 +1160,7 @@ If that passes cleanly, RyanAI moves from "many working components" to "working 
 ---
 
 35. Bottom line
+34. Bottom line
 
 RyanAI is not dead, broken beyond repair, or merely a collection of unfinished features.
 
@@ -1128,6 +1173,7 @@ The most important thing you can do is resist the temptation to keep expanding t
 ---
 
 36. Open decisions (owner action; none implemented)
+35. Open decisions (owner action; none implemented)
 
 - Vercel in or out of the required release set. AGENTS.md (21 Nov) includes it; a 15 Nov note removes it.
 - Restore required status checks and the approval requirement on main. This is an owner action. PRs #1234, #1236 and #1237 merged before their CI completed. The owner approved the separation-of-duties rule by PR comment on #1237 (1 Dec).
