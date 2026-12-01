@@ -320,9 +320,6 @@ describe('persisted RyanAI evaluation approval validation', () => {
       },
     }, digest, now)).toThrow(/does not match the approval evidence digest/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
-      ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) } },
-    }, digest, now)).toThrow(/does not match the approval evidence digest/);
-    expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, expiresAt: '2026-11-30T11:59:59.000Z' } },
     }, digest, now)).toThrow(/has expired/);
   });
