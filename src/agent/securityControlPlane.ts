@@ -336,6 +336,8 @@ export function assertPersistedRyanAIEvaluationApproval(
   if (run.approvedBy !== input.authenticatedPrincipalId) {
     throw new Error('Persisted evaluation reviewer does not match the authenticated principal.');
   }
+  if (run.userId !== input.authenticatedPrincipalId) {
+    throw new Error('Evaluation AgentRun owner does not match the authenticated principal.');
   if (run.userId === input.authenticatedPrincipalId) {
     throw new Error('Evaluation AgentRun owner must not be the authenticated reviewer.');
   }

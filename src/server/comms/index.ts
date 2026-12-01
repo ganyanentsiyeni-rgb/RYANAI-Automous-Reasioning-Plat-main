@@ -393,12 +393,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
     } else if (!client) {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
-    const httpSms = channel === 'sms' && smsProvider === 'httpsms' ? new HttpSmsProvider() : null;
-    const client = twilioClient();
-    if (channel === 'sms') {
-      if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
-    } else if (!client) {
-      return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
@@ -533,6 +527,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
         await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
         return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({
@@ -992,6 +987,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           body: request.body,
         },
         typeof request.headers['x-event-type'] === 'string' ? request.headers['x-event-type'] : undefined,
+      );
     } catch (error) {
       request.log.warn({ err: error }, 'Rejected httpSMS webhook');
       return reply.code(401).send({ error: 'Invalid httpSMS webhook.' });
@@ -1175,7 +1171,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/comms/httpsms/health', async (request, reply) => {
     if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
-  fastify.get('/api/comms/httpsms/health', async (_request, reply) => {
     const configured = new HttpSmsProvider().isConfigured();
     const snapshot = HttpSmsProvider.gatewayHealthSnapshot();
     const heartbeat = snapshot.heartbeat;
