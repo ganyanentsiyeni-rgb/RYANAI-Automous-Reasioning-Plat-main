@@ -26,11 +26,13 @@ PA / Comms	🟡 Architecture established
 MCP	🟡 Needs runtime verification
 Web UI	🟡 Build/runtime verification needed
 CI	🔴 Not yet clean
+GitHub governance	🔴 Approval gate reported not enforced (0-review ruleset, not re-read on 1 Dec); required-check configuration needs remediation
 GitHub protection	🟡 Configured but currently blocking merges
 Render	🔴 Blocked by build-minute constraint
 Railway	🟡 Needs deployment verification
 Vercel	🟡 Minimum-priority deployment path
 Production deployment	🔴 Do not deploy yet
+Overall	🟡 Advanced engineering system, but release gates remain open
 Overall	🟡 Advanced but not release-ready
 
 
@@ -626,6 +628,7 @@ Then deployment is explicitly triggered.
 
 This is the correct policy.
 
+Per AGENTS.md (21 Nov 2026), a release is an explicitly dispatched operation: PUSH_DEPLOY, exact-head CI and security success, and runtime verification on every required platform (Railway, Render and Vercel). The existing deploy-render and deploy-railway staging workflows are the reference implementation for the intended deployment pattern.
 Per AGENTS.md (21 Nov 2026), a release is an explicitly dispatched operation: PUSH_DEPLOY, exact-head CI and security success, and runtime verification on every required platform (Railway, Render and Vercel). The existing deploy-render and deploy-railway workflows are the staging models.
 
 
@@ -981,6 +984,85 @@ I would not add more major features right now.
 The best sequence is:
 
 1. Freeze architecture
+↓
+2. Finish Ollama provider validation
+↓
+3. Finish GigaChat provider validation
+↓
+4. Fix local PostgreSQL authentication (Docker Postgres) [add the observed error; no earlier section describes it]
+↓
+5. Fix database schema/migrations
+↓
+6. Stabilize Redis
+↓
+7. Run API readiness tests
+↓
+8. Run AgentRun end-to-end test
+↓
+9. Run provider end-to-end test
+↓
+10. Run Web → API → AgentRun → Worker → Provider → DB → Result test
+↓
+11. Clean duplicate GitHub required checks
+↓
+12. Restore the intended approval rule on main, subject to owner approval
+↓
+13. Get every required CI/security check green
+↓
+14. Verify exact SHA
+↓
+15. Establish Render staging readiness
+↓
+16. Establish Railway staging readiness
+↓
+17. Resolve the Vercel in/out decision
+↓
+18. Run the approved staging deployment path
+↓
+19. Verify each deployment target independently
+↓
+20. Record deployment and health evidence
+↓
+21. Update README.md / patches.md / architecture.md
+↓
+22. Only then evaluate production release
+
+
+---
+
+33. Release gate
+
+RyanAI is not production-ready until all of the following are true:
+
+• database connectivity is healthy
+• required database schema is present
+• Prisma migration state is verified
+• Redis is healthy
+• API readiness is healthy
+• AgentRun execution succeeds
+• at least one configured provider completes an end-to-end AgentRun
+• Web → API → AgentRun → Worker → Provider → DB → Result succeeds
+• required CI checks pass
+• required security checks pass
+• exact deployment SHA is verified
+• required GitHub governance is restored/confirmed
+• approved staging deployment succeeds
+• Render/Railway/Vercel scope is explicitly resolved
+• each approved deployment target passes its health check
+• evidence is recorded
+
+Until those conditions are met:
+
+No production deployment.
+No production migration.
+No credential rotation/change.
+No bypass of required checks.
+No force-push to main.
+
+
+---
+
+34. The real acceptance test
         ↓
 2. Finish Ollama provider validation
         ↓
@@ -1077,6 +1159,7 @@ If that passes cleanly, RyanAI moves from "many working components" to "working 
 
 ---
 
+35. Bottom line
 34. Bottom line
 
 RyanAI is not dead, broken beyond repair, or merely a collection of unfinished features.
@@ -1089,6 +1172,7 @@ The most important thing you can do is resist the temptation to keep expanding t
 
 ---
 
+36. Open decisions (owner action; none implemented)
 35. Open decisions (owner action; none implemented)
 
 - Vercel in or out of the required release set. AGENTS.md (21 Nov) includes it; a 15 Nov note removes it.
