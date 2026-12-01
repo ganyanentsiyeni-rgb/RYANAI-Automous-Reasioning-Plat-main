@@ -7,11 +7,12 @@ const paService = vi.hoisted(() => ({
 }));
 const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
-const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const database = vi.hoisted(() => ({
-  agentRun: { findUnique: vi.fn(), updateMany: vi.fn() },
+  agentRun: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
   $transaction: vi.fn(),
 }));
+const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
+const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
@@ -22,10 +23,11 @@ const operations = vi.hoisted(() => ({
   publishBrainKnowledge: vi.fn(),
 }));
 vi.mock('../../agent/operations.js', () => operations);
+vi.mock('../../agent/engineeringEvidence.js', () => evidence);
+vi.mock('../../agent/evaluationApproval.js', () => evaluation);
 vi.mock('../../agent/paDelegationService.js', () => paService);
 vi.mock('../comms/agentRuns.js', () => comms);
 vi.mock('../../security/genxPolicy.js', () => genx);
-vi.mock('../../agent/engineeringEvidence.js', () => evidence);
 vi.mock('../../agent/knowledgeAgent.js', () => ({
   listBrainKnowledge: operations.listBrainKnowledge,
   publishBrainKnowledge: operations.publishBrainKnowledge,
@@ -35,8 +37,8 @@ import { agentOperationsRoutes } from './agentOperations.js';
 let app: FastifyInstance;
 beforeAll(async () => {
   app = Fastify();
-  app.decorateRequest('authUser', null);
   app.decorate('prisma', database as never);
+  app.decorateRequest('authUser', null);
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
     const role = request.headers['x-test-role'];
@@ -417,6 +419,67 @@ describe('agent operations routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ success: true, status: 'rejected' });
     expect(paService.rejectPADelegation).toHaveBeenCalledWith('user-1', '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', 'user-1');
+  });
+
+
+  it('requires authentication and administrator role for evaluation approval', async () => {
+    const anonymous = await app.inject({ method: 'POST', url: '/api/agent/ops/evaluations/run-1/approve', payload: {} });
+    const member = await app.inject({
+      method: 'POST', url: '/api/agent/ops/evaluations/run-1/approve',
+      headers: { 'x-test-user': 'member-1' }, payload: {},
+    });
+    expect(anonymous.statusCode).toBe(401);
+    expect(member.statusCode).toBe(403);
+    expect(database.$transaction).not.toHaveBeenCalled();
+    expect(evaluation.approveRyanAIEvaluationRun).not.toHaveBeenCalled();
+  });
+
+  it('records a manifest-bound evaluation approval without starting execution', async () => {
+    const approvedAt = new Date('2026-11-30T12:00:00.000Z');
+    const manifestDigest = 'a'.repeat(64);
+    database.$transaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({}));
+    evaluation.approveRyanAIEvaluationRun.mockResolvedValue({
+      approved: true, runId: 'evaluation-run-1', manifestDigest, approvedAt,
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/evaluations/evaluation-run-1/approve',
+      headers: { 'x-test-user': 'reviewer-1', 'x-test-role': 'admin' }, payload: {},
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      success: true, status: 'approved', taskId: 'evaluation-run-1',
+      manifestDigest, approvedBy: 'reviewer-1', execution: 'not_started',
+    });
+    expect(database.$transaction).toHaveBeenCalledTimes(1);
+    expect(evaluation.approveRyanAIEvaluationRun).toHaveBeenCalledWith(
+      expect.any(Object), { runId: 'evaluation-run-1', reviewerId: 'reviewer-1' },
+    );
+  });
+
+  it('maps an already-decided evaluation to a conflict response', async () => {
+    database.$transaction.mockImplementation(async (callback: (tx: unknown) => unknown) => callback({}));
+    evaluation.approveRyanAIEvaluationRun.mockResolvedValue({ approved: false, reason: 'already_decided' });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/evaluations/evaluation-run-1/approve',
+      headers: { 'x-test-user': 'reviewer-1', 'x-test-role': 'admin' }, payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ status: 'BLOCKED', reason: 'already_decided' });
+  });
+
+  it('blocks generic approval for evaluation-queue AgentRuns before transaction or evidence writes', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-evaluation', userId: 'owner-1', queueType: 'evaluation', status: 'queued', approvalStatus: 'pending',
+      planSnapshot: { schemaVersion: 'ryanai-model-evaluation/v1' }, planHash: 'a'.repeat(64), baseCommitSha: null, proposedDiffHash: null,
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-evaluation/approve',
+      headers: { 'x-test-user': 'reviewer-1', 'x-test-role': 'admin' }, payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ status: 'BLOCKED' });
+    expect(database.$transaction).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
   });
 
   it('accepts an authenticated offline replay batch with stable task IDs', async () => {

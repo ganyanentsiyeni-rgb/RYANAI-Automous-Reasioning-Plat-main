@@ -211,7 +211,7 @@ describe('persisted RyanAI evaluation approval validation', () => {
     return {
       digest,
       input: {
-        authenticatedPrincipalId: 'owner-1',
+        authenticatedPrincipalId: 'reviewer-1',
         run: {
           id: 'run-1',
           userId: 'owner-1',
@@ -242,6 +242,14 @@ describe('persisted RyanAI evaluation approval validation', () => {
     const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
     const { input, digest } = await approvalInput();
     expect(() => assertPersistedRyanAIEvaluationApproval(input, digest, now)).not.toThrow();
+  });
+
+  it('rejects an unauthenticated or different reviewer principal', async () => {
+    const { assertPersistedRyanAIEvaluationApproval } = await import('./securityControlPlane.js');
+    const { input, digest } = await approvalInput();
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, authenticatedPrincipalId: 'different-reviewer',
+    }, digest, now)).toThrow(/reviewer does not match/);
   });
 
   it('rejects cross-owner access and a missing authenticated principal', async () => {
@@ -301,7 +309,16 @@ describe('persisted RyanAI evaluation approval validation', () => {
     const { input, digest } = await approvalInput();
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, run: { ...input.run, approvedPlanHash: 'e'.repeat(64) },
-    }, digest, now)).toThrow(/not bound to the current manifest/);
+    }, digest, now)).toThrow(/not bound to the exact manifest digest/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: { ...input.run, planHash: 'e'.repeat(64) },
+    }, digest, now)).toThrow(/not bound to the exact manifest digest/);
+    expect(() => assertPersistedRyanAIEvaluationApproval({
+      ...input, run: {
+        ...input.run,
+        planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) },
+      },
+    }, digest, now)).toThrow(/does not match the approval evidence digest/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) } },
     }, digest, now)).toThrow(/does not match the approval evidence digest/);

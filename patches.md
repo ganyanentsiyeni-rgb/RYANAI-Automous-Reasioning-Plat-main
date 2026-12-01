@@ -1554,6 +1554,24 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Exact-SHA CI/security verification is required; no test pass is claimed until the workflows complete.
 
 
+## 2026-11-30 — Isolated RyanAI evaluation approval boundary (PR #1208)
+
+- Added an administrator-only `POST /api/agent/ops/evaluations/:id/approve` route for dedicated evaluation-queue AgentRuns.
+- Added a transaction-scoped service that locks the AgentRun, validates the immutable offline evaluation manifest and its digest, verifies the complete existing AgentRunEvidence hash chain, and rejects owner self-review, cancellation, wrong queue/state, or digest drift.
+- Approval state and the append-only `approval.approved` event are persisted in the same transaction. The event binds the exact manifest digest, `offline_benchmark` mode, and `model_evaluation` scope.
+- Generic reasoning approval remains unable to approve non-reasoning AgentRuns. The evaluation route does not notify the reasoning worker or start inference.
+- Added focused transaction tests for approval, self-review denial, queue/cancellation/hash drift, and corrupted evidence history.
+- This is admission/approval only. No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, or production activation.
+- Validation status: tests have not been executed; the latest head has no reported GitHub Actions workflow runs and four Vercel build-rate-limit failures. PR #1208 remains draft and unmerged.
+
+
+## 2026-12-01 — Evaluation pre-inference worker-lease fencing
+
+- Strengthened the existing RyanAI pre-inference revalidation boundary so a future evaluator must present the current worker ID and attempt and the persisted AgentRun must still be running with a non-expired lease and no cancellation request.
+- Revalidation continues to lock and reload the AgentRun and full evidence chain before checking the exact approved manifest digest and approval scope.
+- Added focused tests for stale and wrong-worker lease rejection.
+- No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, merge, or deployment was added.
+- Validation status: the new tests have not been executed; exact-SHA CI/security verification remains pending.
 ## 2026-11-30 — Worker approval-state fencing
 
 - Extend the existing worker lease revalidation predicate to require the durable AgentRun approval state to remain `approved`, in addition to matching worker, attempt, live lease, and no cancellation.

@@ -333,8 +333,11 @@ export function assertPersistedRyanAIEvaluationApproval(
   if (typeof input.authenticatedPrincipalId !== 'string' || !input.authenticatedPrincipalId.trim()) {
     throw new Error('Authenticated RyanAI principal is required.');
   }
-  if (run.userId !== input.authenticatedPrincipalId) {
-    throw new Error('Evaluation AgentRun owner does not match the authenticated principal.');
+  if (run.approvedBy !== input.authenticatedPrincipalId) {
+    throw new Error('Persisted evaluation reviewer does not match the authenticated principal.');
+  }
+  if (run.userId === input.authenticatedPrincipalId) {
+    throw new Error('Evaluation AgentRun owner must not be the authenticated reviewer.');
   }
   if (run.queueType !== 'evaluation') {
     throw new Error('AgentRun is not assigned to the isolated evaluation queue.');
@@ -350,6 +353,9 @@ export function assertPersistedRyanAIEvaluationApproval(
   }
   if (run.approvedBy === run.userId) {
     throw new Error('Evaluation approval must be performed by an authorized reviewer distinct from the owner.');
+  }
+  if (run.planHash !== expectedManifestDigest || run.approvedPlanHash !== expectedManifestDigest) {
+    throw new Error('Evaluation approval is not bound to the exact manifest digest and plan hash.');
   }
   if (!run.planHash || run.approvedPlanHash !== run.planHash) {
     throw new Error('Evaluation approval is not bound to the current manifest plan hash.');
