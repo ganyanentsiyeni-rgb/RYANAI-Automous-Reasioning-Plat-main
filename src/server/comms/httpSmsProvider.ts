@@ -7,11 +7,6 @@ export type HttpSmsSendInput = SmsSendInput;
 export type HttpSmsSendResult = SmsSendResult;
 export type HttpSmsWebhookEvent = SmsWebhookEvent;
 
-export type HttpSmsDeliveryState = SmsDeliveryState;
-export type HttpSmsSendInput = SmsSendInput;
-export type HttpSmsSendResult = SmsSendResult;
-export type HttpSmsWebhookEvent = SmsWebhookEvent;
-
 export interface HttpSmsGatewayHeartbeat {
   state: 'online' | 'offline';
   phoneId?: string;
@@ -33,7 +28,6 @@ let latestHeartbeat: HttpSmsGatewayHeartbeat | null = null;
  */
 export class HttpSmsProvider implements SmsProvider {
   readonly providerId = 'httpsms';
-export class HttpSmsProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly webhookSigningKey: string;
@@ -148,7 +142,6 @@ export class HttpSmsProvider {
     payload: unknown,
     authorization: string | undefined,
   ): HttpSmsWebhookEvent {
-    if (!this.verifyWebhook({ url: '', headers: { authorization }, body: payload })) {
     if (!this.verifyWebhookAuthorization(authorization)) {
       throw new Error('Invalid httpSMS webhook authorization.');
     }

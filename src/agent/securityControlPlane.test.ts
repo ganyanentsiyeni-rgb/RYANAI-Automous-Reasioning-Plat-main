@@ -211,6 +211,7 @@ describe('persisted RyanAI evaluation approval validation', () => {
     return {
       digest,
       input: {
+        authenticatedPrincipalId: 'owner-1',
         authenticatedPrincipalId: 'reviewer-1',
         run: {
           id: 'run-1',
