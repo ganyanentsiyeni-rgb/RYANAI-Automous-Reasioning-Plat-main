@@ -1563,3 +1563,12 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Added focused transaction tests for approval, self-review denial, queue/cancellation/hash drift, and corrupted evidence history.
 - This is admission/approval only. No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, or production activation.
 - Validation status: tests have not been executed; the latest head has no reported GitHub Actions workflow runs and four Vercel build-rate-limit failures. PR #1208 remains draft and unmerged.
+
+
+## 2026-12-01 — Evaluation pre-inference worker-lease fencing
+
+- Strengthened the existing RyanAI pre-inference revalidation boundary so a future evaluator must present the current worker ID and attempt and the persisted AgentRun must still be running with a non-expired lease and no cancellation request.
+- Revalidation continues to lock and reload the AgentRun and full evidence chain before checking the exact approved manifest digest and approval scope.
+- Added focused tests for stale and wrong-worker lease rejection.
+- No evaluation worker, provider adapter, model download, inference, schema migration, credential, infrastructure, merge, or deployment was added.
+- Validation status: the new tests have not been executed; exact-SHA CI/security verification remains pending.
