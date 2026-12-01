@@ -314,8 +314,11 @@ describe('persisted RyanAI evaluation approval validation', () => {
       ...input, run: { ...input.run, planHash: 'e'.repeat(64) },
     }, digest, now)).toThrow(/not bound to the exact manifest digest/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
-      ...input, run: { ...input.run, planHash: 'e'.repeat(64) },
-    }, digest, now)).toThrow(/not bound to the current manifest/);
+      ...input, run: {
+        ...input.run,
+        planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) },
+      },
+    }, digest, now)).toThrow(/does not match the approval evidence digest/);
     expect(() => assertPersistedRyanAIEvaluationApproval({
       ...input, run: { ...input.run, planSnapshot: { ...evaluationManifest, fixtureDigest: 'd'.repeat(64) } },
     }, digest, now)).toThrow(/does not match the approval evidence digest/);
