@@ -75,7 +75,7 @@ export async function approveRyanAIEvaluationRun(
  */
 export async function revalidateRyanAIEvaluationBeforeInference(
   tx: Prisma.TransactionClient,
-  input: { runId: string; authenticatedPrincipalId: string; expectedManifestDigest: string; now?: Date },
+  input: { runId: string; authenticatedPrincipalId: string; workerId: string; attempts: number; expectedManifestDigest: string; now?: Date },
 ) {
   const now = input.now ?? new Date();
   if (!input.runId.trim() || !input.authenticatedPrincipalId.trim()) {
@@ -87,6 +87,10 @@ export async function revalidateRyanAIEvaluationBeforeInference(
     include: { evidence: { orderBy: { sequence: 'asc' } } },
   });
   if (!run) throw new Error('Evaluation AgentRun was not found.');
+  if (run.status !== 'running' || run.workerId !== input.workerId || run.attempts !== input.attempts
+    || !run.leaseExpiresAt || run.leaseExpiresAt <= now || run.cancelRequestedAt !== null) {
+    throw new Error('Evaluation worker lease is missing, stale, or cancellation was requested.');
+  }
   const chain = verifyEvidenceChain(run.evidence);
   if (!chain.valid) throw new Error('Evaluation approval evidence chain is invalid.');
   const approvalEvents = run.evidence.filter((event) => event.eventType === 'approval.approved');
