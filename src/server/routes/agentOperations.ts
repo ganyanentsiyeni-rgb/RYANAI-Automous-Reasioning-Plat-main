@@ -9,6 +9,7 @@ import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from '../../a
 import { PA_WORKER_IMPLEMENTED_CAPABILITIES } from '../../agent/agentRunExecution.js';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
+import { approveRyanAIEvaluationRun } from '../../agent/evaluationApproval.js';
 import { enqueueCommsAssistRun } from '../comms/agentRuns.js';
 import { linkPACommsRun } from '../../agent/paDelegationService.js';
 interface DispatchBody { objective: string; taskId?: string; }
@@ -215,8 +216,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/approve', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
-    const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true } });
+    const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, queueType: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true } });
     if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (run.queueType !== 'reasoning') return reply.code(409).send({ error: 'Generic approval cannot approve non-reasoning AgentRuns; use the isolated RyanAI evaluation approval boundary.', status: 'BLOCKED' });
     if (run.approvalStatus === 'approved') return { success: true, status: 'approved', alreadyApproved: true, taskId: run.id };
     if (run.approvalStatus !== 'pending' || run.status !== 'queued') return reply.code(409).send({ error: 'AgentRun is not awaiting approval.', status: run.status, approvalStatus: run.approvalStatus });
     if (!run.planHash) return reply.code(409).send({ error: 'AgentRun is missing its immutable approval request hash; approval is blocked.', status: 'BLOCKED' });
@@ -233,6 +235,33 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     return { success: true, status: 'approved', taskId: run.id, approvedBy: request.authUser.id, approvedAt: now };
   });
 
+  // Evaluation approvals are isolated from the generic reasoning approval path.
+  // This route records only a manifest-bound decision; it never starts inference.
+  fastify.post<{ Params: { id: string } }>('/api/agent/ops/evaluations/:id/approve', async (request, reply) => {
+    if (!request.authUser?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required for evaluation review.' });
+    try {
+      const result = await fastify.prisma.$transaction((tx) => approveRyanAIEvaluationRun(tx, {
+        runId: request.params.id,
+        reviewerId: request.authUser!.id,
+      }));
+      if (!result.approved) {
+        const statusCode = result.reason === 'not_found' ? 404
+          : result.reason === 'owner_cannot_review' ? 403
+          : result.reason === 'not_pending' || result.reason === 'already_decided' ? 409
+          : 422;
+        return reply.code(statusCode).send({ status: 'BLOCKED', reason: result.reason });
+      }
+      return reply.code(200).send({
+        success: true, status: 'approved', taskId: result.runId,
+        manifestDigest: result.manifestDigest, approvedBy: request.authUser.id,
+        approvedAt: result.approvedAt,
+        execution: 'not_started',
+      });
+    } catch (error) {
+      fastify.log.error({ err: error, taskId: request.params.id }, 'RyanAI evaluation approval transaction failed');
+      return reply.code(503).send({ status: 'unavailable', error: 'Evaluation approval could not be persisted atomically.' });
+    }
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/revoke', async (request, reply) => {
     const user = request.authUser;
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
