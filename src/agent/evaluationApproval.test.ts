@@ -142,6 +142,9 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
         status: 'running', approvalStatus: 'approved', approvedBy: 'reviewer-1',
         approvedAt: new Date('2026-11-30T10:00:00.000Z'),
         planHash: approvalDigest, approvedPlanHash: approvalDigest,
+        workerId: 'evaluation-worker-1', attempts: 1,
+        lockedAt: new Date('2026-11-30T11:59:30.000Z'),
+        leaseExpiresAt: new Date('2026-11-30T12:00:30.000Z'),
         cancelRequestedAt: null, planSnapshot: approvalManifest,
       },
       ...overrides,
@@ -158,6 +161,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     const { tx } = invocationFixture();
     const result = await revalidateRyanAIEvaluationBeforeInference(tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     });
     expect(result).toMatchObject({
@@ -171,6 +175,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     const cancelled = invocationFixture({ cancelRequestedAt: now });
     await expect(revalidateRyanAIEvaluationBeforeInference(cancelled.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/cancelled or revoked/);
 
@@ -184,8 +189,26 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     tampered.evidence[0].hash = 'f'.repeat(64);
     await expect(revalidateRyanAIEvaluationBeforeInference(tampered.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/evidence chain is invalid/);
+  });
+
+
+  it('fails closed when the evaluation worker lease is stale or owned by another worker', async () => {
+    const stale = invocationFixture({ leaseExpiresAt: new Date('2026-11-30T11:59:59.000Z') });
+    await expect(revalidateRyanAIEvaluationBeforeInference(stale.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/worker lease is missing, stale/);
+
+    const wrongWorker = invocationFixture({ workerId: 'other-worker' });
+    await expect(revalidateRyanAIEvaluationBeforeInference(wrongWorker.tx, {
+      runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
+      expectedManifestDigest: approvalDigest, now,
+    })).rejects.toThrow(/worker lease is missing, stale/);
   });
 
   it('rejects duplicate approval events, manifest drift, and expiry', async () => {
@@ -194,12 +217,14 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     duplicate.run.evidence.push(second);
     await expect(revalidateRyanAIEvaluationBeforeInference(duplicate.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/exactly one approval event/);
 
     const drift = invocationFixture({ planSnapshot: { ...approvalManifest, fixtureDigest: 'd'.repeat(64) } });
     await expect(revalidateRyanAIEvaluationBeforeInference(drift.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/manifest|digest/i);
 
@@ -207,6 +232,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     const expired = invocationFixture({ planSnapshot: expiredManifest });
     await expect(revalidateRyanAIEvaluationBeforeInference(expired.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/expired/);
   });
