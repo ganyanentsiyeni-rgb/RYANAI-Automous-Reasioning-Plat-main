@@ -1686,3 +1686,15 @@ Do **not** stop Railway and Vercel merely because Render health verification fai
 - [ ] Wire manifest issuance and exact-main dispatch to the approved record; provider workflow/evidence integration remains outstanding.
 
 The API is deliberately non-dispatching. Approval does not bypass exact-SHA CI/security gates or the separate `PUSH DEPLOY` request. No migration has been applied and no deployment has been triggered.
+
+
+### Release workflow approval preflight
+
+- [x] Require a Gen-X approval UUID as a Push Deploy workflow input.
+- [x] Verify approval status, expiry, unused state, exact SHA, production environment, main branch, provider order, request hash, and independent approver before CI/security release gate.
+- [x] Add offline contract tests for fail-closed verifier behavior.
+- [ ] Atomically claim/consume the approval through immutable manifest insertion before any provider deployment.
+- [ ] Build and record digest-pinned artifacts, then bind Render/Railway/Vercel jobs and evidence to the manifest.
+- [ ] Run disposable PostgreSQL replay/concurrency tests and exact-SHA workflow validation.
+
+The new preflight is read-only and does not close the single-use/replay gap. No hosted migration or deployment has been run.
