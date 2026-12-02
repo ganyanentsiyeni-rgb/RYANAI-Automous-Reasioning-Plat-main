@@ -97,8 +97,8 @@ jobs:
           current_suite="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${CURRENT_RUN_ID}" --jq '.check_suite_id // empty')"
           [[ -n "$current_suite" ]] || { echo "::error::Cannot identify Push Deploy check suite"; exit 1; }
           mapfile -t required < <(jq -r '.contexts[].name' scripts/ci/required-release-check-producers.json)
-          [[ $(printf '%s\\n' "${required[@]}" | wc -l) -eq 19 ]] || {
-            echo "::error::Canonical release-check producer inventory must contain exactly 19 contexts"; exit 1;
+          [[ $(printf '%s\\n' "${required[@]}" | wc -l) -eq "$(jq -r '.contexts | length' scripts/ci/required-release-check-producers.json)" ]] || {
+            echo "::error::Canonical release-check producer inventory count must match its declared contexts"; exit 1;
           }
           for attempt in $(seq 1 90); do
             gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson

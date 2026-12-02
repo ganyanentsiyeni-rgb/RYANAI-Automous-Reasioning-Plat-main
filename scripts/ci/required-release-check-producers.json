@@ -95,6 +95,26 @@
       "name": "Generate & Upload SBOMs",
       "workflow": ".github/workflows/sbom.yml",
       "job": "generate-sbom"
+    },
+    {
+      "name": "Scan standalone-api image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan"
+    },
+    {
+      "name": "Scan mcp image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan"
+    },
+    {
+      "name": "Scan studio-worker image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan"
+    },
+    {
+      "name": "Scan migrate image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan"
     }
   ]
 }
