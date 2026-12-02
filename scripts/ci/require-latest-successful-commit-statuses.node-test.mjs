@@ -41,3 +41,18 @@ test("latest timestamp wins and id breaks ties", () => {
   ]);
   assert.equal(latest.get(required[0]).id, 2);
 });
+
+
+test("canonical Vercel status catalog matches observed GitHub context identities", async () => {
+  const fs = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, resolve } = await import("node:path");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const contexts = JSON.parse(fs.readFileSync(resolve(here, "required-release-status-contexts.json"), "utf8"));
+  assert.deepEqual(contexts, [
+    "Vercel – ryanai-automous-reasioning-plat-main-s5z2",
+    "Vercel – ryanai-automous-reasioning-plat-main-s8fq",
+    "Vercel – ryanai-automous-reasioning-plat-main-x547",
+    "Vercel – ryanai-automous-reasioning-plat-main"
+  ]);
+});
