@@ -2370,3 +2370,10 @@ A green CI run, published image, workflow dispatch acceptance, or running proces
 ## Release Control Plane
 
 See [the Release Control Plane design and operating contract](docs/release-control-plane.md) for immutable release manifests, exact-SHA approval/check binding, digest-pinned artifact requirements, and append-only provider evidence. The authenticated two-person Gen-X approval API is documented in [the approval API contract](docs/release-control-plane/approval-api.md); it records a human decision but never dispatches a deployment.
+
+
+## Release workflow approval preflight — 2 December 2026
+
+The Push Deploy workflow now requires an `approval_id` input and verifies the matching `release_approvals` database row before the exact-SHA CI/security gate can authorize provider jobs. The preflight is production-only and checks approved status, unused/unexpired state, exact SHA, `main`, canonical provider order, canonical request hash, and independent approver identity. It fails closed if the database secret/table is unavailable.
+
+**Important limitation:** this is a read-only preflight. It does not atomically claim or consume the approval, and the workflow still does not create/store a complete digest-pinned release manifest before provider deployment. Do not treat this as complete single-use release authorization. Keep activation blocked until manifest insertion consumes the approval and all provider jobs are bound to that manifest.
