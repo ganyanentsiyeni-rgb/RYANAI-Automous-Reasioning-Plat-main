@@ -2426,3 +2426,8 @@ The live schema independently confirms the attachment lease columns/RPCs and imm
 The attachment cleanup and quarantine-purge finalizers now have a forward-only follow-up candidate that evaluates lease expiry with PostgreSQL `clock_timestamp()` inside the conditional UPDATE. This is stricter than `now()`, which is fixed at transaction start and can become stale while a transaction waits for a row lock. The change is tracked in [PR #1273](https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pull/1273).
 
 **Status:** draft; exact-SHA CI and isolated PostgreSQL lock-wait/expiry tests are outstanding. No hosted migration or deployment has been performed.
+
+
+### Trigger-function search-path hardening — 2 December 2026
+
+A forward-only migration candidate pins seven trigger functions to `pg_catalog` and revokes direct execution from `PUBLIC`, `anon`, and `authenticated`. The migration preserves `SECURITY INVOKER`, existing trigger definitions, and the existing service-role grants. A static contract test covers the seven function signatures. This is a draft PR only: exact-SHA CI and disposable PostgreSQL trigger/cascade regression tests are required before merge. No hosted Supabase change has been made.
