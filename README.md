@@ -2337,3 +2337,33 @@ Agent-originated Memory Vault upserts now run in one database transaction with t
 The RIIP registry includes `specialist.orcacyber_zero_1_5` as an **evaluation-only** candidate for defensive code review, vulnerability triage, and secure-design review. Evaluation is restricted to offline, sanitized public or synthetic fixtures. The candidate has no authority, network access, or tool execution. Its vendor capability claims are unverified until independently measured.
 
 This is governance metadata only: there is no OrcaRouter adapter, endpoint, API key, environment variable, runtime routing, or live provider call. Do not submit secrets, credentials, private customer data, or production source without separate approval. Promotion requires exact model revision, provider identity/licence/privacy review, held-out security results, false-positive and missed-finding analysis, latency/failure reporting, ZAR cost attribution, rollback evidence, and human approval. See [RIIP model registry](docs/architecture/RIIP-MODEL-REGISTRY.md) and [architecture addendum](architecture.md).
+
+
+## Unified, artifact-aware release control plane
+
+**Status: architecture and implementation contract; not yet a verified live release capability.** The release control plane is the sole authority for producing a deployable release candidate and authorizing provider rollout. Until its gates and contract tests pass on one exact commit, the release verdict remains blocked.
+
+### Authority and release lifecycle
+
+1. A human-authorized `PUSH DEPLOY` request identifies one immutable candidate commit SHA, target environment, release ID, and approval reference. Gen-X policy authorization is explicit and cannot be inferred from a workflow dispatch, PR merge, or PA request.
+2. A single required-check inventory evaluates all exact-SHA source, test, build, migration dry-run, policy, provenance, and security checks. Missing, stale, queued, skipped, neutral, cancelled, or failed required checks fail closed.
+3. The gate builds or verifies the complete release artifact set and records immutable references. OCI artifacts are pinned by registry digest. Vercel is represented by its immutable deployment/build identity and exact source SHA rather than pretending it is an OCI image.
+4. A versioned release manifest is generated only after the gate passes. Its canonical serialization is SHA-256 hashed; the manifest binds repository, SHA, branch, environment, approval, required-check evidence, artifact identities/digests, SBOM and scan evidence, migration verification, and provider order.
+5. Render, Railway, and Vercel are independent provider jobs after the common gate. All three are attempted even if one provider fails. Each deploys the approved immutable artifact or immutable source deployment and records provider deployment ID, deployed identity, and health result independently. Render is priority 1, Railway priority 2, Vercel priority 3/minimum; none is silently omitted.
+6. Each lifecycle transition appends evidence. Corrections are new events, never updates to historical evidence. A provider failure does not erase successes or suppress the other provider attempts. Overall release status is derived from the complete provider evidence set.
+
+### Manifest and evidence contracts
+
+The manifest is an immutable pre-deploy authorization artifact. At minimum it binds `release_id`, `source.commit_sha`, `target_environment`, `governance.approval_ref`, `gate_verdict`, `required_checks`, `artifacts`, `sbom`, `scan_evidence`, `migration_evidence`, and the fixed provider order `[render, railway, vercel]`. Every OCI image reference must use `@sha256:<64-hex>`; mutable tags are metadata only. The manifest hash is computed over a documented canonical JSON representation, excluding the hash field itself.
+
+The append-only evidence ledger records at least `gate_evaluated`, `deploy_started`, `health_verified`, `deploy_failed`, `rollback_triggered`, and `comms_notified`. Each event binds the release ID, manifest hash, source SHA, provider/control-plane actor, UTC timestamp, details, previous event hash, and its own SHA-256 record hash. Appends for one release are serialized transactionally so concurrent provider jobs cannot fork the chain. Verification recomputes every event hash and checks predecessor linkage. Database permissions and triggers prohibit UPDATE/DELETE; a hash chain is tamper-evident, not a substitute for restricted database ownership, backups, or externally retained attestations.
+
+### Environment and provider safety
+
+Production migration and deployment targets must be verified against an explicit environment-to-project identity map; accepting an arbitrary Supabase pooler hostname is insufficient. Staging and production must not share mutable database volumes. No production migration, credential mutation, domain change, paid upgrade, or infrastructure mutation is authorized by this documentation. The release control plane must fail closed when target identity cannot be proven.
+
+The canonical gate must include scans for every deployable image produced by the release, including API, web where OCI-built, MCP, studio-worker, and migrate. A scanner workflow existing is not enough: its exact-SHA result must be a required producer in the canonical release-check inventory. Workflow-dispatch publishing paths must not bypass the same gate and provenance rules.
+
+### Operational rule
+
+A green CI run, published image, workflow dispatch acceptance, or running process is not a successful release. Release success requires a passing exact-SHA gate, verified manifest, all three provider outcomes, and independent health evidence. No auto-merge. No deployment while any required gate is missing or failing.
