@@ -297,7 +297,7 @@ jobs:
       - name: Check out exact gated SHA
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.manifest.outputs.sha }}
+          ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
 
       - name: Set up Docker Buildx
@@ -314,7 +314,7 @@ jobs:
         id: refs
         env:
           REPOSITORY: ${{ github.repository }}
-          SHA: ${{ needs.manifest.outputs.sha }}
+          SHA: ${{ needs.gate.outputs.sha }}
         run: |
           set -euo pipefail
           repo_lower=$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
@@ -349,13 +349,33 @@ jobs:
           cache-from: type=gha,scope=release-web
           cache-to: type=gha,mode=max,scope=release-web
 
+      - name: Scan immutable API artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.api }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scan immutable web artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.web }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
 
       - name: Collect exact-SHA required-check evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.manifest.outputs.sha }}
+          SHA: ${{ needs.gate.outputs.sha }}
           CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
@@ -383,7 +403,7 @@ jobs:
           RELEASE_ID: ${{ needs.gate.outputs.release_id }}
           APPROVAL_ID: ${{ needs.gate.outputs.approval_id }}
           APPROVED_BY: ${{ needs.gate.outputs.approved_by }}
-          COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
+          COMMIT_SHA: ${{ needs.gate.outputs.sha }}
           API_DIGEST: ${{ steps.api.outputs.digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest }}
           API_REF: ${{ steps.refs.outputs.api }}
@@ -495,11 +515,12 @@ jobs:
           MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
           COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
           ACTOR: ${{ github.actor }}
+          JOB_STATUS: ${{ job.status }}
         run: |
           set -euo pipefail
           [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Render evidence"; exit 1; }
           node - <<'NODE' > render-evidence.json
-          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          const status = process.env.JOB_STATUS || 'unknown';
           process.stdout.write(JSON.stringify({
             release_id: process.env.RELEASE_ID,
             manifest_sha256: process.env.MANIFEST_SHA256,
@@ -580,12 +601,13 @@ jobs:
           MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
           COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
           ACTOR: ${{ github.actor }}
+          JOB_STATUS: ${{ job.status }}
           DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
         run: |
           set -euo pipefail
           [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Railway evidence"; exit 1; }
           node - <<'NODE' > railway-evidence.json
-          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          const status = process.env.JOB_STATUS || 'unknown';
           process.stdout.write(JSON.stringify({
             release_id: process.env.RELEASE_ID,
             manifest_sha256: process.env.MANIFEST_SHA256,
@@ -650,12 +672,13 @@ jobs:
           MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
           COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
           ACTOR: ${{ github.actor }}
+          JOB_STATUS: ${{ job.status }}
           DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
         run: |
           set -euo pipefail
           [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Vercel evidence"; exit 1; }
           node - <<'NODE' > vercel-evidence.json
-          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          const status = process.env.JOB_STATUS || 'unknown';
           process.stdout.write(JSON.stringify({
             release_id: process.env.RELEASE_ID,
             manifest_sha256: process.env.MANIFEST_SHA256,
