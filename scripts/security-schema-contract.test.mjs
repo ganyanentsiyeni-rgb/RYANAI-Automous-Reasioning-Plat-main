@@ -78,7 +78,7 @@ test('orphan cleanup and quarantine finalizers reject expired leases', () => {
 });
 
 test('attachment lease completion uses wall-clock expiry at the database write', () => {
-  assert.match(attachmentWorkerWallClockFence, /orphan_cleanup_lease_token = p_lease_token[\\s\\S]*orphan_cleanup_lease_expires_at > clock_timestamp\\(\\)/);
-  assert.match(attachmentWorkerWallClockFence, /quarantine_purge_lease_token = p_lease_token[\\s\\S]*quarantine_purge_lease_expires_at > clock_timestamp\\(\\)/);
-  assert.doesNotMatch(attachmentWorkerWallClockFence, /(?:orphan_cleanup_lease_expires_at|quarantine_purge_lease_expires_at) > now\\(\\)/);
+  assert.match(attachmentWorkerWallClockFence, /orphan_cleanup_lease_token = p_lease_token[\s\S]*orphan_cleanup_lease_expires_at > clock_timestamp\(\)/);
+  assert.match(attachmentWorkerWallClockFence, /quarantine_purge_lease_token = p_lease_token[\s\S]*quarantine_purge_lease_expires_at > clock_timestamp\(\)/);
+  assert.doesNotMatch(attachmentWorkerWallClockFence, /(?:orphan_cleanup_lease_expires_at|quarantine_purge_lease_expires_at) > now\(\)/);
 });
