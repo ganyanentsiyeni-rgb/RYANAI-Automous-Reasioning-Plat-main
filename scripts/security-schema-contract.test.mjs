@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const schema = await readFile(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../prisma/migrations/20261106000000_security_centre_core/migration.sql', import.meta.url), 'utf8');
+const attachmentWorkerPrivileges = await readFile(
+  new URL('../supabase/migrations/20261202193000_restrict_attachment_scan_worker_rpcs.sql', import.meta.url),
+  'utf8',
+);
 
 test('Security Centre models reuse the existing audit and engineering evidence ledgers', () => {
   for (const model of ['SecurityScan', 'SecurityFinding', 'SecurityEvidence', 'SecurityRemediation', 'SecurityApproval']) {
@@ -28,11 +32,31 @@ test('scan environments exclude production and Kali execution requires a scoped 
 test('evidence is append-only and content hashes are validated', () => {
   assert.match(migration, /reject_security_evidence_mutation/);
   assert.match(migration, /security_evidence_immutable/);
-  assert.match(migration, /sha256 ~ '\^\[0-9a-f\]\{64\}\$'/);
+  assert.match(migration, /sha256 ~ '^[0-9a-f]{64}$'/);
 });
 
 test('remediation records are recommendations and have no automatic apply state', () => {
   assert.match(migration, /'proposed', 'approved', 'rejected', 'verified'/);
   assert.doesNotMatch(migration, /'applied'/);
   assert.match(migration, /verification_scan_id UUID REFERENCES public\.security_scans/);
+});
+
+test('attachment scan worker RPCs are unavailable to public and authenticated clients', () => {
+  for (const signature of [
+    'public.claim_ryanai_attachment_scan()',
+    'public.claim_ryanai_orphan_attachment_cleanup(timestamptz, integer)',
+    'public.finish_ryanai_attachment_scan(text, text, text, text)',
+  ]) {
+    assert.ok(
+      attachmentWorkerPrivileges.includes('REVOKE ALL ON FUNCTION ' + signature),
+      'missing revoke for ' + signature,
+    );
+    assert.ok(
+      attachmentWorkerPrivileges.includes('GRANT EXECUTE ON FUNCTION ' + signature),
+      'missing service-role grant for ' + signature,
+    );
+  }
+  assert.match(attachmentWorkerPrivileges, /FROM PUBLIC, anon, authenticated;/);
+  assert.match(attachmentWorkerPrivileges, /TO service_role;/);
+  assert.doesNotMatch(attachmentWorkerPrivileges, /DROP TRIGGER|agent_run_evidence/);
 });
