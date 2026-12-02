@@ -10,6 +10,7 @@ export const EVIDENCE_EVENTS = Object.freeze([
   "gate_evaluated", "approval_verified", "artifact_built", "artifact_scanned",
   "deploy_started", "health_verified", "deploy_failed", "rollback_triggered", "comms_notified",
 ]);
+export const EVIDENCE_EVENT_TYPES = EVIDENCE_EVENTS;
 
 function assertJsonValue(value, seen = new Set()) {
   if (value === null || typeof value === "string" || typeof value === "boolean") return;
@@ -51,9 +52,11 @@ export function validateReleaseManifest(manifest) {
   if (!manifest || typeof manifest !== "object") return ["manifest must be an object"];
   if (manifest.schema_version !== "1.0.0") errors.push("schema_version must be 1.0.0");
   if (typeof manifest.release_id !== "string" || !manifest.release_id.trim()) errors.push("release_id is required");
+  if (!manifest.created_at || !Number.isFinite(new Date(manifest.created_at).getTime())) errors.push("created_at must be a valid ISO-8601 timestamp");
   if (!/^[0-9a-f]{40}$/.test(manifest.source?.commit_sha ?? "")) errors.push("source.commit_sha must be a full lowercase 40-character SHA");
   if (!manifest.source?.repository || !manifest.source?.branch || !manifest.source?.target_environment) errors.push("source repository, branch, and target_environment are required");
   if (manifest.gate_status !== "PASSED") errors.push("only a PASSED gate can be manifested");
+  if (manifest.governance?.policy_engine !== "Gen-X") errors.push("governance.policy_engine must be Gen-X");
   if (manifest.governance?.approval_status !== "APPROVED" || !manifest.governance?.approved_by || !manifest.governance?.approval_ref) {
     errors.push("an explicit, attributable Gen-X approval is required");
   }
@@ -76,7 +79,7 @@ export function validateReleaseManifest(manifest) {
   if (!Array.isArray(manifest.required_checks) || manifest.required_checks.length === 0 ||
       manifest.required_checks.some((check) => !check?.name || check.conclusion !== "success" || check.commit_sha !== manifest.source?.commit_sha) ||
       new Set((manifest.required_checks ?? []).map((check) => check?.name)).size !== (manifest.required_checks ?? []).length) {
-    errors.push("every uniquely named required check must be successful on the exact source SHA");
+    errors.push("every uniquely named required check must be successful on the exact source SHA; each required check must reference the exact source SHA");
   }
   return errors;
 }
