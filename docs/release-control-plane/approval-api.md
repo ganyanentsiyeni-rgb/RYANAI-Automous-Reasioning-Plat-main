@@ -19,3 +19,10 @@ The release-manifest database trigger remains the final authority: it locks the 
 ## Operational boundary
 
 This API does not dispatch workflows, create manifests, apply migrations, or deploy providers. It does not establish that a candidate SHA is currently main; the existing GitHub dispatch verifier must still perform that exact-main check. The provider release workflow and evidence integration remain separate required work.
+
+
+## Push Deploy workflow preflight
+
+The production Push Deploy workflow now requires the approval UUID and runs `scripts/verify-release-approval.mjs` before the exact-SHA release gate. It checks the approval record read-only against the workflow's requested SHA and production target. Missing database credentials/table, invalid status, expiry, prior consumption, SHA mismatch, incorrect provider order/hash, or missing independent approver fails the job.
+
+This does **not** consume the approval and therefore is not a single-use deployment authorization. A later workflow run could reuse the same approved row until manifest insertion atomically consumes it. The current provider-native source builds are also not proven to share immutable OCI digests. Keep production activation blocked pending manifest-backed artifact/evidence integration and replay/concurrency tests.

@@ -26,6 +26,10 @@ on:
         description: Optional PA Agent or Comms release-request reference.
         required: false
         type: string
+      approval_id:
+        description: Required independent Gen-X human release approval UUID bound to this exact SHA and production target.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -37,6 +41,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  approval:
+    name: Verify independent Gen-X production approval
+    if: >-
+      ${{
+        inputs.push_deploy == 'PUSH DEPLOY' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      approval_id: ${{ steps.verify.outputs.approval_id }}
+      release_id: ${{ steps.verify.outputs.release_id }}
+      approved_by: ${{ steps.verify.outputs.approved_by }}
+    steps:
+      - name: Check out exact release SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install PostgreSQL client library
+        run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
+
+      - name: Verify exact, independent, unexpired release approval
+        id: verify
+        env:
+          RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
+          RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
+          APPROVAL_ID: ${{ inputs.approval_id }}
+          COMMIT_SHA: ${{ inputs.commit_sha }}
+          WORKFLOW_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          result="$(node scripts/verify-release-approval.mjs "$APPROVAL_ID" "$COMMIT_SHA" production "$WORKFLOW_RUN_ID")"
+          echo "$result" | jq .
+          echo "approval_id=$(jq -r .approval_id <<< "$result")" >> "$GITHUB_OUTPUT"
+          echo "release_id=$(jq -r .release_id <<< "$result")" >> "$GITHUB_OUTPUT"
+          echo "approved_by=$(jq -r .approved_by <<< "$result")" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Gen-X release approval"
+            echo "- Approval: $(jq -r .approval_id <<< "$result")"
+            echo "- Release: $(jq -r .release_id <<< "$result")"
+            echo "- Exact SHA: $(jq -r .commit_sha <<< "$result")"
+            echo "- Independent approver: $(jq -r .approved_by <<< "$result")"
+            echo "- Status: verified (read-only preflight; manifest consumption still required)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   ci_cd:
     name: Re-run exact-SHA application CI/CD validation
     if: >-
@@ -51,7 +108,7 @@ jobs:
 
   gate:
     name: Exact-SHA CI and security release gate
-    needs: ci_cd
+    needs: [ci_cd, approval]
     if: >-
       ${{
         inputs.push_deploy == 'PUSH DEPLOY' &&
@@ -62,6 +119,9 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
+      approval_id: ${{ needs.approval.outputs.approval_id }}
+      release_id: ${{ needs.approval.outputs.release_id }}
+      approved_by: ${{ needs.approval.outputs.approved_by }}
     steps:
       - name: Check out release-gate scripts
         uses: actions/checkout@v7

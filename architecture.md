@@ -473,3 +473,10 @@ The approval API is registered from `src/server/routes/releaseApprovals.ts`. It 
 Gen-X explicitly authorizes only the creation/decision records. The decision endpoint requires a request-specific typed phrase and records a separate human identity. The state transition and append-only `jarvis_audit_events` integrity-chain append share one database transaction; a conditional pending/unexpired/unused update prevents concurrent replay.
 
 The release-manifest trigger remains the final authority and consumes an approved record only when every manifest candidate field, request hash and approver identity match. The API does not create manifests, dispatch GitHub workflows, apply migrations, or deploy providers. Disposable PostgreSQL concurrency tests and exact-SHA manifest/workflow integration remain required before activation.
+
+
+## 13. Push Deploy approval preflight
+
+`.github/workflows/deploy-platforms.yml` now requires `approval_id`. Its independent `approval` job queries the dedicated release-approval table and fails closed unless the row is approved, unused, unexpired, bound to the exact requested production SHA on `main`, has the canonical provider order/request hash, and names an independent approver. The exact-SHA CI/CD and release gate wait for this job before provider jobs can start.
+
+This is intentionally only a read-only preflight. It does not consume the approval; sequential workflow replay remains possible until an immutable release manifest is inserted and the database trigger atomically consumes the approval. Provider jobs also remain source-build workflows, not consumers of one shared digest-pinned artifact. Do not enable production release until manifest insertion, one-time consumption, provider artifact binding, and evidence-chain integration are complete.
