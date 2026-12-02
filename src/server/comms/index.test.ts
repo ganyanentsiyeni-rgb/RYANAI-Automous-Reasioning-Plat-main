@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { createHmac } from 'node:crypto';
 import twilio from 'twilio';
 import { commsPlugin } from './index.js';
+import { twilioStatusCallbackPlugin } from './twilioStatusCallback.js';
 import { installAuthentication } from '../routes/auth.js';
 
 const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun, waitForAutonomousTask, twilioSend, prismaMock } = vi.hoisted(() => ({
@@ -128,6 +129,29 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   vi.unstubAllEnvs();
   vi.resetAllMocks();
+});
+
+describe('Twilio delivery status route registration', () => {
+  it('serves the status callback once when the comms plugin and the callback plugin share an app', async () => {
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    // Fastify throws FST_ERR_DUPLICATED_ROUTE here if both register POST /api/webhooks/twilio/status.
+    await app.register(twilioStatusCallbackPlugin);
+    await app.ready();
+
+    // An unsigned callback must be refused by the callback plugin's signature check.
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/twilio/status',
+      payload: new URLSearchParams({ MessageSid: 'SM' + 'a'.repeat(32), MessageStatus: 'delivered' }).toString(),
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toEqual({ accepted: false, state: 'unauthorized' });
+  });
 });
 
 describe('httpSMS heartbeat webhook handling', () => {
