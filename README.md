@@ -2382,3 +2382,10 @@ The Push Deploy workflow now requires an `approval_id` input and verifies the ma
 ## Vercel release-status identity correction — 2 December 2026
 
 The release-status allowlist must match the exact provider context strings emitted by GitHub. The three rate-limited contexts and one successful context on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1` use the repository's literal `reasioning` project slug. The canonical catalog and a regression test now pin those exact names; the validator remains fail-closed. This corrects context identity only: it does not convert rate-limit failures to success, bypass the release gate, or authorize deployment. Exact-SHA CI/security checks must pass before release.
+
+
+## Attachment worker migration readiness — 2 December 2026
+
+The attachment scanner currently requires the lease-aware Supabase schema: scan lease columns, v2 scan claim/finish RPCs, coordinated orphan-cleanup leases, quarantine-purge leases, and the immutable Storage object-generation trigger. The hosted project has not yet been reconciled to this schema; the scanner must not be treated as operational until the migration ledger, live catalog, RPC grants, and post-migration checks are verified.
+
+The follow-up lease-fencing change on branch `fix/attachment-worker-lease-fencing` keeps the legacy scan claim/finish RPCs unavailable to `service_role` and requires unexpired leases when orphan-cleanup or quarantine-purge workers finalize. This branch is proposed code, not a hosted database change. No Supabase migration or deployment is authorized by this note.
