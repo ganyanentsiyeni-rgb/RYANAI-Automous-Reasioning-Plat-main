@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS public.release_evidence (
   CONSTRAINT release_evidence_manifest_hash_fkey
     FOREIGN KEY (release_id, manifest_sha256)
     REFERENCES public.release_manifests(release_id, manifest_sha256)
-    ON DELETE RESTRICT
+    ON DELETE RESTRICT ON UPDATE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS release_evidence_release_seq_idx
