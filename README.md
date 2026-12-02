@@ -97,8 +97,7 @@ This validates Compose configuration only; it does not build images or confirm t
 | --- | --- |
 | Web client | http://localhost:1420/ |
 | Development API | http://localhost:3001/ |
-| MCP HTTP service | http://localhost:8766/ |
-| Docker API test instance | http://localhost:3011/ |
+| MCP HTTP service | http://localhost:8765/ (use 8766 when `MCP_PORT=8766` is set) |
 
 Health routes used in local checks: API `/api/health`, API readiness `/readyz`, and MCP `/health`. Ports may differ if your local configuration has changed.
 
@@ -410,635 +409,318 @@ Optional modules may require additional provider accounts, native build tools, A
 
 **Runtime compatibility note:** package.json declares Node.js 24.x and the checked-in API Dockerfiles use `node:24-alpine`. Keep the package engine and container base aligned, and verify the exact image digest and runtime version in release evidence.
 
-## Windows CMD local development: project root, MCP secrets, and port 8765
-
-When running RyanAI locally from **Windows Command Prompt (`cmd.exe`)**, set the project root in the current CMD session before starting the development stack. This prevents runtime components from resolving the repository root incorrectly.
-
-### Fix: Set `RYANAI_PROJECT_ROOT` in CMD
-
-Set `RYANAI_PROJECT_ROOT` for the current CMD session:
-
-~~~dos
-set "RYANAI_PROJECT_ROOT=%CD%"
-npm run dev
-~~~
-
-To persist `RYANAI_PROJECT_ROOT` in `.env` for tooling that loads the root environment file in future sessions:
-
-~~~dos
-node -e "const fs = require('fs'); const p = '.env'; const k = 'RYANAI_PROJECT_ROOT'; const v = process.cwd().replace(/\\/g, '/'); let t = fs.readFileSync(p, 'utf8'); const re = new RegExp('^' + k + '=.*$', 'm'); t = re.test(t) ? t.replace(re, `${k}=${v}`) : t.trimEnd() + `\r\n${k}=${v}\r\n`; fs.writeFileSync(p, t, 'utf8'); console.log('Set ' + k + '=' + v);"
-~~~
-
-The value is derived from the current repository directory and normalised to forward slashes for environment-file portability.
-
-> **npm warning clarification:** `npm warn allow-scripts ...` is console warning output from npm, not an npm subcommand. Do not run `npm warn ...`; that produces `Unknown command: "warn"`.
-
-### Fix: Generate 32+ character MCP secrets in `.env` and the CMD session
-
-The MCP HTTP server requires both `RYANAI_MCP_DELEGATION_SECRET` and `RYANAI_MCP_SERVICE_TOKEN` to be present and at least 32 characters long. Generate cryptographically random 32-byte values (64 hexadecimal characters) and update the local `.env` without printing the secret values:
-
-~~~dos
-node -e "const fs = require('fs'), crypto = require('crypto'); const p = '.env'; let t = fs.readFileSync(p, 'utf8'); const keys = ['RYANAI_MCP_DELEGATION_SECRET', 'RYANAI_MCP_SERVICE_TOKEN']; for (const k of keys) { const v = crypto.randomBytes(32).toString('hex'); const re = new RegExp('^' + k + '=.*$', 'm'); t = re.test(t) ? t.replace(re, `${k}=${v}`) : t.trimEnd() + `\r\n${k}=${v}\r\n`; } fs.writeFileSync(p, t, 'utf8'); console.log('Updated keys:', keys.map(k => `${k}=*** (64 hex chars)`).join(', '));"
-~~~
-
-Because `npm --prefix mcp-server run start:http` starts a child process, the child does not necessarily inherit values stored only in the root `.env`. Load the root `.env` into the current CMD session before `npm run dev`, or use the repository's environment validation command if applicable:
-
-~~~dos
-for /f "usebackq eol=# tokens=1,* delims==" %a in (".env") do if not "%a"=="" set "%a=%b"
-npm run dev
-~~~
-
-**Security:** do not paste, commit, or publish the generated values. The CMD `for /f` import above places values into the process environment; avoid commands that echo the environment. If a secret was previously printed to a terminal, CI log, shell history, or other shared output, rotate it before treating the local environment as clean.
-
-### Fix: Free MCP HTTP port 8765
-To inspect the exact port-binding configuration in `mcp-server/http.js`, run this single Node command from the repository root in CMD. It prints only matching source lines with line numbers:
-
-~~~dos
-node -e "const fs = require('fs'); const p = 'C:\\Users\\General\\Downloads\\RYANAI-Automous-Reasioning-Plat-main-main\\RYANAI-Automous-Reasioning-Plat-main\\mcp-server\\http.js'; const lines = fs.readFileSync(p, 'utf8').split(/\\r?\\n/); lines.forEach((line, idx) => { if (/(listen|port|host|8765|127\\.0\\.0\\.1|process\.env)/i.test(line)) console.log(`${idx + 1}: ${line}`); });"
-~~~
-
-To display the complete file instead of filtering it:
-
-~~~dos
-type "C:\\Users\\General\\Downloads\\RYANAI-Automous-Reasioning-Plat-main-main\\RYANAI-Automous-Reasioning-Plat-main\\mcp-server\\http.js"
-~~~
-
-The current implementation reads its bind host from `process.env.MCP_HOST` (defaulting to `0.0.0.0` in production and `127.0.0.1` otherwise) and its port from `Number(process.env.PORT || process.env.MCP_PORT || 8765)`. Therefore, `MCP_PORT` is a supported local override when `PORT` is not already set in the process environment.
-
-**Example observed diagnostic:** if `netstat` reports PID `16296` listening on `127.0.0.1:8765`, inspect that exact PID before stopping it:
-
-~~~dos
-tasklist /FI "PID eq 16296"
-~~~
-
-If the process is confirmed to be a stale RyanAI MCP/Node process, stop only that PID:
-
-~~~dos
-taskkill /PID 16296 /F
-~~~
-
-Then restart:
-
-~~~dos
-npm run dev
-~~~
-
-If you want to leave PID `16296` untouched, run the MCP service on port `8766` instead:
-
-~~~dos
-set "MCP_PORT=8766"
-npm run dev
-~~~
-
-Use the port override only if the development launcher passes `MCP_PORT` through to the MCP HTTP child process and does not set `PORT` to a higher-precedence value. If `PORT` is already set, clear or correct it in the same CMD session before relying on `MCP_PORT` (for example, `set "PORT="`). Confirm the actual listening port with `netstat -ano | findstr :8766`.
-
-
-After the MCP secret checks pass, `mcp-server/http.js` may fail with `EADDRINUSE` on `127.0.0.1:8765`. This means another process is already listening on that port, commonly a leftover Node/MCP process.
-
-Check the owning process:
-
-~~~dos
-netstat -ano | findstr :8765
-~~~
-
-Take the PID from the `LISTENING` line for `127.0.0.1:8765` or `0.0.0.0:8765`, inspect it before stopping anything:
-
-~~~dos
-tasklist /FI "PID eq <PID>"
-~~~
-
-If inspection confirms it is the leftover MCP/Node process, stop that PID:
-
-~~~dos
-taskkill /PID <PID> /F
-~~~
-
-Then start the development stack again with the project root and MCP secrets already loaded:
-
-~~~dos
-set "RYANAI_PROJECT_ROOT=%CD%"
-npm run dev
-~~~
-
-Do **not** kill a PID merely because it owns port 8765; verify that it is an expected stale MCP/Node process first.
-
 ## Local development
 
-### 1. Get the source
+This guide starts RyanAI on Windows with PowerShell. Run every command from the repository root, the folder that contains the root `package.json`. Clone the repository first by following the [Quick start](#quick-start--windows-powershell).
 
-~~~bash
-git clone https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main.git
-cd RYANAI-Automous-Reasioning-Plat-main
-~~~
+Requirements: Git, Node.js 24.x with npm (the root `package.json` declares `node` 24.x), and Docker Desktop with the WSL 2 backend for PostgreSQL and Redis.
 
-Use the canonical repository and branch approved for your work. The checked-in Render Blueprint currently names `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` on `main`; verify the live Render service's connected repository and deployed commit before any release.
+The steps below never print secret values. Keep `.env` out of Git, and keep its contents out of screenshots, logs, issues and chat.
 
-### 2. Install dependencies
+### Install dependencies
 
-~~~bash
+```powershell
 npm ci --include=dev --legacy-peer-deps
 npm --prefix mcp-server ci --include=dev
 npm --prefix workflows-ryanai ci --include=dev
-~~~
+```
 
-The root install:all script performs these three installs.
+If `npm ci` fails with `EPERM: operation not permitted`, a native module is locked by a running Node process, editor or dev server. Stop those processes and run the three commands again.
 
-### 3. Configure local environment
+#### Verified dependency baseline (29 November 2026)
 
-On Linux, macOS, or WSL:
+The three lockfile-driven installs completed with **0 vulnerabilities** (recorded baseline):
 
-~~~bash
-cp .env.example .env
-~~~
+- Root: `npm ci --include=dev --legacy-peer-deps`, 1,384 packages added
+- `mcp-server`: 95 packages added
+- `workflows-ryanai`: 21 packages added
+- Root `package-lock.json`: present (815,861 bytes)
 
-On Windows Command Prompt (CMD):
+These results confirm dependency installation only. They do not certify that builds, tests, runtime health or deployments pass.
 
-~~~cmd
-copy .env.example .env
-~~~
+The `workflows-ryanai` install may print `npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts` for `esbuild@0.28.2`. Approve that script only if a build or run of `workflows-ryanai` fails because the `esbuild` binary is unavailable:
 
-Edit `.env` locally. The template is a starting point, not a complete secret generator. Docker Compose additionally requires local values for `DB_PASSWORD`, `REDIS_PASSWORD`, `JWT_SECRET`, and `MCPJUNGLE_DB_PASSWORD`. Set unique development-only values for all four. `MCPJUNGLE_DB_PASSWORD` is required by both the `mcpjungle-db` PostgreSQL password and the `mcpjungle` service `DATABASE_URL`; leaving it missing or empty causes Compose interpolation to fail before containers start. Do not paste credentials into issues, pull requests, chat, screenshots, or source files.
-
-### 3A. Generate local development secrets (Windows PowerShell)
-
-After creating `.env` from `.env.example`, generate fresh local-only secrets before starting Docker Compose. This avoids reusing example values and keeps secret material out of the repository documentation itself.
-
-~~~powershell
-function New-SecretHex([int]$Bytes = 32) {
-  $buf = New-Object byte[] $Bytes
-  [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($buf)
-  -join ($buf | ForEach-Object { $_.ToString("x2") })
-}
-
-$dbPass   = New-SecretHex 24
-$jwtSec   = New-SecretHex 32
-$redisSec = New-SecretHex 24
-$mcpTok   = New-SecretHex 24
-
-$envText = Get-Content .\\.env -Raw
-$updates = @{
-  "DB_PASSWORD"                = $dbPass
-  "JWT_SECRET"                 = $jwtSec
-  "REDIS_PASSWORD"             = $redisSec
-  "MCP_PROXY_DELEGATION_TOKEN" = $mcpTok
-}
-
-foreach ($key in $updates.Keys) {
-  $val = $updates[$key]
-  if ($envText -match "(?m)^\$\{key\}=") {
-    $envText = [regex]::Replace($envText, "(?m)^\$\{key\}=.*$", "\$\{key\}=\$val")
-  } else {
-    $envText = $envText.TrimEnd() + "`r`n\$\{key\}=\$val`r`n"
-  }
-}
-
-Set-Content -Path .\\.env -Value $envText -NoNewline
-
-# Verify only the variable names; never print secret values.
-Select-String -Path .\\.env -Pattern '^(DB_PASSWORD|JWT_SECRET|REDIS_PASSWORD|MCP_PROXY_DELEGATION_TOKEN)=' | ForEach-Object { $_.Line.Split('=')[0] + '=***' }
-~~~
-
-The generated values are written only to the local `.env` file. The command does not print the secret values. Use this for local development only; do not use these generated values as production credentials, and never commit `.env`.
-
-### 3B. Generate `MCPJUNGLE_DB_PASSWORD` (Windows CMD)
-
-If `docker compose config --quiet` fails with an interpolation error stating that `MCPJUNGLE_DB_PASSWORD` is missing or empty, generate a fresh local-only value and write it to `.env` without printing the secret:
-
-~~~cmd
-node -e "const fs = require('fs'), crypto = require('crypto'); const path = '.env'; let text = fs.readFileSync(path, 'utf8'); const k = 'MCPJUNGLE_DB_PASSWORD'; const v = crypto.randomBytes(24).toString('hex'); const re = new RegExp('^' + k + '=.*$', 'm'); text = re.test(text) ? text.replace(re, `${k}=${v}`) : text.trimEnd() + `\r\n${k}=${v}\r\n`; fs.writeFileSync(path, text, 'utf8'); console.log('Updated key:', k + '=***');"
-~~~
-
-The command generates 24 random bytes (48 hexadecimal characters), updates an existing `MCPJUNGLE_DB_PASSWORD` entry or appends one, and prints only `MCPJUNGLE_DB_PASSWORD=***`. Do not paste the generated value into documentation, Git, issues, pull requests, chat, logs, or screenshots.
-
-### 3C. Validate Compose configuration and start the local stack
-
-After all required local `.env` values are populated:
-
-~~~cmd
-docker compose config --quiet && docker compose up -d --wait && docker compose ps -a
-~~~
-
-If `docker compose config --quiet` still reports another unset variable, inspect `.env.example` and `docker-compose.yml` for remaining `${VAR:?...}` or `${VAR}` placeholders required by the active Compose profiles. Do not expose `.env` contents or secret-bearing rendered configuration when reporting the error.
-
-
-After the local environment file is populated:
-
-~~~powershell
-docker compose config --quiet
-docker compose up -d --wait
-docker compose ps -a
-~~~
-
-`docker compose config --quiet` validates the resolved Compose configuration without starting services. `docker compose up -d --wait` starts the configured local services and waits for their health conditions. `docker compose ps -a` records the resulting container state.
-
-If Compose reports missing variables or services are unhealthy, inspect the rendered configuration and service logs before changing credentials or container definitions. Do not paste `.env` contents or secret-bearing Compose output into issues, pull requests, chat, or screenshots.
-
-### Dependency installation verification
-
-The canonical repository dependency installation has been verified with all three lockfile-driven installs completing successfully with **0 vulnerabilities**:
-
-- Root: `npm ci --include=dev --legacy-peer-deps` — **1,384 packages added**
-- `mcp-server`: `npm --prefix mcp-server ci --include=dev` — **95 packages added**
-- `workflows-ryanai`: `npm --prefix workflows-ryanai ci --include=dev` — **21 packages added**
-- Root `package-lock.json`: present (**815,861 bytes**)
-
-These results confirm dependency installation only; they do not certify that builds, tests, runtime health, or deployments pass.
-
-#### `workflows-ryanai` esbuild install-script notice
-
-The `workflows-ryanai` install may report an npm warning such as:
-
-~~~text
-npm warn allow-scripts 1 package has install scripts not yet covered by allowScripts
-~~~
-
-For the observed `esbuild@0.28.2` notice, if building or running `workflows-ryanai` fails because the `esbuild` binary is unavailable, explicitly approve the package install script:
-
-~~~cmd
+```powershell
 npm --prefix workflows-ryanai approve-scripts esbuild
-~~~
+```
 
-Only approve the package script when it is required for the intended local build/run operation. Do not treat the warning itself as an installation failure.
+Before a build or test run, list the scripts the packages actually declare instead of assuming their names:
 
-#### Inspect exact npm scripts before builds or tests
-
-Before running builds or tests, inspect the scripts actually declared by the root package and both nested package scopes:
-
-~~~cmd
+```powershell
 node -e "console.log(JSON.stringify({root: require('./package.json').scripts, mcp: require('./mcp-server/package.json').scripts, wf: require('./workflows-ryanai/package.json').scripts}, null, 2))"
-~~~
+```
 
-Use the resulting script names rather than assuming a script exists. Run this from the repository root so the relative package paths resolve correctly.
-### Fix Commands (CMD)
+### Create `.env` and generate local secrets
 
-Step into the newly cloned repo first (or target its subfolders explicitly) and use `npm install` (or `pnpm install` if the repo uses `pnpm-lock.yaml`):
+Create `.env` from the template if it does not exist, and restrict it to your Windows user. `.env` is git-ignored; confirm with `git check-ignore .env`.
 
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-dir
-~~~
+The script below generates values only for secret keys that are missing or empty. It never overwrites an existing value. That matters because the Postgres volume stores `DB_PASSWORD` the first time it starts: replacing the value later locks the API out of the database. The script also fills `DATABASE_URL` and `REDIS_URL` for the local services when they are empty.
 
-### Generate local development secrets from Windows CMD
+```powershell
+$ErrorActionPreference = "Stop"
+if (-not (Test-Path .\package.json)) { throw "Run this from the repository root (the folder containing package.json)." }
 
-After creating the local `.env` with:
+if (-not (Test-Path .\.env)) { Copy-Item .\.env.example .\.env }
+icacls .\.env /inheritance:r /grant:r "$($env:USERNAME):(R,W)" | Out-Null
 
-~~~cmd
-copy .env.example .env
-~~~
+function New-HexSecret([int]$Bytes = 32) {
+    $buf = New-Object byte[] $Bytes
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($buf)
+    $rng.Dispose()
+    -join ($buf | ForEach-Object { $_.ToString("x2") })
+}
 
-run the following **single `node -e` command directly in Windows Command Prompt (`cmd.exe`)**. It generates cryptographically random hex values and updates only the local `.env` file. Secret values are never printed:
+$envPath = Join-Path (Get-Location) ".env"
+$lines = New-Object System.Collections.Generic.List[string]
+foreach ($line in Get-Content -LiteralPath $envPath) { $lines.Add($line) }
 
-~~~cmd
-node -e "const fs = require('fs'), crypto = require('crypto'); const path = '.env'; let text = fs.readFileSync(path, 'utf8'); const updates = { DB_PASSWORD: crypto.randomBytes(24).toString('hex'), JWT_SECRET: crypto.randomBytes(32).toString('hex'), REDIS_PASSWORD: crypto.randomBytes(24).toString('hex'), MCP_PROXY_DELEGATION_TOKEN: crypto.randomBytes(24).toString('hex') }; for (const [k, v] of Object.entries(updates)) { const re = new RegExp('^' + k + '=.*$', 'm'); text = re.test(text) ? text.replace(re, `${k}=${v}`) : text.trimEnd() + `\r\n${k}=${v}\r\n`; } fs.writeFileSync(path, text, 'utf8'); console.log('Updated keys:', Object.keys(updates).map(k => `${k}=***`).join(', '));"
-~~~
+function Get-EnvValue([string]$Key) {
+    $pattern = '^\s*' + [regex]::Escape($Key) + '\s*=(.*)$'
+    foreach ($line in $lines) {
+        if ($line -match $pattern) { return $Matches[1].Trim().Trim('"', "'") }
+    }
+    return ""
+}
 
-Expected output is a key-name-only confirmation such as:
+# Hex values contain only 0-9 and a-f, so they need no URL encoding.
+$secretBytes = [ordered]@{
+    "DB_PASSWORD"                  = 24
+    "JWT_SECRET"                   = 32
+    "REDIS_PASSWORD"               = 24
+    "MCP_PROXY_DELEGATION_TOKEN"   = 24
+    "MCPJUNGLE_DB_PASSWORD"        = 24
+    "RYANAI_MCP_SERVICE_TOKEN"     = 32
+    "RYANAI_MCP_DELEGATION_SECRET" = 32
+}
 
-~~~text
-Updated keys: DB_PASSWORD=***, JWT_SECRET=***, REDIS_PASSWORD=***, MCP_PROXY_DELEGATION_TOKEN=***
-~~~
+foreach ($key in $secretBytes.Keys) {
+    $pattern = '^\s*' + [regex]::Escape($key) + '\s*='
+    $found = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match $pattern) {
+            $found = $true
+            if ((Get-EnvValue $key) -eq "") { $lines[$i] = "$key=" + (New-HexSecret $secretBytes[$key]) }
+            break
+        }
+    }
+    if (-not $found) { $lines.Add("$key=" + (New-HexSecret $secretBytes[$key])) }
+}
 
-Do **not** paste the generated values into README, Git, issues, pull requests, logs, or chat. Keep `.env` local and untracked. If `.env` already contains real credentials, this command replaces the four listed values.
+# Local URLs for the Compose database and cache, built from the generated passwords.
+$localUrls = [ordered]@{
+    "DATABASE_URL" = "postgresql://ryanai:$(Get-EnvValue 'DB_PASSWORD')@127.0.0.1:5432/ryanai_db"
+    "REDIS_URL"    = "redis://:$(Get-EnvValue 'REDIS_PASSWORD')@127.0.0.1:6379"
+}
 
-> **Windows shell note:** this section is for **`cmd.exe`**. PowerShell syntax such as `function`, `$var`, `foreach`, `Set-Content`, and `Select-String`, and Unix commands such as `cp` or `#`, are not valid `cmd.exe` syntax. If you prefer PowerShell, switch shells first by typing `powershell` at the `cmd.exe` prompt and then use PowerShell-specific commands.
+foreach ($key in $localUrls.Keys) {
+    $pattern = '^\s*' + [regex]::Escape($key) + '\s*='
+    $found = $false
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match $pattern) {
+            $found = $true
+            if ((Get-EnvValue $key) -eq "") { $lines[$i] = "$key=" + $localUrls[$key] }
+            break
+        }
+    }
+    if (-not $found) { $lines.Add("$key=" + $localUrls[$key]) }
+}
 
-If `mcp-server` and `workflows-ryanai` exist inside that cloned directory and have no `package-lock.json`, install with `npm install --include=dev` (or check for `pnpm-lock.yaml` / `package.json` first):
+[System.IO.File]::WriteAllText($envPath, (($lines -join "`r`n") + "`r`n"), (New-Object System.Text.UTF8Encoding($false)))
 
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-if exist mcp-server\package.json if not exist mcp-server\package-lock.json npm install --prefix mcp-server --include=dev
-if exist workflows-ryanai\package.json if not exist workflows-ryanai\package-lock.json npm install --prefix workflows-ryanai --include=dev
-~~~
+# Report only whether each key is set. Values are never printed.
+foreach ($key in @($secretBytes.Keys) + @($localUrls.Keys)) {
+    "{0,-30} {1}" -f $key, $(if (Get-EnvValue $key) { "set" } else { "EMPTY" })
+}
+```
 
-When a `package-lock.json` is present, prefer the repository's lockfile-driven install instead:
+Notes for this step:
 
-~~~cmd
-npm --prefix mcp-server ci --include=dev
-npm --prefix workflows-ryanai ci --include=dev
-~~~
+- If `DATABASE_URL` or `REDIS_URL` already holds a value, the script keeps it. A hosted URL there means the local API uses that hosted database. For local runs, replace it with the local value. Never point the local Compose database at a hosted or production database.
+- Leave `VITE_API_BASE_URL` empty for local development. The Vite dev server then proxies `/api` to `http://127.0.0.1:3001`. Compose reads the same key as a build argument for the `web` image, so no `docker-compose.override.yml` is needed.
+- Do not add secrets to `docker run -e` arguments or other command lines. Those values end up in shell history and process listings. Use `.env` with Compose instead.
 
-If the repository uses pnpm, use the corresponding pnpm install command instead of npm. Do not install dependencies in a directory that is not part of the cloned checkout.
+### Start PostgreSQL and Redis
 
-### 4. Start development services
+Check Docker first:
 
-~~~bash
-npm run dev
-~~~
-
-The root development command starts the API, web client, and MCP HTTP service concurrently. For narrower work:
-
-~~~bash
-npm run dev:api
-npm run dev:web
-npm run dev:mcp
-~~~
-
-### Run `api` and `web` while `dev:mcp` holds port `3001`
-
-Keep the MCP development server running in its own terminal:
-
-~~~bash
-npm run dev:mcp
-~~~
-
-Open a **second `cmd.exe` window** in the repository directory and run the API and web development servers together:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main
-npx concurrently --kill-others --names api,web "npm:dev:api" "npm:dev:web"
-~~~
-
-This starts both package scripts concurrently and stops the other process if either one exits. Keep MCP in the first terminal so the second terminal does not attempt to start another process on port `3001`. If your checkout is in a different folder, adjust the `cd /d` path.
-
-The API development entrypoint is src/server/launcher.ts. The Vite client is served by the web development script. The MCP server has its own package and scripts under mcp-server/.
-
-### Windows PowerShell + WSL 2 Docker preflight
-
-For Windows development, the following PowerShell and WSL checks establish the repository, local environment file, Docker CLI, WSL distribution, and Docker Compose prerequisites before starting the RyanAI stack. Run PowerShell commands in **Windows PowerShell** and WSL commands in the **Ubuntu/WSL terminal** as indicated.
-
-#### Windows PowerShell
-
-~~~powershell
-# 1. Equivalent of: test -f docker-compose.yml
-Test-Path -Path .\\docker-compose.yml -PathType Leaf
-
-# 2. Equivalent of: test -f .env || cp .env.example .env
-if (-not (Test-Path -Path .\\.env -PathType Leaf)) { Copy-Item .\\.env.example .\\.env }
-
-# 3. Equivalent of: chmod 600 .env (restrict .env permissions to your Windows user only)
-icacls .\\.env /inheritance:r /grant:r "$($env:USERNAME):(R,W)"
-
-# Verify .env exists and check Docker CLI availability
-Test-Path -Path .\\.env -PathType Leaf
-Get-Command docker -ErrorAction SilentlyContinue
-
-# If Docker is installed but not yet on PATH for this PowerShell session
-$env:Path += ";C:\\Program Files\\Docker\\Docker\\resources\\bin"
+```powershell
 docker version
+docker compose version
+```
 
-# Inspect/install WSL. If Ubuntu is already installed, do not reinstall it.
-wsl --list --online
-wsl --install -d Ubuntu
-wsl --list --verbose
+If `docker` is installed but not on `PATH` in this session, add Docker Desktop's bin folder and check again:
 
-# Validate the Compose file and inspect current containers
-# Run these from the repository root after Docker Desktop/Docker Engine is available.
+```powershell
+$env:Path = "C:\Program Files\Docker\Docker\resources\bin;" + $env:Path
+```
+
+Validate the Compose file, then start only the database and cache:
+
+```powershell
 docker compose config --quiet
+docker compose up -d postgres redis
+docker compose ps postgres redis
+```
+
+These services publish PostgreSQL on `127.0.0.1:5432` and Redis on `127.0.0.1:6379`. `docker compose config --quiet` validates the file and its variables without printing them.
+
+### Generate Prisma clients and apply migrations
+
+```powershell
+npm run db:generate
+npm run db:migrate
+```
+
+`db:generate` generates the main and audiobook Prisma clients. `db:migrate` runs `prisma migrate deploy`, which reads `DATABASE_URL` from `.env`. On a fresh local database it applies every committed migration in order. That includes `20261014000000_supabase_platform_baseline`, a no-op marker that contains only `SELECT 1;`.
+
+Check the tables without printing any secrets:
+
+```powershell
+docker compose exec -T postgres psql -U ryanai -d ryanai_db -c "\dt public.*"
+```
+
+#### Prisma P3005: "database schema is not empty"
+
+P3005 means the database already contains tables that Prisma did not create, and it has no migration history. Do not work around it with `prisma migrate resolve`. For disposable local data, reset the local PostgreSQL volume instead:
+
+```powershell
+docker compose down
+docker volume ls --filter "name=postgres_data"
+docker volume rm <exact-volume-name-from-the-list>
+docker compose up -d postgres redis
+npm run db:migrate
+```
+
+This deletes the local PostgreSQL data. The new volume takes `DB_PASSWORD` from `.env` on its first start, so keep that value unchanged. Never run volume removal against data you need, and never point these commands at a hosted or production database.
+
+### Start the API, MCP and web services
+
+Use one PowerShell window per service, all started from the repository root.
+
+**API (port 3001 in development).** `src/server/launcher.ts` loads `.env` itself, so the window needs no extra setup:
+
+```powershell
+npm run dev:api
+```
+
+**MCP HTTP service (port 8765).** The MCP server does not read `.env`. It also refuses to start unless `RYANAI_PROJECT_ROOT` names the repository root, and it calls the API at `127.0.0.1:3000` by default. Load `.env` into this window, then point the service at the host API on 3001:
+
+```powershell
+function Import-DotEnv {
+    foreach ($line in Get-Content -LiteralPath .\.env) {
+        if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$') {
+            $name = $Matches[1]
+            $value = $Matches[2]
+            if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+                $value = $value.Substring(1, $value.Length - 2)
+            }
+            if ($value -ne "") { Set-Item -Path "Env:$name" -Value $value }
+        }
+    }
+}
+
+Import-DotEnv
+$env:RYANAI_PROJECT_ROOT = (Get-Location).Path
+$env:RYANAI_API_BASE_URL = "http://127.0.0.1:3001"
+$env:RYANAI_API_HEALTH_URL = "http://127.0.0.1:3001/readyz"
+npm run dev:mcp
+```
+
+The MCP port comes from `MCP_PORT` and defaults to 8765. When the Compose `mcp-server` container is running, Docker already publishes `127.0.0.1:8765`, so run the host MCP service on 8766. Set the variable in the same window before `npm run dev:mcp`:
+
+```powershell
+$env:MCP_PORT = "8766"
+```
+
+**Web client (port 1420).**
+
+```powershell
+npm run dev:web
+```
+
+Vite uses port 1420 with `strictPort`, so startup fails if that port is taken. `vite.config.ts` binds the dev server to `0.0.0.0`, so run it only on a network you trust.
+
+To start all three services from one window, set the MCP variables from the previous step in that window first, then run:
+
+```powershell
+npm run dev
+```
+
+### Verify the local endpoints
+
+```powershell
+foreach ($url in @(
+    "http://127.0.0.1:3001/livez",
+    "http://127.0.0.1:3001/api/health",
+    "http://127.0.0.1:3001/readyz",
+    "http://127.0.0.1:8765/health",
+    "http://127.0.0.1:1420/api/health"
+)) {
+    try {
+        $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10
+        "{0}  {1}" -f $response.StatusCode, $url
+    } catch {
+        "FAILED  {0}  {1}" -f $url, $_.Exception.Message
+    }
+}
+```
+
+Use `8766` in place of `8765` if you set `MCP_PORT`. `/livez` confirms that the API process is up. `/readyz` and `/api/health` depend on the database, Redis and other configured services, so a failing response there means a dependency is unavailable; read the API window for the reason. Open `http://localhost:1420/` in a browser for the web client.
+
+### Optional: run the full Compose stack
+
+To run the API, web and MCP server as containers, first stop the host MCP service if it uses 8765, then migrate the Compose database and start the default services:
+
+```powershell
+docker compose config --quiet
+docker compose up -d postgres redis
+docker compose --profile migrations run --rm migrate
+docker compose up -d --build --wait
 docker compose ps -a
+```
 
-# Start the local Compose stack and wait for its configured health checks
-docker compose up -d --wait
+The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations`, `workers`, `mcp-gateway` and `cloudflare-edge` profiles start only when you name them with `--profile`.
 
-# If PATH was changed only for this session, keep Docker available explicitly:
-$env:Path = "C:\\Program Files\\Docker\\Docker\\resources\\bin;" + $env:Path
-~~~
+Container endpoints: API `http://127.0.0.1:3000/livez`, MCP `http://127.0.0.1:8765/health`, and web `http://127.0.0.1:9090/`.
 
-#### WSL validation from PowerShell
+### Stop services
 
-Use the actual distribution name reported by `wsl --list --verbose`. The example below uses `Ubuntu-26.04`; if your installed distribution has a different name, substitute that name rather than installing another distribution unnecessarily.
+- Press `Ctrl+C` in each dev window.
+- `docker compose down` stops and removes the containers and network, and keeps the named volumes.
+- Add `-v` only if you intend to delete the local PostgreSQL, Redis and MCPJungle data permanently.
 
-~~~powershell
-wsl -d Ubuntu-26.04 --cd /mnt/c/Users/General/RYANAI-Automous-Reasioning-Plat-main -- bash -lc "ls -la .env && docker compose version"
-~~~
+### Production-style build and start (optional)
 
-If Docker is provided by Docker Desktop with WSL integration, the Docker CLI should be available inside the integrated WSL distribution. If Docker is installed directly inside Ubuntu, start that Linux Docker daemon according to the WSL Docker instructions below. Do not run competing Docker daemons for the same development environment.
-
-The Windows `.env` permission command above is the Windows equivalent of `chmod 600`; it removes inherited ACLs and grants the current Windows user read/write access. Never commit `.env` or expose its contents. `docker compose config --quiet` validates Compose configuration without starting services; `docker compose ps -a` reports current container state; `docker compose up -d --wait` starts the stack and waits for configured health conditions.
-
-### 5. Build
-
-~~~bash
+```powershell
+npm run db:generate
 npm run build:web
 npm run build:server
-~~~
-
-The root build script builds the web client. The server build is separate and copies required server assets. Database client generation is wired into prebuild hooks; schema and generated-client consistency must still be checked.
-
-### 6. Start the production-style API locally
-
-After a successful server build and environment setup:
-
-~~~bash
 npm start
-~~~
+```
 
-The package start command launches dist/server/server/launcher.js. Confirm the actual configured port and health route for the selected environment.
+`npm start` runs `dist/server/server/launcher.js`. Without `NODE_ENV=development`, the API listens on port 3000 unless `PORT` is set. Confirm the port and health routes with the endpoint check above before you rely on the build.
 
-### 7. Windows CMD: API startup, Prisma generation, and local port diagnosis
+### Troubleshooting
 
-Use the **cloned repository root**, not its parent download folder. In this example the repository root is:
+| Symptom | Cause and fix |
+| --- | --- |
+| Web `/api` requests fail with `ECONNREFUSED 127.0.0.1:3001` | The API is not listening on 3001. Read the `npm run dev:api` window. To see which process owns the port, run `Get-NetTCPConnection -LocalPort 3001 -State Listen`, and stop only a process you have identified. |
+| MCP cannot bind to port 8765 | Another process owns the port, often the Compose `mcp-server` container. Start the host MCP service with `MCP_PORT=8766` in the same window. Do not stop Docker Desktop's backend to free the port. |
+| MCP exits because `RYANAI_PROJECT_ROOT` is not set | Set `$env:RYANAI_PROJECT_ROOT = (Get-Location).Path` in the MCP window, from the repository root. |
+| API cannot authenticate to PostgreSQL after `DB_PASSWORD` changed | The existing volume keeps the password it was created with. Restore the previous value, or reset the disposable volume as described under P3005. |
+| Redis authentication fails after `REDIS_PASSWORD` changed | The running Redis container keeps the password it started with. Run `docker compose up -d --force-recreate redis`, and make sure `REDIS_URL` contains the same password. |
+| Compose reports `Set DB_PASSWORD in .env` (or another variable) | Repeat the `.env` step from the repository root. Compose reads `.env` from that folder. |
+| The `api` container stays unhealthy | Run `docker compose logs api`. Its healthcheck calls `/livez` inside the container. |
 
-`C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main`
+### Neon (optional)
 
-A common Windows failure is starting commands from the outer `RYANAI-Automous-Reasioning-Plat-main-main` directory. Confirm the prompt is inside the folder that contains the root `package.json`, `src\`, and `mcp-server\` before running scripts.
+Neon is used only for the audiobook database. The rules in [AGENTS.md](AGENTS.md#neon-database-workflow) are authoritative. In short:
 
-#### A. Generate both Prisma clients before starting the API
-
-If `npm run dev:api` exits while importing `src/server/audiobookPrisma.ts` because `src/generated/audiobook-prisma/index.js` is missing, generate the main and audiobook Prisma clients from the repository root:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-set "RYANAI_PROJECT_ROOT=%CD%"
-npm run db:generate
-~~~
-
-The root `db:generate` script runs Prisma generation for the main client and then `npm run db:audiobook:generate`. Wait for the command to finish successfully before starting the API. Do not hand-create files under `src/generated\`; they are generated artifacts.
-
-#### B. Start the API alone and capture its real startup result
-
-Open a **second** Command Prompt window. Run the API by itself so startup errors and the process exit are visible without the web/MCP processes obscuring the output:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-set "RYANAI_PROJECT_ROOT=%CD%"
-npm run dev:api
-~~~
-
-Keep this window open. A successful command should remain running and bind the API listener; an immediate return to the prompt means startup failed or the process exited. Read the first underlying error in this window rather than treating a web proxy error as the root cause.
-
-#### C. Inspect the API listener and check ports 3001/3000
-
-In another CMD window, inspect the listener configuration and check whether either candidate port is already occupied:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-netstat -ano | findstr ":3001 :3000"
-node -e "const fs = require('fs'); const p = 'src/server/launcher.ts'; const lines = fs.readFileSync(p, 'utf8').split(/\r?\n/); lines.forEach((line, i) => { if (/(listen|port|3000|3001|process\.env)/i.test(line)) console.log((i + 1) + ': ' + line); });"
-~~~
-
-The source inspection prints only matching lines and their line numbers. Confirm the actual host/port from the current `src/server/launcher.ts` and runtime output; do not assume the API is listening merely because the web server started. If `netstat` shows a listener, identify its PID with `tasklist /FI "PID eq <PID>"` before stopping anything. Do not terminate an unfamiliar process.
-
-#### D. Start the web, API, and MCP processes together
-
-After Prisma generation succeeds and the standalone API startup has been verified, return to the repository root and run the root development command:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-set "RYANAI_PROJECT_ROOT=%CD%"
-set "MCP_PORT=8766"
-npm run dev
-~~~
-
-Set `MCP_PORT` in the same CMD session that launches `npm run dev`. If you launch the API/web/MCP processes in separate windows, set the required project-root and port variables in each relevant window. The MCP endpoint in this local setup is `http://127.0.0.1:8766/mcp`; the web UI is `http://localhost:1420/`.
-
-#### E. Interpret web proxy ECONNREFUSED correctly
-
-If the web UI and MCP endpoint are reachable but web requests to `/api` report `ECONNREFUSED 127.0.0.1:3001`, the web development proxy cannot reach an API listener at that address. This is an API startup/bind problem until proven otherwise—not evidence that the web or MCP server itself failed. Check, in order:
-
-1. The API window's startup output and whether `npm run dev:api` is still running.
-2. Whether `npm run db:generate` completed and the generated audiobook Prisma client exists.
-3. Whether the API source/runtime is configured to listen on `127.0.0.1:3001` (or the configured host/port).
-4. Whether another process already owns the configured API port.
-
-A running web server does not imply that its `/api` proxy target is healthy. Resolve the API listener failure before diagnosing application routes.
-
-#### F. Docker Desktop port 8765 is separate from the MCP port override
-
-If `netstat` identifies `com.docker.backend.exe` as the process owning port `8765`, that is a Docker Desktop port allocation. It does not mean the MCP server on `8766` is unavailable. Do not kill Docker's backend process to free the port. If Docker/Compose later needs to reclaim or refresh its port mapping, restart Docker Desktop deliberately after saving active work, then re-check the port. Keep MCP on the explicitly selected `8766` for this development session.
-
-### 8. Neon CLI setup and environment wiring (Windows CMD)
-
-This procedure links the **actual cloned RyanAI repository** to the Neon organization and project verified in the user's latest CLI session, declares the requested Neon services, and wires standard PostgreSQL connection URLs into RyanAI. Keep project linking and infrastructure deployment separate: initializing a local configuration is not the same as applying it to a Neon environment.
-
-#### A. Enter the cloned repository root and install the Neon CLI
-
-Run each command as a separate line in an interactive `cmd.exe` window (not PowerShell). The outer download folder is **not** the RyanAI repository root:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-cd
-git rev-parse --show-toplevel
-npm i -g neon@latest
-neon --version
-~~~
-
-The `cd` output and `git rev-parse` result must identify the cloned `RYANAI-Automous-Reasioning-Plat-main` directory before running npm, Prisma, or Neon project commands. The outer parent directory previously contained a malformed/non-root `package.json`; running npm there caused `EJSONPARSE`. Its `.env` is also not the repository's `.env`.
-
-If the global install is unavailable, use `npx neon@latest` for each command below, for example `npx neon@latest projects list`. The current Neon CLI package is `neon`; `neonctl` is the compatibility name.
-
-#### B. Authenticate and verify the correct Neon organization, project, and branch
-
-The latest successful account lookup supplied these IDs:
-
-- Organization: `org-gentle-river-21563803` (Ganyane).
-- Project: `polished-mountain-92127706` (AWS region `aws-us-east-2`).
-
-The earlier pair `org-twilight-band-48129768` / `misty-boat-98998037` returned `Project not found` and is not the project to use for this setup. Do not reuse it.
-
-Confirm that the current CLI login can still see the verified organization and project before initializing:
-
-~~~cmd
-neon login
-neon orgs list
-neon projects list --org-id org-gentle-river-21563803
-neon branches list --project-id polished-mountain-92127706
-~~~
-
-Use the branch name shown by the branch listing. The following initialization command uses `production` only if that exact branch exists and is the intended target. If the project listing does not show this organization/project pair, stop and resolve the CLI account or access mismatch; do not substitute another project ID.
-
-#### C. Initialize the project from the repository root
-
-After confirming the IDs and intended branch, run:
-
-~~~cmd
-neon init -y --no-agent-setup --org-id org-gentle-river-21563803 --project-id polished-mountain-92127706 --branch production --services postgres,auth,ai-gateway,object-storage,functions,realtime
-~~~
-
-If the verified branch is not named `production`, replace that final branch value with the exact branch name returned by `neon branches list`. Run `neon init --help` if the installed CLI reports an unsupported option or service; do not guess alternative service names.
-
-A failed initialization or running the command from the outer parent directory can leave no usable config in the real repository. If the directory is already linked but `neon.ts` is absent, run this from the **repository root**:
-
-~~~cmd
-neon config init --from-branch
-~~~
-
-After initialization, confirm that the expected config exists in the current directory:
-
-~~~cmd
-dir neon.ts
-dir .neon
-~~~
-
-Review generated `neon.ts` and `.neon` locally. Do not commit API keys, connection strings, or generated secret material. If `neon.ts` is still absent, stop; do not run `neon deploy`.
-
-#### D. Preview before applying Neon infrastructure configuration
-
-First inspect the proposed changes:
-
-~~~cmd
-neon config plan
-~~~
-
-Confirm the plan names organization `org-gentle-river-21563803`, project `polished-mountain-92127706`, and the intended branch. Review service additions/removals and settings. Only apply the plan when the target is correct and the infrastructure change is explicitly approved:
-
-~~~cmd
-neon deploy
-~~~
-
-`neon deploy` applies the local `neon.ts` configuration and may create or modify managed services. A successful CLI installation, login, project link, or config generation does not require or imply an infrastructure deployment. Do not apply an unreviewed plan or use a production branch for a setup experiment.
-
-#### E. Safely inspect accidental files in the outer parent directory
-
-A previous `neon config init` was run while CMD was still in `...\\RYANAI-Automous-Reasioning-Plat-main-main`, so it created a stub `package.json`, `neon.ts`, `hello.ts`, and `.neon` there instead of in the cloned repository.
-
-Inspect the parent directory before cleanup:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main
-dir /a
-~~~
-
-Only remove an item if you have verified that it is the accidental file created by the failed command and that it contains no work you need. For example, inspect each candidate with `type ..\package.json` only if you are back in the cloned repository, or use `dir` to confirm the exact parent path. Do **not** blindly delete the parent `package.json`, `package-lock.json`, or `node_modules`; they may belong to another project. In particular, recursively deleting `..\node_modules` is not a safe default. Once inspection is complete, return to the actual repository root before continuing:
-
-~~~cmd
-cd /d C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main
-git rev-parse --show-toplevel
-~~~
-
-#### F. Load the local environment into the current CMD session
-
-RyanAI's application code uses these standard PostgreSQL URL variables:
-
-- `DATABASE_URL` — primary RyanAI Prisma datasource and persistent agent approval/runtime database.
-- `AUDIOBOOK_DATABASE_URL` — separately scoped audiobook Prisma datasource.
-- `AUDIOBOOK_DATABASE_URL_UNPOOLED` — audiobook Prisma direct/unpooled URL.
-
-The audiobook URLs must target the intended audiobook database; do not point them at the main application database merely to satisfy startup. Neon CLI environment pulls may write `.env` or `.env.local`; check which file was updated without displaying its contents.
-
-From the repository root, load `.env` first and `.env.local` second so local overrides win:
-
-~~~cmd
-if exist ".env" for /f "usebackq eol=# tokens=1,* delims==" %a in (".env") do @if not "%a"=="" set "%a=%b"
-if exist ".env.local" for /f "usebackq eol=# tokens=1,* delims==" %a in (".env.local") do @if not "%a"=="" set "%a=%b"
-if defined DATABASE_URL (echo DATABASE_URL is set) else (echo DATABASE_URL is NOT set)
-if defined AUDIOBOOK_DATABASE_URL (echo AUDIOBOOK_DATABASE_URL is set) else (echo AUDIOBOOK_DATABASE_URL is NOT set)
-if defined AUDIOBOOK_DATABASE_URL_UNPOOLED (echo AUDIOBOOK_DATABASE_URL_UNPOOLED is set) else (echo AUDIOBOOK_DATABASE_URL_UNPOOLED is NOT set)
-~~~
-
-These `for /f` lines are for direct entry at the CMD prompt. In a `.bat` or `.cmd` file, change each loop variable from `%a` to `%%a`. This simple loader is intended for ordinary single-line `KEY=VALUE` dotenv entries; it is not a complete parser for multiline or complex quoted dotenv values. Never use `echo %DATABASE_URL%`, `set` without a variable name, `type .env`, or screenshots/logs that expose connection strings. Do not paste environment values into Git, pull requests, chat, or issue reports.
-
-#### G. Generate both Prisma clients, build, and start RyanAI
-
-After confirming the required environment variables are set, run from the repository root:
-
-~~~cmd
-npm run db:generate
-npm run build
-~~~
-
-The root `db:generate` script runs `prisma generate` for the main schema and `npm run db:audiobook:generate` for `prisma/audiobook/schema.prisma`. Resolve missing URL, schema, or generation errors before starting the API.
-
-Start the local stack with the project root and MCP port set in the same CMD session:
-
-~~~cmd
-set "RYANAI_PROJECT_ROOT=%CD%"
-set "MCP_PORT=8766"
-npm run dev
-~~~
-
-Verify the API, web UI, and MCP endpoints independently. A successful Neon configuration deploy, Prisma client generation, or frontend startup is not by itself proof that RyanAI's API can connect to both databases or that the application is ready. Check API startup output, database health/readiness, and the web `/api` proxy before treating the local stack as healthy.
-
-**Neon API key hygiene:** the API key ID shown in the setup output is an identifier, not the secret key value. Do not put either the ID or secret in README, source control, or support logs. After the CLI/MCP setup is verified, review the key's scope and last-use record in Neon; revoke temporary or over-privileged keys and create a least-privilege replacement if ongoing access is required. Do not assume a key has been revoked until the Neon console confirms it.
+- Target only the approved audiobook staging branch named there. Never target the protected `main` branch.
+- Do not run `neon env pull` in this repository. Do not run `neon deploy` or change Neon project settings without explicit approval.
+- Use the pooled `DATABASE_URL` for application traffic, and the direct connection for migrations.
+- Keep connection strings and API keys out of Git, pull requests, logs and chat.
 
 ## NPM commands and scripts
 
@@ -1124,7 +806,7 @@ The root `infra:up` script runs `docker compose up -d`, starting the default Doc
 npm run dev
 ~~~
 
-The root development script starts the API, web client, and MCP HTTP service concurrently. Keep this command in its own terminal. The MCP service uses port `3001`; do not start a second process on that port. For the split-terminal setup, follow the port guidance in [Local development](#local-development).
+The root development script starts the API (port 3001), the web client (port 1420) and the MCP HTTP service (port 8765, or 8766 when `MCP_PORT=8766` is set) concurrently. Keep this command in its own terminal, and do not start a second process on the same ports. See [Local development](#local-development) for the step-by-step guide.
 
 These commands are local development and verification steps only. They do not authorize production migrations, secret changes, infrastructure changes, or deployment.
 
@@ -1450,7 +1132,7 @@ newgrp docker
 # Or start a fresh login shell instead:
 su - "$USER"
 
-cd /mnt/c/Users/General/Downloads/RYANAI-Automous-Reasion-Plat-main-main
+cd /mnt/c/<path-to-your-checkout>
 docker compose ps -a
 docker compose up --build --detach --wait
 docker compose ps
@@ -1480,8 +1162,6 @@ Start the local database and cache, apply the local Compose migration profile, t
 sudo service docker start
 sudo docker compose config --quiet
 sudo docker compose up -d --build postgres redis
-sudo docker compose --profile migrations run --rm --entrypoint node migrate \
-  node_modules/prisma/build/index.js migrate resolve --applied 20261014000000_supabase_platform_baseline --schema=prisma/schema.prisma
 sudo docker compose --profile migrations run --rm migrate
 sudo docker compose exec postgres psql -U ryanai -d ryanai_db -c "\dt"
 sudo docker compose up -d --build --wait
@@ -1657,7 +1337,7 @@ cat scripts/docker-init/01-supabase-auth-compat.sql
 head -n 40 prisma/migrations/20261014000000_supabase_platform_baseline/migration.sql
 ~~~
 
-A `prisma migrate resolve --applied ...` operation changes migration history and is appropriate only for the documented disposable local baseline case. Do not use it to conceal drift or against staging/production.
+Do not use `prisma migrate resolve` to make a local database pass. The `20261014000000_supabase_platform_baseline` migration is a no-op marker that `migrate deploy` applies normally. Never use migration-history edits to conceal drift, and never run them against staging or production.
 
 ### Stop the local stack safely
 
@@ -1667,14 +1347,13 @@ sudo docker compose down
 
 This stops and removes the Compose containers and network but retains named data volumes. **Do not add `-v` unless you intentionally want to permanently delete the local PostgreSQL, Redis, and MCPJungle data volumes.** Never use volume-removal commands against data you need to keep.
 
-The Compose migration profile targets the isolated local Compose PostgreSQL service, whose bootstrap creates only Auth compatibility objects. On a fresh local Compose database, record the Prisma baseline marker once before running the migration image:
+The Compose migration profile targets the isolated local Compose PostgreSQL service, whose bootstrap creates only Auth compatibility objects. On a fresh local Compose database, run the migration image directly. No baseline resolution is needed:
 
 ~~~bash
-docker compose --profile migrations run --rm --entrypoint node migrate node_modules/prisma/build/index.js migrate resolve --applied 20261014000000_supabase_platform_baseline --schema=prisma/schema.prisma
 docker compose --profile migrations run --rm migrate
 ~~~
 
-This baseline-resolution step is for the fresh disposable Compose database only. The Supabase CLI combined path is different: its one-time runtime bootstrap already seeds the marker, so do not resolve it again after `supabase db reset`. Never point either local workflow at a hosted or production database.
+The Supabase CLI combined path is different: its `supabase db reset --local` chain owns the Supabase objects and records the baseline marker (see [Database setup and migrations](#database-setup-and-migrations)). Do not run `migrate resolve` for either local workflow, and never point a local workflow at a hosted or production database.
 
 ## Containers and deployment configuration
 
@@ -1735,15 +1414,13 @@ docker compose --profile mcp-gateway up -d --build
 docker compose ps -a
 ~~~
 
-For a fresh local Compose database, use the repository's documented baseline-resolution step before the migration runner:
+For a fresh local Compose database, run the migration image directly. No baseline resolution is needed:
 
 ~~~bash
-docker compose --profile migrations run --rm --entrypoint node migrate \
-  node_modules/prisma/build/index.js migrate resolve --applied 20261014000000_supabase_platform_baseline --schema=prisma/schema.prisma
 docker compose --profile migrations run --rm migrate
 ~~~
 
-This baseline resolution is for the disposable local Compose database only. Do not point it at Supabase, staging, or production.
+This is for the disposable local Compose database only. Do not point it at Supabase, staging, or production.
 
 ### Local container health and logs
 
@@ -2325,13 +2002,13 @@ RyanAI's eight-layer application contract, dependency/authority rules, request l
 Use the nested Git checkout as the working directory. In the reported Windows layout, the outer download folder is **not** the npm project root:
 
 ```cmd
-cd /d "C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main"
+cd /d "<repository-root>"
 cd
 dir package.json
 git rev-parse --show-toplevel
 ```
 
-The `dir package.json` command must show the root manifest before running npm commands. Do not run `npm run dev`, edit `.env`, or run the root install from the outer `...-main-main` directory. If npm reports it is trying to open `C:\Users\General\package.json`, first confirm the current directory and the npm prefix:
+The `dir package.json` command must show the root manifest before running npm commands. Do not run `npm run dev`, edit `.env`, or run the root install from the outer `...-main-main` directory. If npm reports it is trying to open `<user-profile>\package.json`, first confirm the current directory and the npm prefix:
 
 ```cmd
 cd
@@ -2352,7 +2029,7 @@ if not exist .env copy .env.example .env
 git check-ignore .env
 ```
 
-If `git check-ignore .env` does not confirm that the file is ignored, stop and correct the local ignore configuration before adding credentials. Generate or edit local secrets using the documented Node.js CMD commands from this repository root. Do not paste PowerShell functions, hashtables, `Set-Content`, or `Select-String` directly into CMD; open PowerShell first if using PowerShell syntax. Verify only variable names, never values.
+If `git check-ignore .env` does not confirm that the file is ignored, stop and correct the local ignore configuration before adding credentials. Generate or edit local secrets with the PowerShell procedure in [Local development](#local-development), run from this repository root. Do not paste PowerShell functions, hashtables, `Set-Content`, or `Select-String` directly into CMD; open PowerShell first if using PowerShell syntax. Verify only variable names, never values.
 
 ### Root npm install and Windows EPERM
 
