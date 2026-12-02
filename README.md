@@ -23,6 +23,85 @@ This README describes the application and contracts present in this repository. 
 
 **Documentation baseline (21 November 2026):** implementation notes and links below are reconciled against the accessible canonical mainline through the latest verified repository commits. The README is an index and summary; the relevant source, migration, runbook, workflow, and pull-request evidence remains authoritative. Historical snapshot reference only; see the current documentation baseline below.
 
+## Quick start — Windows PowerShell
+
+Use the repository root (the folder containing the root `package.json`). The installation steps below are for local development; they do not deploy RyanAI or change production services.
+
+### Prerequisites
+
+Install Git, Node.js/npm using the version required by the project, and Docker Desktop with Docker Compose if you plan to run the containerized services. Obtain credentials for the external services configured in `.env.example`.
+
+### Clone and configure
+
+```powershell
+git clone https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main.git
+Set-Location RYANAI-Automous-Reasioning-Plat-main
+$env:RYANAI_PROJECT_ROOT = (Get-Location).Path
+
+if (-not (Test-Path .env)) {
+    Copy-Item .env.example .env
+}
+```
+
+Edit `.env` and set the required values from `.env.example`. Use the exact Supabase pooler host shown in the Supabase **Connect** panel; do not guess it. From inside Docker, do not use `localhost` to reach a service running on the Windows host—use `host.docker.internal`. Keep `.env` private and confirm it is ignored by Git:
+
+```powershell
+git check-ignore .env
+```
+
+### Install dependencies
+
+Run from the repository root:
+
+```powershell
+npm ci --include=dev --legacy-peer-deps
+npm --prefix mcp-server ci --include=dev
+npm --prefix workflows-ryanai ci --include=dev
+```
+
+### Start the services
+
+The root command starts the API, web client, and MCP HTTP service concurrently:
+
+```powershell
+npm run dev
+```
+
+Or start an individual service in its own terminal:
+
+```powershell
+npm run dev:api
+npm run dev:web
+npm run dev:mcp
+```
+
+To run only API and web together:
+
+```powershell
+npx concurrently --kill-others --names api,web "npm:dev:api" "npm:dev:web"
+```
+
+### Validate Docker Compose
+
+After configuring the required environment variables, run:
+
+```powershell
+docker compose config --quiet
+```
+
+This validates Compose configuration only; it does not build images or confirm that containers are healthy.
+
+### Local endpoints
+
+| Service | Address |
+| --- | --- |
+| Web client | http://localhost:1420/ |
+| Development API | http://localhost:3001/ |
+| MCP HTTP service | http://localhost:8766/ |
+| Docker API test instance | http://localhost:3011/ |
+
+Health routes used in local checks: API `/api/health`, API readiness `/readyz`, and MCP `/health`. Ports may differ if your local configuration has changed.
+
 ## Maintained RyanAI document set
 
 ## Current PA / Darkside / Comms release control plane
