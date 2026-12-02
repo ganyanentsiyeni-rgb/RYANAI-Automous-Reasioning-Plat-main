@@ -1607,3 +1607,61 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Repair only restores the existing intended control flow; no new authorization path, provider behavior, database migration, credential change, deployment, or production operation was introduced.
 - The repair is required for the branch's CI build/test jobs to reach the AgentRun verification coverage.
 - Exact-SHA CI remains the source of truth; no pass is claimed until the new workflow completes.
+
+
+## 2026-12-02 — Unified release control plane (proposed implementation; not yet applied)
+
+**Objective:** establish one fail-closed release authority across CI, artifact production, security, Gen-X authorization, Render, Railway, Vercel, and append-only evidence. This section is a remediation contract, not a claim that the implementation or deployment has completed.
+
+### Confirmed design requirements
+
+- Bind every candidate to one full 40-character source SHA, repository, branch, environment, release ID, and explicit human/Gen-X approval reference.
+- Generate an immutable manifest only after every required exact-SHA check passes. Missing, stale, queued, skipped, neutral, cancelled, or failed required checks block manifest creation and every provider job.
+- Add all release-produced container scan targets (API, web OCI image if used, MCP, studio-worker, migrate) to the canonical required-check producer inventory. A scan workflow that is not required by the release gate is not a gate.
+- Remove or hard-gate alternate publishing paths in `docker.yml`, `ci-cd.yml`, and any production release/migration workflow. No workflow-dispatch path may publish or deploy artifacts outside the canonical authorization and provenance contract.
+- Pin OCI artifacts by registry digest and bind them to the candidate SHA, SBOM, vulnerability report/SARIF, build provenance, and scan verdict. Vercel is not an OCI image deployment: record its immutable deployment identity and source SHA as a separate artifact kind.
+- After the shared gate, run Render, Railway, and Vercel as independent jobs. Attempt all three even when one fails; capture deployment ID, exact artifact/source identity, health result, and error separately. Overall success is derived only after all provider results are known.
+- Require explicit environment/project identity validation for database migrations. Reconcile the production Supabase project reference with the approved environment map; do not treat a generic Supabase pooler hostname as proof of target identity. Keep production migrations held until this is verified.
+- Keep Railway staging blocked until it has isolated project/service/database-volume resources from production.
+- Use immutable action commit references where supported, and pin reusable workflow references. Do not mass-rewrite action versions without checking compatibility and maintenance policy.
+
+### Minimal data contracts
+
+**Release manifest (immutable, versioned):** schema version; release ID; created-at UTC; source repository/SHA/branch; target environment; approval actor/reference; provider order; gate verdict and exact required-check run IDs/conclusions; migration verification; artifact inventory; per-artifact immutable identity; SBOM and scan report digests; provenance/attestation references; canonical manifest SHA-256.
+
+For OCI artifacts, require `registry/repository@sha256:<64 lowercase hex>`. A mutable tag may be recorded for readability but is never the deployment selector. For Vercel, record immutable deployment ID/URL, project/team identity, source SHA, and build metadata rather than inventing an OCI digest.
+
+**Append-only release evidence:** evidence ID; release ID; manifest hash; source SHA; provider/control-plane; event type; actor; recorded-at UTC; details; previous evidence hash; record hash. The event vocabulary includes gate evaluation, provider deploy start, health verification, deploy failure, rollback trigger, and Comms receipt. Provider events include deployment ID and deployed artifact identity. Health evidence includes endpoint, HTTP status, observation time, and latency where measured.
+
+Canonical JSON must be specified once and shared by writer and verifier. Normalize timestamps to UTC once, sort object keys recursively, preserve array order, reject unsupported JSON values, and hash the exact canonical envelope. Serialize append operations per release in a database transaction (advisory transaction lock or equivalent), read the latest predecessor, compute the next hash, insert, and commit. The database must reject UPDATE/DELETE on evidence rows. The manifest is immutable after insertion as well. Hash chaining detects modification only when the chain head is anchored or independently retained; it does not by itself prevent a privileged database owner from rewriting the entire chain.
+
+### Important correction to rollout semantics
+
+Do **not** stop Railway and Vercel merely because Render health verification fails. That would violate the established independent-provider requirement. The three provider jobs must all be attempted after the shared gate; each provider records its own result. A later promotion/overall-release decision can remain failed until every required provider is healthy. Rollback is provider-specific and must target a previously recorded known-good release; do not infer rollback targets.
+
+### Implementation sequence and acceptance tests
+
+1. **Contract/schema:** add versioned JSON Schema or TypeScript/Zod types for manifest and evidence; deterministic canonical JSON and hash helpers; reject malformed SHA, unpinned OCI refs, invalid provider order, missing approval, or incomplete required-check evidence.
+2. **Gate inventory:** make every release artifact build and security scan an exact-SHA required producer. Validate that every producer name exists exactly once and is actually emitted by the owning workflow. Test that a missing or failing MCP/migrate scan prevents manifest generation.
+3. **Artifact build/provenance:** build once, publish immutable artifacts, capture digests, SBOMs, scan reports and provenance. Test that provider deployment consumes the manifest's exact artifact identity and does not rebuild source independently.
+4. **Manifest generation:** create only after all checks pass; upload as immutable workflow artifact and persist its digest. Test failed, missing, stale, skipped, neutral, or mismatched-SHA checks block it.
+5. **Evidence persistence:** add migration-backed manifest/evidence tables, immutable triggers/permissions, transactional per-release append, and chain verifier. Test concurrent appends serialize, predecessor linkage is continuous, and UPDATE/DELETE fail.
+6. **Provider fan-out:** require manifest hash and approval reference; independent Render/Railway/Vercel jobs; record deploy-started and health-verified/deploy-failed events. Test one provider failure does not prevent attempts to the other two.
+7. **Target safety:** test Supabase project-ref/pooler identity and Railway staging isolation; production migration remains disabled until exact target proof and separate authorization.
+8. **Alternate path closure:** contract-test every workflow_dispatch/publish/release path; attempts to publish or deploy without a valid manifest and gate verdict must fail before credentials or provider APIs are used.
+9. **Documentation and operations:** update README, patches, architecture, and runbooks with actual implemented schema, workflow names, required check contexts, recovery behavior, and evidence queries. Keep planned work explicitly labeled until verified.
+
+### Verification checklist
+
+- [ ] One full exact source SHA is used throughout gate, manifest, image provenance, provider deployments, and evidence.
+- [ ] Every required check is present, unique, completed, successful, and attached to that SHA.
+- [ ] API, web OCI (when applicable), MCP, studio-worker, and migrate images have immutable digests and passing scans.
+- [ ] SBOM, scan report, provenance, and migration verification are bound to the manifest.
+- [ ] Gen-X/human approval is explicit, unexpired, scoped to this SHA/environment/provider set, and consumed according to policy.
+- [ ] No alternate publish/deploy workflow bypasses the canonical manifest gate.
+- [ ] Evidence chain verifies end-to-end; UPDATE/DELETE are rejected.
+- [ ] Render, Railway, and Vercel are each attempted independently and report their own health evidence.
+- [ ] Production project identity and Railway staging isolation are proven before those lanes are enabled.
+- [ ] README and patches reflect only what is implemented and verified; no deployment is claimed from CI success alone.
+
+**Safety status:** no production migration, secret change, provider mutation, deployment, auto-merge, or release authorization is implied by this plan. Keep the release gate RED until all acceptance tests pass on one exact candidate SHA.
