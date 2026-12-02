@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildEvidenceEnvelope, buildManifestEnvelope, canonicalizeJson, sha256,
-  validateReleaseManifest, PROVIDER_ORDER,
+  validateReleaseManifest, verifyEvidenceChain, PROVIDER_ORDER,
 } from "./release-control-plane.mjs";
 
 const digest = "a".repeat(64);
@@ -60,4 +60,39 @@ test("evidence hash chain binds prior hash, provider, event and exact manifest",
 test("evidence rejects unsupported providers and event types", () => {
   assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "aws", event_type: "deploy_started", actor: "test" }, null), /provider/);
   assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "render", event_type: "mystery", actor: "test" }, null), /event_type/);
+});
+
+test("evidence chain verifier accepts a complete sequence and rejects tampering", () => {
+  const base = {
+    release_id: "rel-chain-test",
+    manifest_sha256: digest,
+    commit_sha: commit,
+    provider: "control-plane",
+    event_type: "gate_evaluated",
+    actor: "release-control-plane",
+    recorded_at: "2026-12-02T12:00:00.000Z",
+    details: { verdict: "PASSED" },
+  };
+  const first = buildEvidenceEnvelope(base, null);
+  const second = buildEvidenceEnvelope({
+    ...base,
+    event_type: "deploy_started",
+    provider: "render",
+    recorded_at: "2026-12-02T12:01:00.000Z",
+    details: { deployment_id: "dep-test" },
+  }, first.record_hash);
+  assert.deepEqual(verifyEvidenceChain([first, second]), []);
+  const tampered = { ...second, details: { deployment_id: "forged" } };
+  assert.ok(verifyEvidenceChain([first, tampered]).some((error) => error.includes("record hash")));
+});
+
+test("manifest rejects missing Gen-X approval, noncanonical provider order and invalid timestamp", () => {
+  const manifest = validManifest();
+  manifest.governance.approval_status = "PENDING";
+  manifest.governance.provider_order = ["railway", "render", "vercel"];
+  manifest.created_at = "not-a-date";
+  const errors = validateReleaseManifest(manifest);
+  assert.ok(errors.some((error) => error.includes("Gen-X approval")));
+  assert.ok(errors.some((error) => error.includes("provider_order")));
+  assert.ok(errors.some((error) => error.includes("created_at")));
 });
