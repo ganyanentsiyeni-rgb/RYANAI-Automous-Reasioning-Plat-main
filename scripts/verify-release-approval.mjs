@@ -31,7 +31,7 @@ try {
       "main",
       targetEnvironment,
       "render,railway,vercel",
-    ].join("\\n"), "utf8")
+    ].join("\n"), "utf8")
     .digest("hex");
   const problems = [];
   if (approval.status !== "approved") problems.push("status is not approved");
@@ -41,7 +41,7 @@ try {
   if (approval.branch !== "main") problems.push("branch is not main");
   if (approval.target_environment !== targetEnvironment) problems.push("target environment does not match");
   if (JSON.stringify(approval.provider_order) !== JSON.stringify(["render", "railway", "vercel"])) problems.push("provider order does not match");
-  if (approval.request_hash !== expectedHash) problems.push("canonical request hash does not match");
+  if (String(approval.request_hash).trim() !== expectedHash) problems.push("canonical request hash does not match");
   if (!approval.decided_by || approval.decided_by === approval.requested_by) problems.push("independent human decision is missing");
   if (problems.length) fail(problems.join("; "));
   console.log(JSON.stringify({
