@@ -2377,3 +2377,8 @@ See [the Release Control Plane design and operating contract](docs/release-contr
 The Push Deploy workflow now requires an `approval_id` input and verifies the matching `release_approvals` database row before the exact-SHA CI/security gate can authorize provider jobs. The preflight is production-only and checks approved status, unused/unexpired state, exact SHA, `main`, canonical provider order, canonical request hash, and independent approver identity. It fails closed if the database secret/table is unavailable.
 
 **Important limitation:** this is a read-only preflight. It does not atomically claim or consume the approval, and the workflow still does not create/store a complete digest-pinned release manifest before provider deployment. Do not treat this as complete single-use release authorization. Keep activation blocked until manifest insertion consumes the approval and all provider jobs are bound to that manifest.
+
+
+## Vercel release-status identity correction — 2 December 2026
+
+The release-status allowlist must match the exact provider context strings emitted by GitHub. The three rate-limited contexts and one successful context on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1` use the repository's literal `reasioning` project slug. The canonical catalog and a regression test now pin those exact names; the validator remains fail-closed. This corrects context identity only: it does not convert rate-limit failures to success, bypass the release gate, or authorize deployment. Exact-SHA CI/security checks must pass before release.
