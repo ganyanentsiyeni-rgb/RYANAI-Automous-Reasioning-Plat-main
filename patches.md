@@ -1,3 +1,10 @@
+## 2026-12-02 — Exact Vercel status-context identity repair
+
+- Compared the release-status catalog against live commit statuses on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1`.
+- Corrected all four Vercel context names to the exact emitted project slug (`reasioning`), eliminating false missing-context failures caused by a spelling mismatch.
+- Added a regression assertion pinning the four observed provider context identities. The status validator remains fail-closed: rate-limited provider failures still block release.
+- Documentation and catalog/test repair only. No production deployment, migration, provider configuration change, credential mutation, or gate bypass.
+
 ## 2026-12-02 — Release control plane foundation
 
 - Added immutable release manifest and append-only release evidence schema with database-enforced canonical SHA-256 validation, per-release hash-chain ordering, exact source/manifest binding, and UPDATE/DELETE rejection.
