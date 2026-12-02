@@ -87,7 +87,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh sh -c 'node scripts/backup-on-startup.mjs; exec node dist/server/server/launcher.js'"]
 
-# Independently runnable Studio worker image target; deployment is a separate host operation.
+# Independently runnable Studio worker image target; no HTTP healthcheck is exposed.
 FROM api-runtime AS studio-worker
 HEALTHCHECK NONE
 CMD ["node", "dist/server/server/engineering/studioWorker.js"]
