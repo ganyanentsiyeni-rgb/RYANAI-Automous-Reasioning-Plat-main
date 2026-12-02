@@ -1769,3 +1769,13 @@ The live schema independently confirms the attachment lease columns/RPCs and imm
 - Completion now requires the matching token and a lease deadline later than wall-clock time evaluated by the database write; completion timestamps also use wall-clock time.
 - Added a security-schema contract assertion that both predicates use `clock_timestamp()` and neither expiry predicate falls back to `now()`.
 - Forward-only follow-up merged in PR #1273; prior migrations were not rewritten. The merge-SHA Actions snapshot contained three skipped provider workflows and one cancelled Shared Rooms replay, with no successful required CI/security evidence. A follow-up corrects over-escaped regex assertions in the new contract test. No hosted SQL, migration, credential, provider, or deployment operation was performed. Isolated PostgreSQL concurrency tests remain required.
+- Forward-only follow-up; prior migrations are not rewritten. No hosted SQL, migration, credential, provider, or deployment operation was performed. Exact-SHA CI and isolated PostgreSQL concurrency tests remain required.
+
+
+## 2026-12-02 — Trigger-function search-path hardening
+
+- Added a forward-only Supabase migration to pin seven trigger-only functions to `search_path = pg_catalog`.
+- Revoked direct `EXECUTE` privileges from `PUBLIC`, `anon`, and `authenticated` while preserving the existing `service_role` grants and all trigger definitions.
+- Kept every function `SECURITY INVOKER`; no function body, trigger attachment, trigger timing, or cascade behavior is changed by the migration.
+- Added a static security-schema contract test for all seven functions.
+- Status: committed to a draft PR for exact-SHA CI. Disposable PostgreSQL trigger/cascade regression tests remain outstanding. No hosted SQL or migration was executed.

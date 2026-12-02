@@ -82,3 +82,38 @@ test('attachment lease completion uses wall-clock expiry at the database write',
   assert.match(attachmentWorkerWallClockFence, /quarantine_purge_lease_token = p_lease_token[\s\S]*quarantine_purge_lease_expires_at > clock_timestamp\(\)/);
   assert.doesNotMatch(attachmentWorkerWallClockFence, /(?:orphan_cleanup_lease_expires_at|quarantine_purge_lease_expires_at) > now\(\)/);
 });
+
+const triggerFunctionSearchPathHardening = await readFile(
+  new URL('../supabase/migrations/20261202230000_harden_trigger_function_search_paths.sql', import.meta.url),
+  'utf8',
+);
+
+test('trigger functions use a pinned catalog search path and deny direct browser-role execution', () => {
+  const functions = [
+    'reject_jarvis_audit_event_mutation',
+    'reject_agent_run_evidence_mutation',
+    'quant_paper_order_fill_defaults',
+    'quant_paper_trade_fill_id',
+    'consume_security_scan_approval',
+    'reject_security_evidence_mutation',
+    'reject_plugin_authorization_event_mutation',
+  ];
+
+  for (const name of functions) {
+    assert.ok(
+      triggerFunctionSearchPathHardening.includes(
+        'ALTER FUNCTION public.' + name + '()\n  SET search_path = pg_catalog;',
+      ),
+      'missing pinned search_path for ' + name,
+    );
+    assert.ok(
+      triggerFunctionSearchPathHardening.includes(
+        'REVOKE EXECUTE ON FUNCTION public.' + name + '()\n  FROM PUBLIC, anon, authenticated;',
+      ),
+      'missing browser-role EXECUTE revoke for ' + name,
+    );
+  }
+
+  assert.doesNotMatch(triggerFunctionSearchPathHardening, /SECURITY DEFINER|DROP TRIGGER|CREATE TRIGGER/);
+  assert.doesNotMatch(triggerFunctionSearchPathHardening, /GRANT EXECUTE/);
+});
