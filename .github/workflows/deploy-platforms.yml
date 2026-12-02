@@ -68,26 +68,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: Scan immutable API artifact
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ steps.refs.outputs.api }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-
-      - name: Scan immutable web artifact
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: ${{ steps.refs.outputs.web }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
 
@@ -348,6 +328,26 @@ jobs:
             VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           cache-from: type=gha,scope=release-web
           cache-to: type=gha,mode=max,scope=release-web
+
+      - name: Scan immutable API artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.api }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scan immutable web artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.web }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
 
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
