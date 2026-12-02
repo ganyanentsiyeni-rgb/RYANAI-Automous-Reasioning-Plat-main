@@ -2425,4 +2425,4 @@ The live schema independently confirms the attachment lease columns/RPCs and imm
 
 The attachment cleanup and quarantine-purge finalizers now have a forward-only follow-up candidate that evaluates lease expiry with PostgreSQL `clock_timestamp()` inside the conditional UPDATE. This is stricter than `now()`, which is fixed at transaction start and can become stale while a transaction waits for a row lock. The change is tracked in [PR #1273](https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pull/1273).
 
-**Status:** draft; exact-SHA CI and isolated PostgreSQL lock-wait/expiry tests are outstanding. No hosted migration or deployment has been performed.
+**Status:** merged in PR #1273. Its exact merge-SHA Actions snapshot contained three skipped provider workflows and one cancelled Shared Rooms replay; no successful required CI/security evidence was present. A follow-up PR corrects over-escaped regex assertions in the new contract test. Isolated PostgreSQL lock-wait/expiry tests and hosted migration remain outstanding. No hosted migration or deployment has been performed.
