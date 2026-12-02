@@ -68,6 +68,26 @@ jobs:
         with:
           node-version: 24
 
+      - name: Scan immutable API artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.api }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
+      - name: Scan immutable web artifact
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ steps.refs.outputs.web }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
 
@@ -335,7 +355,7 @@ jobs:
       - name: Collect exact-SHA required-check evidence
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.manifest.outputs.sha }}
+          SHA: ${{ needs.gate.outputs.sha }}
           CURRENT_RUN_ID: ${{ github.run_id }}
         run: |
           set -euo pipefail
