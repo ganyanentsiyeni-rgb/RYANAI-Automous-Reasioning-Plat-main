@@ -12,6 +12,10 @@ const attachmentWorkerFencing = await readFile(
   new URL('../supabase/migrations/20261202210000_harden_attachment_worker_lease_fencing.sql', import.meta.url),
   'utf8',
 );
+const attachmentWorkerWallClockFence = await readFile(
+  new URL('../supabase/migrations/20261202220000_use_wall_clock_for_attachment_lease_fences.sql', import.meta.url),
+  'utf8',
+);
 
 test('Security Centre models reuse the existing audit and engineering evidence ledgers', () => {
   for (const model of ['SecurityScan', 'SecurityFinding', 'SecurityEvidence', 'SecurityRemediation', 'SecurityApproval']) {
@@ -71,4 +75,10 @@ test('legacy scanner entry points stay revoked from service_role', () => {
 test('orphan cleanup and quarantine finalizers reject expired leases', () => {
   assert.match(attachmentWorkerFencing, /orphan_cleanup_lease_token = p_lease_token[\s\S]*orphan_cleanup_lease_expires_at > now\(\)/);
   assert.match(attachmentWorkerFencing, /quarantine_purge_lease_token = p_lease_token[\s\S]*quarantine_purge_lease_expires_at > now\(\)/);
+});
+
+test('attachment lease completion uses wall-clock expiry at the database write', () => {
+  assert.match(attachmentWorkerWallClockFence, /orphan_cleanup_lease_token = p_lease_token[\\s\\S]*orphan_cleanup_lease_expires_at > clock_timestamp\\(\\)/);
+  assert.match(attachmentWorkerWallClockFence, /quarantine_purge_lease_token = p_lease_token[\\s\\S]*quarantine_purge_lease_expires_at > clock_timestamp\\(\\)/);
+  assert.doesNotMatch(attachmentWorkerWallClockFence, /(?:orphan_cleanup_lease_expires_at|quarantine_purge_lease_expires_at) > now\\(\\)/);
 });
