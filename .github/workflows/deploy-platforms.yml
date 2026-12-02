@@ -565,6 +565,7 @@ jobs:
             sleep 10
           done
           [[ -n "$deployment_id" && "$status" == "SUCCESS" ]] || { echo "::error::Railway deployment did not reach SUCCESS"; exit 1; }
+          echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$RAILWAY_HEALTH_URL" >/dev/null
           echo "### Priority 2 — Railway" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment ID: $deployment_id" >> "$GITHUB_STEP_SUMMARY"
@@ -634,6 +635,7 @@ jobs:
           echo "$deploy_output"
           deployment_url="$(printf '%s\n' "$deploy_output" | grep -Eo 'https://[^[:space:]]+' | tail -n1 | sed 's/[),]$//')"
           [[ "$deployment_url" == https://* ]] || { echo "::error::Vercel did not return a deployment URL"; exit 1; }
+          echo "deployment_url=$deployment_url" >> "$GITHUB_OUTPUT"
           health_path="$(printf '%s' "$VERCEL_HEALTH_URL" | sed -E 's#^https?://[^/]+##')"
           [[ -n "$health_path" ]] || health_path="/"
           curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${deployment_url}${health_path}" >/dev/null
