@@ -12,6 +12,14 @@ The control plane separates three records:
 
 Only a manifest with `gate_status: PASSED`, an explicit approval reference, successful required checks on the same SHA, the exact provider order `render, railway, vercel`, and digest-pinned artifacts is accepted.
 
+## Human approval
+
+Provider deployment authorization uses the dedicated `ReleaseApproval` record and migration `20261202170000_release_approvals`. It is intentionally separate from Security Centre phase-1 `SecurityApproval`, whose allowed scopes and environments exclude production.
+
+The release approval binds the exact release ID, source SHA, branch, environment, provider order and request hash. A distinct human reviewer must decide the pending request before expiry. The database rejects self-approval, edits to a completed decision, replay, expiry, and any manifest whose approval reference or candidate fields do not match. Manifest insertion locks and consumes the approval atomically.
+
+The schema is groundwork only. Authenticated request/decision routes, Gen-X evaluation, human identity verification, audit events, and disposable-PostgreSQL concurrency tests remain required before a release manifest can be issued.
+
 ## Hashing
 
 Manifest and evidence hashes are SHA-256 over deterministic canonical JSON. Object keys are recursively sorted; array order is preserved; undefined, cyclic, non-finite, and non-JSON values are rejected. The database independently recomputes SHA-256 over the submitted canonical payload.
