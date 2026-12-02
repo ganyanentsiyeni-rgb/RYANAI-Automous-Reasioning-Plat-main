@@ -1,3 +1,10 @@
+## 2026-12-02 — RyanAI readiness report pinned to main 2f9d7e0
+
+- Added `docs/status/ryanai-status-report-2026-12-02.md`, the engineering and readiness report, pinned to observed head `2f9d7e0` (PR #1245). It supersedes the `31315e1` (PR #1244) baseline used in the first draft.
+- Recorded the verified CI state at `2f9d7e0`: 34 check runs (18 passing, 8 failing, 7 skipped, 1 pending) and 4 Vercel commit-status contexts (1 passing, 3 failing). The release gate remains closed.
+- Corrected the Ollama selection description to include the `OLLAMA_PRIMARY_ENABLED=true` path, which the first draft omitted.
+- Documentation-only change. No deployment, production database migration, secret change, provider mutation, or governance bypass was performed. Local tests and runtime checks were not run.
+
 ## 2026-11-30 — Agent Security & Control Plane trust-boundary increment
 
 - Added deterministic `src/agent/securityControlPlane.ts` primitives for context trust classification, explicit authority boundaries, delegated-capability intersection, persisted-scope widening rejection, and reserved authority-marker rejection.
