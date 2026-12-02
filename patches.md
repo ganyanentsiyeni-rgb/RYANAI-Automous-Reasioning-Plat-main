@@ -1698,3 +1698,11 @@ The API is deliberately non-dispatching. Approval does not bypass exact-SHA CI/s
 - [ ] Run disposable PostgreSQL replay/concurrency tests and exact-SHA workflow validation.
 
 The new preflight is read-only and does not close the single-use/replay gap. No hosted migration or deployment has been run.
+
+
+### Workflow dispatch input correction
+
+- [x] Allow `approval_id` to be omitted for a `NO` / non-deploy workflow run.
+- [x] Keep approval UUID validation fail-closed whenever `PUSH DEPLOY` is selected.
+- [x] Add a workflow contract test proving CI + approval gate precede all three independent provider jobs.
+- [ ] Complete manifest creation/atomic consumption and digest-pinned provider artifact binding before release activation.
