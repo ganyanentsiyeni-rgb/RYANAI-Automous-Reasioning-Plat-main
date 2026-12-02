@@ -1673,3 +1673,16 @@ Do **not** stop Railway and Vercel merely because Render health verification fai
 - [ ] README and patches reflect only what is implemented and verified; no deployment is claimed from CI success alone.
 
 **Safety status:** no production migration, secret change, provider mutation, deployment, auto-merge, or release authorization is implied by this plan. Keep the release gate RED until all acceptance tests pass on one exact candidate SHA.
+
+
+### Gen-X release approval API increment
+
+- [x] Add a separate `ReleaseApproval` record; do not repurpose phase-1 `SecurityApproval`.
+- [x] Require a verified human owner for request and decision routes; requester and decider must differ.
+- [x] Bind the request to the exact SHA, main branch, target environment, canonical Render/Railway/Vercel order, request hash, and expiry.
+- [x] Require a request-specific typed approval/rejection phrase and Gen-X decision rule.
+- [x] Commit approval state and append-only audit-chain event in one transaction; use conditional update to reject replay/concurrent decisions.
+- [ ] Add disposable-PostgreSQL route and concurrency integration tests; validate schema generation/typecheck.
+- [ ] Wire manifest issuance and exact-main dispatch to the approved record; provider workflow/evidence integration remains outstanding.
+
+The API is deliberately non-dispatching. Approval does not bypass exact-SHA CI/security gates or the separate `PUSH DEPLOY` request. No migration has been applied and no deployment has been triggered.

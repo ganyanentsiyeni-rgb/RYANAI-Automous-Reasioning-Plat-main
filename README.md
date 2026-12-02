@@ -2369,4 +2369,4 @@ The canonical gate must include scans for every deployable image produced by the
 A green CI run, published image, workflow dispatch acceptance, or running process is not a successful release. Release success requires a passing exact-SHA gate, verified manifest, all three provider outcomes, and independent health evidence. No auto-merge. No deployment while any required gate is missing or failing.
 ## Release Control Plane
 
-See [the Release Control Plane design and operating contract](docs/release-control-plane.md) for immutable release manifests, exact-SHA approval/check binding, digest-pinned artifact requirements, and append-only provider evidence.
+See [the Release Control Plane design and operating contract](docs/release-control-plane.md) for immutable release manifests, exact-SHA approval/check binding, digest-pinned artifact requirements, and append-only provider evidence. The authenticated two-person Gen-X approval API is documented in [the approval API contract](docs/release-control-plane/approval-api.md); it records a human decision but never dispatches a deployment.

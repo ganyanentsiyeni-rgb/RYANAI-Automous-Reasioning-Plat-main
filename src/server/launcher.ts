@@ -48,6 +48,7 @@ import { adminAuditRoutes } from './routes/adminAudit.js';
 import { adminUsersRoutes } from './routes/adminUsers.js';
 import { langGraphCheckpointerSetupRoutes } from './routes/langgraphCheckpointerSetup.js';
 import { adminAccountLifecycleRoutes } from './routes/adminAccountLifecycle.js';
+import { releaseApprovalRoutes } from './routes/releaseApprovals.js';
 import { quantRoutes } from './routes/quantRoutes.js';
 import { quantPortfolioOptimizationRoutes } from './routes/quantPortfolioOptimizationRoutes.js';
 import { quantReconciliationRoutes } from './routes/quantReconciliationRoutes.js';
@@ -918,6 +919,7 @@ async function registerPlugins() {
   await fastify.register(adminUsersRoutes);
   await fastify.register(langGraphCheckpointerSetupRoutes);
   await fastify.register(adminAccountLifecycleRoutes);
+  await fastify.register(releaseApprovalRoutes);
   await fastify.register(quantRoutes);
   await fastify.register(quantPortfolioOptimizationRoutes);
   await fastify.register(quantStreamingRoutes);

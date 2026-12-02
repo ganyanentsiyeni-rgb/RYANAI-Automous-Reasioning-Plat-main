@@ -464,3 +464,12 @@ The release-control-plane foundation is defined in `docs/release-control-plane.m
 A release manifest binds the exact source SHA, successful exact-SHA checks, explicit Gen-X approval reference, provider order, and digest-pinned build artifacts. Manifest and evidence hashes use deterministic canonical JSON. PostgreSQL validates the hashes and chain head independently; manifest/evidence rows reject UPDATE and DELETE. Evidence appends are serialized per release with transaction-scoped advisory locks.
 
 This schema is not a deployment authorization by itself. The migration has not been applied. The current Render/Railway/Vercel workflows still use provider-native source builds; a provider must not be described as running a shared OCI digest until its runtime reports and verifies that digest. Activation requires wiring manifest creation and evidence writes into the shared release gate and each independent provider job, with a least-privilege evidence database role and a separately verified Gen-X approval record.
+
+
+## 12. Authenticated Gen-X Release Approval API
+
+The approval API is registered from `src/server/routes/releaseApprovals.ts`. It exposes an owner-only pending-request view, request creation, and independent decision endpoint. Both request and decision require a Supabase-verified human owner session; the requester cannot decide their own approval. A request is bound to one SHA on `main`, one target environment, the fixed provider order (Render, Railway, Vercel), a canonical SHA-256 request hash, and a 15-minute expiry.
+
+Gen-X explicitly authorizes only the creation/decision records. The decision endpoint requires a request-specific typed phrase and records a separate human identity. The state transition and append-only `jarvis_audit_events` integrity-chain append share one database transaction; a conditional pending/unexpired/unused update prevents concurrent replay.
+
+The release-manifest trigger remains the final authority and consumes an approved record only when every manifest candidate field, request hash and approver identity match. The API does not create manifests, dispatch GitHub workflows, apply migrations, or deploy providers. Disposable PostgreSQL concurrency tests and exact-SHA manifest/workflow integration remain required before activation.
