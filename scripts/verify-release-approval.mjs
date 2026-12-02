@@ -17,9 +17,9 @@ const pool = new Pool({
 });
 try {
   const result = await pool.query(
-    \`SELECT approval_id, release_id, commit_sha, branch, target_environment, provider_order,
+    `SELECT approval_id, release_id, commit_sha, branch, target_environment, provider_order,
             request_hash, requested_by, decided_by, status, expires_at, consumed_at
-       FROM public.release_approvals WHERE approval_id = $1\`,
+       FROM public.release_approvals WHERE approval_id = $1`,
     [approvalId],
   );
   if (result.rowCount !== 1) fail("approval does not exist (or approval migration is not applied)");
