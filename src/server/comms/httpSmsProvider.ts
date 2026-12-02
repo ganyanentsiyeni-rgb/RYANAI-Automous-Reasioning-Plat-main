@@ -98,7 +98,6 @@ export class HttpSmsProvider implements SmsProvider {
   }
 
   verifyWebhook(request: SmsWebhookRequest): boolean {
-    const header = request.headers.authorization;
     return this.verifyWebhookAuthorization(request.headers.authorization);
   }
 

@@ -1193,56 +1193,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     });
   });
 
-  fastify.post('/api/webhooks/twilio/status', async (request, reply) => {
-    const provider = new TwilioSmsProvider();
-    const statusCallbackUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim() || '';
-    const headers = Object.fromEntries(Object.entries(request.headers).map(([key, value]) => [
-      key, Array.isArray(value) ? value[0] : value,
-    ])) as Record<string, string | undefined>;
-    const payload = request.body && typeof request.body === 'object' && !Array.isArray(request.body)
-      ? request.body as Record<string, unknown>
-      : {};
-    if (!statusCallbackUrl.startsWith('https://') || !provider.verifyStatusWebhook({
-      url: statusCallbackUrl, headers, body: payload,
-    })) {
-      request.log.warn({ messageSid: payload.MessageSid }, 'Rejected unsigned or invalid Twilio delivery callback');
-      return reply.code(401).send({ error: 'Invalid Twilio delivery callback.' });
-    }
-
-    const event = { id: String(payload.MessageSid || ''), type: 'message.status', data: payload };
-    const deliveryState = provider.normalizeDeliveryState(event);
-    const providerMessageId = event.id;
-    if (!providerMessageId || !deliveryState) return { received: true, ignored: true };
-
-    const dispatch = await fastify.prisma.outboundCommsDispatch.findFirst({
-      where: { providerMessageId, provider: 'twilio' },
-      select: { id: true, communicationMessageId: true },
-    });
-    if (!dispatch) {
-      // Provider callbacks can beat the send-response persistence. Return a
-      // retryable response so Twilio can redeliver after the SID is attached.
-      request.log.info({ providerMessageId }, 'Twilio delivery callback arrived before dispatch acceptance was persisted');
-      return reply.code(503).send({ error: 'Outbound dispatch acceptance is not yet visible; retry callback.', retryable: true });
-    }
-
-    const providerStatus = provider.normalizeProviderStatus(event);
-    await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
-      dispatchId: dispatch.id,
-      communicationMessageId: dispatch.communicationMessageId,
-      providerMessageId,
-      providerStatus,
-      deliveryState,
-      metadata: { provider: 'twilio', messageStatus: providerStatus },
-      ...(typeof payload.Timestamp === 'string' && Number.isFinite(Date.parse(payload.Timestamp))
-        ? { occurredAt: new Date(payload.Timestamp) } : {}),
-    });
-    await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, {
-      dispatchId: dispatch.id,
-      deliveryState,
-    });
-    return { received: true, providerMessageId, deliveryState };
-  });
-
+  // Twilio delivery callbacks are served by twilioStatusCallbackPlugin
+  // (src/server/comms/twilioStatusCallback.ts), registered separately in the
+  // launcher. Do not register /api/webhooks/twilio/status here: Fastify rejects
+  // the second POST registration for the same path.
   fastify.post('/api/webhooks/resend/inbound', {
     config: { rawBody: true },
   }, async (request, reply) => {
