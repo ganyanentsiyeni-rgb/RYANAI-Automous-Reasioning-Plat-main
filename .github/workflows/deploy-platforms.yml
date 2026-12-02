@@ -486,6 +486,31 @@ jobs:
             echo "- $service_id — deployment $deployment_id — exact SHA and health passed" >> "$GITHUB_STEP_SUMMARY"
           done
 
+      - name: Append Render deployment evidence
+        if: always()
+        env:
+          RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
+          RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
+          RELEASE_ID: ${{ needs.manifest.outputs.release_id }}
+          MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
+          COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Render evidence"; exit 1; }
+          node - <<'NODE' > render-evidence.json
+          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          process.stdout.write(JSON.stringify({
+            release_id: process.env.RELEASE_ID,
+            manifest_sha256: process.env.MANIFEST_SHA256,
+            commit_sha: process.env.COMMIT_SHA,
+            provider: 'render',
+            event_type: status === 'success' ? 'health_verified' : 'deploy_failed',
+            actor: process.env.ACTOR,
+            details: { workflow_run_id: process.env.GITHUB_RUN_ID, job_status: status }
+          }));
+          NODE
+          node scripts/release-control-plane.mjs append-evidence render-evidence.json
   railway:
     name: Priority 2 — Railway deploy and health verification
     needs: manifest
@@ -516,6 +541,7 @@ jobs:
           npm install --global "@railway/cli@${RAILWAY_CLI_VERSION}"
 
       - name: Deploy checked-out exact SHA and verify runtime
+        id: deploy
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
@@ -538,12 +564,39 @@ jobs:
             sleep 10
           done
           [[ -n "$deployment_id" && "$status" == "SUCCESS" ]] || { echo "::error::Railway deployment did not reach SUCCESS"; exit 1; }
+          echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$RAILWAY_HEALTH_URL" >/dev/null
           echo "### Priority 2 — Railway" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment ID: $deployment_id" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "- Runtime health: passed" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Append Railway deployment evidence
+        if: always()
+        env:
+          RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
+          RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
+          RELEASE_ID: ${{ needs.manifest.outputs.release_id }}
+          MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
+          COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
+          ACTOR: ${{ github.actor }}
+          DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
+        run: |
+          set -euo pipefail
+          [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Railway evidence"; exit 1; }
+          node - <<'NODE' > railway-evidence.json
+          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          process.stdout.write(JSON.stringify({
+            release_id: process.env.RELEASE_ID,
+            manifest_sha256: process.env.MANIFEST_SHA256,
+            commit_sha: process.env.COMMIT_SHA,
+            provider: 'railway',
+            event_type: status === 'success' ? 'health_verified' : 'deploy_failed',
+            actor: process.env.ACTOR,
+            details: { workflow_run_id: process.env.GITHUB_RUN_ID, job_status: status, deployment_id: process.env.DEPLOYMENT_ID || null }
+          }));
+          NODE
+          node scripts/release-control-plane.mjs append-evidence railway-evidence.json
   vercel:
     name: Priority 3 — Vercel deploy and health verification
     needs: manifest
@@ -559,6 +612,7 @@ jobs:
           persist-credentials: false
 
       - name: Deploy minimum Vercel workload and verify runtime
+        id: deploy
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
@@ -579,6 +633,7 @@ jobs:
           echo "$deploy_output"
           deployment_url="$(printf '%s\n' "$deploy_output" | grep -Eo 'https://[^[:space:]]+' | tail -n1 | sed 's/[),]$//')"
           [[ "$deployment_url" == https://* ]] || { echo "::error::Vercel did not return a deployment URL"; exit 1; }
+          echo "deployment_url=$deployment_url" >> "$GITHUB_OUTPUT"
           health_path="$(printf '%s' "$VERCEL_HEALTH_URL" | sed -E 's#^https?://[^/]+##')"
           [[ -n "$health_path" ]] || health_path="/"
           curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${deployment_url}${health_path}" >/dev/null
@@ -586,3 +641,29 @@ jobs:
           echo "- Deployment URL: $deployment_url" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "- Runtime health: passed" >> "$GITHUB_STEP_SUMMARY"
+      - name: Append Vercel deployment evidence
+        if: always()
+        env:
+          RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
+          RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
+          RELEASE_ID: ${{ needs.manifest.outputs.release_id }}
+          MANIFEST_SHA256: ${{ needs.manifest.outputs.manifest_sha256 }}
+          COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
+          ACTOR: ${{ github.actor }}
+          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
+        run: |
+          set -euo pipefail
+          [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Vercel evidence"; exit 1; }
+          node - <<'NODE' > vercel-evidence.json
+          const status = process.env.GITHUB_JOB_STATUS || 'unknown';
+          process.stdout.write(JSON.stringify({
+            release_id: process.env.RELEASE_ID,
+            manifest_sha256: process.env.MANIFEST_SHA256,
+            commit_sha: process.env.COMMIT_SHA,
+            provider: 'vercel',
+            event_type: status === 'success' ? 'health_verified' : 'deploy_failed',
+            actor: process.env.ACTOR,
+            details: { workflow_run_id: process.env.GITHUB_RUN_ID, job_status: status, deployment_url: process.env.DEPLOYMENT_URL || null }
+          }));
+          NODE
+          node scripts/release-control-plane.mjs append-evidence vercel-evidence.json
