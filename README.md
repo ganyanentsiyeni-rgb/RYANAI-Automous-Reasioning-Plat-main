@@ -101,6 +101,153 @@ This validates Compose configuration only; it does not build images or confirm t
 
 Health routes used in local checks: API `/api/health`, API readiness `/readyz`, and MCP `/health`. Ports may differ if your local configuration has changed.
 
+## Docker startup — Windows PowerShell
+
+Use the repository root (the folder containing the root `package.json`). Docker Compose is the recommended way to build, start, and wait for the containerized stack.
+
+### Port contracts
+
+RyanAI has separate local-development and containerized port contracts:
+
+| Service | Local development | Docker Compose / test |
+| --- | --- | --- |
+| Web frontend | `1420` | `9090` (host) → nginx `80` |
+| API | `3001` | `3000` (host) → API `3000` |
+| Docker API test container | — | `3011` (host) → API `3001` |
+| MCP HTTP service | `8765` | `8765` |
+
+The `1420/3001` pair is the normal Vite/API development contract. The Compose stack currently publishes the web container on `9090` and the API container on `3000`. The standalone API test container below deliberately maps host port `3011` to container port `3001`.
+
+### Recommended startup
+
+From PowerShell:
+
+```powershell
+cd "C:\Users\General\Downloads\RYANAI-Automous-Reasioning-Plat-main-main\RYANAI-Automous-Reasioning-Plat-main"
+
+docker compose up --build --detach --wait
+```
+
+This is the preferred single command because it builds the required images, starts the Compose services, detaches, and waits for the configured service health checks.
+
+Equivalent explicit commands:
+
+```powershell
+docker compose up --build -d
+docker compose build api web
+docker compose up -d
+```
+
+Use `docker compose build --no-cache api web` when you intentionally need a clean API/web image rebuild.
+
+### Build and inspect the API image
+
+```powershell
+docker build -t my-api:1.0 .
+```
+
+The root `Dockerfile` defaults to the API runtime image. For the canonical standalone API image used by Render and other Dockerfile-based platforms, use `Dockerfile.api` when the platform configuration requires it.
+
+### Verify Compose services and profiles
+
+```powershell
+docker compose config --services
+docker compose config --profiles
+
+$cfg = docker compose config --format json | ConvertFrom-Json
+$cfg.services.'mcp-server' | Select-Object image, profiles, depends_on, ports, healthcheck | Format-List
+```
+
+Start and inspect MCP explicitly when required:
+
+```powershell
+docker compose up -d mcp-server
+docker compose ps -a mcp-server
+```
+
+### Verify the Docker API test container
+
+Build the test image first:
+
+```powershell
+docker build -t my-api:1.0 .
+```
+
+Then run the isolated API test container:
+
+```powershell
+docker run -d `
+  --name ryanai-api-test-3011 `
+  --add-host=host.docker.internal:host-gateway `
+  -p 3011:3001 `
+  --env-file .env `
+  -e PORT=3001 `
+  -e RYANAI_PROJECT_ROOT=/app `
+  my-api:1.0
+```
+
+The test container is intentionally separate from the Compose API service. It exposes **host port 3011** and listens on **container port 3001**.
+
+To inspect it:
+
+```powershell
+docker ps
+docker logs -f ryanai-api-test-3011
+```
+
+If the container already exists, remove it before recreating it:
+
+```powershell
+docker rm -f ryanai-api-test-3011
+```
+
+### Validate DATABASE_URL parsing without printing the password
+
+Run this against the API image to verify URL/connection-string parsing. The command prints password lengths and encoding checks only; it does not print the password itself:
+
+```powershell
+docker compose run --rm --no-deps --entrypoint node api -e "const {parse}=require('pg-connection-string'); const raw=new URL(process.env.DATABASE_URL); const p=parse(process.env.DATABASE_URL); console.log('URL username:',raw.username); console.log('URL database:',raw.pathname); console.log('Encoded password length:',raw.password.length); console.log('Parsed password length:',String(p.password||'').length); console.log('Password contains percent encoding:',raw.password.includes('%')); console.log('Parsed password matches URL-decoded password:',p.password===decodeURIComponent(raw.password)); console.log('Parsed host:',p.host); console.log('Parsed port:',p.port);"
+```
+
+### npm Docker helpers
+
+The root `package.json` provides these shortcuts:
+
+```powershell
+npm run docker:up
+npm run docker:ps
+npm run docker:logs
+npm run docker:health
+```
+
+`npm run docker:up` is equivalent to the recommended Compose startup command:
+
+```powershell
+docker compose up --build --detach --wait
+```
+
+### Docker logs and health
+
+```powershell
+docker ps
+docker compose ps
+docker compose logs -f
+```
+
+For the standalone API test container:
+
+```powershell
+docker logs -f ryanai-api-test-3011
+```
+
+For the Compose API health check:
+
+```powershell
+npm run docker:health
+```
+
+The Docker startup commands above are local/container verification only. They do not authorize production deployment, production database migration, credential changes, or provider infrastructure changes.
+
 ## Maintained RyanAI document set
 
 ## Current PA / Darkside / Comms release control plane
