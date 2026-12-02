@@ -102,13 +102,13 @@ test('trigger functions use a pinned catalog search path and deny direct browser
   for (const name of functions) {
     assert.ok(
       triggerFunctionSearchPathHardening.includes(
-        'ALTER FUNCTION public.' + name + '()\\n  SET search_path = pg_catalog;',
+        'ALTER FUNCTION public.' + name + '()\n  SET search_path = pg_catalog;',
       ),
       'missing pinned search_path for ' + name,
     );
     assert.ok(
       triggerFunctionSearchPathHardening.includes(
-        'REVOKE EXECUTE ON FUNCTION public.' + name + '()\\n  FROM PUBLIC, anon, authenticated;',
+        'REVOKE EXECUTE ON FUNCTION public.' + name + '()\n  FROM PUBLIC, anon, authenticated;',
       ),
       'missing browser-role EXECUTE revoke for ' + name,
     );
