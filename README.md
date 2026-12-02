@@ -2337,3 +2337,8 @@ Agent-originated Memory Vault upserts now run in one database transaction with t
 The RIIP registry includes `specialist.orcacyber_zero_1_5` as an **evaluation-only** candidate for defensive code review, vulnerability triage, and secure-design review. Evaluation is restricted to offline, sanitized public or synthetic fixtures. The candidate has no authority, network access, or tool execution. Its vendor capability claims are unverified until independently measured.
 
 This is governance metadata only: there is no OrcaRouter adapter, endpoint, API key, environment variable, runtime routing, or live provider call. Do not submit secrets, credentials, private customer data, or production source without separate approval. Promotion requires exact model revision, provider identity/licence/privacy review, held-out security results, false-positive and missed-finding analysis, latency/failure reporting, ZAR cost attribution, rollback evidence, and human approval. See [RIIP model registry](docs/architecture/RIIP-MODEL-REGISTRY.md) and [architecture addendum](architecture.md).
+
+
+## Release Control Plane
+
+See [the Release Control Plane design and operating contract](docs/release-control-plane.md) for immutable release manifests, exact-SHA approval/check binding, digest-pinned artifact requirements, and append-only provider evidence.

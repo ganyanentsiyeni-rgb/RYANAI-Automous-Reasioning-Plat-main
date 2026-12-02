@@ -1588,3 +1588,50 @@ model RealtimeEvent {
   @@map("realtime_events")
   @@schema("public")
 }
+
+
+/// Immutable release candidate manifest. Payload and canonical bytes are retained for independent hash verification.
+model ReleaseManifest {
+  releaseId         String            @id @map("release_id")
+  manifestSha256    String            @unique @map("manifest_sha256") @db.Char(64)
+  commitSha         String            @map("commit_sha") @db.Char(40)
+  branch            String
+  targetEnvironment String            @map("target_environment")
+  providerOrder     String[]          @map("provider_order")
+  approvedBy        String            @map("approved_by")
+  approvalRef       String            @map("approval_ref")
+  gateStatus        String            @map("gate_status")
+  manifestPayload   Json              @map("manifest_payload")
+  canonicalPayload  String            @map("canonical_payload") @db.Text
+  createdAt         DateTime          @map("created_at") @db.Timestamptz(6)
+  evidence          ReleaseEvidence[]
+
+  @@unique([releaseId, manifestSha256], map: "release_manifests_release_hash_key")
+  @@index([commitSha], map: "release_manifests_commit_sha_idx")
+  @@index([createdAt(sort: Desc)], map: "release_manifests_created_at_idx")
+  @@map("release_manifests")
+  @@schema("public")
+}
+
+/// Append-only, per-release hash-chained evidence. Database triggers reject UPDATE/DELETE.
+model ReleaseEvidence {
+  evidenceId       String          @id @map("evidence_id") @db.Uuid
+  seqNo            BigInt          @default(autoincrement()) @map("seq_no")
+  releaseId        String          @map("release_id")
+  manifestSha256   String          @map("manifest_sha256") @db.Char(64)
+  commitSha        String          @map("commit_sha") @db.Char(40)
+  provider         String          @db.VarChar(24)
+  eventType        String          @map("event_type") @db.VarChar(40)
+  actor            String          @db.Text
+  prevEvidenceHash String?         @map("prev_evidence_hash") @db.Char(64)
+  recordHash       String          @map("record_hash") @db.Char(64)
+  canonicalPayload String          @map("canonical_payload") @db.Text
+  details          Json            @default("{}")
+  recordedAt       DateTime        @map("recorded_at") @db.Timestamptz(6)
+  manifest         ReleaseManifest @relation(fields: [releaseId, manifestSha256], references: [releaseId, manifestSha256], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([releaseId, seqNo], map: "release_evidence_release_seq_idx")
+  @@index([commitSha], map: "release_evidence_commit_sha_idx")
+  @@map("release_evidence")
+  @@schema("public")
+}

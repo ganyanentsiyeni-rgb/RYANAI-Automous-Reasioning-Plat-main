@@ -1,3 +1,11 @@
+## 2026-12-02 — Release control plane foundation
+
+- Added immutable release manifest and append-only release evidence schema with database-enforced canonical SHA-256 validation, per-release hash-chain ordering, exact source/manifest binding, and UPDATE/DELETE rejection.
+- Added a Node control-plane module for deterministic JSON canonicalization, manifest validation, manifest persistence, serialized evidence appends, and chain verification; added unit tests and npm test integration.
+- Expanded the canonical exact-SHA release-check producer inventory to include all four Container Security matrix scans (standalone API, MCP, Studio Worker, and migration image), closing the gap where those scan results were not represented in the release inventory.
+- Documented the control-plane trust model and explicitly recorded that migration application and provider integration are not yet enabled. Existing provider-native build modes are not represented as shared OCI-digest deployment.
+- Feature branch only. No migration was applied, no secrets or provider settings were changed, and no deployment or merge was performed.
+
 ## 2026-12-02 — RyanAI readiness report pinned to main 2f9d7e0
 
 - Added `docs/status/ryanai-status-report-2026-12-02.md`, the engineering and readiness report, pinned to observed head `2f9d7e0` (PR #1245). It supersedes the `31315e1` (PR #1244) baseline used in the first draft.
