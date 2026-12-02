@@ -1713,3 +1713,18 @@ The new preflight is read-only and does not close the single-use/replay gap. No 
 - [x] Keep approval UUID validation fail-closed whenever `PUSH DEPLOY` is selected.
 - [x] Add a workflow contract test proving CI + approval gate precede all three independent provider jobs.
 - [ ] Complete manifest creation/atomic consumption and digest-pinned provider artifact binding before release activation.
+
+
+### Attachment worker lease-fencing follow-up — 2 December 2026
+
+- [x] Reconcile live Supabase catalog against the current attachment scanner contract: lease columns, v2 scan RPCs, cleanup lease RPCs, quarantine purge RPCs, and immutable Storage object-generation trigger are absent from the hosted schema.
+- [x] Confirm the three legacy scan/cleanup RPCs remain executable by `anon` and `authenticated`; trigger functions are not treated as direct client RPCs.
+- [x] Identify that PR #1271 grants `service_role` to legacy scan claim/finish functions despite the v2 scanner using lease-token RPCs.
+- [x] Identify that orphan-cleanup and quarantine-purge finalizers accept an unexpired token after its lease deadline if no replacement claim has yet rotated the token.
+- [ ] Apply the proposed follow-up migration only after exact-SHA CI and migration dependency review; it revokes service-role access to the legacy scan claim/finish RPCs and rejects expired cleanup/purge leases.
+- [ ] Validate the follow-up SQL and focused security-schema contract test on the exact PR head SHA.
+- [ ] Reconcile all pending attachment migrations against the live ledger and schema before any hosted migration.
+- [ ] Verify the post-migration function signatures, lease columns, Storage trigger, and role privileges using read-only catalog queries.
+- [ ] Do not enable or describe the scanner as operational until the hosted schema and worker deployment are verified together.
+
+**Safety boundary:** this follow-up branch changes repository files only. No hosted SQL was executed, no migration was applied, and no deployment or credential change was made. Exact-SHA CI evidence is still required.
