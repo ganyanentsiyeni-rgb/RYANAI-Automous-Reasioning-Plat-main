@@ -1713,3 +1713,50 @@ The new preflight is read-only and does not close the single-use/replay gap. No 
 - [x] Keep approval UUID validation fail-closed whenever `PUSH DEPLOY` is selected.
 - [x] Add a workflow contract test proving CI + approval gate precede all three independent provider jobs.
 - [ ] Complete manifest creation/atomic consumption and digest-pinned provider artifact binding before release activation.
+
+
+### Attachment worker lease-fencing follow-up — 2 December 2026
+
+- [x] Reconcile live Supabase catalog against the current attachment scanner contract: lease columns, v2 scan RPCs, cleanup lease RPCs, quarantine purge RPCs, and immutable Storage object-generation trigger are absent from the hosted schema.
+- [x] Confirm the three legacy scan/cleanup RPCs remain executable by `anon` and `authenticated`; trigger functions are not treated as direct client RPCs.
+- [x] Identify that PR #1271 grants `service_role` to legacy scan claim/finish functions despite the v2 scanner using lease-token RPCs.
+- [x] Identify that orphan-cleanup and quarantine-purge finalizers accept an unexpired token after its lease deadline if no replacement claim has yet rotated the token.
+- [ ] Apply the proposed follow-up migration only after exact-SHA CI and migration dependency review; it revokes service-role access to the legacy scan claim/finish RPCs and rejects expired cleanup/purge leases.
+- [ ] Validate the follow-up SQL and focused security-schema contract test on the exact PR head SHA.
+- [ ] Reconcile all pending attachment migrations against the live ledger and schema before any hosted migration.
+- [ ] Verify the post-migration function signatures, lease columns, Storage trigger, and role privileges using read-only catalog queries.
+- [ ] Do not enable or describe the scanner as operational until the hosted schema and worker deployment are verified together.
+
+**Safety boundary:** this follow-up branch changes repository files only. No hosted SQL was executed, no migration was applied, and no deployment or credential change was made. Exact-SHA CI evidence is still required.
+
+
+### Attachment worker lease-fencing correction — 2 December 2026
+
+- [x] Keep legacy scan claim/finish RPCs revoked from `service_role`; the current worker uses the v2 lease-token claim/finalize contract.
+- [x] Keep the legacy orphan-cleanup claim service-role-only where the deployed cleanup contract still uses it.
+- [x] Require matching token **and** unexpired deadline in orphan-cleanup and quarantine-purge finalizers.
+- [x] Add regression assertions for final RPC privileges and both expiry predicates.
+- [ ] Run the focused Node contract test and the complete required CI/security producer set on the exact PR head SHA.
+- [ ] Reconcile hosted migration ledger versions and schema before considering any Supabase migration; no hosted migration or deployment is authorized by this patch.
+
+The SQL change is a forward-only candidate. Do not infer hosted application from repository presence or PR merge status.
+
+
+### Live Supabase migration ledger reconciliation — 2 December 2026
+
+Read-only comparison against project `omqavyppdoniehseokvx` found 24 live ledger entries and 34 repository migration files (excluding `seed.sql`). Ten repository migrations are absent by exact migration name:
+
+- `20261119000100_profile_backfill_and_jarvis_search_path`
+- `20261119150000_shared_rooms_rls_and_creator_membership`
+- `20261119160000_memory_entries_user_key_unique`
+- `20261119170000_langgraph_checkpoint_writes_six_column_pk`
+- `20261126100000_secure_attachment_worker_leases`
+- `20261129120000_finalize_exhausted_attachment_scans`
+- `20261129130000_coordinate_attachment_cleanup_leases`
+- `20261129140000_quarantine_purge_leases`
+- `20261129150000_immutable_attachment_object_generations`
+- `20261202193000_restrict_attachment_scan_worker_rpcs`
+
+The repository bootstrap file `20261122000000_prisma_runtime_schema_bootstrap.sql` does not match a live ledger name; the ledger instead contains `prisma_runtime_schema_bootstrap_20261122` at version `20261122212158`. Treat this as a possible historical alias, not as proven content equivalence, until its effects are verified.
+
+The live schema independently confirms the attachment lease columns/RPCs and immutable Storage trigger are absent. This is a read-only finding. Do not use `db push`, `migration repair`, `migration up --include-all`, or any other hosted write to paper over the mismatch. First establish file-to-ledger equivalence, migration dependencies, and a safe ordered reconciliation plan.

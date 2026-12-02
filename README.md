@@ -2382,3 +2382,40 @@ The Push Deploy workflow now requires an `approval_id` input and verifies the ma
 ## Vercel release-status identity correction — 2 December 2026
 
 The release-status allowlist must match the exact provider context strings emitted by GitHub. The three rate-limited contexts and one successful context on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1` use the repository's literal `reasioning` project slug. The canonical catalog and a regression test now pin those exact names; the validator remains fail-closed. This corrects context identity only: it does not convert rate-limit failures to success, bypass the release gate, or authorize deployment. Exact-SHA CI/security checks must pass before release.
+
+
+## Attachment worker migration readiness — 2 December 2026
+
+The attachment scanner currently requires the lease-aware Supabase schema: scan lease columns, v2 scan claim/finish RPCs, coordinated orphan-cleanup leases, quarantine-purge leases, and the immutable Storage object-generation trigger. The hosted project has not yet been reconciled to this schema; the scanner must not be treated as operational until the migration ledger, live catalog, RPC grants, and post-migration checks are verified.
+
+The follow-up lease-fencing change on branch `fix/attachment-worker-lease-fencing` keeps the legacy scan claim/finish RPCs unavailable to `service_role` and requires unexpired leases when orphan-cleanup or quarantine-purge workers finalize. This branch is proposed code, not a hosted database change. No Supabase migration or deployment is authorized by this note.
+
+
+## Attachment worker lease hardening — 2 December 2026
+
+The follow-up migration `20261202210000_harden_attachment_worker_lease_fencing.sql` closes two attachment-worker contract gaps found during read-only live-schema review:
+
+- The legacy scan claim and finish RPCs remain revoked from `service_role`; the active scanner uses the v2 lease-token RPCs. The orphan-cleanup claim remains service-role-only.
+- Orphan-cleanup and quarantine-purge finalizers require both the matching lease token and an unexpired lease deadline. A stale worker cannot finalize after expiry merely because another worker has not yet reclaimed the row.
+
+Regression contracts cover the final privilege state and both expiry fences. This migration is proposed in a PR only: it has not been applied to the hosted Supabase project. Exact-SHA CI must pass before merge; live migration history and schema drift must be reconciled before any hosted migration is authorized.
+
+
+### Live Supabase migration ledger reconciliation — 2 December 2026
+
+Read-only comparison against project `omqavyppdoniehseokvx` found 24 live ledger entries and 34 repository migration files (excluding `seed.sql`). Ten repository migrations are absent by exact migration name:
+
+- `20261119000100_profile_backfill_and_jarvis_search_path`
+- `20261119150000_shared_rooms_rls_and_creator_membership`
+- `20261119160000_memory_entries_user_key_unique`
+- `20261119170000_langgraph_checkpoint_writes_six_column_pk`
+- `20261126100000_secure_attachment_worker_leases`
+- `20261129120000_finalize_exhausted_attachment_scans`
+- `20261129130000_coordinate_attachment_cleanup_leases`
+- `20261129140000_quarantine_purge_leases`
+- `20261129150000_immutable_attachment_object_generations`
+- `20261202193000_restrict_attachment_scan_worker_rpcs`
+
+The repository bootstrap file `20261122000000_prisma_runtime_schema_bootstrap.sql` does not match a live ledger name; the ledger instead contains `prisma_runtime_schema_bootstrap_20261122` at version `20261122212158`. Treat this as a possible historical alias, not as proven content equivalence, until its effects are verified.
+
+The live schema independently confirms the attachment lease columns/RPCs and immutable Storage trigger are absent. This is a read-only finding. Do not use `db push`, `migration repair`, `migration up --include-all`, or any other hosted write to paper over the mismatch. First establish file-to-ledger equivalence, migration dependencies, and a safe ordered reconciliation plan.
