@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const PROVIDER_ORDER = Object.freeze(["render", "railway", "vercel"]);
 export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...PROVIDER_ORDER]);
@@ -72,8 +74,9 @@ export function validateReleaseManifest(manifest) {
     }
   }
   if (!Array.isArray(manifest.required_checks) || manifest.required_checks.length === 0 ||
-      manifest.required_checks.some((check) => check.conclusion !== "success" || check.commit_sha !== manifest.source?.commit_sha)) {
-    errors.push("every required check must be successful on the exact source SHA");
+      manifest.required_checks.some((check) => !check?.name || check.conclusion !== "success" || check.commit_sha !== manifest.source?.commit_sha) ||
+      new Set((manifest.required_checks ?? []).map((check) => check?.name)).size !== (manifest.required_checks ?? []).length) {
+    errors.push("every uniquely named required check must be successful on the exact source SHA");
   }
   return errors;
 }
@@ -236,6 +239,6 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => { console.error(error); process.exitCode = 1; });
 }
