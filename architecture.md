@@ -455,3 +455,12 @@ Before any promotion, RyanAI requires exact model revision and provider identity
 ## 11. Benchmark statistical inference contract — 30 November 2026
 
 The existing benchmark subsystem remains mock-only until its independent readiness and authorization gates are satisfied. A dependency-free statistical utility module adds Wilson score intervals for binomial rates, Newcombe-Wilson intervals and a guarded pooled two-proportion z-test for independent samples, plus ordinary least-squares descriptive regression. Small expected cell counts withhold the asymptotic p-value. Regression is explicitly associational, not causal. These utilities calculate evidence summaries only: they cannot assign benchmark PASS, authorize provider calls, promote models, alter routing, or replace blinded human review and Gen-X authorization. Synthetic unit tests do not establish actual model performance or operational readiness.
+
+
+## 11. Immutable Release Manifest and Evidence Ledger
+
+The release-control-plane foundation is defined in `docs/release-control-plane.md`, `scripts/release-control-plane.mjs`, and the forward-only Prisma migration `20261202150000_release_control_plane`.
+
+A release manifest binds the exact source SHA, successful exact-SHA checks, explicit Gen-X approval reference, provider order, and digest-pinned build artifacts. Manifest and evidence hashes use deterministic canonical JSON. PostgreSQL validates the hashes and chain head independently; manifest/evidence rows reject UPDATE and DELETE. Evidence appends are serialized per release with transaction-scoped advisory locks.
+
+This schema is not a deployment authorization by itself. The migration has not been applied. The current Render/Railway/Vercel workflows still use provider-native source builds; a provider must not be described as running a shared OCI digest until its runtime reports and verifies that digest. Activation requires wiring manifest creation and evidence writes into the shared release gate and each independent provider job, with a least-privilege evidence database role and a separately verified Gen-X approval record.
