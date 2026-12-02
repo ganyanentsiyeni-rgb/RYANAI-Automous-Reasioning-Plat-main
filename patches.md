@@ -1728,3 +1728,15 @@ The new preflight is read-only and does not close the single-use/replay gap. No 
 - [ ] Do not enable or describe the scanner as operational until the hosted schema and worker deployment are verified together.
 
 **Safety boundary:** this follow-up branch changes repository files only. No hosted SQL was executed, no migration was applied, and no deployment or credential change was made. Exact-SHA CI evidence is still required.
+
+
+### Attachment worker lease-fencing correction — 2 December 2026
+
+- [x] Keep legacy scan claim/finish RPCs revoked from `service_role`; the current worker uses the v2 lease-token claim/finalize contract.
+- [x] Keep the legacy orphan-cleanup claim service-role-only where the deployed cleanup contract still uses it.
+- [x] Require matching token **and** unexpired deadline in orphan-cleanup and quarantine-purge finalizers.
+- [x] Add regression assertions for final RPC privileges and both expiry predicates.
+- [ ] Run the focused Node contract test and the complete required CI/security producer set on the exact PR head SHA.
+- [ ] Reconcile hosted migration ledger versions and schema before considering any Supabase migration; no hosted migration or deployment is authorized by this patch.
+
+The SQL change is a forward-only candidate. Do not infer hosted application from repository presence or PR merge status.
