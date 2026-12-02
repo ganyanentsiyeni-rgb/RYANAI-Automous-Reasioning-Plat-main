@@ -27,8 +27,8 @@ on:
         required: false
         type: string
       approval_id:
-        description: Required independent Gen-X human release approval UUID bound to this exact SHA and production target.
-        required: true
+        description: Required for PUSH DEPLOY; independent Gen-X human approval UUID bound to this exact SHA and production target.
+        required: false
         type: string
 
 permissions:
