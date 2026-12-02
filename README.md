@@ -2419,3 +2419,10 @@ Read-only comparison against project `omqavyppdoniehseokvx` found 24 live ledger
 The repository bootstrap file `20261122000000_prisma_runtime_schema_bootstrap.sql` does not match a live ledger name; the ledger instead contains `prisma_runtime_schema_bootstrap_20261122` at version `20261122212158`. Treat this as a possible historical alias, not as proven content equivalence, until its effects are verified.
 
 The live schema independently confirms the attachment lease columns/RPCs and immutable Storage trigger are absent. This is a read-only finding. Do not use `db push`, `migration repair`, `migration up --include-all`, or any other hosted write to paper over the mismatch. First establish file-to-ledger equivalence, migration dependencies, and a safe ordered reconciliation plan.
+
+
+## 2026-12-02 — Attachment lease wall-clock follow-up
+
+The attachment cleanup and quarantine-purge finalizers now have a forward-only follow-up candidate that evaluates lease expiry with PostgreSQL `clock_timestamp()` inside the conditional UPDATE. This is stricter than `now()`, which is fixed at transaction start and can become stale while a transaction waits for a row lock. The change is tracked in [PR #1273](https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pull/1273).
+
+**Status:** draft; exact-SHA CI and isolated PostgreSQL lock-wait/expiry tests are outstanding. No hosted migration or deployment has been performed.
