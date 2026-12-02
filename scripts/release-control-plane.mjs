@@ -49,7 +49,7 @@ export function sha256(value) {
 
 export function validateReleaseManifest(manifest) {
   const errors = [];
-  if (!manifest || typeof manifest !== "object") return ["manifest must be an object"];
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) || Object.getPrototypeOf(manifest) !== Object.prototype) return ["manifest must be a plain object"];
   if (manifest.schema_version !== "1.0.0") errors.push("schema_version must be 1.0.0");
   if (typeof manifest.release_id !== "string" || !manifest.release_id.trim()) errors.push("release_id is required");
   if (!manifest.created_at || !Number.isFinite(new Date(manifest.created_at).getTime())) errors.push("created_at must be a valid ISO-8601 timestamp");
@@ -85,9 +85,18 @@ export function validateReleaseManifest(manifest) {
 }
 
 export function buildManifestEnvelope(manifest) {
-  const { manifest_sha256: ignored, ...payload } = manifest;
+  const errors = validateReleaseManifest(manifest);
+  if (errors.length) throw new TypeError("Invalid release manifest: " + errors.join("; "));
+  const { manifest_sha256: ignored, ...inputPayload } = manifest;
+  // Hash a single normalized UTC timestamp so equivalent offsets cannot produce
+  // different manifest identities for the same instant.
+  const payload = { ...inputPayload, created_at: new Date(inputPayload.created_at).toISOString() };
   const canonicalPayload = canonicalizeJson(payload);
-  return { payload, canonicalPayload, manifestSha256: sha256(canonicalPayload) };
+  const manifestSha256 = sha256(canonicalPayload);
+  if (manifest.manifest_sha256 && manifest.manifest_sha256 !== manifestSha256) {
+    throw new Error("supplied manifest_sha256 does not match canonical manifest payload");
+  }
+  return { payload, canonicalPayload, manifestSha256 };
 }
 
 export function buildEvidenceEnvelope(event, prevEvidenceHash = null) {
