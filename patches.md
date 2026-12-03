@@ -1,3 +1,11 @@
+## 2026-12-03 — Restore release approval and Operations Center source integrity
+
+- Reconstructed the corrupted `src/server/routes/releaseApprovals.ts` from the last known clean implementation and restored the intended Fastify rate-limit/input schemas for request and decision endpoints.
+- Restored the truncated `src/hooks/useRyanOperations.ts` tail, including the approval decision completion, PA delegation path, return contract, and administrator approval state exposed to consumers.
+- Restored the truncated `src/pages/OperationsCenter.tsx` render tail, task-history/admin inbox markup, and administrator-only reasoning-run approval review/confirmation UI.
+- Kept the server authoritative for persisted reasoning plan/hash values; the UI displays returned hashes and never submits replacement hashes.
+- Branch-only source repair. No deployment, production migration, provider mutation, secret change, auto-merge, or gate bypass.
+
 ## 2026-12-02 — Exact Vercel status-context identity repair
 
 - Compared the release-status catalog against live commit statuses on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1`.
