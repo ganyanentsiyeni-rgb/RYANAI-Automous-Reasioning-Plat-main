@@ -173,7 +173,7 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   if (event.action === 'CREATE' || event.action === 'UPDATE' || event.action === 'DELETE' || event.action === 'NETWORK') {
     return { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Mutating or network actions require an authenticated human approval and scoped credentials.', severity: 'HIGH' };
   }
-  if (tool === 'system_diagnostics' && event.actorType === 'agent' && event.approvedAgentRun !== true) {
+  if (tool === 'system_diagnostics' && event.target === 'pa:runtime-diagnostics' && event.actorType === 'agent' && event.approvedAgentRun !== true) {
     return { decision: 'DENY', ruleId: 'GX-APPROVED-DIAGNOSTICS-001', reason: 'Agent diagnostics require a revalidated approved AgentRun and live execution lease.', severity: 'HIGH' };
   }
   if (event.action === 'READ' && SAFE_READ_ONLY_TOOLS.has(tool)) {
