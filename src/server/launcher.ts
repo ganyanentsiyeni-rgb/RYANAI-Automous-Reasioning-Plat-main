@@ -5,7 +5,7 @@ import '../loadEnv.js';
 import '../instrument.js';
 import { shutdownTelemetry } from '../telemetry.js';
 import { finishHttpBoundarySpan, startHttpBoundarySpan, type HttpBoundarySpan } from '../telemetry/httpBoundary.js';
-import { incrementMetric, observeMetricDuration } from '../telemetry/runtimeMetrics.js';
+import { incrementMetric, observeMetricDuration, startRuntimeMetricsSampler } from '../telemetry/runtimeMetrics.js';
 
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import { parseCorsOrigins } from './corsOrigins.js';
@@ -975,6 +975,7 @@ async function start() {
     console.log('\n🚀 Starting Fastify Server...\n');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
+    stopRuntimeTrend = startRuntimeMetricsSampler();
 
     console.log('\n✓ RyanAI API Gateway is running!');
     console.log('\n📍 Endpoints:');
@@ -1148,6 +1149,7 @@ let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
 let stopIntelligenceEventWorker: (() => void) | undefined;
+let stopRuntimeTrend: (() => void) | undefined;
 const shutdown = async () => {
   console.log('\n📴 Shutting down gracefully...');
   stopScheduler?.();
@@ -1158,6 +1160,7 @@ const shutdown = async () => {
   stopAlerts?.();
   stopAgentPA?.();
   stopIntelligenceEventWorker?.();
+  stopRuntimeTrend?.();
   if (redisClient && !redisClientManagedByFastify) {
     redisClient.disconnect();
   }

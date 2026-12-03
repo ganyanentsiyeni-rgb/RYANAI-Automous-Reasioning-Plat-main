@@ -67,6 +67,7 @@ export function useRealtimeEvents(
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stoppedRef = useRef(false);
+  const reconnectAttemptRef = useRef(0);
   const onEventRef = useRef(onEvent);
   const cursorRef = useRef('0');
 
@@ -118,6 +119,7 @@ export function useRealtimeEvents(
         if (stoppedRef.current) return;
         setConnected(true);
         setResyncRequired(false);
+        reconnectAttemptRef.current = 0;
         subscribe(socket, cursorRef.current);
       };
 
@@ -180,7 +182,12 @@ export function useRealtimeEvents(
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null;
         setConnected(false);
-        if (!stoppedRef.current) reconnectTimerRef.current = setTimeout(connect, 1000);
+        if (!stoppedRef.current) {
+          reconnectAttemptRef.current += 1;
+          const baseDelay = Math.min(15_000, 500 * 2 ** Math.min(5, reconnectAttemptRef.current - 1));
+          const jitter = Math.floor(baseDelay * 0.25 * Math.random());
+          reconnectTimerRef.current = setTimeout(connect, baseDelay + jitter);
+        }
       };
     };
 

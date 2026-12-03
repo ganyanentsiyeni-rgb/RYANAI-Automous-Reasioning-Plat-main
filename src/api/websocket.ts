@@ -21,6 +21,8 @@ interface ConnectionContext {
   connectedAt: number;
   expiryTimer?: ReturnType<typeof setTimeout>;
   messageWindowTimer?: ReturnType<typeof setTimeout>;
+  heartbeatTimer?: ReturnType<typeof setInterval>;
+  heartbeatAlive?: boolean;
   closed?: boolean;
 }
 
@@ -70,6 +72,21 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
 
       connections.set(connId, context);
       logger.info({ connId, auth: auth?.email }, 'WebSocket connected');
+
+      // Keep long-lived connections alive through reverse proxies/load balancers.
+      // ws ping/pong is transport-level and does not consume the application
+      // message rate budget. A missed pong terminates the dead socket so the
+      // browser can reconnect cleanly instead of sitting in a half-open state.
+      context.heartbeatTimer = setInterval(() => {
+        if (context.closed || socket.readyState !== socket.OPEN) return;
+        if (context.heartbeatAlive === false) {
+          socket.terminate();
+          return;
+        }
+        context.heartbeatAlive = false;
+        socket.ping();
+      }, 20_000);
+      socket.on('pong', () => { context.heartbeatAlive = true; });
 
       context.expiryTimer = setTimeout(() => {
         if (socket.readyState === socket.OPEN) {
