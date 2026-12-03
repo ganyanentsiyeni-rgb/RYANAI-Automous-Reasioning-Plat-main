@@ -18,6 +18,8 @@ class Socket extends EventEmitter {
   OPEN = 1;
   readyState = this.OPEN;
   send = vi.fn();
+  ping = vi.fn(() => this.emit('ping'));
+  terminate = vi.fn(() => { this.readyState = 3; this.emit('close'); });
   close = vi.fn(() => {
     this.readyState = 3;
     this.emit('close');
@@ -69,7 +71,18 @@ async function request(socket: Socket, channel: string, data?: unknown) {
   await Promise.resolve();
 }
 
-describe('WebSocket session and message boundaries', () => {\n  it('keeps healthy sockets alive with transport heartbeats and terminates stale sockets', async () => {\n    const socket = await openSocket();\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.ping).toHaveBeenCalledOnce();\n    socket.emit('pong');\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.terminate).not.toHaveBeenCalled();\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.terminate).toHaveBeenCalledOnce();\n  });\n
+describe('WebSocket session and message boundaries', () => {
+  it('keeps healthy sockets alive with transport heartbeats and terminates stale sockets', async () => {
+    const socket = await openSocket();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(socket.ping).toHaveBeenCalledOnce();
+    socket.emit('pong');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(socket.terminate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(socket.terminate).toHaveBeenCalledOnce();
+  });
+
   it('requires reauthentication at exactly five minutes', async () => {
     const socket = await openSocket();
     await vi.advanceTimersByTimeAsync(299_999);
