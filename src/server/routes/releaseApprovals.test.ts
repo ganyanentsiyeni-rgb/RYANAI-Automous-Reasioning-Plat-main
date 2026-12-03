@@ -46,37 +46,13 @@ describe('release approval API safety contract', () => {
   });
 
   it('validates exact release approval route schemas and rate limits', () => {
-    const shaPattern = '^[0-9a-fA-F]{40}
-    expect(routeSource).toContain('fastify.prisma.$transaction');
-    expect(routeSource).toContain('releaseApproval.updateMany');
-    expect(routeSource).toContain('changed.count !== 1');
-    expect(routeSource).toContain('appendAudit(tx');
-    expect(routeSource).toContain('verifyAuditIntegrity');
-    expect(routeSource).toContain('createAuditIntegrity');
-    expect(routeSource).toContain('workflowDispatched: false');
-    expect(routeSource).toContain('deploymentStarted: false');
-    expect(launcherSource).toContain('fastify.register(releaseApprovalRoutes)');
-  });
-});
-;
-    const approvalIdPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}
-    expect(routeSource).toContain('fastify.prisma.$transaction');
-    expect(routeSource).toContain('releaseApproval.updateMany');
-    expect(routeSource).toContain('changed.count !== 1');
-    expect(routeSource).toContain('appendAudit(tx');
-    expect(routeSource).toContain('verifyAuditIntegrity');
-    expect(routeSource).toContain('createAuditIntegrity');
-    expect(routeSource).toContain('workflowDispatched: false');
-    expect(routeSource).toContain('deploymentStarted: false');
-    expect(launcherSource).toContain('fastify.register(releaseApprovalRoutes)');
-  });
-});
-;
+    const shaPattern = '^[0-9a-fA-F]{40}$';
+    const approvalIdPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$';
 
     expect(routeSource).toContain("pattern: '" + shaPattern + "'");
     expect(routeSource).toContain("pattern: '" + approvalIdPattern + "'");
-    expect(routeSource.match(/rateLimit: \{ max: 5, timeWindow: '15 minutes' \}/g)).toHaveLength(2);
-    expect(routeSource.match(/schema: \{/g)).toHaveLength(2);
+    expect(routeSource.split("rateLimit: { max: 5, timeWindow: '15 minutes' }")).toHaveLength(3);
+    expect(routeSource.split('schema: {')).toHaveLength(3);
 
     const isValidSha = new RegExp(shaPattern);
     expect(isValidSha.test('a'.repeat(40))).toBe(true);
