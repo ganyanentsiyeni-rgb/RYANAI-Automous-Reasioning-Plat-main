@@ -16,7 +16,10 @@ export const MAX_RUNTIME_METRIC_SERIES = 100;
 const MAX_METRIC_KEY_LENGTH = 80;
 const counters = new Map<string, CounterSnapshot>();
 const histograms = new Map<string, HistogramSnapshot>();
-let droppedSeries = 0;\nconst MAX_RUNTIME_TREND_SAMPLES = 120;\nconst trendSamples: Array<{ timestamp: string; counters: Record<string, number>; durations: Record<string, { averageMs: number; maxMs: number; count: number }> }> = [];\nlet trendTimer: ReturnType<typeof setInterval> | undefined;
+let droppedSeries = 0;
+const MAX_RUNTIME_TREND_SAMPLES = 120;
+const trendSamples: Array<{ timestamp: string; counters: Record<string, number>; durations: Record<string, { averageMs: number; maxMs: number; count: number }> }> = [];
+let trendTimer: ReturnType<typeof setInterval> | undefined;
 
 function boundedKey(name: string, outcome?: MetricOutcome): string {
   const base = name.slice(0, MAX_METRIC_KEY_LENGTH);
@@ -52,7 +55,34 @@ export function observeMetricDuration(name: string, durationMs: number, outcome?
   });
 }
 
-export function snapshotRuntimeTrend() {\n  return trendSamples.map((sample) => ({\n    timestamp: sample.timestamp,\n    counters: sample.counters,\n    durations: sample.durations,\n  }));\n}\n\nexport function sampleRuntimeMetrics(): void {\n  const snapshot = snapshotRuntimeMetrics();\n  const counters = Object.fromEntries(Object.entries(snapshot.counters).map(([key, value]) => [key, value.count]));\n  const durations = Object.fromEntries(Object.entries(snapshot.durations).map(([key, value]) => [key, { averageMs: value.averageMs, maxMs: value.maxMs, count: value.count }]));\n  trendSamples.push({ timestamp: new Date().toISOString(), counters, durations });\n  if (trendSamples.length > MAX_RUNTIME_TREND_SAMPLES) trendSamples.splice(0, trendSamples.length - MAX_RUNTIME_TREND_SAMPLES);\n}\n\nexport function startRuntimeMetricsSampler(intervalMs = 10_000): () => void {\n  if (trendTimer) return () => stopRuntimeMetricsSampler();\n  sampleRuntimeMetrics();\n  trendTimer = setInterval(sampleRuntimeMetrics, Math.max(1_000, intervalMs));\n  return () => stopRuntimeMetricsSampler();\n}\n\nexport function stopRuntimeMetricsSampler(): void {\n  if (trendTimer) { clearInterval(trendTimer); trendTimer = undefined; }\n}\n\nexport function snapshotRuntimeMetrics() {
+export function snapshotRuntimeTrend() {
+  return trendSamples.map((sample) => ({
+    timestamp: sample.timestamp,
+    counters: sample.counters,
+    durations: sample.durations,
+  }));
+}
+
+export function sampleRuntimeMetrics(): void {
+  const snapshot = snapshotRuntimeMetrics();
+  const counters = Object.fromEntries(Object.entries(snapshot.counters).map(([key, value]) => [key, value.count]));
+  const durations = Object.fromEntries(Object.entries(snapshot.durations).map(([key, value]) => [key, { averageMs: value.averageMs, maxMs: value.maxMs, count: value.count }]));
+  trendSamples.push({ timestamp: new Date().toISOString(), counters, durations });
+  if (trendSamples.length > MAX_RUNTIME_TREND_SAMPLES) trendSamples.splice(0, trendSamples.length - MAX_RUNTIME_TREND_SAMPLES);
+}
+
+export function startRuntimeMetricsSampler(intervalMs = 10_000): () => void {
+  if (trendTimer) return () => stopRuntimeMetricsSampler();
+  sampleRuntimeMetrics();
+  trendTimer = setInterval(sampleRuntimeMetrics, Math.max(1_000, intervalMs));
+  return () => stopRuntimeMetricsSampler();
+}
+
+export function stopRuntimeMetricsSampler(): void {
+  if (trendTimer) { clearInterval(trendTimer); trendTimer = undefined; }
+}
+
+export function snapshotRuntimeMetrics() {
   return {
     counters: Object.fromEntries(counters.entries()),
     durations: Object.fromEntries(
