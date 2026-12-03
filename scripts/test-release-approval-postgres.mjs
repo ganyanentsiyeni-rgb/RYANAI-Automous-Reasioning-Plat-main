@@ -26,17 +26,19 @@ function hashRequest(releaseId, commitSha = sha, environment = 'staging') {
     .digest('hex');
 }
 
-async function createApproval({ releaseId = 'release-' + randomUUID(), commitSha = sha, expiresInMs = 15 * 60_000, requestHash = null } = {}) {
+async function createApproval({ releaseId = 'release-' + randomUUID(), commitSha = sha, expired = false, requestHash = null } = {}) {
   const id = randomUUID();
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + expiresInMs);
+  // Keep the schema invariant (expires_at > requested_at) even for an
+  // already-expired fixture: both timestamps are in the past, in order.
+  const requestedAt = new Date(Date.now() - (expired ? 120_000 : 0));
+  const expiresAt = new Date(requestedAt.getTime() + (expired ? 60_000 : 15 * 60_000));
   const digest = requestHash ?? hashRequest(releaseId, commitSha);
   await pool.query(
     `INSERT INTO public.release_approvals
       (approval_id, release_id, commit_sha, branch, target_environment, provider_order,
        request_hash, requested_by, status, requested_at, expires_at)
      VALUES ($1,$2,$3,'main','staging',$4,$5,'postgres-integration-requester','pending',$6,$7)`,
-    [id, releaseId, commitSha, [...PROVIDER_ORDER], digest, now, expiresAt],
+    [id, releaseId, commitSha, [...PROVIDER_ORDER], digest, requestedAt, expiresAt],
   );
   await pool.query(
     `UPDATE public.release_approvals
@@ -153,7 +155,7 @@ test('manifest with a different source SHA is rejected without consuming approva
 });
 
 test('expired approval cannot authorize a manifest', async () => {
-  const approval = await createApproval({ expiresInMs: -60_000 });
+  const approval = await createApproval({ expired: true });
   await assert.rejects(() => insertManifest(approval), /valid, unused, exact-candidate human approval/);
   const state = await pool.query('SELECT consumed_at FROM public.release_approvals WHERE approval_id=$1', [approval.id]);
   assert.equal(state.rows[0].consumed_at, null);
