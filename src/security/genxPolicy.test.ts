@@ -17,6 +17,15 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent({ ...base, target: 'pa:ai-inspector-audit-report', actorType: 'agent' }))
       .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
   });
+  it('requires a revalidated approved AgentRun for agent diagnostics', () => {
+    const agentDiagnostics = { ...base, actorType: 'agent' as const, target: 'pa:runtime-diagnostics' };
+    expect(evaluateGenXSecurityEvent(agentDiagnostics))
+      .toMatchObject({ decision: 'DENY', ruleId: 'GX-APPROVED-DIAGNOSTICS-001' });
+    expect(evaluateGenXSecurityEvent({ ...agentDiagnostics, approvedAgentRun: true }))
+      .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
+    expect(evaluateGenXSecurityEvent({ ...agentDiagnostics, approvedAgentRun: true, target: 'secrets/provider-key' }))
+      .toMatchObject({ decision: 'DENY', ruleId: 'GX-SECRETS-001' });
+  });
   it.each(['nmap', 'sqlmap', 'metasploit', 'hydra', 'mimikatz', 'masscan'])('blocks offensive tool %s', (toolName) => {
     expect(isGenXOffensiveTool(toolName)).toBe(true);
     expect(evaluateGenXSecurityEvent({ ...base, toolName }).decision).toBe('DENY');
