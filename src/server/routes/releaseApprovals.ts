@@ -95,7 +95,7 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
         additionalProperties: false,
         required: ['commitSha', 'targetEnvironment', 'reason'],
         properties: {
-          commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40}
+          commitSha: { type: 'string', pattern: '^[0-9a-fA-F]+
     if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
     const body = request.body ?? {} as RequestBody;
     const commitSha = typeof body.commitSha === 'string' ? body.commitSha.trim().toLowerCase() : '';
@@ -158,7 +158,7 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
           additionalProperties: false,
           required: ['approvalId'],
           properties: {
-            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]+
       if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
       const approvalId = request.params.approvalId;
       if (!UUID_PATTERN.test(approvalId)) return reply.code(400).send({ error: 'Invalid release approval reference.' });
