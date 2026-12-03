@@ -115,7 +115,8 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
 
   const pairingUrl = useMemo(() => {
     if (!pairingCode) return '';
-    // Keep the QR payload below the fixed version-5 byte capacity. Long deployment domains can push the full hash route beyond 106 bytes. The short alias resolves to the same authenticated claim screen.\n    return `${window.location.origin}/#/p?code=${encodeURIComponent(pairingCode)}`;
+    // Keep the QR payload below the fixed version-5 byte capacity. Long deployment domains can push the full hash route beyond 106 bytes. The short alias resolves to the same authenticated claim screen.
+    return `${window.location.origin}/#/p?code=${encodeURIComponent(pairingCode)}`;
   }, [pairingCode]);
   const qrMatrix = useMemo(() => {
     if (!pairingUrl) return [];
