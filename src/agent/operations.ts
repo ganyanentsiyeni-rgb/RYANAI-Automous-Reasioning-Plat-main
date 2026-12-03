@@ -29,6 +29,8 @@ import { withTelemetrySpan } from '../telemetry/core.js';
 import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
 import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
 import { assertObjectiveIntegrity } from './securityControlPlane.js';
+import { collectPADiagnostics } from './diagnostics.js';
+import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
@@ -356,6 +358,80 @@ async function processAgentRun(
         throw new Error('PA delegation capability scope changed after approval.');
       }
       await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities } });
+      if (paScope.capabilities.includes('diagnostics.run')) {
+        const diagnosticsPolicy = evaluateGenXSecurityEvent({
+          agentId: 'ryanai-pa',
+          principal: run.user_id,
+          toolName: 'system_diagnostics',
+          action: 'READ',
+          target: 'pa:runtime-diagnostics',
+          environment: process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development',
+          actorType: 'agent',
+        });
+        if (diagnosticsPolicy.decision !== 'ALLOW') {
+          throw new Error('Gen-X denied diagnostics.run at the worker execution boundary.');
+        }
+        await assertExecutionLeaseActive();
+        const workerStatus = getAgentTaskWorkerStatus();
+        const diagnostics = await collectPADiagnostics({
+          postgres: async () => { await prisma.$queryRaw`SELECT 1`; },
+          redis: runRedisDiagnosticProbe,
+          queue: async () => ({
+            running: workerStatus.state === 'running',
+            claimReady: workerStatus.queueClaimState === 'ready',
+          }),
+          brains: {
+            primary: async () => {
+              const health = await prisma.agentBrainHealth.findUnique({ where: { brain: 'primary' } });
+              if (!health || health.status !== 'HEALTHY' || !health.lastSuccessAt ||
+                  Date.now() - health.lastSuccessAt.getTime() > 10 * 60_000) throw new Error('BRAIN_PROBE_STALE');
+            },
+            secondary: async () => {
+              const health = await prisma.agentBrainHealth.findUnique({ where: { brain: 'secondary' } });
+              if (!health || health.status !== 'HEALTHY' || !health.lastSuccessAt ||
+                  Date.now() - health.lastSuccessAt.getTime() > 10 * 60_000) throw new Error('BRAIN_PROBE_STALE');
+            },
+            logic: async () => {
+              const health = await prisma.agentBrainHealth.findUnique({ where: { brain: 'logic' } });
+              if (!health || health.status !== 'HEALTHY' || !health.lastSuccessAt ||
+                  Date.now() - health.lastSuccessAt.getTime() > 10 * 60_000) throw new Error('BRAIN_PROBE_STALE');
+            },
+          },
+        });
+        await assertExecutionLeaseActive();
+        const evidence = await recordRunEvidence({
+          runId: run.id,
+          eventType: 'pa.capability.executed',
+          actorId: run.user_id,
+          payload: {
+            capability: 'diagnostics.run',
+            diagnosticsSchemaVersion: diagnostics.schemaVersion,
+            collectedAt: diagnostics.collectedAt,
+            checks: diagnostics.checks,
+            digest: diagnostics.digest,
+            readOnly: true,
+            externalActions: 'none',
+            genxDecision: diagnosticsPolicy.decision,
+            genxRuleId: diagnosticsPolicy.ruleId,
+          },
+        });
+        capabilityReceipts.push({
+          capability: 'diagnostics.run',
+          status: Object.values([
+            diagnostics.checks.postgres,
+            diagnostics.checks.redis,
+            diagnostics.checks.queue,
+            ...Object.values(diagnostics.checks.brains),
+          ]).every((check) => check.status === 'passed') ? 'passed' : 'failed',
+          evidenceReferences: ['agent-run-evidence:' + evidence.id],
+          reportDigest: diagnostics.digest,
+        });
+        verifiedCapabilityContext = [
+          verifiedCapabilityContext,
+          'PA RUNTIME DIAGNOSTICS (read-only, SHA-256 evidence digest):',
+          JSON.stringify({ collectedAt: diagnostics.collectedAt, checks: diagnostics.checks, digest: diagnostics.digest }),
+        ].filter((part): part is string => Boolean(part)).join('\\n\\n');
+      }
       // Every approved capability must have a concrete worker-boundary handler.
       assertPAExecutionHandlersAvailable(paScope, PA_WORKER_IMPLEMENTED_CAPABILITIES);
       if (paScope.capabilities.includes('repository.inspect')) {
