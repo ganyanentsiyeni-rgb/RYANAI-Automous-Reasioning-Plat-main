@@ -39,7 +39,7 @@ describe('runtime metrics', () => {
     expect(snapshot.limits.droppedSeries).toBe(10);
   });
 
-  it('continues updating existing series after the series cap is reached', () => {
+  it('records bounded trend samples without retaining raw payloads', () => {\n    incrementMetric('api.request', 'success');\n    observeMetricDuration('api.request', 42, 'success');\n    sampleRuntimeMetrics();\n\n    const snapshot = snapshotRuntimeMetrics();\n    expect(snapshot.trend).toHaveLength(1);\n    expect(snapshot.trend[0]?.counters['api.request.success']).toBe(1);\n    expect(snapshot.trend[0]?.durations['api.request.success'].averageMs).toBe(42);\n    expect(snapshotRuntimeTrend()).toHaveLength(1);\n  });\n\n  it('continues updating existing series after the series cap is reached', () => {
     for (let index = 0; index < MAX_RUNTIME_METRIC_SERIES; index += 1) {
       incrementMetric(`counter.${index}`);
     }
