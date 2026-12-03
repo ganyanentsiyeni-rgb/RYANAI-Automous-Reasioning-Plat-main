@@ -77,7 +77,9 @@ const routeFromHash = (): Route => {
         ? 'signup'
         : segment === 'calculator'
           ? 'programming'
-          : segment;
+          : segment === 'p'
+            ? 'phonelink'
+            : segment;
   return (
     appManifest.routes.find((candidate) => candidate.id === route)?.id ??
     UI_CONFIG.defaultRoute
