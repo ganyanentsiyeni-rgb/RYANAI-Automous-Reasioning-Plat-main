@@ -396,4 +396,151 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
         {!loadingTasks && tasks.map((task) => {
           const result = taskResult(task.result);
           return (
-            <article key={task.id} className="rounded-xl border border-white/1
+            <article key={task.id} className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] text-slate-500">{task.id}</span>
+                <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase ${statusClass(task.status)}`}>{task.status}</span>
+              </div>
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-200">{task.objective}</p>
+              <p className="mt-2 text-[11px] text-slate-500">Created {formatDate(task.createdAt)} · Completed {formatDate(task.completedAt)}</p>
+              {task.handoffs && task.handoffs.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2" aria-label="Agent handoff progress">
+                  {task.handoffs.map((handoff, index) => (
+                    <span key={`${handoff.fromAgent}-${handoff.toAgent}-${index}`} className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-400">
+                      {handoff.fromAgent} → {handoff.toAgent}: {handoff.status}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {result && <details className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-400/5 p-3"><summary className="cursor-pointer text-xs font-semibold text-cyan-200">View persisted result</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-300">{result}</p></details>}
+              {task.error && <p className="mt-3 text-xs text-rose-300">Execution error: {task.error}</p>}
+            </article>
+          );
+        })}
+      </section>
+
+      {isAdmin && (
+        <section aria-labelledby="reasoning-run-approvals-title" className="space-y-3 border-t border-white/10 pt-6" aria-label="Reasoning run approvals">
+          <div className="flex items-center gap-3">
+            <ClipboardCheck className="h-6 w-6 text-cyan-300" />
+            <div>
+              <h2 id="reasoning-run-approvals-title" className="text-xl font-semibold text-white">Reasoning run approvals</h2>
+              <p className="mt-1 text-xs text-slate-400">Administrator-only review of queued reasoning runs. The server remains authoritative for the persisted plan and hashes.</p>
+            </div>
+          </div>
+          {agentRunApprovalError && (
+            <p role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-sm text-rose-200">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{agentRunApprovalError}
+            </p>
+          )}
+          {loadingAgentRunApprovals && (
+            <p role="status" className="rounded-xl border border-white/10 p-4 text-sm text-slate-400">Loading reasoning-run approvals…</p>
+          )}
+          {!loadingAgentRunApprovals && !agentRunApprovalError && agentRunApprovals.length === 0 && (
+            <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">There are no pending reasoning runs awaiting administrator approval.</p>
+          )}
+          {!loadingAgentRunApprovals && !agentRunApprovalError && agentRunApprovals.map((approval) => {
+            const confirming = confirmAgentRunDecision?.id === approval.id;
+            const busy = actingAgentRunId === approval.id;
+            const decision = confirmAgentRunDecision?.decision;
+            return (
+              <article key={approval.id} className="rounded-xl border border-cyan-400/20 bg-slate-950/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-cyan-200">{approval.status}</span>
+                  <span className="text-[11px] text-slate-500">Created {formatDate(approval.createdAt)}</span>
+                </div>
+                <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-200">{approval.objective}</p>
+                <dl className="mt-3 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
+                  <div><dt className="font-semibold text-slate-300">Requested model</dt><dd>{approval.requestedModel || 'Not reported'}</dd></div>
+                  <div><dt className="font-semibold text-slate-300">Plan hash</dt><dd className="break-all font-mono">{approval.planHash}</dd></div>
+                  <div><dt className="font-semibold text-slate-300">Base commit SHA</dt><dd className="break-all font-mono">{approval.baseCommitSha || 'Not reported'}</dd></div>
+                  <div><dt className="font-semibold text-slate-300">Proposed diff hash</dt><dd className="break-all font-mono">{approval.proposedDiffHash || 'Not reported'}</dd></div>
+                </dl>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setConfirmAgentRunDecision(confirming && decision === 'approve' ? null : { id: approval.id, decision: 'approve' })} disabled={busy}
+                    className="rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">
+                    {confirming && decision === 'approve' ? 'Cancel approval' : 'Review approval'}
+                  </button>
+                  <button type="button" onClick={() => setConfirmAgentRunDecision(confirming && decision === 'reject' ? null : { id: approval.id, decision: 'reject' })} disabled={busy}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-400/30 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-400/10 disabled:opacity-50">
+                    <XCircle className="h-3.5 w-3.5" /> {confirming && decision === 'reject' ? 'Cancel rejection' : 'Review rejection'}
+                  </button>
+                </div>
+                {confirming && (
+                  <div role="group" aria-label={`Confirm ${decision} for reasoning run ${approval.id}`} className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3">
+                    <p className="flex items-start gap-2 text-xs leading-5 text-amber-100">
+                      <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                      {decision === 'approve'
+                        ? 'This authorises the queued reasoning run to execute using the server-persisted plan. Review the objective and hashes before confirming.'
+                        : 'This permanently rejects the pending reasoning run. Review the objective and persisted plan before confirming.'}
+                    </p>
+                    <button type="button" onClick={() => void decideAgentRunApproval(approval.id, decision!)} disabled={busy}
+                      className="mt-3 rounded-lg bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50">
+                      {busy
+                        ? 'Recording…'
+                        : decision === 'approve'
+                          ? 'Confirm reasoning approval'
+                          : 'Confirm reasoning rejection'}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      )}
+
+      {isAdmin && (
+        <section aria-labelledby="approval-inbox-title" className="space-y-3 border-t border-white/10 pt-6">
+          <div className="flex items-center gap-3">
+            <ClipboardCheck className="h-6 w-6 text-violet-300" />
+            <div>
+              <h2 id="approval-inbox-title" className="text-xl font-semibold text-white">Administrator approval inbox</h2>
+              <p className="mt-1 text-xs text-slate-400">Pending actions are global and administrator-only. Approving may execute an external action.</p>
+            </div>
+          </div>
+          {approvalError && <p role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-sm text-rose-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{approvalError}</p>}
+          {approvalError && actions.length > 0 && <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-100">Previously loaded approvals are hidden until the latest approval queue can be verified. Retry before making a decision.</p>}
+          {loadingActions && <p role="status" className="rounded-xl border border-white/10 p-4 text-sm text-slate-400">Loading pending approvals…</p>}
+          {!loadingActions && !approvalError && actions.length === 0 && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">There are no pending actions awaiting an administrator decision.</p>}
+          {!loadingActions && !approvalError && actions.map((action) => {
+            const confirming = confirmApproveId === action.id;
+            const busy = actingId === action.id;
+            return (
+              <article key={action.id} className="rounded-xl border border-violet-400/20 bg-slate-950/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-violet-200">{action.tool}</span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500"><Clock3 className="h-3.5 w-3.5" /> Expires {formatDate(action.expiresAt)}</span>
+                </div>
+                <p className="mt-2 text-sm text-slate-200">{action.summary}</p>
+                <p className="mt-2 text-[11px] text-slate-500">Queued {formatDate(action.createdAt)} · Ref {action.id}</p>
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setConfirmApproveId(confirming ? null : action.id)} disabled={busy}
+                    className="rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">
+                    {confirming ? 'Cancel approval' : 'Review approval'}
+                  </button>
+                  <button type="button" onClick={() => void decideAction(action.id, 'reject')} disabled={busy || confirming}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-400/30 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-400/10 disabled:opacity-50">
+                    <XCircle className="h-3.5 w-3.5" /> {busy ? 'Recording…' : 'Reject action'}
+                  </button>
+                </div>
+                {confirming && (
+                  <div role="group" aria-label={`Confirm approval for ${action.tool}`} className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3">
+                    <p className="flex items-start gap-2 text-xs leading-5 text-amber-100"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />This approval can execute the queued action, including sending a communication or triggering another external side effect. Review the summary and confirm only when authorised.</p>
+                    <button type="button" onClick={() => void decideAction(action.id, 'approve')} disabled={busy}
+                      className="mt-3 rounded-lg bg-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-50">
+                      {busy ? 'Executing approved action…' : 'Confirm and execute'}
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </section>
+      )}
+      <footer className="border-t border-white/10 pt-4 text-xs leading-5 text-slate-500">
+        <p className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />Task history is scoped by the authenticated account. Approval decisions are enforced by the backend administrator guard; hiding controls in this UI is not an authorization boundary.</p>
+      </footer>
+    </section>
+  );
+}
