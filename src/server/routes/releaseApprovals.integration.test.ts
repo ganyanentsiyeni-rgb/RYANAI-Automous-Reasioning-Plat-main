@@ -83,7 +83,7 @@ function ownerHeaders(id: string, actor = 'human') {
   return { 'x-test-owner': 'true', 'x-test-actor': actor, 'x-test-user-id': id };
 }
 
-async function createRequest(app: FastifyInstance, headers = ownerHeaders(requester), commitSha = SHA) {
+async function createRequest(app: FastifyInstance, headers: Record<string, string> = ownerHeaders(requester), commitSha = SHA) {
   return app.inject({
     method: 'POST',
     url: '/api/release-approvals',
