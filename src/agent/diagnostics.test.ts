@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collectPADiagnostics } from './diagnostics.js';
 
-const healthy = () => Promise.resolve('ok');
+const healthy: () => Promise<unknown> = () => Promise.resolve('ok');
 const healthyProbes = () => ({
   postgres: healthy,
   redis: healthy,
