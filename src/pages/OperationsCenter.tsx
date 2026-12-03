@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -40,15 +40,29 @@ interface PendingAction {
   expiresAt: string;
 }
 
+interface PendingAgentRunApproval {
+  id: string;
+  userId: string;
+  objective: string;
+  requestedModel?: string | null;
+  status: string;
+  approvalStatus: string;
+  planHash: string;
+  baseCommitSha?: string | null;
+  proposedDiffHash?: string | null;
+  createdAt: string;
+}
+
 interface ApiPayload<T> {
   tasks?: T[];
   actions?: T[];
+  approvals?: T[];
   error?: string;
   status?: string;
 }
 
 async function readPayload<T>(response: Response, fallback: string): Promise<T> {
-  const payload = await response.json().catch(() => ({})) as ApiPayload<unknown> & T;
+  const payload = (await response.json().catch(() => ({}))) as ApiPayload<unknown> & T;
   if (!response.ok) {
     throw new Error(typeof payload.error === 'string' ? payload.error : fallback);
   }
@@ -81,17 +95,26 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
   const request = useCallback((input: string, init?: RequestInit) => authenticatedFetch(input, init, userId), [userId]);
   const [tasks, setTasks] = useState<AgentTask[]>([]);
   const [actions, setActions] = useState<PendingAction[]>([]);
+  const [agentRunApprovals, setAgentRunApprovals] = useState<PendingAgentRunApproval[]>([]);
   const [objective, setObjective] = useState('');
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [loadingActions, setLoadingActions] = useState(isAdmin);
+  const [loadingAgentRunApprovals, setLoadingAgentRunApprovals] = useState(isAdmin);
   const [submitting, setSubmitting] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
+  const [actingAgentRunId, setActingAgentRunId] = useState<string | null>(null);
   const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null);
+  const [confirmAgentRunDecision, setConfirmAgentRunDecision] = useState<{
+    id: string;
+    decision: 'approve' | 'reject';
+  } | null>(null);
   const [taskError, setTaskError] = useState('');
   const [approvalError, setApprovalError] = useState('');
+  const [agentRunApprovalError, setAgentRunApprovalError] = useState('');
   const [notice, setNotice] = useState('');
   const taskRequestId = useRef(0);
   const actionRequestId = useRef(0);
+  const agentRunApprovalRequestId = useRef(0);
   const accountGeneration = useRef(0);
 
   /* eslint-disable react-hooks/set-state-in-effect -- account changes must synchronously clear prior-identity UI before the next account's data is rendered */
@@ -100,16 +123,22 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
     accountGeneration.current += 1;
     taskRequestId.current += 1;
     actionRequestId.current += 1;
+    agentRunApprovalRequestId.current += 1;
     setTasks([]);
     setActions([]);
+    setAgentRunApprovals([]);
     setObjective('');
     setLoadingTasks(Boolean(userId));
     setLoadingActions(Boolean(userId && isAdmin));
+    setLoadingAgentRunApprovals(Boolean(userId && isAdmin));
     setSubmitting(false);
     setActingId(null);
+    setActingAgentRunId(null);
     setConfirmApproveId(null);
+    setConfirmAgentRunDecision(null);
     setTaskError('');
     setApprovalError('');
+    setAgentRunApprovalError('');
     setNotice('');
   }, [userId, isAdmin]);
   /* eslint-enable react-hooks/set-state-in-effect */
@@ -151,9 +180,48 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
     }
   }, [isAdmin, request]);
 
+  const refreshAgentRunApprovals = useCallback(async () => {
+    const requestId = ++agentRunApprovalRequestId.current;
+    setLoadingAgentRunApprovals(isAdmin);
+
+    if (!isAdmin) {
+      setAgentRunApprovals([]);
+      setAgentRunApprovalError('');
+      setLoadingAgentRunApprovals(false);
+      return;
+    }
+
+    try {
+      const response = await request('/api/agent/ops/approvals/pending');
+      const payload = await readPayload<ApiPayload<PendingAgentRunApproval>>(
+        response,
+        'Could not load pending reasoning-run approvals.',
+      );
+
+      if (requestId !== agentRunApprovalRequestId.current) return;
+
+      setAgentRunApprovals(Array.isArray(payload.approvals) ? payload.approvals : []);
+      setAgentRunApprovalError('');
+    } catch (error) {
+      if (requestId === agentRunApprovalRequestId.current) {
+        setAgentRunApprovalError(
+          error instanceof Error ? error.message : 'Could not load pending reasoning-run approvals.',
+        );
+      }
+    } finally {
+      if (requestId === agentRunApprovalRequestId.current) {
+        setLoadingAgentRunApprovals(false);
+      }
+    }
+  }, [isAdmin, request]);
+
   const refresh = useCallback(async () => {
-    await Promise.all([refreshTasks(), refreshActions()]);
-  }, [refreshActions, refreshTasks]);
+    await Promise.all([
+      refreshTasks(),
+      refreshActions(),
+      refreshAgentRunApprovals(),
+    ]);
+  }, [refreshActions, refreshAgentRunApprovals, refreshTasks]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load tasks and actions on mount
@@ -212,6 +280,52 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
     }
   }
 
+  async function decideAgentRunApproval(id: string, decision: 'approve' | 'reject') {
+    if (!isAdmin || actingAgentRunId) return;
+
+    const generation = accountGeneration.current;
+    setActingAgentRunId(id);
+    setAgentRunApprovalError('');
+    setNotice('');
+
+    try {
+      const response = await request(
+        `/api/agent/ops/tasks/${encodeURIComponent(id)}/${decision}`,
+        { method: 'POST' },
+      );
+
+      const payload = await readPayload<{ success?: boolean; status?: string; taskId?: string }>(
+        response,
+        'The reasoning-run approval decision could not be recorded.',
+      );
+
+      if (generation !== accountGeneration.current) return;
+
+      if (!payload.success || payload.taskId !== id) {
+        throw new Error('The server did not confirm the requested reasoning-run decision.');
+      }
+
+      setConfirmAgentRunDecision(null);
+      setNotice(
+        decision === 'approve'
+          ? `Reasoning run approved. Status: ${payload.status || 'approved'}.`
+          : `Reasoning run rejected. Status: ${payload.status || 'rejected'}.`,
+      );
+
+      await refreshAgentRunApprovals();
+    } catch (error) {
+      if (generation === accountGeneration.current) {
+        setAgentRunApprovalError(
+          error instanceof Error ? error.message : 'The reasoning-run approval decision could not be recorded.',
+        );
+      }
+    } finally {
+      if (generation === accountGeneration.current) {
+        setActingAgentRunId(null);
+      }
+    }
+  }
+
   return (
     <section className="mx-auto max-w-7xl space-y-7 px-5 py-8 text-slate-100 sm:px-10" aria-labelledby="operations-title">
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -222,9 +336,13 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
             Submit durable reasoning jobs, inspect their persisted progress, and review actions that require an administrator decision.
           </p>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loadingTasks || (isAdmin && loadingActions)}
-          className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-50">
-          <RefreshCw className={`h-4 w-4 ${loadingTasks || loadingActions ? 'animate-spin' : ''}`} /> Refresh
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          disabled={loadingTasks || (isAdmin && (loadingActions || loadingAgentRunApprovals))}
+          className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-4 w-4 ${loadingTasks || loadingActions || loadingAgentRunApprovals ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </header>
 
@@ -240,14 +358,24 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
         </div>
         <form onSubmit={submitTask} className="space-y-3">
           <label htmlFor="operations-objective" className="block text-xs font-medium text-slate-300">Task objective</label>
-          <textarea id="operations-objective" value={objective} onChange={(event) => setObjective(event.target.value)}
-            minLength={5} maxLength={20000} rows={4} required
+          <textarea
+            id="operations-objective"
+            value={objective}
+            onChange={(event) => setObjective(event.target.value)}
+            minLength={5}
+            maxLength={20000}
+            rows={4}
+            required
             placeholder="Describe the research, analysis or engineering task RyanAI should queue…"
-            className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none" />
+            className="w-full resize-y rounded-xl border border-slate-700 bg-slate-950 px-3 py-3 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none"
+          />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs text-slate-500">{objective.length.toLocaleString()} / 20,000 characters</span>
-            <button type="submit" disabled={submitting || objective.trim().length < 5}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50">
+            <button
+              type="submit"
+              disabled={submitting || objective.trim().length < 5}
+              className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-cyan-300 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               <Send className="h-4 w-4" /> {submitting ? 'Queueing task…' : 'Queue task'}
             </button>
           </div>
@@ -268,80 +396,4 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
         {!loadingTasks && tasks.map((task) => {
           const result = taskResult(task.result);
           return (
-            <article key={task.id} className="rounded-xl border border-white/10 bg-slate-950/70 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] text-slate-500">{task.id}</span>
-                <span className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold uppercase ${statusClass(task.status)}`}>{task.status}</span>
-              </div>
-              <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-200">{task.objective}</p>
-              <p className="mt-2 text-[11px] text-slate-500">Created {formatDate(task.createdAt)} · Completed {formatDate(task.completedAt)}</p>
-              {task.handoffs && task.handoffs.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2" aria-label="Agent handoff progress">
-                  {task.handoffs.map((handoff, index) => (
-                    <span key={`${handoff.fromAgent}-${handoff.toAgent}-${index}`} className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-400">
-                      {handoff.fromAgent} → {handoff.toAgent}: {handoff.status}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {result && <details className="mt-3 rounded-lg border border-cyan-400/15 bg-cyan-400/5 p-3"><summary className="cursor-pointer text-xs font-semibold text-cyan-200">View persisted result</summary><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-300">{result}</p></details>}
-              {task.error && <p className="mt-3 text-xs text-rose-300">Execution error: {task.error}</p>}
-            </article>
-          );
-        })}
-      </section>
-
-      {isAdmin && (
-        <section aria-labelledby="approval-inbox-title" className="space-y-3 border-t border-white/10 pt-6">
-          <div className="flex items-center gap-3">
-            <ClipboardCheck className="h-6 w-6 text-violet-300" />
-            <div>
-              <h2 id="approval-inbox-title" className="text-xl font-semibold text-white">Administrator approval inbox</h2>
-              <p className="mt-1 text-xs text-slate-400">Pending actions are global and administrator-only. Approving may execute an external action.</p>
-            </div>
-          </div>
-          {approvalError && <p role="alert" className="flex items-start gap-2 rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-sm text-rose-200"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{approvalError}</p>}
-          {approvalError && actions.length > 0 && <p className="rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs text-amber-100">Previously loaded approvals are hidden until the latest approval queue can be verified. Retry before making a decision.</p>}
-          {loadingActions && <p role="status" className="rounded-xl border border-white/10 p-4 text-sm text-slate-400">Loading pending approvals…</p>}
-          {!loadingActions && !approvalError && actions.length === 0 && <p className="rounded-xl border border-dashed border-slate-700 p-5 text-sm text-slate-400">There are no pending actions awaiting an administrator decision.</p>}
-          {!loadingActions && !approvalError && actions.map((action) => {
-            const confirming = confirmApproveId === action.id;
-            const busy = actingId === action.id;
-            return (
-              <article key={action.id} className="rounded-xl border border-violet-400/20 bg-slate-950/70 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-violet-200">{action.tool}</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-500"><Clock3 className="h-3.5 w-3.5" /> Expires {formatDate(action.expiresAt)}</span>
-                </div>
-                <p className="mt-2 text-sm text-slate-200">{action.summary}</p>
-                <p className="mt-2 text-[11px] text-slate-500">Queued {formatDate(action.createdAt)} · Ref {action.id}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setConfirmApproveId(confirming ? null : action.id)} disabled={busy}
-                    className="rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/10 disabled:opacity-50">
-                    {confirming ? 'Cancel approval' : 'Review approval'}
-                  </button>
-                  <button type="button" onClick={() => void decideAction(action.id, 'reject')} disabled={busy || confirming}
-                    className="inline-flex items-center gap-1 rounded-lg border border-rose-400/30 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-400/10 disabled:opacity-50">
-                    <XCircle className="h-3.5 w-3.5" /> {busy ? 'Recording…' : 'Reject action'}
-                  </button>
-                </div>
-                {confirming && (
-                  <div role="group" aria-label={`Confirm approval for ${action.tool}`} className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/5 p-3">
-                    <p className="flex items-start gap-2 text-xs leading-5 text-amber-100"><ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />This approval can execute the queued action, including sending a communication or triggering another external side effect. Review the summary and confirm only when authorised.</p>
-                    <button type="button" onClick={() => void decideAction(action.id, 'approve')} disabled={busy}
-                      className="mt-3 rounded-lg bg-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-50">
-                      {busy ? 'Executing approved action…' : 'Confirm and execute'}
-                    </button>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </section>
-      )}
-      <footer className="border-t border-white/10 pt-4 text-xs leading-5 text-slate-500">
-        <p className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan-300" />Task history is scoped by the authenticated account. Approval decisions are enforced by the backend administrator guard; hiding controls in this UI is not an authorization boundary.</p>
-      </footer>
-    </section>
-  );
-}
+            <article key={task.id} className="rounded-xl border border-white/1
