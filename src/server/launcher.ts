@@ -16,6 +16,7 @@ import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
+import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic } from './startupDiagnostics.js';
@@ -850,6 +851,7 @@ async function registerPlugins() {
   registerCoreRoutes();
   const redis = await connectRedis(config.redis.url, 5000, true);
   redisClient = redis;
+  registerRedisDiagnosticProbe(() => redis.ping());
   const redisReadyAtStartup = isRedisReady(redis);
 
   // Register foundational Fastify plugins first. @fastify/redis waits for a
