@@ -16,7 +16,7 @@ export const MAX_RUNTIME_METRIC_SERIES = 100;
 const MAX_METRIC_KEY_LENGTH = 80;
 const counters = new Map<string, CounterSnapshot>();
 const histograms = new Map<string, HistogramSnapshot>();
-let droppedSeries = 0;
+let droppedSeries = 0;\nconst MAX_RUNTIME_TREND_SAMPLES = 120;\nconst trendSamples: Array<{ timestamp: string; counters: Record<string, number>; durations: Record<string, { averageMs: number; maxMs: number; count: number }> }> = [];\nlet trendTimer: ReturnType<typeof setInterval> | undefined;
 
 function boundedKey(name: string, outcome?: MetricOutcome): string {
   const base = name.slice(0, MAX_METRIC_KEY_LENGTH);
@@ -52,7 +52,7 @@ export function observeMetricDuration(name: string, durationMs: number, outcome?
   });
 }
 
-export function snapshotRuntimeMetrics() {
+export function snapshotRuntimeTrend() {\n  return trendSamples.map((sample) => ({\n    timestamp: sample.timestamp,\n    counters: sample.counters,\n    durations: sample.durations,\n  }));\n}\n\nexport function sampleRuntimeMetrics(): void {\n  const snapshot = snapshotRuntimeMetrics();\n  const counters = Object.fromEntries(Object.entries(snapshot.counters).map(([key, value]) => [key, value.count]));\n  const durations = Object.fromEntries(Object.entries(snapshot.durations).map(([key, value]) => [key, { averageMs: value.averageMs, maxMs: value.maxMs, count: value.count }]));\n  trendSamples.push({ timestamp: new Date().toISOString(), counters, durations });\n  if (trendSamples.length > MAX_RUNTIME_TREND_SAMPLES) trendSamples.splice(0, trendSamples.length - MAX_RUNTIME_TREND_SAMPLES);\n}\n\nexport function startRuntimeMetricsSampler(intervalMs = 10_000): () => void {\n  if (trendTimer) return () => stopRuntimeMetricsSampler();\n  sampleRuntimeMetrics();\n  trendTimer = setInterval(sampleRuntimeMetrics, Math.max(1_000, intervalMs));\n  return () => stopRuntimeMetricsSampler();\n}\n\nexport function stopRuntimeMetricsSampler(): void {\n  if (trendTimer) { clearInterval(trendTimer); trendTimer = undefined; }\n}\n\nexport function snapshotRuntimeMetrics() {
   return {
     counters: Object.fromEntries(counters.entries()),
     durations: Object.fromEntries(
