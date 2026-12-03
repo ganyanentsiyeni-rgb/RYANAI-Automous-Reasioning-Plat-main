@@ -88,7 +88,8 @@ import { startIntelligenceEventWorker } from '../events/eventWorker.js';
 const { Pool } = pg;
 
 console.log('🚀 RyanAI Platform Initialization');
-console.log('==================================\n');
+console.log('==================================
+');
 
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
@@ -121,7 +122,8 @@ console.log(
   `    - Database: ${process.env.DATABASE_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)`,
 );
 console.log(
-  `    - Redis: ${process.env.REDIS_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)\n`,
+  `    - Redis: ${process.env.REDIS_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)
+`,
 );
 
 // Pretty logging is reserved for local development. Staging and production
@@ -463,7 +465,8 @@ function registerCoreRoutes() {
             'The response contains survey answers only; it does not contain respondent account or contact identity.',
             '',
             JSON.stringify(answers, null, 2),
-          ].join('\n'),
+          ].join('
+'),
         });
         notificationStatus = 'accepted';
       } catch (notificationError) {
@@ -685,7 +688,9 @@ function registerCoreRoutes() {
 
     const sendEvent = (data: Record<string, unknown>) => {
       if (!isDisconnected && !raw.writableEnded) {
-        raw.write(`data: ${JSON.stringify(data)}\n\n`);
+        raw.write(`data: ${JSON.stringify(data)}
+
+`);
       }
     };
 
@@ -946,7 +951,9 @@ async function registerPlugins() {
 
 async function start() {
   try {
-    console.log('\n🔧 Registering plugins and health routes...\n');
+    console.log('
+🔧 Registering plugins and health routes...
+');
     try {
       await registerPlugins();
     } catch {
@@ -972,12 +979,17 @@ async function start() {
       agentCheckpointer: serviceStatus.agentCheckpointer,
     });
 
-    console.log('\n🚀 Starting Fastify Server...\n');
+    console.log('
+🚀 Starting Fastify Server...
+');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
+    stopRuntimeTrend = startRuntimeMetricsSampler();
 
-    console.log('\n✓ RyanAI API Gateway is running!');
-    console.log('\n📍 Endpoints:');
+    console.log('
+✓ RyanAI API Gateway is running!');
+    console.log('
+📍 Endpoints:');
     console.log('    - Root: http://' + config.host + ':' + config.port + '/');
     console.log('    - Health: http://' + config.host + ':' + config.port + '/health');
     console.log('    - Readiness: http://' + config.host + ':' + config.port + '/readyz');
@@ -1147,9 +1159,11 @@ let stopAttachmentScanner: (() => void) | undefined;
 let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
-let stopIntelligenceEventWorker: (() => void) | undefined;\nlet stopRuntimeTrend: (() => void) | undefined;
+let stopIntelligenceEventWorker: (() => void) | undefined;
+let stopRuntimeTrend: (() => void) | undefined;
 const shutdown = async () => {
-  console.log('\n📴 Shutting down gracefully...');
+  console.log('
+📴 Shutting down gracefully...');
   stopScheduler?.();
   stopBrainMonitor?.();
   stopAgentWorker?.();
