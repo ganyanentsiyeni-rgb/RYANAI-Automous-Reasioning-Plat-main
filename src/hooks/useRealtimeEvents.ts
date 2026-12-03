@@ -66,7 +66,7 @@ export function useRealtimeEvents(
   const [cursor, setCursor] = useState('0');
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const stoppedRef = useRef(false);
+  const stoppedRef = useRef(false);\n  const reconnectAttemptRef = useRef(0);
   const onEventRef = useRef(onEvent);
   const cursorRef = useRef('0');
 
