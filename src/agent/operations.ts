@@ -359,6 +359,8 @@ async function processAgentRun(
       }
       await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities } });
       if (paScope.capabilities.includes('diagnostics.run')) {
+        // Establish the live, owner-bound AgentRun before presenting trusted context to Gen-X.
+        await assertExecutionLeaseActive();
         const diagnosticsPolicy = evaluateGenXSecurityEvent({
           agentId: 'ryanai-pa',
           principal: run.user_id,
@@ -367,11 +369,11 @@ async function processAgentRun(
           target: 'pa:runtime-diagnostics',
           environment: process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development',
           actorType: 'agent',
+          approvedAgentRun: true,
         });
         if (diagnosticsPolicy.decision !== 'ALLOW') {
           throw new Error('Gen-X denied diagnostics.run at the worker execution boundary.');
         }
-        await assertExecutionLeaseActive();
         const workerStatus = getAgentTaskWorkerStatus();
         const diagnostics = await collectPADiagnostics({
           postgres: async () => { await prisma.$queryRaw`SELECT 1`; },
