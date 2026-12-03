@@ -255,4 +255,56 @@ export function useRyanOperations() {
         { method: 'POST' },
       );
       if (result.success !== true || result.taskId !== taskId
-        ||
+        || result.status !== (decision === 'approve' ? 'approved' : 'rejected')) {
+        throw new RyanOperationsError('Backend did not confirm the requested approval decision.', 200, 'APPROVAL_NOT_CONFIRMED');
+      }
+      await refreshNow();
+      return result;
+    } finally {
+      setActionPending(false);
+    }
+  }, [refreshNow]);
+
+  const createPADelegation = useCallback(async (
+    objective: string,
+    capabilities: PADelegationCapability[],
+    delegationId?: string,
+  ): Promise<CreatePADelegationResponse> => {
+    if (objective.trim().length < 5) throw new Error('Delegation objective must contain at least five characters.');
+    if (capabilities.length === 0) throw new Error('Select at least one PA capability.');
+    setActionPending(true);
+    try {
+      const result = await requestJson<CreatePADelegationResponse>('/api/agent/ops/pa/delegations', {
+        method: 'POST',
+        body: JSON.stringify({ objective: objective.trim(), capabilities, ...(delegationId ? { delegationId } : {}) }),
+      });
+      if (result.success !== true || !result.delegationId || !result.taskId
+        || !['approved', 'pending_approval'].includes(result.status)) {
+        throw new RyanOperationsError('Backend did not confirm PA delegation persistence.', 200, 'DELEGATION_NOT_CONFIRMED');
+      }
+      await refreshNow();
+      return result;
+    } finally {
+      setActionPending(false);
+    }
+  }, [refreshNow]);
+
+  return {
+    pendingApprovals,
+    canReviewApprovals: approvalAccess === 'admin',
+    approvalError,
+    tasks,
+    awareness,
+    paStatus,
+    loading,
+    refreshing,
+    actionPending,
+    error,
+    lastConfirmedAt,
+    hasActiveRuns,
+    refresh: refreshNow,
+    createTask,
+    decideApproval,
+    createPADelegation,
+  };
+}

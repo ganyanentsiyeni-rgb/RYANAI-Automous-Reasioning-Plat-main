@@ -91,7 +91,8 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
     config: { rateLimit: { max: 5, timeWindow: '15 minutes' } },
     schema: {
       body: {
-        type: 'object', additionalProperties: false,
+        type: 'object',
+        additionalProperties: false,
         required: ['commitSha', 'targetEnvironment', 'reason'],
         properties: {
           commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40}
@@ -153,8 +154,11 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
       config: { rateLimit: { max: 5, timeWindow: '15 minutes' } },
       schema: {
         params: {
-          type: 'object', additionalProperties: false, required: ['approvalId'],
-          properties: { approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}
+          type: 'object',
+          additionalProperties: false,
+          required: ['approvalId'],
+          properties: {
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}
       if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
       const approvalId = request.params.approvalId;
       if (!UUID_PATTERN.test(approvalId)) return reply.code(400).send({ error: 'Invalid release approval reference.' });
@@ -331,10 +335,12 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
 };
- } },
+ },
+          },
         },
         body: {
-          type: 'object', additionalProperties: false,
+          type: 'object',
+          additionalProperties: false,
           required: ['decision', 'reason', 'confirmation'],
           properties: {
             decision: { type: 'string', enum: ['approved', 'rejected'] },
