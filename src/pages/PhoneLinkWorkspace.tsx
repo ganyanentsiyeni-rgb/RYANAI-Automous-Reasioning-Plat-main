@@ -45,7 +45,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const [nativeExchangeLink, setNativeExchangeLink] = useState('');
   const refreshRequestId = useRef(0);
   const hasLoadedRef = useRef(false);
-  const isClaimRoute = window.location.hash.includes('/phonelink/pair');
+  const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
 
   const refresh = useCallback(async () => {
     const requestId = ++refreshRequestId.current;
@@ -115,7 +115,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
 
   const pairingUrl = useMemo(() => {
     if (!pairingCode) return '';
-    return `${window.location.origin}/#/phonelink/pair?code=${encodeURIComponent(pairingCode)}`;
+    // Keep the QR payload below the fixed version-5 byte capacity. Long deployment domains can push the full hash route beyond 106 bytes. The short alias resolves to the same authenticated claim screen.\n    return `${window.location.origin}/#/p?code=${encodeURIComponent(pairingCode)}`;
   }, [pairingCode]);
   const qrMatrix = useMemo(() => {
     if (!pairingUrl) return [];
