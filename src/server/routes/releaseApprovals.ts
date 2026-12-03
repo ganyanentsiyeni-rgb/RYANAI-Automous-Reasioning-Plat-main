@@ -95,7 +95,13 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
         additionalProperties: false,
         required: ['commitSha', 'targetEnvironment', 'reason'],
         properties: {
-          commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40}
+          commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40} },
+          targetEnvironment: { type: 'string', enum: ['staging', 'production'] },
+          reason: { type: 'string', minLength: 10, maxLength: 500 },
+        },
+      },
+    },
+  }, async (request, reply) => {
     if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
     const body = request.body ?? {} as RequestBody;
     const commitSha = typeof body.commitSha === 'string' ? body.commitSha.trim().toLowerCase() : '';
@@ -158,7 +164,22 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
           additionalProperties: false,
           required: ['approvalId'],
           properties: {
-            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12} },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['decision', 'reason', 'confirmation'],
+          properties: {
+            decision: { type: 'string', enum: ['approved', 'rejected'] },
+            reason: { type: 'string', minLength: 10, maxLength: 500 },
+            confirmation: { type: 'string', minLength: 10, maxLength: 100 },
+          },
+        },
+      },
+    },
+    async (request, reply) => {
       if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
       const approvalId = request.params.approvalId;
       if (!UUID_PATTERN.test(approvalId)) return reply.code(400).send({ error: 'Invalid release approval reference.' });
@@ -277,6 +298,29 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post<{ Params: { approvalId: string }; Body: DecisionBody }>(
     '/api/release-approvals/:approvalId/decision',
+    {
+      config: { rateLimit: { max: 5, timeWindow: '15 minutes' } },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['approvalId'],
+          properties: {
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}' },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['decision', 'reason', 'confirmation'],
+          properties: {
+            decision: { type: 'string', enum: ['approved', 'rejected'] },
+            reason: { type: 'string', minLength: 10, maxLength: 500 },
+            confirmation: { type: 'string', minLength: 10, maxLength: 100 },
+          },
+        },
+      },
+    },
     async (request, reply) => {
       if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
       const approvalId = request.params.approvalId;
@@ -469,6 +513,29 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.post<{ Params: { approvalId: string }; Body: DecisionBody }>(
     '/api/release-approvals/:approvalId/decision',
+    {
+      config: { rateLimit: { max: 5, timeWindow: '15 minutes' } },
+      schema: {
+        params: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['approvalId'],
+          properties: {
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}' },
+          },
+        },
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['decision', 'reason', 'confirmation'],
+          properties: {
+            decision: { type: 'string', enum: ['approved', 'rejected'] },
+            reason: { type: 'string', minLength: 10, maxLength: 500 },
+            confirmation: { type: 'string', minLength: 10, maxLength: 100 },
+          },
+        },
+      },
+    },
     async (request, reply) => {
       if (!trustedHuman(request)) return reply.code(403).send({ error: 'A verified human owner session is required.' });
       const approvalId = request.params.approvalId;

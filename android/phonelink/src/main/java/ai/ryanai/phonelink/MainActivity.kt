@@ -122,7 +122,7 @@ class MainActivity : AppCompatActivity() {
         val valid = uri != null
             && uri.scheme == "https"
             && uri.host.equals(BuildConfig.RYANAI_HOST, ignoreCase = true)
-            && fragment.startsWith("/phonelink/pair")
+            && (fragment.startsWith("/phonelink/pair") || fragment.startsWith("/p?"))
             && !code.isNullOrBlank()
         if (!valid) {
             statusView.text = "This QR code is not a valid RyanAI PhoneLink pairing link."
