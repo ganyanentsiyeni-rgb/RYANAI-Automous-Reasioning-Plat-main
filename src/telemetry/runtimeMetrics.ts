@@ -99,13 +99,16 @@ export function snapshotRuntimeMetrics() {
     ),
     limits: {
       maxSeriesPerType: MAX_RUNTIME_METRIC_SERIES,
+      maxTrendSamples: MAX_RUNTIME_TREND_SAMPLES,
       droppedSeries,
     },
+    trend: snapshotRuntimeTrend(),
   };
 }
 
 export function resetRuntimeMetricsForTests(): void {
   counters.clear();
   histograms.clear();
+  trendSamples.length = 0;
   droppedSeries = 0;
 }
