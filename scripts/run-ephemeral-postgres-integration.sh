@@ -258,6 +258,9 @@ node --import tsx scripts/test-intelligence-event-inbox-postgres.mjs
 log "Running Comms Twilio callback integration and disposable teardown tests"
 RUN_COMMS_POSTGRES_INTEGRATION=true npx vitest run src/server/comms/index.postgres.integration.test.ts
 
+log "Running release-approval database trigger, replay, expiry, and concurrency integration tests"
+node scripts/test-release-approval-postgres.mjs
+
 log "Running guarded agent_runs migration replay/idempotency test"
 node scripts/test-agent-runs-runtime-migration-upgrade.mjs
 
