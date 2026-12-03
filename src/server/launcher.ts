@@ -5,7 +5,7 @@ import '../loadEnv.js';
 import '../instrument.js';
 import { shutdownTelemetry } from '../telemetry.js';
 import { finishHttpBoundarySpan, startHttpBoundarySpan, type HttpBoundarySpan } from '../telemetry/httpBoundary.js';
-import { incrementMetric, observeMetricDuration } from '../telemetry/runtimeMetrics.js';
+import { incrementMetric, observeMetricDuration, startRuntimeMetricsSampler } from '../telemetry/runtimeMetrics.js';
 
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import { parseCorsOrigins } from './corsOrigins.js';
@@ -1147,7 +1147,7 @@ let stopAttachmentScanner: (() => void) | undefined;
 let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
-let stopIntelligenceEventWorker: (() => void) | undefined;
+let stopIntelligenceEventWorker: (() => void) | undefined;\nlet stopRuntimeTrend: (() => void) | undefined;
 const shutdown = async () => {
   console.log('\n📴 Shutting down gracefully...');
   stopScheduler?.();
