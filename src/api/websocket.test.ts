@@ -69,7 +69,7 @@ async function request(socket: Socket, channel: string, data?: unknown) {
   await Promise.resolve();
 }
 
-describe('WebSocket session and message boundaries', () => {
+describe('WebSocket session and message boundaries', () => {\n  it('keeps healthy sockets alive with transport heartbeats and terminates stale sockets', async () => {\n    const socket = await openSocket();\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.ping).toHaveBeenCalledOnce();\n    socket.emit('pong');\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.terminate).not.toHaveBeenCalled();\n    await vi.advanceTimersByTimeAsync(20_000);\n    expect(socket.terminate).toHaveBeenCalledOnce();\n  });\n
   it('requires reauthentication at exactly five minutes', async () => {
     const socket = await openSocket();
     await vi.advanceTimersByTimeAsync(299_999);
