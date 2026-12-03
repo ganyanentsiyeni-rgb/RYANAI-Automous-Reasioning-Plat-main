@@ -218,6 +218,12 @@ describe('application authentication boundary', () => {
     expect(container.textContent).not.toContain('Private quant lab alice');
   });
 
+  it('routes the compact PhoneLink QR alias to the authenticated PhoneLink workspace', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await mount('/p?code=PAIR-TEST-123');
+    await expectContent('Private PhoneLink workspace');
+  });
+
   it('opens RyanAI Music for an authenticated user with the workspace enabled', async () => {
     auth.getSession.mockResolvedValue({ data: { session }, error: null });
     await mount('/music');
