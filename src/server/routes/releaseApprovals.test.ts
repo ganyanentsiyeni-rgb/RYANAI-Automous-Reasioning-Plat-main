@@ -51,8 +51,8 @@ describe('release approval API safety contract', () => {
 
     expect(routeSource).toContain("pattern: '" + shaPattern + "'");
     expect(routeSource).toContain("pattern: '" + approvalIdPattern + "'");
-    expect(routeSource.match(/rateLimit: \\{ max: 5, timeWindow: '15 minutes' \\}/g)).toHaveLength(2);
-    expect(routeSource.match(/schema: \\{/g)).toHaveLength(2);
+    expect(routeSource.split("rateLimit: { max: 5, timeWindow: '15 minutes' }")).toHaveLength(3);
+    expect(routeSource.split('schema: {')).toHaveLength(3);
 
     const isValidSha = new RegExp(shaPattern);
     expect(isValidSha.test('a'.repeat(40))).toBe(true);
