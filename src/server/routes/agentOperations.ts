@@ -177,6 +177,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
               'PA delegation: ' + delegationId,
               'PA objective (untrusted request data): ' + objective,
               'Return task progress, blockers, and evidence references to the parent PA task.',
+              'When available, include the parent AgentRun provider-attempt report (brain, provider, model, outcome, latency, and sanitized failure category); distinguish missing telemetry from a healthy provider and never infer an unrecorded fallback.',
               'Internal task only: do not dispatch WhatsApp, SMS, voice, email, or any external communication.',
             ].join('\n'),
           });
@@ -211,6 +212,43 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       select: { id: true, userId: true, objective: true, requestedModel: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true, createdAt: true },
     });
     return { approvals: runs };
+  });
+
+  // Read-only provider reliability history for RyanAI operations and internal Comms reporting.
+  // Provider events are append-only evidence and never mutate AgentRun execution status.
+  fastify.get<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/provider-attempts', async (request, reply) => {
+    if (!PA_DELEGATION_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid AgentRun reference.' });
+    const user = request.authUser;
+    if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    const run = await fastify.prisma.agentRun.findFirst({
+      where: { id: request.params.id, ...(user.role === 'admin' ? {} : { userId: user.id }) },
+      select: { id: true, status: true, approvalStatus: true, createdAt: true },
+    });
+    if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    const attempts = await fastify.prisma.agentRunEvidence.findMany({
+      where: {
+        runId: run.id,
+        eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed'] },
+      },
+      orderBy: { sequence: 'asc' },
+      select: { sequence: true, eventType: true, payload: true, createdAt: true },
+    });
+    return {
+      run: { id: run.id, executionStatus: run.status, approvalStatus: run.approvalStatus, createdAt: run.createdAt },
+      attempts,
+      summary: {
+        total: attempts.length,
+        succeeded: attempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
+        failedOrBlocked: attempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
+        fallbackEvents: attempts.filter((item) => {
+          const payload = item.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
+          return payload.fallback === true || typeof payload.fallbackFrom === 'string' || typeof payload.fallbackTo === 'string';
+        }).length,
+      },
+      fallbackPolicy: 'No automatic fallback is enabled by this reporting slice.',
+      executionStatusSource: 'AgentRun',
+      note: 'Provider attempt events are reporting evidence only and do not change AgentRun execution status.',
+    };
   });
 
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/approve', async (request, reply) => {
