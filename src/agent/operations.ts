@@ -44,15 +44,20 @@ function providerIdentityForAttempt(brain: BrainId, endpoint: string, adapter: s
   if (overrideProvider) return overrideProvider;
   if (adapter === 'ollama') return 'ollama';
   let hostname = '';
-  try { hostname = new URL(endpoint).hostname.toLowerCase(); } catch { return brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'openai'; }
-  if (hostname.includes('nvidia')) return 'nvidia';
-  if (hostname.includes('together')) return 'qwen';
-  if (hostname.includes('openrouter')) return 'openrouter';
-  if (hostname.includes('x.ai')) return 'xai';
-  if (hostname.includes('deepseek')) return 'deepseek';
-  if (hostname.includes('anthropic')) return 'anthropic';
-  if (hostname.includes('openai')) return 'openai';
-  return brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'openai-compatible';
+  try { hostname = new URL(endpoint).hostname.toLowerCase(); }
+  catch { return 'custom'; }
+
+  const isHostOrSubdomain = (domain: string) => hostname === domain || hostname.endsWith('.' + domain);
+  if (isHostOrSubdomain('integrate.api.nvidia.com')) return 'nvidia';
+  if (isHostOrSubdomain('api.together.xyz') || isHostOrSubdomain('together.xyz') || isHostOrSubdomain('together.ai')) {
+    return brain === 'secondary' ? 'qwen' : 'together';
+  }
+  if (isHostOrSubdomain('openrouter.ai')) return 'openrouter';
+  if (isHostOrSubdomain('api.x.ai') || isHostOrSubdomain('x.ai')) return 'xai';
+  if (isHostOrSubdomain('api.deepseek.com') || isHostOrSubdomain('deepseek.com')) return 'deepseek';
+  if (isHostOrSubdomain('api.anthropic.com') || isHostOrSubdomain('anthropic.com')) return 'anthropic';
+  if (isHostOrSubdomain('api.openai.com') || isHostOrSubdomain('openai.com')) return 'openai';
+  return 'custom';
 }
 
 async function updateRunHandoffs(
