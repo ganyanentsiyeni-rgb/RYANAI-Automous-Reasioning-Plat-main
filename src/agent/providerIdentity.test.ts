@@ -16,6 +16,7 @@ describe('providerIdentityForAttempt', () => {
     expect(providerIdentityForAttempt('logic', 'http://127.0.0.1:11434/v1', 'ollama')).toBe('ollama');
     expect(providerIdentityForAttempt('logic', 'https://gigachat.devices.sberbank.ru/api/v1', 'openai-compatible')).toBe('gigachat');
     expect(providerIdentityForAttempt('logic', 'https://api.openai.com/v1', 'openai-compatible')).toBe('openai');
+    expect(providerIdentityForAttempt('logic', 'https://api.giga.chat/v1', 'gigachat-oauth')).toBe('gigachat');
   });
 
   it('matches provider domains and true subdomains without accepting lookalike hostnames', () => {
