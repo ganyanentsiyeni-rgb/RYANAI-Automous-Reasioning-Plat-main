@@ -13,7 +13,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
   waitForAutonomousTask: vi.fn(),
   twilioSend: vi.fn(),
   prismaMock: {
-    agentRun: { findFirst: vi.fn().mockResolvedValue(null) },
+    agentRun: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
@@ -23,6 +23,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
       findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
+    agentRunEvidence: { findMany: vi.fn().mockResolvedValue([]) },
     communicationMessage: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
@@ -50,9 +51,6 @@ vi.mock('./twilioSmsProvider.js', () => ({
       return { id: payload.MessageSid, type: 'message.received', data: payload };
     }
     send(...args: unknown[]) { return twilioSend(...args); }
-    async send() {
-      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
-    }
     normalizeDeliveryState() { return 'accepted'; }
     normalizeProviderStatus() { return 'queued'; }
     async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
@@ -190,7 +188,7 @@ describe('httpSMS heartbeat webhook handling', () => {
       },
     });
 
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toMatchObject({
       received: true,
       eventType: 'phone.heartbeat.online',
@@ -328,6 +326,7 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'sms-finalization-uncertain',
+      messageId: 'sms-finalization-uncertain',
       status: 'replying',
       metadata: null,
       agentRunId: 'sms-run-existing',
@@ -335,21 +334,30 @@ describe('Twilio inbound SMS retry handling', () => {
       conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
     });
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
-    // No durable outbound dispatch was persisted before the interrupted finalization.
-    // Recovery must acknowledge without resuming the run or attempting another send.
-    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
+    // The outbound dispatch is already durable when final reply-history persistence fails.
+    // Recovery must reconcile that dispatch and never send the same reply again.
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
+      id: 'dispatch-inbound-reply',
+      state: 'accepted',
+      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
+      communicationMessageId: 'outbound-reply-message',
+      updatedAt: new Date(),
+    });
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(retry.statusCode).toBe(200);
+    expect(retry.statusCode, retry.body).toBe(200);
     expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sms-finalization-uncertain' },
-      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required' }),
+      data: expect.objectContaining({ status: 'reply_dispatch_awaiting_evidence' }),
     }));
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
     }));
+    expect(twilioSend).toHaveBeenCalledTimes(1);
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledTimes(1);
+    expect(prismaMock.outboundCommsDispatch.create).toHaveBeenCalledTimes(1);
   });
 
   it('recovers a replying SMS from its existing delivered receipt without creating or sending another SMS', async () => {
@@ -639,6 +647,51 @@ describe('Comms conversation ownership', () => {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         }),
       }),
+    }));
+    expect(prismaMock.communicationConversation.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('reports owner-scoped provider attempts and degraded reasoning without mutating AgentRun status', async () => {
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true };
+    });
+    app.decorate('prisma', prismaMock as never);
+    const runId = '22222222-2222-4222-8222-222222222222';
+    const createdAt = new Date('2026-12-04T12:00:00.000Z');
+    prismaMock.communicationConversation.findFirst.mockResolvedValueOnce({
+      id: 'conversation-1',
+      messages: [{ agentRunId: runId }, { agentRunId: runId }, { agentRunId: null }],
+    } as never);
+    prismaMock.agentRun.findMany.mockResolvedValueOnce([{
+      id: runId, status: 'completed', approvalStatus: 'approved', createdAt,
+    }] as never);
+    prismaMock.agentRunEvidence.findMany.mockResolvedValueOnce([
+      { runId, sequence: 1, eventType: 'provider.attempt.failed', payload: { brain: 'secondary', provider: 'qwen', outcome: 'failure', fallback: false }, createdAt },
+      { runId, sequence: 2, eventType: 'provider.attempt.completed', payload: { brain: 'logic', provider: 'openai', outcome: 'success', latencyMs: 420, fallback: false }, createdAt },
+      { runId, sequence: 3, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic', failedBrains: ['primary', 'secondary'], availableBrains: ['logic'], verified: false }, createdAt },
+      { runId, sequence: 4, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed', failedBrains: [], availableBrains: ['primary', 'secondary', 'logic'], verified: false }, createdAt },
+    ] as never);
+    await app.register(commsPlugin);
+
+    const response = await app.inject({ method: 'GET', url: '/api/comms/conversations/conversation-1/provider-report' });
+    const body = response.json();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.runs[0]).toMatchObject({
+      run: { id: runId, executionStatus: 'completed', approvalStatus: 'approved' },
+      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 },
+      fallbackEvents: [{ eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } }],
+    });
+    expect(body.summary).toMatchObject({ runs: 1, providerAttempts: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 });
+    expect(prismaMock.communicationConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    }));
+    expect(prismaMock.agentRun.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: { in: [runId] }, userId: '11111111-1111-4111-8111-111111111111' },
     }));
     expect(prismaMock.communicationConversation.updateMany).not.toHaveBeenCalled();
     expect(prismaMock.communicationMessage.updateMany).not.toHaveBeenCalled();

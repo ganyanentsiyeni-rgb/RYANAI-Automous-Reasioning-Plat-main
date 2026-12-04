@@ -13,12 +13,14 @@ export type ProviderId =
   | 'nvidia'
   | 'qwen'
   | 'xai'
-  | 'ollama';
+  | 'ollama'
+  | 'gigachat';
 
 export type ProviderAdapter =
   | 'openai-compatible'
   | 'anthropic-messages'
-  | 'ollama';
+  | 'ollama'
+  | 'gigachat-oauth';
 
 export type ProviderConfigurationStatus = 'configured' | 'unconfigured';
 
@@ -130,6 +132,15 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     modelFallbackEnv: 'OLLAMA_MODEL',
     defaultModels: [],
     allowLoopbackHttp: true,
+  },
+  gigachat: {
+    adapter: 'gigachat-oauth',
+    endpointEnv: 'GIGACHAT_API_ENDPOINT',
+    defaultEndpoint: 'https://api.giga.chat/v1',
+    credentialEnv: 'GIGACHAT_AUTH_KEY',
+    modelEnv: 'GIGACHAT_MODEL_ALLOWLIST',
+    modelFallbackEnv: 'GIGACHAT_MODEL',
+    defaultModels: ['GigaChat'],
   },
 };
 

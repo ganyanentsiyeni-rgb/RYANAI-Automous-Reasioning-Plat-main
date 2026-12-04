@@ -32,7 +32,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         required: ['providerId', 'model', 'prompt'],
         additionalProperties: false,
         properties: {
-          providerId: { type: 'string', enum: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama'] },
+          providerId: { type: 'string', enum: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] },
           model: { type: 'string', minLength: 1, maxLength: 200 },
           prompt: { type: 'string', minLength: 1, maxLength: 20000 },
           responseFormat: { type: 'string', enum: ['text', 'json_object'] },

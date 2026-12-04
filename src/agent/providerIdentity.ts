@@ -4,6 +4,10 @@ export function providerIdentityForAttempt(_brain: BrainId, endpoint: string, ad
   if (overrideProvider) return overrideProvider.trim().toLowerCase();
   if (adapter === 'ollama') return 'ollama';
   let hostname: string;
+export function providerIdentityForAttempt(brain: BrainId, endpoint: string, adapter: string, overrideProvider?: string): string {
+  if (overrideProvider) return overrideProvider;
+  if (adapter === 'ollama') return 'ollama';
+  let hostname = '';
   try { hostname = new URL(endpoint).hostname.toLowerCase(); }
   catch { return 'custom'; }
 
@@ -17,5 +21,13 @@ export function providerIdentityForAttempt(_brain: BrainId, endpoint: string, ad
   if (isHostOrSubdomain('deepseek.com')) return 'deepseek';
   if (isHostOrSubdomain('anthropic.com')) return 'anthropic';
   if (isHostOrSubdomain('openai.com')) return 'openai';
+  if (isHostOrSubdomain('api.together.xyz') || isHostOrSubdomain('together.xyz') || isHostOrSubdomain('together.ai')) {
+    return brain === 'secondary' ? 'qwen' : 'together';
+  }
+  if (isHostOrSubdomain('openrouter.ai')) return 'openrouter';
+  if (isHostOrSubdomain('api.x.ai') || isHostOrSubdomain('x.ai')) return 'xai';
+  if (isHostOrSubdomain('api.deepseek.com') || isHostOrSubdomain('deepseek.com')) return 'deepseek';
+  if (isHostOrSubdomain('api.anthropic.com') || isHostOrSubdomain('anthropic.com')) return 'anthropic';
+  if (isHostOrSubdomain('api.openai.com') || isHostOrSubdomain('openai.com')) return 'openai';
   return 'custom';
 }

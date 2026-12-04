@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { resolveProviderRuntime, type ProviderId } from './providerRegistry.js';
 
 export interface ProviderInvocationRequest {
@@ -19,6 +20,29 @@ function safeProviderError(status: number): string {
   return 'Provider rejected the request.';
 }
 
+async function resolveGigaChatAccessToken(authKey: string, signal: AbortSignal): Promise<string> {
+  const response = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
+    method: 'POST',
+    headers: {
+      authorization: 'Basic ' + authKey,
+      'content-type': 'application/x-www-form-urlencoded',
+      accept: 'application/json',
+      'RqUID': randomUUID(),
+    },
+    body: new URLSearchParams({ scope: process.env.GIGACHAT_SCOPE?.trim() || 'GIGACHAT_API_PERS' }),
+    signal,
+  });
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error('GigaChat authorization was rejected.');
+    throw new Error('GigaChat access token could not be obtained.');
+  }
+  const payload = await response.json() as { access_token?: unknown };
+  if (typeof payload.access_token !== 'string' || !payload.access_token.trim()) {
+    throw new Error('GigaChat returned an invalid access token response.');
+  }
+  return payload.access_token;
+}
+
 /**
  * Shared API-owned provider adapter used by authenticated API routes and
  * approved AgentRun workers after their respective Gen-X authorization.
@@ -33,7 +57,17 @@ export async function invokeConfiguredProvider(
   let url: URL;
   let payload: Record<string, unknown>;
 
-  if (runtime.adapter === 'anthropic-messages') {
+  if (runtime.adapter === 'gigachat-oauth') {
+    if (!runtime.credential) throw new Error('GigaChat is unconfigured; no provider request was made.');
+    const accessToken = await resolveGigaChatAccessToken(runtime.credential, signal);
+    headers.authorization = 'Bearer ' + accessToken;
+    url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
+    payload = {
+      model: runtime.model,
+      messages: [{ role: 'user', content: body.prompt }],
+      ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
+    };
+  } else if (runtime.adapter === 'anthropic-messages') {
     if (body.responseFormat === 'json_object') {
       throw new Error('Structured JSON response mode is not supported by the native Anthropic adapter yet.');
     }

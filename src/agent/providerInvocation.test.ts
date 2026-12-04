@@ -63,4 +63,39 @@ describe('API-owned provider invocation adapter', () => {
       providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'hello',
     }, AbortSignal.timeout(5_000))).rejects.toThrow(/provider tool calls are not executed/);
   });
+  it('exchanges the GigaChat authorization key for a scoped OAuth token before inference', async () => {
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'server-only-gigachat-auth-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat-2-Max');
+    vi.stubEnv('GIGACHAT_SCOPE', 'GIGACHAT_API_PERS');
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      calls.push({ url: target, init: init ?? {} });
+      if (target === 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth') {
+        return new Response(JSON.stringify({ access_token: 'short-lived-gigachat-access-token', expires_at: Date.now() + 1_800_000 }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'GigaChat response' } }],
+        usage: { prompt_tokens: 9, completion_tokens: 4 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+
+    const result = await invokeConfiguredProvider({
+      providerId: 'gigachat', model: 'GigaChat-2-Max', prompt: 'safe test prompt',
+    }, AbortSignal.timeout(5_000));
+
+    expect(result).toEqual({ response: 'GigaChat response', usage: { inputTokens: 9, outputTokens: 4 } });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].url).toBe('https://ngw.devices.sberbank.ru:9443/api/v2/oauth');
+    expect((calls[0].init.headers as Record<string, string>).authorization).toBe('Basic server-only-gigachat-auth-key');
+    expect((calls[0].init.headers as Record<string, string>).RqUID).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(String(calls[0].init.body)).toContain('scope=GIGACHAT_API_PERS');
+    expect(calls[1].url).toBe('https://api.giga.chat/v1/chat/completions');
+    expect((calls[1].init.headers as Record<string, string>).authorization).toBe('Bearer short-lived-gigachat-access-token');
+    expect(JSON.stringify(result)).not.toContain('gigachat');
+    expect((calls[1].init.headers as Record<string, string>).authorization).not.toContain('server-only-gigachat-auth-key');
+  });
+
 });

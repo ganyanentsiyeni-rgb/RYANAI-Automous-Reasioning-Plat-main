@@ -40,6 +40,27 @@ export interface CommsConversation {
   updatedAt: string;
   messages: CommsMessage[];
 }
+export interface CommsProviderReportEvent {
+  runId: string;
+  sequence: number;
+  eventType: string;
+  payload: Record<string, unknown> | null;
+  createdAt: string;
+}
+export interface CommsProviderReportRun {
+  run: { id: string; executionStatus: string; approvalStatus: string; createdAt: string };
+  attempts: CommsProviderReportEvent[];
+  degradedEvents: CommsProviderReportEvent[];
+  fallbackEvents: CommsProviderReportEvent[];
+  summary: { total: number; succeeded: number; failedOrBlocked: number; degradedRuns: number; fallbackEvents: number };
+}
+export interface CommsProviderReport {
+  conversationId: string;
+  runs: CommsProviderReportRun[];
+  summary: { runs: number; providerAttempts: number; succeeded: number; failedOrBlocked: number; degradedRuns: number; fallbackEvents: number };
+  executionStatusSource?: string;
+  note: string;
+}
 export interface CommsStatus {
   status: 'configuration_snapshot';
   enabled: boolean;
@@ -69,6 +90,15 @@ export async function getCommsConversations(userId: string, limit = 50): Promise
   const response = await authenticatedFetch(`/api/comms/conversations?limit=${safeLimit}`, undefined, userId);
   const body = await readJson<{ conversations: CommsConversation[] }>(response);
   return Array.isArray(body.conversations) ? body.conversations : [];
+}
+
+export async function getCommsProviderReport(userId: string, conversationId: string): Promise<CommsProviderReport> {
+  const response = await authenticatedFetch(
+    `/api/comms/conversations/${encodeURIComponent(conversationId)}/provider-report`,
+    undefined,
+    userId,
+  );
+  return readJson<CommsProviderReport>(response);
 }
 
 export interface InAppCommsReply {

@@ -32,6 +32,7 @@ import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
 import { assertObjectiveIntegrity } from './securityControlPlane.js';
 import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
@@ -41,6 +42,7 @@ const brains = {
 const localRuntime = (endpoint: string) => /localhost|127\.0\.0\.1/.test(endpoint) || endpoint === process.env.LM_STUDIO_URL || endpoint === process.env.OLLAMA_URL || endpoint === process.env.OLLAMA_BASE_URL;
 const asText = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? '') ?? '';
 const buildApprovalPlanHash = (objective: string) => createHash('sha256').update(objective, 'utf8').digest('hex');
+
 async function updateRunHandoffs(
   run: Pick<ClaimedAgentRun, 'id' | 'worker_id' | 'attempts'>,
   brain: BrainId,

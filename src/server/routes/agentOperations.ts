@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
-import { probeConfiguredProviders } from '../../agent/providerHealth.js';
+import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -90,29 +90,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         objective: request.body.objective.trim(),
         capabilities: request.body.capabilities,
       });
-      const functionalCapabilities = new Set<PADelegationCapability>([
-        'repository.inspect', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute',
-      ]);
-      const functionallyAuthorized = request.body.capabilities.every((capability) => functionalCapabilities.has(capability)) &&
-        decisions.every((decision) => decision.decision === 'ALLOW');
-      if (functionallyAuthorized) {
-        const approved = await approvePADelegation(
-          user.id,
-          created.delegation.id,
-          'genx-pa-functional-approval',
-          decisions.map(({ capability, decision, ruleId }) => ({ capability, decision, ruleId })),
-        );
-        if (!approved) return reply.code(409).send({ error: 'Gen-X could not record the functional PA approval.' });
-        return reply.code(202).send({
-          success: true,
-          delegationId: created.delegation.id,
-          taskId: created.run.id,
-          status: 'approved',
-          functionalApproval: { authority: 'Gen-X', decision: 'ALLOW' },
-          policy: decisions,
-          createdAt: created.delegation.createdAt,
-        });
-      }
+      // Gen-X policy ALLOW is necessary but never substitutes for explicit human approval.
+      // Delegation creation is proposal-only; the authenticated approve route is the sole
+      // transition that may approve and enqueue the AgentRun.
       return reply.code(201).send({
         success: true,
         delegationId: created.delegation.id,
@@ -222,23 +202,20 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
-      const providers = await probeConfiguredProviders();
+      const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
+      const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
       return {
         providers,
-        deferredProviders: [{
-          providerId: 'gigachat',
-          status: 'EVALUATION_ONLY',
-          reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
-        }],
+        deferredProviders,
         summary: {
-          total: providers.length,
+          total: providers.length + 1,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
-          deferred: 1,
+          deferred: deferredProviders.length,
         },
         fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
-        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. Deferred providers are not active and are excluded from runtime probes.',
+        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. The five-provider agreement is probed independently; an unconfigured provider remains explicitly UNCONFIGURED.',
       };
     } catch {
       return reply.code(503).send({ error: 'Provider health probe could not complete. Check provider configuration and API logs.' });

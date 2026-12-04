@@ -15,6 +15,7 @@ const comms = vi.hoisted(() => ({
   uploadCommsAttachment: vi.fn(),
   getCommsAttachmentStatuses: vi.fn(),
   getCommsAttachmentDownloadUrl: vi.fn(),
+  getCommsProviderReport: vi.fn(),
 }));
 
 vi.mock('@/lib/commsApi', () => ({
@@ -28,6 +29,7 @@ vi.mock('@/lib/commsApi', () => ({
   uploadCommsAttachment: comms.uploadCommsAttachment,
   getCommsAttachmentStatuses: comms.getCommsAttachmentStatuses,
   getCommsAttachmentDownloadUrl: comms.getCommsAttachmentDownloadUrl,
+  getCommsProviderReport: comms.getCommsProviderReport,
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -77,6 +79,11 @@ beforeEach(() => {
     note: 'Configuration only.',
   });
   comms.getCommsConversations.mockResolvedValue(conversations);
+  comms.getCommsProviderReport.mockResolvedValue({
+    conversationId: 'conversation-email', runs: [],
+    summary: { runs: 0, providerAttempts: 0, succeeded: 0, failedOrBlocked: 0, degradedRuns: 0, fallbackEvents: 0 },
+    note: 'No AgentRun is linked to this conversation yet.',
+  });
   comms.prepareCommsAttachments.mockResolvedValue({ success: true, messageId: 'message-1', replayed: false, attachments: [] });
   comms.uploadCommsAttachment.mockResolvedValue(undefined);
   comms.getCommsAttachmentStatuses.mockResolvedValue([]);
@@ -283,6 +290,42 @@ describe('RyanAI Comms inbox controls', () => {
       message: 'Approved delivery update.',
       approvalId: 'approval-1',
     }), 'synthetic-user-a');
+  });
+
+  it('shows persisted provider attempts and degraded reasoning in the Comms context panel', async () => {
+    comms.getCommsProviderReport.mockImplementation(async (_userId: string, conversationId: string) => ({
+      conversationId,
+      runs: [{
+        run: { id: 'run-provider-report', executionStatus: 'completed', approvalStatus: 'approved', createdAt: '2026-12-04T12:00:00.000Z' },
+        attempts: [{
+          runId: 'run-provider-report', sequence: 1, eventType: 'provider.attempt.completed',
+          payload: { provider: 'nvidia', brain: 'primary', outcome: 'success', latencyMs: 315 },
+          createdAt: '2026-12-04T12:00:01.000Z',
+        }],
+        degradedEvents: [{
+          runId: 'run-provider-report', sequence: 2, eventType: 'reasoning.degraded',
+          payload: { fallbackStrategy: 'partial_specialist_synthesis' },
+          createdAt: '2026-12-04T12:00:02.000Z',
+        }],
+        fallbackEvents: [],
+        summary: { total: 1, succeeded: 1, failedOrBlocked: 0, degradedRuns: 1, fallbackEvents: 0 },
+      }],
+      summary: { runs: 1, providerAttempts: 1, succeeded: 1, failedOrBlocked: 0, degradedRuns: 1, fallbackEvents: 0 },
+      note: 'Provider attempts are persisted evidence.',
+    }));
+    await render();
+    const whatsapp = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('+27110000001'));
+    await act(async () => whatsapp?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('partial_specialist_synthesis')));
+
+    expect(comms.getCommsProviderReport).toHaveBeenCalledWith('synthetic-user-a', 'conversation-whatsapp');
+    expect(container.textContent).toContain('RyanAI provider report');
+    expect(container.textContent).toContain('nvidia');
+    expect(container.textContent).toContain('315 ms');
+    expect(container.textContent).toContain('AgentRun · completed · approval approved');
+    const refreshReport = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Refresh'));
+    await act(async () => refreshReport?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(comms.getCommsProviderReport).toHaveBeenCalledTimes(2)));
   });
 
   it('runs owner-scoped conversation intelligence without dispatching a message', async () => {
