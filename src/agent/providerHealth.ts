@@ -166,7 +166,7 @@ export async function probeConfiguredProviders(
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle);
     }
-  }));;
+  }));
 
   return results;
 }
