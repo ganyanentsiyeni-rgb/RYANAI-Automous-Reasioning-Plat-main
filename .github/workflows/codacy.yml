@@ -52,9 +52,7 @@ jobs:
             const openPRs = await github.paginate(github.rest.pulls.list, {
               owner, repo, state: 'open', per_page: 100
             });
-            const openHeads = new Set(openPRs.map(pr =>
-              `${pr.head.repo?.full_name ?? ''}:${pr.head.ref}`
-            ));
+            const openPRNumbers = new Set(openPRs.map(pr => pr.number));
             const runs = [];
             for (const status of ['queued', 'in_progress']) {
               runs.push(...await github.paginate(github.rest.actions.listWorkflowRuns, {
@@ -62,17 +60,30 @@ jobs:
               }));
             }
             let cancelled = 0;
+            let skippedWithoutPRIdentity = 0;
             for (const run of runs) {
               if (run.id === context.runId || run.event !== 'pull_request') continue;
-              const head = `${run.head_repository?.full_name ?? ''}:${run.head_branch}`;
-              if (openHeads.has(head)) continue;
+
+              // GitHub exposes the associated PR numbers on workflow-run metadata.
+              // Fail closed when that association is absent; never infer identity
+              // from a reusable branch name or source-repository string.
+              const associatedPRNumbers = (run.pull_requests ?? [])
+                .map(pr => pr.number)
+                .filter(Number.isInteger);
+              if (associatedPRNumbers.length === 0) {
+                skippedWithoutPRIdentity++;
+                core.warning(`Skipped Codacy run ${run.id}: GitHub supplied no associated PR number`);
+                continue;
+              }
+              if (associatedPRNumbers.some(number => openPRNumbers.has(number))) continue;
+
               await github.rest.actions.cancelWorkflowRun({
                 owner, repo, run_id: run.id
               });
               cancelled++;
-              core.info(`Cancelled stale Codacy PR run ${run.id} (${head})`);
+              core.info(`Cancelled stale Codacy PR run ${run.id} (PR #${associatedPRNumbers.join(', #')})`);
             }
-            core.info(`Cancelled ${cancelled} stale Codacy PR run(s)`);
+            core.info(`Cancelled ${cancelled} stale Codacy PR run(s); skipped ${skippedWithoutPRIdentity} run(s) without PR identity`);
 
   codacy-security-scan:
     if: github.event.action != 'closed'
