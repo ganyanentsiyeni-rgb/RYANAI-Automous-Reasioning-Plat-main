@@ -80,6 +80,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
   const [assistBusy, setAssistBusy] = useState(false);
   const [assistOutput, setAssistOutput] = useState('');
   const [providerReportState, setProviderReportState] = useState<{ key: string; data: CommsProviderReport | null; error: string }>({ key: '', data: null, error: '' });
+  const [providerReportRefreshToken, setProviderReportRefreshToken] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conversationSearch, setConversationSearch] = useState('');
@@ -195,7 +196,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
   );
   const activeConversationId = active?.id ?? '';
   const activeConversationUpdatedAt = active?.updatedAt ?? '';
-  const providerReportKey = activeConversationId ? `${userId}:${activeConversationId}:${activeConversationUpdatedAt}` : '';
+  const providerReportKey = activeConversationId ? `${userId}:${activeConversationId}:${activeConversationUpdatedAt}:${providerReportRefreshToken}` : '';
   const providerReport = providerReportState.key === providerReportKey ? providerReportState.data : null;
   const providerReportError = providerReportState.key === providerReportKey ? providerReportState.error : '';
   const providerReportLoading = Boolean(activeConversationId && providerReportState.key !== providerReportKey);
@@ -203,7 +204,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
   useEffect(() => {
     if (!activeConversationId) return;
     let cancelled = false;
-    const key = `${userId}:${activeConversationId}:${activeConversationUpdatedAt}`;
+    const key = `${userId}:${activeConversationId}:${activeConversationUpdatedAt}:${providerReportRefreshToken}`;
     void getCommsProviderReport(userId, activeConversationId).then((data) => {
       if (!cancelled) setProviderReportState({ key, data, error: '' });
     }).catch((error: unknown) => {
@@ -214,7 +215,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       });
     });
     return () => { cancelled = true; };
-  }, [activeConversationId, activeConversationUpdatedAt, userId]);
+  }, [activeConversationId, activeConversationUpdatedAt, providerReportRefreshToken, userId]);
 
   const visibleConversations = useMemo(() => {
     const query = conversationSearch.trim().toLowerCase();
@@ -724,7 +725,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
           <section aria-label="RyanAI provider execution report" className="space-y-3 rounded-lg border border-white/10 bg-slate-950/40 p-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-slate-200">RyanAI provider report</h3>
-              <span className="text-[10px] text-slate-500">Internal · read only</span>
+              <button type="button" onClick={() => setProviderReportRefreshToken((value) => value + 1)} disabled={!active || providerReportLoading} className="inline-flex items-center gap-1 text-[10px] text-cyan-200 disabled:opacity-40"><RefreshCw className="h-3 w-3" />Refresh</button>
             </div>
             {providerReportLoading && <p role="status" className="text-[11px] text-slate-400">Loading persisted provider evidence…</p>}
             {!providerReportLoading && providerReportError && <p role="alert" className="text-[11px] text-rose-200">Provider report unavailable: {providerReportError}</p>}
