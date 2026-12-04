@@ -157,7 +157,8 @@ describe('Twilio delivery status route registration', () => {
 describe('httpSMS heartbeat webhook handling', () => {
   it('accepts an authenticated heartbeat CloudEvent without a data payload', async () => {
     const signingKey = 'test-http-sms-heartbeat-signing-key';
-    vi.stubEnv('HTTPSMS_API_KEY', 'test-http-sms-api-key');
+    // Heartbeat ingress must not depend on outbound API credentials.
+    vi.stubEnv('HTTPSMS_API_KEY', '');
     vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', signingKey);
 
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -171,6 +172,8 @@ describe('httpSMS heartbeat webhook handling', () => {
     installAuthentication(app);
     app.decorate('prisma', prismaMock as never);
     await app.register(commsPlugin);
+    expect(process.env.HTTPSMS_API_KEY).toBe('');
+    expect(process.env.HTTPSMS_WEBHOOK_SIGNING_KEY).toBe(signingKey);
 
     const response = await app.inject({
       method: 'POST',
@@ -332,12 +335,18 @@ describe('Twilio inbound SMS retry handling', () => {
       conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
     });
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    // No durable outbound dispatch was persisted before the interrupted finalization.
+    // Recovery must acknowledge without resuming the run or attempting another send.
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(retry.statusCode).toBe(503);
-    expect(retry.json()).toMatchObject({ retryable: true });
-    expect(retry.body).toContain('already being finalized');
+    expect(retry.statusCode).toBe(200);
+    expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sms-finalization-uncertain' },
+      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required' }),
+    }));
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
     }));
