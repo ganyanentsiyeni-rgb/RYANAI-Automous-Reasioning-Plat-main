@@ -118,10 +118,24 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     // Keep the QR payload below the fixed version-5 byte capacity. Long deployment domains can push the full hash route beyond 106 bytes. The short alias resolves to the same authenticated claim screen.
     return `${window.location.origin}/#/p?code=${encodeURIComponent(pairingCode)}`;
   }, [pairingCode]);
-  const qrMatrix = useMemo(() => {
-    if (!pairingUrl) return [];
-    try { return createPhoneLinkQr(pairingUrl); } catch { return []; }
+  const qrResult = useMemo(() => {
+    if (!pairingUrl) return { matrix: [] as boolean[][], error: '' };
+    try {
+      const matrix = createPhoneLinkQr(pairingUrl);
+      if (!Array.isArray(matrix) || matrix.length !== 37 ||
+        matrix.some(row => !Array.isArray(row) || row.length !== 37 ||
+          row.some(module => typeof module !== 'boolean'))) {
+        throw new Error('The QR encoder returned an invalid matrix.');
+      }
+      return { matrix, error: '' };
+    } catch (cause) {
+      return {
+        matrix: [] as boolean[][],
+        error: cause instanceof Error ? cause.message : 'QR generation failed unexpectedly.',
+      };
+    }
   }, [pairingUrl]);
+  const { matrix: qrMatrix, error: qrError } = qrResult;
 
   async function createPairing() {
     if (busy) return;
@@ -204,7 +218,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       <article className="rounded-2xl border border-cyan-300/20 bg-slate-900/70 p-5 sm:p-6">
         <div className="flex items-center gap-3"><QrCode className="h-6 w-6 text-cyan-300"/><div><h2 className="font-semibold">Pair a new device</h2><p className="text-xs text-slate-400">QR link · single-use code · five-minute expiry</p></div></div>
         {!pairingCode ? <button onClick={() => void createPairing()} disabled={busy} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{busy ? 'Preparing…' : 'Generate pairing QR'}</button> : <div className="mt-5 grid gap-4 sm:grid-cols-[190px_1fr]">
-          <div className="rounded-xl bg-white p-3 text-slate-950"><svg role="img" aria-label="PhoneLink pairing QR code" viewBox="-4 -4 45 45" className="w-full" shapeRendering="crispEdges"><rect x="-4" y="-4" width="45" height="45" fill="white"/>{qrMatrix.map((row,y)=>row.map((dark,x)=>dark?<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#07111f"/>:null))}</svg><p className="mt-2 text-center text-[10px] text-slate-500">Scan with RyanAI PhoneLink</p></div>
+          {qrError ? <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4 text-sm text-amber-100"><p className="font-semibold">QR code unavailable</p><p className="mt-1 text-xs">{qrError}</p><p className="mt-2 text-xs">The pairing code was created, but this QR cannot be scanned. Use the copyable pairing link instead.</p></div> : <div className="rounded-xl bg-white p-3 text-slate-950"><svg role="img" aria-label="PhoneLink pairing QR code" viewBox="-4 -4 45 45" className="w-full" shapeRendering="crispEdges"><rect x="-4" y="-4" width="45" height="45" fill="white"/>{qrMatrix.map((row,y)=>row.map((dark,x)=>dark?<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#07111f"/>:null))}</svg><p className="mt-2 text-center text-[10px] text-slate-500">Scan with RyanAI PhoneLink</p></div>}
           <div className="space-y-3"><p className="text-xs text-slate-400">Expires {new Date(expiresAt).toLocaleTimeString()}</p><p className="break-all rounded-lg bg-slate-950 p-3 font-mono text-xs">{pairingCode}</p><button onClick={() => void copy(pairingUrl)} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><Copy className="h-4 w-4"/> Copy pairing link</button><button onClick={() => {setPairingCode('');setExpiresAt('');}} className="ml-2 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><X className="h-4 w-4"/> Close</button><p className="text-xs text-amber-200">The phone must sign in to the same RyanAI account. Never share this temporary code publicly.</p></div>
         </div>}
       </article>

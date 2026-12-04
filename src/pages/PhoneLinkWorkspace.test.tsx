@@ -7,7 +7,9 @@ import { DEFAULT_PHONELINK_SETTINGS } from '@/lib/settingsPreferences';
 import PhoneLinkWorkspace from './PhoneLinkWorkspace';
 
 vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: vi.fn() }));
-vi.mock('@/lib/phoneLinkQr', () => ({ createPhoneLinkQr: () => [] }));
+const qrFactory = vi.hoisted(() => vi.fn(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0))));
+
+vi.mock('@/lib/phoneLinkQr', () => ({ createPhoneLinkQr: qrFactory }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const apiFetch = vi.mocked(authenticatedFetch);
@@ -29,6 +31,7 @@ async function click(element: Element | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  qrFactory.mockImplementation(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0)));
   window.location.hash = '#/phonelink';
   apiFetch.mockImplementation(async (input, init) => {
     const path = String(input);
@@ -128,6 +131,33 @@ describe('PhoneLink account-scoped requests', () => {
       expect.objectContaining({ method: 'POST', body: expect.stringContaining('"capabilities":["voice.live"]') }),
       'phone-owner-a',
     ));
+  });
+
+  it('shows a recoverable error and keeps the manual link when QR generation fails', async () => {
+    qrFactory.mockImplementationOnce(() => { throw new Error('The PhoneLink pairing URL is too long for the QR payload.'); });
+    await mount('phone-owner-a');
+    await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Generate pairing QR')) ?? null);
+    await vi.waitFor(() => expect(container.textContent).toContain('QR code unavailable'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('too long for the QR payload');
+    expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).toBeNull();
+    expect(container.textContent).toContain('PAIR-TEST-123');
+    expect(container.textContent).toContain('Copy pairing link');
+  });
+
+  it('renders a QR only when the encoder returns a valid 37 by 37 matrix', async () => {
+    await mount('phone-owner-a');
+    await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Generate pairing QR')) ?? null);
+    await vi.waitFor(() => expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).not.toBeNull());
+    expect(container.querySelectorAll('svg[aria-label="PhoneLink pairing QR code"] rect').length).toBeGreaterThan(1);
+  });
+
+  it('rejects malformed QR encoder output instead of rendering a blank code', async () => {
+    qrFactory.mockImplementationOnce(() => [[true, false]]);
+    await mount('phone-owner-a');
+    await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Generate pairing QR')) ?? null);
+    await vi.waitFor(() => expect(container.textContent).toContain('QR code unavailable'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('invalid matrix');
+    expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).toBeNull();
   });
 
   it('scopes pairing-code creation to the same signed-in account', async () => {
