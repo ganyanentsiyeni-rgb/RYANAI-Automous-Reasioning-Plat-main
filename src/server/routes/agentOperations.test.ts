@@ -218,7 +218,8 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'user-1' },
       payload: { objective: 'Run tests directly on the host machine.', capabilities: ['tests.run'] },
     });
-    expect(response.statusCode).toBe(403);
+    expect(response.statusCode).toBe(400);
+    expect(response.json().unsupportedCapabilities).toEqual(['tests.run']);
     expect(paService.createPADelegation).not.toHaveBeenCalled();
   });
 
@@ -226,7 +227,7 @@ describe('agent operations routes', () => {
     paService.getPADelegation.mockResolvedValue({
       id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
       objective: 'Inspect the API and propose a patch.',
-      requestedCapabilities: ['repository.inspect'],
+      requestedCapabilities: ['patch.propose'],
     });
     const response = await app.inject({
       method: 'POST',
@@ -244,7 +245,7 @@ describe('agent operations routes', () => {
     paService.getPADelegation.mockResolvedValue({
       id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
       objective: 'Inspect the API health and prepare a reviewed recommendation.',
-      requestedCapabilities: ['repository.inspect', 'patch.propose'],
+      requestedCapabilities: ['repository.inspect'],
     });
     comms.enqueueCommsAssistRun.mockResolvedValue({ runId: 'comms_assist_1', status: 'queued', replayed: false, notified: true });
     paService.linkPACommsRun.mockResolvedValue({ commsRunId: 'comms_assist_1' });
