@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
 
 describe('registered provider health probes', () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
   it('probes configured providers with the selected allowlisted model and no fallback', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
@@ -68,4 +68,26 @@ describe('registered provider health probes', () => {
     expect(JSON.stringify(results)).not.toContain('private.example');
     expect(JSON.stringify(results)).not.toContain('do-not-leak-this-key');
   });
+  it('returns at the hard deadline when an adapter ignores abort signals', async () => {
+    vi.useFakeTimers();
+    const invoke = vi.fn((_request: { providerId: string; model: string; prompt: string }, _signal: AbortSignal) =>
+      new Promise<{ response: string }>(() => undefined),
+    );
+    const pending = probeConfiguredProviders({
+      OPENAI_API_KEY: 'test-openai-key',
+      OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+    }, invoke);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    const results = await pending;
+    const openai = results.find((item) => item.providerId === 'openai');
+
+    expect(openai).toMatchObject({
+      status: 'DEGRADED',
+      lastError: 'Provider inference timed out.',
+      latencyMs: 20_000,
+    });
+    expect(invoke.mock.calls[0]?.[1].aborted).toBe(true);
+  });
+
 });
