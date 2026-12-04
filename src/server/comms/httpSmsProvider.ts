@@ -42,8 +42,13 @@ export class HttpSmsProvider implements SmsProvider {
     this.webhookSigningKey = options?.webhookSigningKey ?? process.env.HTTPSMS_WEBHOOK_SIGNING_KEY ?? '';
   }
 
+  /** Outbound delivery needs an API key; inbound webhook verification only needs its signing key. */
   isConfigured(): boolean {
     return Boolean(this.apiKey && this.webhookSigningKey);
+  }
+
+  isWebhookConfigured(): boolean {
+    return Boolean(this.webhookSigningKey);
   }
 
   async send(input: HttpSmsSendInput): Promise<HttpSmsSendResult> {
