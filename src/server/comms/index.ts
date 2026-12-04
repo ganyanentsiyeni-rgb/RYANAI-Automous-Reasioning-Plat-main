@@ -562,6 +562,101 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
   });
 
+  fastify.get<{ Params: { id: string } }>('/api/comms/conversations/:id/provider-report', async (request, reply) => {
+    const user = request.authUser;
+    if (!user?.isOwner || !user.id) return reply.code(403).send({ error: 'Owner access is required.' });
+
+    const conversation = await fastify.prisma.communicationConversation.findFirst({
+      where: { id: request.params.id, ownerUserId: user.id },
+      select: {
+        id: true,
+        messages: {
+          where: { agentRunId: { not: null } },
+          select: { agentRunId: true },
+        },
+      },
+    });
+    if (!conversation) return reply.code(404).send({ error: 'Conversation not found.' });
+
+    const runIds = [...new Set(conversation.messages.flatMap((message) =>
+      typeof message.agentRunId === 'string' && message.agentRunId.trim() ? [message.agentRunId] : [],
+    ))];
+    if (runIds.length === 0) {
+      return {
+        conversationId: conversation.id,
+        runs: [],
+        summary: { runs: 0, providerAttempts: 0, succeeded: 0, failedOrBlocked: 0, degradedRuns: 0, fallbackEvents: 0 },
+        note: 'No AgentRun is linked to this conversation yet.',
+      };
+    }
+
+    const runs = await fastify.prisma.agentRun.findMany({
+      where: { id: { in: runIds }, userId: user.id },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, status: true, approvalStatus: true, createdAt: true },
+    });
+    const ownedRunIds = runs.map((run) => run.id);
+    if (ownedRunIds.length === 0) {
+      return {
+        conversationId: conversation.id,
+        runs: [],
+        summary: { runs: 0, providerAttempts: 0, succeeded: 0, failedOrBlocked: 0, degradedRuns: 0, fallbackEvents: 0 },
+        note: 'No owner-authorized AgentRun evidence is available for this conversation.',
+      };
+    }
+
+    const events = await fastify.prisma.agentRunEvidence.findMany({
+      where: {
+        runId: { in: ownedRunIds },
+        eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed', 'reasoning.degraded'] },
+      },
+      orderBy: [{ runId: 'asc' }, { sequence: 'asc' }],
+      select: { runId: true, sequence: true, eventType: true, payload: true, createdAt: true },
+    });
+
+    const reports = runs.map((run) => {
+      const runEvents = events.filter((event) => event.runId === run.id);
+      const attempts = runEvents.filter((event) => event.eventType !== 'reasoning.degraded');
+      const degradedEvents = runEvents.filter((event) => event.eventType === 'reasoning.degraded');
+      const isFallback = (event: typeof runEvents[number]) => {
+        const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
+          ? event.payload as Record<string, unknown> : {};
+        return event.eventType === 'reasoning.degraded'
+          ? payload.fallbackStrategy !== 'verification_failed'
+          : payload.fallback === true || typeof payload.fallbackFrom === 'string' || typeof payload.fallbackTo === 'string';
+      };
+      const fallbackEvents = runEvents.filter(isFallback);
+      return {
+        run: { id: run.id, executionStatus: run.status, approvalStatus: run.approvalStatus, createdAt: run.createdAt },
+        attempts,
+        degradedEvents,
+        fallbackEvents,
+        summary: {
+          total: attempts.length,
+          succeeded: attempts.filter((event) => event.eventType === 'provider.attempt.completed').length,
+          failedOrBlocked: attempts.filter((event) => event.eventType === 'provider.attempt.failed').length,
+          degradedRuns: degradedEvents.length,
+          fallbackEvents: fallbackEvents.length,
+        },
+      };
+    });
+
+    return {
+      conversationId: conversation.id,
+      runs: reports,
+      summary: {
+        runs: reports.length,
+        providerAttempts: reports.reduce((total, report) => total + report.summary.total, 0),
+        succeeded: reports.reduce((total, report) => total + report.summary.succeeded, 0),
+        failedOrBlocked: reports.reduce((total, report) => total + report.summary.failedOrBlocked, 0),
+        degradedRuns: reports.reduce((total, report) => total + report.summary.degradedRuns, 0),
+        fallbackEvents: reports.reduce((total, report) => total + report.summary.fallbackEvents, 0),
+      },
+      executionStatusSource: 'AgentRun',
+      note: 'Provider attempts and reasoning degradation are append-only evidence. AgentRun execution status remains authoritative; provider delivery receipts are separate.',
+    };
+  });
+
   fastify.get('/api/comms/conversations', async (request, reply) => {
     if (!request.authUser?.isOwner) return reply.code(403).send({ error: 'Owner access is required.' });
     const rawLimit = Number((request.query as { limit?: string })?.limit ?? 50);
