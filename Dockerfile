@@ -23,6 +23,7 @@ COPY prisma ./prisma
 COPY stacks ./stacks
 RUN npm run db:generate \
     && npm run build:server \
+    && npx tsc -p tsconfig.migrate.json \
     && npm prune --omit=dev --legacy-peer-deps
 
 # One-shot migration image is isolated from the application's development toolchain.
@@ -47,14 +48,14 @@ RUN apk add --no-cache ca-certificates postgresql-client age \
     && update-ca-certificates \
     && test -s /etc/ssl/cert.pem \
     && test -s /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
-COPY --from=api-builder /app/dist/server ./dist/server
+COPY --from=api-builder /app/dist/migrate ./dist/migrate
 COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
-RUN test -s dist/server/db/migrate.js \
+RUN test -s dist/migrate/db/migrate.js \
     && test -s node_modules/prisma/build/index.js \
-    && node --check dist/server/db/migrate.js \
+    && node --check dist/migrate/db/migrate.js \
     && sh -n scripts/verify-node-ca.sh
 USER node
-CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/db/migrate.js"]
+CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate.js"]
 
 # Keep the API runtime contract aligned with Dockerfile.api.
 # pg_dump is required by the optional, non-blocking startup backup.
