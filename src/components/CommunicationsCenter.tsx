@@ -753,11 +753,16 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
                       const strategy = typeof event.payload?.fallbackStrategy === 'string' ? event.payload.fallbackStrategy : 'degraded reasoning';
                       return <p key={`${report.run.id}:degraded:${event.sequence}`} className="text-[11px] text-amber-200">Reasoning: {strategy}</p>;
                     })}
+                    {report.fallbackEvents.map((event) => {
+                      const strategy = typeof event.payload?.fallbackStrategy === 'string' ? event.payload.fallbackStrategy : event.eventType === 'reasoning.degraded' ? 'reasoning fallback' : 'provider fallback';
+                      return <p key={`${report.run.id}:fallback:${event.sequence}`} className="text-[11px] text-amber-200">Fallback evidence: {strategy}</p>;
+                    })}
                   </div>
                 ))}
               </>
             )}
-            {!providerReportLoading && !providerReportError && !providerReport && <p className="text-[11px] text-slate-500">No provider execution report is available for this thread yet.</p>}
+            {!active && <p className="text-[11px] text-slate-500">Select a conversation to inspect its provider execution report.</p>}
+            {active && !providerReportLoading && !providerReportError && !providerReport && <p className="text-[11px] text-slate-500">No provider execution report is available for this thread yet.</p>}
             <p className="text-[10px] leading-4 text-slate-500">AgentRun execution state is reported separately from provider attempts and delivery receipts. This panel never sends messages or changes task state.</p>
           </section>
           <section className="rounded-lg border border-cyan-300/15 bg-cyan-300/[0.04] p-3">
