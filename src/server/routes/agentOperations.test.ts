@@ -79,8 +79,9 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
     });
     expect(allowed.statusCode).toBe(200);
-    expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0 });
+    expect(allowed.json().summary).toEqual({ total: 3, healthy: 1, unconfigured: 1, degraded: 0, deferred: 1 });
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
+    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['nvidia', 'qwen', 'ollama', 'openai']);
   });
 
   it('denies knowledge publication to authenticated non-admin users', async () => {
