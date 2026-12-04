@@ -235,7 +235,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           deferred: deferredProviders.length,
         },
         fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
-        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. Deferred providers are not active and are excluded from runtime probes.',
+        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. The five-provider agreement is probed independently; an unconfigured provider remains explicitly UNCONFIGURED.',
       };
     } catch {
       return reply.code(503).send({ error: 'Provider health probe could not complete. Check provider configuration and API logs.' });
