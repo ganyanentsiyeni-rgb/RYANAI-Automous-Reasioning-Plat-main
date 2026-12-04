@@ -2,6 +2,7 @@ import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from 
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
+export const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'openai'] as const satisfies readonly ProviderId[];
 const PROVIDER_TIMEOUT_MS = 20_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
@@ -45,8 +46,9 @@ function safeProbeError(error: unknown): string {
 export async function probeConfiguredProviders(
   env: ProviderEnvironment = process.env,
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
+  providerIds?: readonly ProviderId[],
 ): Promise<ProviderHealthResult[]> {
-  const registry = listProviderRegistry(env);
+  const registry = listProviderRegistry(env).filter((provider) => !providerIds || providerIds.includes(provider.providerId));
   const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
