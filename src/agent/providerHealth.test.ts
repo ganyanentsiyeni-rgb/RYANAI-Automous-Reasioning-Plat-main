@@ -12,9 +12,10 @@ describe('registered provider health probes', () => {
     vi.stubEnv('QWEN_API_KEY', 'test-qwen-key');
     vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-test-model');
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
-    const invoke = vi.fn(async (request: { providerId: string; model: string; prompt: string }) => ({
-      response: PROVIDER_HEALTH_CHALLENGE,
-    }));
+    const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
+      expect(signal).toBeInstanceOf(AbortSignal);
+      return { response: PROVIDER_HEALTH_CHALLENGE };
+    });
 
     const results = await probeConfiguredProviders(process.env, invoke);
 
@@ -37,9 +38,7 @@ describe('registered provider health probes', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('marks an unexpected response and a provider exception as degraded', async () => {
-    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
-    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
+  it('marks unexpected responses and provider exceptions as degraded', async () => {
     const invoke = vi.fn()
       .mockResolvedValueOnce({ response: 'not the challenge' })
       .mockRejectedValueOnce(new Error('provider timeout'));
@@ -52,6 +51,21 @@ describe('registered provider health probes', () => {
     const openai = results.find((item) => item.providerId === 'openai');
     const nvidia = results.find((item) => item.providerId === 'nvidia');
     expect(openai).toMatchObject({ status: 'DEGRADED', lastError: 'Provider returned an unexpected probe response.' });
-    expect(nvidia).toMatchObject({ status: 'DEGRADED', lastError: 'provider timeout' });
+    expect(nvidia).toMatchObject({ status: 'DEGRADED', lastError: 'Provider inference timed out.' });
+  });
+
+  it('never exposes endpoint URLs, credentials, or raw transport errors', async () => {
+    const invoke = vi.fn().mockRejectedValue(new Error(
+      'fetch failed for https://private.example/v1/chat/completions?token=secret with socket ECONNRESET',
+    ));
+    const results = await probeConfiguredProviders({
+      OPENAI_API_KEY: 'do-not-leak-this-key',
+      OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+    }, invoke);
+    const openai = results.find((item) => item.providerId === 'openai');
+    expect(openai?.status).toBe('DEGRADED');
+    expect(openai?.lastError).toBe('Provider inference probe failed.');
+    expect(JSON.stringify(results)).not.toContain('private.example');
+    expect(JSON.stringify(results)).not.toContain('do-not-leak-this-key');
   });
 });
