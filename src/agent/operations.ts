@@ -32,7 +32,6 @@ import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
 import { assertObjectiveIntegrity } from './securityControlPlane.js';
 import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
-import { providerIdentityForAttempt } from './providerIdentity.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
