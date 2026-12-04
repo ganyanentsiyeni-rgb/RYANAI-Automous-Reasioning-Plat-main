@@ -800,6 +800,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                 reconciliationRequired: true,
               } },
             });
+            reply.type('text/xml');
             return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
           }
           const reconciled = await reconcileOutboundCommsDispatchFromReceipts(fastify.prisma, dispatch.id);
@@ -975,7 +976,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
   fastify.post('/api/webhooks/httpsms', async (request, reply) => {
     const provider = new HttpSmsProvider();
-    if (!provider.isConfigured()) return reply.code(503).send({ error: 'httpSMS webhook is not configured.' });
+    // Webhook authentication is independent of outbound API access: a gateway
+    // heartbeat must still be accepted when outbound sending is disabled.
+    if (!provider.isWebhookConfigured()) return reply.code(503).send({ error: 'httpSMS webhook signing is not configured.' });
 
     let event;
     try {
