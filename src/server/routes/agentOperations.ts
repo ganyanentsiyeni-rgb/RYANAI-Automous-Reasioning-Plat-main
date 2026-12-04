@@ -225,14 +225,20 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       const providers = await probeConfiguredProviders();
       return {
         providers,
+        deferredProviders: [{
+          providerId: 'gigachat',
+          status: 'EVALUATION_ONLY',
+          reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
+        }],
         summary: {
           total: providers.length,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
+          deferred: 1,
         },
         fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
-        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy.',
+        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. Deferred providers are not active and are excluded from runtime probes.',
       };
     } catch {
       return reply.code(503).send({ error: 'Provider health probe could not complete. Check provider configuration and API logs.' });
