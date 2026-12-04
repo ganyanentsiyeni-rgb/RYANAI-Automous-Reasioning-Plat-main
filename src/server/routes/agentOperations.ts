@@ -279,7 +279,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         total: providerAttempts.length,
         succeeded: providerAttempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
         failedOrBlocked: providerAttempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
-        degradedRuns: degradedEvents.length,
+        degradedRuns: degradedEvents.length > 0 ? 1 : 0,
         fallbackEvents: fallbackEvents.length,
       },
       fallbackPolicy: 'This report records degraded reasoning strategies; it does not imply that a provider retry or automatic provider switch occurred.',
