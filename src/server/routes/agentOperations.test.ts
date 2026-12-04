@@ -79,7 +79,8 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
     });
     expect(allowed.statusCode).toBe(200);
-    expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0 });
+    expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0, deferred: 1 });
+    expect(allowed.json().deferredProviders).toEqual([expect.objectContaining({ providerId: 'gigachat', status: 'EVALUATION_ONLY' })]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
   });
 
@@ -170,26 +171,25 @@ describe('agent operations routes', () => {
     expect(genx.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
   });
 
-  it('creates and functionally approves a delegation whose capabilities have AgentRun handlers', async () => {
+  it('creates a pending delegation and never substitutes Gen-X ALLOW for human approval', async () => {
     paService.createPADelegation.mockResolvedValue({
       delegation: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', createdAt: new Date('2026-11-08T00:00:00.000Z') },
       run: { id: 'run-1' },
     });
-    paService.approvePADelegation.mockResolvedValue(true);
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
       headers: { 'x-test-user': 'user-1' },
       payload: { objective: 'Inspect the API health and prepare a reviewed recommendation.', capabilities: ['repository.inspect'] },
     });
-    expect(response.statusCode).toBe(202);
-    expect(response.json()).toMatchObject({ delegationId: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', taskId: 'run-1', status: 'approved' });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ delegationId: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', taskId: 'run-1', status: 'pending_approval' });
     expect(paService.createPADelegation).toHaveBeenCalledWith(expect.objectContaining({
       ownerUserId: 'user-1',
       objective: 'Inspect the API health and prepare a reviewed recommendation.',
       capabilities: ['repository.inspect'],
     }));
-    expect(paService.approvePADelegation).toHaveBeenCalledTimes(1);
+    expect(paService.approvePADelegation).not.toHaveBeenCalled();
   });
 
   it('rejects internal Comms and deployment scopes for authenticated non-owners', async () => {
@@ -221,14 +221,15 @@ describe('agent operations routes', () => {
       delegation: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', createdAt: new Date('2026-11-08T00:00:00.000Z') },
       run: { id: 'run-1' },
     });
-    paService.approvePADelegation.mockResolvedValue(true);
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
       headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
       payload: { objective: 'PUSH DEPLOY after all required CI and security checks pass.', capabilities: ['deployment.execute', 'comms.task.create'] },
     });
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ status: 'pending_approval' });
+    expect(paService.approvePADelegation).not.toHaveBeenCalled();
     expect(genx.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
       principal: 'owner-1', ownerAuthorized: true, ownerConfirmed: true,
     }));
