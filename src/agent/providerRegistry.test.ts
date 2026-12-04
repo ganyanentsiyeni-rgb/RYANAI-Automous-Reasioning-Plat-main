@@ -10,17 +10,26 @@ describe('API-owned provider registry', () => {
       OPENROUTER_API_KEY: 'openrouter-secret',
     });
     expect(registry.map((entry) => entry.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
     ]);
     expect(registry.find((entry) => entry.providerId === 'anthropic')?.adapter).toBe('anthropic-messages');
     expect(registry.find((entry) => entry.providerId === 'openai')?.endpoint).toBe('https://api.openai.com/v1');
     expect(registry.find((entry) => entry.providerId === 'openrouter')?.endpoint).toBe('https://openrouter.ai/api/v1');
   });
 
+  it('registers GigaChat with scoped OAuth credentials and an explicit model allowlist', () => {
+    const runtime = resolveProviderRuntime('gigachat', 'GigaChat-2-Max', {
+      GIGACHAT_AUTH_KEY: 'giga-auth-secret',
+      GIGACHAT_MODEL_ALLOWLIST: 'GigaChat-2-Max',
+    });
+    expect(runtime).toMatchObject({ providerId: 'gigachat', adapter: 'gigachat-oauth', endpoint: 'https://api.giga.chat/v1', model: 'GigaChat-2-Max', credential: 'giga-auth-secret' });
+  });
+
   it('never returns provider credential values in registry metadata', () => {
     const registry = listProviderRegistry({
       OPENAI_API_KEY: 'do-not-leak-openai',
       DEEPSEEK_API_KEY: 'do-not-leak-deepseek',
+      GIGACHAT_AUTH_KEY: 'do-not-leak-gigachat',
     });
     expect(JSON.stringify(registry)).not.toContain('do-not-leak');
     expect(registry.find((entry) => entry.providerId === 'openai')).toMatchObject({

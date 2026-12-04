@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
-import { probeConfiguredProviders } from '../../agent/providerHealth.js';
+import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -202,23 +202,20 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
-      const providers = await probeConfiguredProviders();
+      const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
+      const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
       return {
         providers,
-        deferredProviders: [{
-          providerId: 'gigachat',
-          status: 'EVALUATION_ONLY',
-          reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
-        }],
+        deferredProviders,
         summary: {
           total: providers.length + 1,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
-          deferred: 1,
+          deferred: deferredProviders.length,
         },
         fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
-        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. Deferred providers are not active and are excluded from runtime probes.',
+        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. The five-provider agreement is probed independently; an unconfigured provider remains explicitly UNCONFIGURED.',
       };
     } catch {
       return reply.code(503).send({ error: 'Provider health probe could not complete. Check provider configuration and API logs.' });

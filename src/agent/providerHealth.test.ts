@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
 
 describe('registered provider health probes', () => {
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('probes configured providers with the selected allowlisted model and no fallback', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'local-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
     vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
     vi.stubEnv('NVIDIA_API_KEY', 'test-nvidia-key');
@@ -12,6 +13,8 @@ describe('registered provider health probes', () => {
     vi.stubEnv('QWEN_API_KEY', 'test-qwen-key');
     vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-test-model');
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -23,17 +26,111 @@ describe('registered provider health probes', () => {
     expect(results.map((item) => item.providerId)).toContain('nvidia');
     expect(results.map((item) => item.providerId)).toContain('qwen');
     expect(results.map((item) => item.providerId)).toContain('ollama');
-    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(4);
-    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(results.map((item) => item.providerId)).toContain('gigachat');
+    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(5);
+    expect(invoke).toHaveBeenCalledTimes(5);
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
       providerId: 'nvidia', model: 'nvidia-test-model',
       prompt: expect.stringContaining(PROVIDER_HEALTH_CHALLENGE),
     }), expect.any(AbortSignal));
   });
 
-  it('does not send requests for unconfigured providers', async () => {
+  it('can restrict direct probes to the five runtime providers in the provider agreement', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'ollama-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      OPENAI_API_KEY: 'openai-test', OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      NVIDIA_API_KEY: 'nvidia-test', NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
+      QWEN_API_KEY: 'qwen-test', QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+      OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
+      GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
+      ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
+    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
+
+    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat']);
+    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
+  });
+
+  it('checks Ollama reachability and the local model list before inference', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen3:8b' }, { name: 'llama3.2:3b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://127.0.0.1:11434/api/tags');
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'HEALTHY', model: 'qwen3:8b',
+      endpointReachable: true, modelCount: 2, modelAvailable: true,
+    });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ providerId: 'ollama', model: 'qwen3:8b' }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('reports reachable Ollama without an allowlisted model without attempting inference', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen3:8b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const invoke = vi.fn();
-    const results = await probeConfiguredProviders({}, invoke);
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'UNCONFIGURED',
+      endpointReachable: true, modelCount: 1, modelAvailable: null,
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable allowlisted Ollama model without attempting inference', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'llama3.2:3b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const invoke = vi.fn();
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'DEGRADED',
+      endpointReachable: true, modelCount: 1, modelAvailable: false,
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reports Ollama unreachable without leaking the configured endpoint', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED http://private-host:11434/api/tags')));
+    const invoke = vi.fn();
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({ providerId: 'ollama', status: 'DEGRADED' });
+    expect(results[0]).not.toHaveProperty('endpointReachable');
+    expect(JSON.stringify(results)).not.toContain('private-host');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('does not send inference requests for unconfigured providers while checking Ollama reachability', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const invoke = vi.fn();
+    const results = await probeConfiguredProviders({}, invoke, ['openai', 'nvidia', 'qwen', 'ollama']);
     expect(results.every((item) => item.status === 'UNCONFIGURED')).toBe(true);
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -47,7 +144,7 @@ describe('registered provider health probes', () => {
       OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
       NVIDIA_API_KEY: 'test-nvidia-key',
       NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
-    }, invoke);
+    }, invoke, ['openai', 'nvidia']);
     const openai = results.find((item) => item.providerId === 'openai');
     const nvidia = results.find((item) => item.providerId === 'nvidia');
     expect(openai).toMatchObject({ status: 'DEGRADED', lastError: 'Provider returned an unexpected probe response.' });
@@ -61,7 +158,7 @@ describe('registered provider health probes', () => {
     const results = await probeConfiguredProviders({
       OPENAI_API_KEY: 'do-not-leak-this-key',
       OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
-    }, invoke);
+    }, invoke, ['openai']);
     const openai = results.find((item) => item.providerId === 'openai');
     expect(openai?.status).toBe('DEGRADED');
     expect(openai?.lastError).toBe('Provider inference probe failed.');
@@ -76,7 +173,7 @@ describe('registered provider health probes', () => {
     const pending = probeConfiguredProviders({
       OPENAI_API_KEY: 'test-openai-key',
       OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
-    }, invoke);
+    }, invoke, ['openai']);
 
     await vi.advanceTimersByTimeAsync(20_000);
     const results = await pending;

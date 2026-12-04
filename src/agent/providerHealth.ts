@@ -2,6 +2,7 @@ import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from 
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
+export const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai'] as const satisfies readonly ProviderId[];
 const PROVIDER_TIMEOUT_MS = 20_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
@@ -13,6 +14,9 @@ export interface ProviderHealthResult {
   latencyMs: number | null;
   checkedAt: string;
   lastError: string | null;
+  endpointReachable?: boolean;
+  modelCount?: number;
+  modelAvailable?: boolean | null;
 }
 
 function safeProbeError(error: unknown): string {
@@ -45,12 +49,14 @@ function safeProbeError(error: unknown): string {
 export async function probeConfiguredProviders(
   env: ProviderEnvironment = process.env,
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
+  providerIds?: readonly ProviderId[],
 ): Promise<ProviderHealthResult[]> {
-  const registry = listProviderRegistry(env);
+  const registry = listProviderRegistry(env).filter((provider) => !providerIds || providerIds.includes(provider.providerId));
   const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
-    if (!provider.configured || !model) {
+    const isOllama = provider.providerId === 'ollama';
+    if (!provider.configured && !isOllama) {
       return {
         providerId: provider.providerId,
         status: 'UNCONFIGURED',
@@ -71,7 +77,56 @@ export async function probeConfiguredProviders(
         reject(error);
       }, PROVIDER_TIMEOUT_MS);
     });
+    let endpointReachable: boolean | undefined;
+    let modelCount: number | undefined;
+    let modelAvailable: boolean | null | undefined;
     try {
+      if (isOllama) {
+        const tagsUrl = new URL('/api/tags', provider.endpoint);
+        const tagsResponse = await Promise.race([
+          fetch(tagsUrl, { signal: controller.signal }),
+          timeout,
+        ]);
+        if (!tagsResponse.ok) throw new Error('Ollama endpoint returned HTTP ' + tagsResponse.status + '.');
+        const tags = await Promise.race([
+          tagsResponse.json() as Promise<{ models?: Array<{ name?: unknown }> }>,
+          timeout,
+        ]);
+        const names = Array.isArray(tags.models)
+          ? tags.models.flatMap((item) => typeof item?.name === 'string' ? [item.name] : [])
+          : [];
+        endpointReachable = true;
+        modelCount = names.length;
+        modelAvailable = model ? names.includes(model) : null;
+        if (!model) {
+          return {
+            providerId: provider.providerId, status: 'UNCONFIGURED', model: null,
+            latencyMs: Date.now() - startedAt, checkedAt,
+            lastError: 'Ollama is reachable, but no model is explicitly allowlisted.',
+            endpointReachable, modelCount, modelAvailable,
+          };
+        }
+        if (!modelAvailable) {
+          return {
+            providerId: provider.providerId, status: 'DEGRADED', model,
+            latencyMs: Date.now() - startedAt, checkedAt,
+            lastError: 'The configured Ollama model is not available in the local model list.',
+            endpointReachable, modelCount, modelAvailable,
+          };
+        }
+      }
+
+      if (!model) {
+        return {
+          providerId: provider.providerId,
+          status: 'UNCONFIGURED',
+          model,
+          latencyMs: null,
+          checkedAt,
+          lastError: 'Provider credentials, local endpoint, or model allowlist are not configured.',
+        };
+      }
+
       const invocation = invoke({
         providerId: provider.providerId,
         model,
@@ -84,11 +139,17 @@ export async function probeConfiguredProviders(
         return {
           providerId: provider.providerId, status: 'DEGRADED', model, latencyMs,
           checkedAt, lastError: 'Provider returned an unexpected probe response.',
+          ...(endpointReachable === undefined ? {} : { endpointReachable }),
+          ...(modelCount === undefined ? {} : { modelCount }),
+          ...(modelAvailable === undefined ? {} : { modelAvailable }),
         };
       }
       return {
         providerId: provider.providerId, status: 'HEALTHY', model, latencyMs,
         checkedAt, lastError: null,
+        ...(endpointReachable === undefined ? {} : { endpointReachable }),
+        ...(modelCount === undefined ? {} : { modelCount }),
+        ...(modelAvailable === undefined ? {} : { modelAvailable }),
       };
     } catch (error) {
       return {
@@ -98,6 +159,9 @@ export async function probeConfiguredProviders(
         latencyMs: Date.now() - startedAt,
         checkedAt,
         lastError: safeProbeError(error),
+        ...(endpointReachable === undefined ? {} : { endpointReachable }),
+        ...(modelCount === undefined ? {} : { modelCount }),
+        ...(modelAvailable === undefined ? {} : { modelAvailable }),
       };
     } finally {
       if (timeoutHandle) clearTimeout(timeoutHandle);
