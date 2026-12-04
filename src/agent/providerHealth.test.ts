@@ -46,8 +46,12 @@ describe('registered provider health probes', () => {
     const results = await probeConfiguredProviders({
       OPENAI_API_KEY: 'test-openai-key',
       OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      NVIDIA_API_KEY: 'test-nvidia-key',
+      NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
     }, invoke);
     const openai = results.find((item) => item.providerId === 'openai');
-    expect(openai).toMatchObject({ status: 'DEGRADED', lastError: 'not the challenge' });
+    const nvidia = results.find((item) => item.providerId === 'nvidia');
+    expect(openai).toMatchObject({ status: 'DEGRADED', lastError: 'Provider returned an unexpected probe response.' });
+    expect(nvidia).toMatchObject({ status: 'DEGRADED', lastError: 'provider timeout' });
   });
 });
