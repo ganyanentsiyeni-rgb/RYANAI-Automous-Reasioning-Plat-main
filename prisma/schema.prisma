@@ -1621,15 +1621,15 @@ model ReleaseEvidence {
   releaseId        String          @map("release_id")
   manifestSha256   String          @map("manifest_sha256") @db.Char(64)
   commitSha        String          @map("commit_sha") @db.Char(40)
-  provider         String          @db.VarChar(24)
-  eventType        String          @map("event_type") @db.VarChar(40)
+  provider         String          @db.Text
+  eventType        String          @map("event_type") @db.Text
   actor            String          @db.Text
   prevEvidenceHash String?         @map("prev_evidence_hash") @db.Char(64)
   recordHash       String          @map("record_hash") @db.Char(64)
   canonicalPayload String          @map("canonical_payload") @db.Text
   details          Json            @default("{}")
   recordedAt       DateTime        @map("recorded_at") @db.Timestamptz(6)
-  manifest         ReleaseManifest @relation(fields: [releaseId, manifestSha256], references: [releaseId, manifestSha256], onDelete: Restrict, onUpdate: Restrict)
+  manifest         ReleaseManifest @relation(fields: [releaseId, manifestSha256], references: [releaseId, manifestSha256], onDelete: Restrict, onUpdate: Restrict, map: "release_evidence_manifest_hash_fkey")
 
   @@index([releaseId, seqNo], map: "release_evidence_release_seq_idx")
   @@index([commitSha], map: "release_evidence_commit_sha_idx")
