@@ -228,7 +228,7 @@ async function invokeWithRecovery(
           eventType: 'provider.attempt.failed',
           payload: {
             brain,
-            provider: selectedProvider,
+            provider: attemptProvider,
             model: attemptModel,
             outcome: providerRequestStarted ? 'failure' : 'blocked',
             requestStarted: providerRequestStarted,
