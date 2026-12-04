@@ -3,7 +3,6 @@ import { invokeConfiguredProvider, type ProviderInvocationRequest } from './prov
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
 const PROVIDER_TIMEOUT_MS = 20_000;
-const SWEEP_TIMEOUT_MS = 25_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
 
@@ -48,8 +47,6 @@ export async function probeConfiguredProviders(
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
 ): Promise<ProviderHealthResult[]> {
   const registry = listProviderRegistry(env);
-  const sweepSignal = AbortSignal.timeout(SWEEP_TIMEOUT_MS);
-
   const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
@@ -65,16 +62,23 @@ export async function probeConfiguredProviders(
     }
 
     const startedAt = Date.now();
-    const providerSignal = AbortSignal.any([
-      AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-      sweepSignal,
-    ]);
+    const controller = new AbortController();
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timeoutHandle = setTimeout(() => {
+        const error = new Error('Provider inference timed out.');
+        controller.abort(error);
+        reject(error);
+      }, PROVIDER_TIMEOUT_MS);
+    });
     try {
-      const result = await invoke({
+      const invocation = invoke({
         providerId: provider.providerId,
         model,
         prompt: 'Reply with exactly this text and nothing else: ' + PROVIDER_HEALTH_CHALLENGE,
-      }, providerSignal);
+      }, controller.signal);
+      // The race enforces the deadline even when a custom adapter ignores AbortSignal.
+      const result = await Promise.race([invocation, timeout]);
       const latencyMs = Date.now() - startedAt;
       if (result.response.trim() !== PROVIDER_HEALTH_CHALLENGE) {
         return {
@@ -95,6 +99,8 @@ export async function probeConfiguredProviders(
         checkedAt,
         lastError: safeProbeError(error),
       };
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
     }
   }));
 
