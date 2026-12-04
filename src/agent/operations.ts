@@ -186,20 +186,26 @@ async function invokeWithRecovery(
         ? { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens }
         : null;
       if (run) {
-        await recordRunEvidence({
-          runId: run.id,
-          eventType: 'provider.attempt.completed',
-          payload: {
-            brain,
-            provider: attemptProvider,
-            model: selectedModel?.model ?? config.model,
-            outcome: 'success',
-            requestStarted: true,
-            latencyMs: Date.now() - started,
-            usage: tokenUsage,
-            fallback: false,
-          },
-        });
+        try {
+          await recordRunEvidence({
+            runId: run.id,
+            eventType: 'provider.attempt.completed',
+            payload: {
+              brain,
+              provider: attemptProvider,
+              model: attemptModel,
+              outcome: 'success',
+              requestStarted: true,
+              latencyMs: Date.now() - started,
+              usage: tokenUsage,
+              fallback: false,
+            },
+          });
+        } catch (telemetryError) {
+          // Do not retry a successful, non-idempotent provider request because evidence storage failed.
+          console.error('[agent-worker] Provider success evidence could not be persisted for run ' + run.id + ': ' +
+            (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
+        }
         await updateRunHandoffs(run, brain, 'completed', { output });
       }
       return { brain, output, latencyMs: Date.now() - started, tokenUsage };
