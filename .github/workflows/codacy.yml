@@ -17,7 +17,9 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    # The branches below must be a subset of the branches above
+    # A close event cancels the in-flight scan for this PR; its job is skipped.
+    types: [ opened, synchronize, reopened, closed ]
+    # The branches below must be a subset of those above
     branches: [ "main" ]
   schedule:
     - cron: '25 7 * * 3'
@@ -34,6 +36,7 @@ concurrency:
 
 jobs:
   codacy-security-scan:
+    if: github.event.action != 'closed'
     permissions:
       contents: read # for actions/checkout to fetch code
       security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
