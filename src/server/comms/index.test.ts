@@ -328,6 +328,7 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'sms-finalization-uncertain',
+      messageId: 'sms-finalization-uncertain',
       status: 'replying',
       metadata: null,
       agentRunId: 'sms-run-existing',
