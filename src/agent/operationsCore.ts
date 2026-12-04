@@ -68,8 +68,15 @@ export async function executeThreeBrainPlan(
     specialists.forEach((item) => handoffs.push({ fromAgent: item.brain, toAgent: 'logic', input: item.output, output: logicOutput }));
   }
 
+  const degraded = !verified;
+  const fallbackStrategy = !degraded ? null
+    : specialists.length === 0 && logic ? 'standalone_logic'
+    : !logic && specialists.length > 0 ? 'specialists_without_logic'
+    : specialists.length === 1 && logic ? 'partial_specialist_synthesis'
+    : 'verification_failed';
+
   return {
-    outputs, synthesis, degraded: !verified, failures,
+    outputs, synthesis, degraded, failures, fallbackStrategy,
     verification: verified ? verifyThreeBrainResult(outputs, synthesis) : { verified: false, reason: 'Degraded execution: one or more reasoning brains did not return a verified result.' },
     handoffs,
   };

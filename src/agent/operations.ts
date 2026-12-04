@@ -15,6 +15,7 @@ import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRun
 import { publishAgentTaskNotification } from './queueNotifications.js';
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
 import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
@@ -755,7 +756,25 @@ async function processAgentRun(
       : invokeWithRecovery(brain, prompt, signal, run, brain === 'logic' ? run.requested_model ?? undefined : undefined), cancellation.signal);
     const plan = { ...reasoningPlan, capabilityReceipts };
     observedOutputs = plan.outputs;
-    await recordRegion('reasoning', 'completed', { brains: plan.outputs.map((item) => item.brain), degraded: plan.degraded });
+    if (plan.degraded) {
+      try {
+        await recordRunEvidence({
+          runId: run.id,
+          eventType: 'reasoning.degraded',
+          payload: {
+            fallbackStrategy: plan.fallbackStrategy,
+            failedBrains: plan.failures.map((item) => item.brain),
+            availableBrains: plan.outputs.map((item) => item.brain),
+            verified: false,
+            source: 'three-brain-execution',
+          },
+        });
+      } catch (telemetryError) {
+        console.error('[agent-worker] Reasoning degradation evidence could not be persisted for run ' + run.id + ': ' +
+          (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
+      }
+    }
+    await recordRegion('reasoning', 'completed', { brains: plan.outputs.map((item) => item.brain), degraded: plan.degraded, fallbackStrategy: plan.fallbackStrategy });
     activeRegion = null;
     activeRegion = 'verification';
     await recordRegion('verification', 'started');
