@@ -38,7 +38,7 @@ function makeHarness() {
   const prisma = {
     releaseApproval: {
       create: vi.fn(async ({ data }: { data: Record<string, any> }) => {
-        state.approval = { ...data };
+        state.approval = { ...data, consumedAt: data.consumedAt ?? null };
         return state.approval;
       }),
       findUnique: vi.fn(async () => state.approval),
