@@ -228,7 +228,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         providers,
         deferredProviders,
         summary: {
-          total: providers.length,
+          total: providers.length + 1,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
