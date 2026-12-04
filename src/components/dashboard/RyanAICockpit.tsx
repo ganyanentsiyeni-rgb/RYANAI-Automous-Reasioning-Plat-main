@@ -168,8 +168,10 @@ function parseTimestamp(value?: string | null): number | null {
 /** Cockpit renders only provider health and activity actually reported by the API. */
 export default function RyanAICockpit({
   userId,
+  isAdmin = false,
 }: {
   userId: string;
+  isAdmin?: boolean;
 }) {
   const request = useCallback(
     (input: string, init?: RequestInit) =>
@@ -195,6 +197,9 @@ export default function RyanAICockpit({
   const [brains, setBrains] = useState<BrainHealth[]>([]);
   const [brainError, setBrainError] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [probingBrains, setProbingBrains] = useState(false);
+  const [probeError, setProbeError] = useState<string | null>(null);
+  const [probeSummary, setProbeSummary] = useState<string | null>(null);
 
   const [handoffs, setHandoffs] = useState<HandoffSnapshot[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -290,6 +295,29 @@ export default function RyanAICockpit({
     };
   }, [refreshBrains]);
 
+  const probeBrains = useCallback(async () => {
+    if (probingBrains) return;
+    setProbingBrains(true);
+    setProbeError(null);
+    setProbeSummary(null);
+    try {
+      const response = await request(API_BASE_URL + '/api/agent/ops/brains/probe', { method: 'POST', headers: { Accept: 'application/json' } });
+      if (!response.ok) {
+        const detail = await response.json().catch(() => null) as { error?: string } | null;
+        throw new Error(detail?.error || `Brain probe failed (HTTP ${response.status}).`);
+      }
+      const payload = await response.json() as BrainHealthResponse;
+      const results = Array.isArray(payload.brains) ? payload.brains : [];
+      const healthy = results.filter((brain) => brain.status === 'HEALTHY').length;
+      setProbeSummary(`Probe completed: ${healthy}/${results.length} brains healthy.`);
+      await refreshBrains();
+    } catch (cause) {
+      setProbeError(errorMessage(cause));
+      await refreshBrains();
+    } finally {
+      setProbingBrains(false);
+    }
+  }, [probingBrains, request, refreshBrains]);
   // Retrieve persisted task, queue and worker telemetry.
   const refreshOperation = useCallback(
     async (signal?: AbortSignal) => {
@@ -825,28 +853,28 @@ export default function RyanAICockpit({
             </h2>
           </div>
 
-          <span
-            className={
-              brainSnapshotStale
-                ? 'text-xs text-amber-200'
-                : 'text-xs text-slate-500'
-            }
-          >
-            {brainSnapshotStale && checkedAtMs !== null
-              ? 'Brain snapshot stale · last read ' +
-                new Date(checkedAtMs).toLocaleTimeString()
-              : brainSnapshotUnverified && checkedAt
-                ? 'Brain timestamp unverified'
-                : checkedAt
-                  ? 'Health snapshot ' +
-                    new Date(checkedAt).toLocaleTimeString()
-                  : 'Awaiting provider health snapshot'}
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            <span className={brainSnapshotStale ? 'text-xs text-amber-200' : 'text-xs text-slate-500'}>
+              {brainSnapshotStale && checkedAtMs !== null
+                ? 'Brain snapshot stale · last read ' + new Date(checkedAtMs).toLocaleTimeString()
+                : brainSnapshotUnverified && checkedAt
+                  ? 'Brain timestamp unverified'
+                  : checkedAt
+                    ? 'Health snapshot ' + new Date(checkedAt).toLocaleTimeString()
+                    : 'Awaiting provider health snapshot'}
+            </span>
+            {isAdmin && <button type="button" onClick={() => void probeBrains()} disabled={probingBrains}
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-50">
+              {probingBrains && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+              {probingBrains ? 'Probing providers…' : 'Probe all brains'}
+            </button>}
+          </div>
         </div>
 
-        {brainError && (
-          <Alert tone="warning">{brainError}</Alert>
-        )}
+        {brainError && <Alert tone="warning">{brainError}</Alert>}
+        {probeError && <Alert tone="error">{probeError}</Alert>}
+        {probeSummary && <p role="status" className="mt-3 text-xs text-emerald-200">{probeSummary}</p>}
+        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes call all configured providers and update their persisted health records.</p>}
 
         {brainSnapshotStale && (
           <Alert tone="warning">
