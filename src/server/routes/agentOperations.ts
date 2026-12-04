@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
 import { probeConfiguredProviders } from '../../agent/providerHealth.js';
+import type { ProviderId } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -17,6 +18,7 @@ interface DispatchBody { objective: string; taskId?: string; }
 interface OfflineSyncBody { tasks: Array<{ taskId: string; objective: string }>; }
 interface PADelegationBody { objective: string; capabilities: PADelegationCapability[]; delegationId?: string; }
 const PA_DELEGATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'openai'] as const satisfies readonly ProviderId[];
 
 const PA_CAPABILITY_POLICY: Record<PADelegationCapability, { toolName: string; action: 'READ' | 'CREATE' | 'UPDATE' | 'EXECUTE'; target: string }> = {
   'repository.inspect': { toolName: 'mcp_repository_status', action: 'READ', target: 'repository-status' },
@@ -222,7 +224,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
-      const providers = await probeConfiguredProviders();
+      const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
       return {
         providers,
         deferredProviders: [{
@@ -231,7 +233,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
         }],
         summary: {
-          total: providers.length,
+          total: providers.length + 1,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
