@@ -162,7 +162,7 @@ describe('agent operations routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       run: { id: runId, executionStatus: 'completed' },
-      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 },
+      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 },
       degradedEvents: [
         { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } },
         { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed' } },
