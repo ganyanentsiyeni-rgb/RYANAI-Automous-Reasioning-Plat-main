@@ -150,7 +150,7 @@ describe('agent operations routes', () => {
     });
     database.agentRunEvidence.findMany.mockResolvedValue([
       { sequence: 1, eventType: 'provider.attempt.failed', payload: { brain: 'secondary', provider: 'qwen', outcome: 'failure', fallback: false }, createdAt },
-      { sequence: 2, eventType: 'provider.attempt.completed', payload: { brain: 'logic', provider: 'openai', outcome: 'success', fallback: false }, createdAt },
+      { sequence: 2, eventType: 'provider.attempt.completed', payload: { brain: 'logic', provider: 'openai', outcome: 'success', fallback: true, fallbackFrom: 'qwen', fallbackTo: 'openai' }, createdAt },
       { sequence: 3, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic', failedBrains: ['primary', 'secondary'], availableBrains: ['logic'], verified: false }, createdAt },
       { sequence: 4, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed', failedBrains: [], availableBrains: ['primary', 'secondary', 'logic'], verified: false }, createdAt },
     ]);
@@ -162,12 +162,15 @@ describe('agent operations routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       run: { id: runId, executionStatus: 'completed' },
-      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 },
+      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 2 },
       degradedEvents: [
         { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } },
         { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed' } },
       ],
-      fallbackEvents: [{ eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } }],
+      fallbackEvents: [
+        { eventType: 'provider.attempt.completed', payload: { fallback: true, fallbackFrom: 'qwen', fallbackTo: 'openai' } },
+        { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } },
+      ],
     });
     expect(response.json().attempts).toHaveLength(2);
     expect(database.agentRunEvidence.findMany).toHaveBeenCalledWith(expect.objectContaining({
