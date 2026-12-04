@@ -581,6 +581,7 @@ describe('OperationsCenter', () => {
       return jsonResponse({ status: 404, body: { error: 'Not found' } });
     });
 
+    const { rerender } = render(<OperationsCenter userId="admin-user-1" isAdmin />);
     const { rerender } = await render(<OperationsCenter userId="admin-user-1" isAdmin />);
     expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
 
