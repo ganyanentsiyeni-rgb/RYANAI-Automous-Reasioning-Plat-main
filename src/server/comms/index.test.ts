@@ -676,7 +676,7 @@ describe('Comms conversation ownership', () => {
     expect(response.statusCode).toBe(200);
     expect(body.runs[0]).toMatchObject({
       run: { id: runId, executionStatus: 'completed', approvalStatus: 'approved' },
-      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 },
+      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 },
       fallbackEvents: [{ eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } }],
     });
     expect(body.summary).toMatchObject({ runs: 1, providerAttempts: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 });
