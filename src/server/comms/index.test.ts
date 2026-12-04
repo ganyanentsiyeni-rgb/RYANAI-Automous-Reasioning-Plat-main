@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { createHmac } from 'node:crypto';
 import twilio from 'twilio';
 import { commsPlugin } from './index.js';
+import { HttpSmsProvider } from './httpSmsProvider.js';
 import { twilioStatusCallbackPlugin } from './twilioStatusCallback.js';
 import { installAuthentication } from '../routes/auth.js';
 
@@ -174,6 +175,7 @@ describe('httpSMS heartbeat webhook handling', () => {
     await app.register(commsPlugin);
     expect(process.env.HTTPSMS_API_KEY).toBe('');
     expect(process.env.HTTPSMS_WEBHOOK_SIGNING_KEY).toBe(signingKey);
+    expect(new HttpSmsProvider().isWebhookConfigured()).toBe(true);
 
     const response = await app.inject({
       method: 'POST',
@@ -190,7 +192,7 @@ describe('httpSMS heartbeat webhook handling', () => {
       },
     });
 
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toMatchObject({
       received: true,
       eventType: 'phone.heartbeat.online',
@@ -335,9 +337,11 @@ describe('Twilio inbound SMS retry handling', () => {
       conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
     });
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
-    // No durable outbound dispatch was persisted before the interrupted finalization.
-    // Recovery must acknowledge without resuming the run or attempting another send.
-    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
+    // The dispatch was durably reserved before provider send/finalization failed.
+    // With no receipt evidence, recovery must retain the uncertain state and never resend.
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
+      id: 'dispatch-interrupted-reply', state: 'uncertain', providerMessageId: null, updatedAt: new Date(),
+    });
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
@@ -345,7 +349,7 @@ describe('Twilio inbound SMS retry handling', () => {
     expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sms-finalization-uncertain' },
-      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required' }),
+      data: expect.objectContaining({ status: 'reply_dispatch_unknown' }),
     }));
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
