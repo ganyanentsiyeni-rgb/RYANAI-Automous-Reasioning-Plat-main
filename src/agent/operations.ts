@@ -90,9 +90,11 @@ async function invokeWithRecovery(
   const config = brains[brain];
   const attemptStartedAt = Date.now();
   let providerRequestStarted = false;
-  const selectedProvider = providerIdentityForAttempt(brain, config.endpoint, config.adapter);
+  let attemptProvider = providerIdentityForAttempt(brain, config.endpoint, config.adapter);
+  let attemptModel = config.model;
   try {
     const selectedModel = brain === 'logic' ? resolveSelectedReasoningModel(modelOverride) : null;
+    if (selectedModel) { attemptProvider = selectedModel.providerId; attemptModel = selectedModel.model; }
     if (selectedModel) {
       if (!run || run.approval_status !== 'approved' || !run.user_id) {
         throw new Error('An OpenRouter Logic override requires an approved, owner-bound AgentRun. No provider request was made.');
@@ -189,7 +191,7 @@ async function invokeWithRecovery(
           eventType: 'provider.attempt.completed',
           payload: {
             brain,
-            provider: selectedProvider,
+            provider: attemptProvider,
             model: selectedModel?.model ?? config.model,
             outcome: 'success',
             requestStarted: true,
@@ -221,7 +223,7 @@ async function invokeWithRecovery(
           payload: {
             brain,
             provider: selectedProvider,
-            model: config.model,
+            model: attemptModel,
             outcome: providerRequestStarted ? 'failure' : 'blocked',
             requestStarted: providerRequestStarted,
             latencyMs: providerRequestStarted ? Date.now() - attemptStartedAt : null,
