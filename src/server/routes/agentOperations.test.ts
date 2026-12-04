@@ -13,7 +13,10 @@ const database = vi.hoisted(() => ({
 }));
 const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
-const providerHealth = vi.hoisted(() => ({ probeConfiguredProviders: vi.fn() }));
+const providerHealth = vi.hoisted(() => ({
+  probeConfiguredProviders: vi.fn(),
+  RYANAI_PROVIDER_PROBE_IDS: ['nvidia', 'qwen', 'ollama', 'openai'] as const,
+}));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
