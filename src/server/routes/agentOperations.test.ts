@@ -15,7 +15,7 @@ const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const providerHealth = vi.hoisted(() => ({
   probeConfiguredProviders: vi.fn(),
-  RYANAI_PROVIDER_PROBE_IDS: ['nvidia', 'qwen', 'ollama', 'openai'] as const,
+  RYANAI_PROVIDER_PROBE_IDS: ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai'] as const,
 }));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
@@ -82,9 +82,9 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
     });
     expect(allowed.statusCode).toBe(200);
-    expect(allowed.json().summary).toEqual({ total: 3, healthy: 1, unconfigured: 1, degraded: 0, deferred: 1 });
+    expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0, deferred: 0 });
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
-    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['nvidia', 'qwen', 'ollama', 'openai']);
+    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
   });
 
   it('denies knowledge publication to authenticated non-admin users', async () => {
