@@ -342,7 +342,7 @@ describe('Twilio inbound SMS retry handling', () => {
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(retry.statusCode).toBe(200);
+    expect(retry.statusCode, retry.body).toBe(200);
     expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sms-finalization-uncertain' },
