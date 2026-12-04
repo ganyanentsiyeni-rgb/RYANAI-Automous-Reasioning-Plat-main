@@ -157,7 +157,8 @@ describe('Twilio delivery status route registration', () => {
 describe('httpSMS heartbeat webhook handling', () => {
   it('accepts an authenticated heartbeat CloudEvent without a data payload', async () => {
     const signingKey = 'test-http-sms-heartbeat-signing-key';
-    vi.stubEnv('HTTPSMS_API_KEY', 'test-http-sms-api-key');
+    // Heartbeat ingress must not depend on outbound API credentials.
+    vi.stubEnv('HTTPSMS_API_KEY', '');
     vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', signingKey);
 
     const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
@@ -171,6 +172,8 @@ describe('httpSMS heartbeat webhook handling', () => {
     installAuthentication(app);
     app.decorate('prisma', prismaMock as never);
     await app.register(commsPlugin);
+    expect(process.env.HTTPSMS_API_KEY).toBe('');
+    expect(process.env.HTTPSMS_WEBHOOK_SIGNING_KEY).toBe(signingKey);
 
     const response = await app.inject({
       method: 'POST',
