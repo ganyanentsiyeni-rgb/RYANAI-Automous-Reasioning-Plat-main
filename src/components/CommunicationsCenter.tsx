@@ -5,8 +5,8 @@ import {
   getCommsAttachmentDownloadUrl, getCommsAttachmentStatuses, getCommsConversations,
   getCommsStatus, prepareCommsAttachments, requestCommsApproval, getCommsApprovalStatus,
   sendCommsMessage, assistCommsConversation, uploadCommsAttachment, publishPhoneLinkEvent,
-  sendInAppCommsMessage, getInAppCommsReply,
-  type CommsAttachment, type CommsChannel, type CommsConversation, type CommsStatus,
+  sendInAppCommsMessage, getInAppCommsReply, getCommsProviderReport,
+  type CommsAttachment, type CommsChannel, type CommsConversation, type CommsProviderReport, type CommsStatus,
 } from '@/lib/commsApi';
 
 const channels: { id: CommsChannel; label: string; icon: typeof MessageCircle }[] = [
@@ -79,6 +79,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
   const [approvalStatus, setApprovalStatus] = useState('');
   const [assistBusy, setAssistBusy] = useState(false);
   const [assistOutput, setAssistOutput] = useState('');
+  const [providerReportState, setProviderReportState] = useState<{ key: string; data: CommsProviderReport | null; error: string }>({ key: '', data: null, error: '' });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [conversationSearch, setConversationSearch] = useState('');
@@ -192,6 +193,29 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
     () => conversations.find((conversation) => conversation.id === activeId) ?? null,
     [conversations, activeId],
   );
+  const activeConversationId = active?.id ?? '';
+  const activeConversationUpdatedAt = active?.updatedAt ?? '';
+  const providerReportKey = activeConversationId ? `${userId}:${activeConversationId}:${activeConversationUpdatedAt}` : '';
+  const providerReport = providerReportState.key === providerReportKey ? providerReportState.data : null;
+  const providerReportError = providerReportState.key === providerReportKey ? providerReportState.error : '';
+  const providerReportLoading = Boolean(activeConversationId && providerReportState.key !== providerReportKey);
+
+  useEffect(() => {
+    if (!activeConversationId) return;
+    let cancelled = false;
+    const key = `${userId}:${activeConversationId}:${activeConversationUpdatedAt}`;
+    void getCommsProviderReport(userId, activeConversationId).then((data) => {
+      if (!cancelled) setProviderReportState({ key, data, error: '' });
+    }).catch((error: unknown) => {
+      if (!cancelled) setProviderReportState({
+        key,
+        data: null,
+        error: error instanceof Error ? error.message : 'Provider execution report is unavailable.',
+      });
+    });
+    return () => { cancelled = true; };
+  }, [activeConversationId, activeConversationUpdatedAt, userId]);
+
   const visibleConversations = useMemo(() => {
     const query = conversationSearch.trim().toLowerCase();
     return conversations.filter((conversation) => {
@@ -697,6 +721,45 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
               <p className="text-[11px] leading-5 text-slate-500">Provider acceptance is not a delivery receipt. Final delivery state depends on a verified provider callback.</p>
             </section>
           </> : <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs leading-5 text-slate-500">Select a conversation to inspect its channel identity, message counts and latest recorded status.</p>}
+          <section aria-label="RyanAI provider execution report" className="space-y-3 rounded-lg border border-white/10 bg-slate-950/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-200">RyanAI provider report</h3>
+              <span className="text-[10px] text-slate-500">Internal · read only</span>
+            </div>
+            {providerReportLoading && <p role="status" className="text-[11px] text-slate-400">Loading persisted provider evidence…</p>}
+            {!providerReportLoading && providerReportError && <p role="alert" className="text-[11px] text-rose-200">Provider report unavailable: {providerReportError}</p>}
+            {!providerReportLoading && !providerReportError && providerReport && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-md bg-slate-900 p-2"><p className="text-[10px] text-slate-500">Attempts</p><p className="text-lg text-white">{providerReport.summary.providerAttempts}</p></div>
+                  <div className="rounded-md bg-slate-900 p-2"><p className="text-[10px] text-slate-500">Succeeded</p><p className="text-lg text-emerald-200">{providerReport.summary.succeeded}</p></div>
+                  <div className="rounded-md bg-slate-900 p-2"><p className="text-[10px] text-slate-500">Failed / blocked</p><p className="text-lg text-amber-200">{providerReport.summary.failedOrBlocked}</p></div>
+                  <div className="rounded-md bg-slate-900 p-2"><p className="text-[10px] text-slate-500">Degraded / fallback</p><p className="text-lg text-white">{providerReport.summary.degradedRuns} / {providerReport.summary.fallbackEvents}</p></div>
+                </div>
+                {providerReport.runs.length === 0 && <p className="text-[11px] text-slate-500">{providerReport.note}</p>}
+                {providerReport.runs.map((report) => (
+                  <div key={report.run.id} className="space-y-2 border-t border-white/10 pt-2">
+                    <p className="text-[11px] text-slate-300">AgentRun · {report.run.executionStatus} · approval {report.run.approvalStatus}</p>
+                    {report.attempts.length === 0 && <p className="text-[11px] text-slate-500">No provider attempts recorded.</p>}
+                    {report.attempts.map((event) => {
+                      const payload = event.payload ?? {};
+                      const provider = typeof payload.provider === 'string' ? payload.provider : 'unknown provider';
+                      const brain = typeof payload.brain === 'string' ? payload.brain : 'unknown brain';
+                      const outcome = payload.outcome === 'success' ? 'succeeded' : payload.outcome === 'failure' ? 'failed' : 'blocked';
+                      const latency = typeof payload.latencyMs === 'number' ? `${payload.latencyMs} ms` : 'latency unavailable';
+                      return <p key={`${report.run.id}:${event.sequence}`} className="text-[11px] text-slate-400">{provider} · {brain} · {outcome} · {latency}</p>;
+                    })}
+                    {report.degradedEvents.map((event) => {
+                      const strategy = typeof event.payload?.fallbackStrategy === 'string' ? event.payload.fallbackStrategy : 'degraded reasoning';
+                      return <p key={`${report.run.id}:degraded:${event.sequence}`} className="text-[11px] text-amber-200">Reasoning: {strategy}</p>;
+                    })}
+                  </div>
+                ))}
+              </>
+            )}
+            {!providerReportLoading && !providerReportError && !providerReport && <p className="text-[11px] text-slate-500">No provider execution report is available for this thread yet.</p>}
+            <p className="text-[10px] leading-4 text-slate-500">AgentRun execution state is reported separately from provider attempts and delivery receipts. This panel never sends messages or changes task state.</p>
+          </section>
           <section className="rounded-lg border border-cyan-300/15 bg-cyan-300/[0.04] p-3">
             <div className="flex items-center gap-2 text-xs font-semibold text-cyan-100"><ShieldCheck className="h-4 w-4" /> Privacy boundary</div>
             <p className="mt-2 text-[11px] leading-5 text-slate-400">This panel displays only the owner-authorised thread returned by the Comms API. Cross-channel identity linking, AI memory retrieval and agent handover are not enabled by this view.</p>
