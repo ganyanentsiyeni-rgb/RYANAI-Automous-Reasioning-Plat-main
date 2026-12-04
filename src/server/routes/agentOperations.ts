@@ -90,29 +90,9 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         objective: request.body.objective.trim(),
         capabilities: request.body.capabilities,
       });
-      const functionalCapabilities = new Set<PADelegationCapability>([
-        'repository.inspect', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute',
-      ]);
-      const functionallyAuthorized = request.body.capabilities.every((capability) => functionalCapabilities.has(capability)) &&
-        decisions.every((decision) => decision.decision === 'ALLOW');
-      if (functionallyAuthorized) {
-        const approved = await approvePADelegation(
-          user.id,
-          created.delegation.id,
-          'genx-pa-functional-approval',
-          decisions.map(({ capability, decision, ruleId }) => ({ capability, decision, ruleId })),
-        );
-        if (!approved) return reply.code(409).send({ error: 'Gen-X could not record the functional PA approval.' });
-        return reply.code(202).send({
-          success: true,
-          delegationId: created.delegation.id,
-          taskId: created.run.id,
-          status: 'approved',
-          functionalApproval: { authority: 'Gen-X', decision: 'ALLOW' },
-          policy: decisions,
-          createdAt: created.delegation.createdAt,
-        });
-      }
+      // Gen-X policy ALLOW is necessary but never substitutes for explicit human approval.
+      // Delegation creation is proposal-only; the authenticated approve route is the sole
+      // transition that may approve and enqueue the AgentRun.
       return reply.code(201).send({
         success: true,
         delegationId: created.delegation.id,

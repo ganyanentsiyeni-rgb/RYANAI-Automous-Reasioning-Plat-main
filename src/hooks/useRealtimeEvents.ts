@@ -27,6 +27,13 @@ interface ServerMessage {
   error?: { code?: string; message?: string };
 }
 
+export function reconnectDelay(attempt: number, random: () => number = Math.random): number {
+  const normalizedAttempt = Number.isFinite(attempt) ? Math.max(1, Math.floor(attempt)) : 1;
+  const baseDelay = Math.min(15_000, 500 * 2 ** Math.min(5, normalizedAttempt - 1));
+  const jitter = Math.floor(baseDelay * 0.25 * Math.min(0.999999, Math.max(0, random())));
+  return baseDelay + jitter;
+}
+
 export function websocketUrl(baseUrl?: string): string {
   const base = baseUrl || API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
   if (!base) throw new Error('Realtime WebSocket base URL is not available in this runtime.');
@@ -66,6 +73,7 @@ export function useRealtimeEvents(
   const [cursor, setCursor] = useState('0');
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const connectionStableTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stoppedRef = useRef(false);
   const reconnectAttemptRef = useRef(0);
   const onEventRef = useRef(onEvent);
@@ -119,7 +127,13 @@ export function useRealtimeEvents(
         if (stoppedRef.current) return;
         setConnected(true);
         setResyncRequired(false);
-        reconnectAttemptRef.current = 0;
+        // Do not reset backoff on a transient open. A connection must remain
+        // stable for 30 seconds before the retry history is cleared.
+        if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
+        connectionStableTimerRef.current = setTimeout(() => {
+          reconnectAttemptRef.current = 0;
+          connectionStableTimerRef.current = undefined;
+        }, 30_000);
         subscribe(socket, cursorRef.current);
       };
 
@@ -182,11 +196,11 @@ export function useRealtimeEvents(
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null;
         setConnected(false);
+        if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
+        connectionStableTimerRef.current = undefined;
         if (!stoppedRef.current) {
           reconnectAttemptRef.current += 1;
-          const baseDelay = Math.min(15_000, 500 * 2 ** Math.min(5, reconnectAttemptRef.current - 1));
-          const jitter = Math.floor(baseDelay * 0.25 * Math.random());
-          reconnectTimerRef.current = setTimeout(connect, baseDelay + jitter);
+          reconnectTimerRef.current = setTimeout(connect, reconnectDelay(reconnectAttemptRef.current));
         }
       };
     };
@@ -198,6 +212,8 @@ export function useRealtimeEvents(
       setConnected(false);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = undefined;
+      if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
+      connectionStableTimerRef.current = undefined;
       socketRef.current?.close();
       socketRef.current = null;
     };

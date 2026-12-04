@@ -36,6 +36,21 @@ describe('PA identity proof', () => {
       verifyJarvisIdentityProof(token, key, store(), 'user-1', 'other-delegation', proof.issuedAt + 1),
     ).rejects.toMatchObject({ code: 'invalid_identity' });
   });
+
+  it('does not consume a valid nonce when the owner/delegation binding is wrong', async () => {
+    const jarvisProof = { ...proof, issuer: JARVIS_IDENTITY, subject: JARVIS_IDENTITY, audience: PA_IDENTITY };
+    const token = signAgentIdentityProof(jarvisProof, key);
+    const consumed = new Set<string>();
+    const nonceStore = { consume: async (nonce: string) => !consumed.has(nonce) && (consumed.add(nonce), true) };
+
+    await expect(
+      verifyJarvisIdentityProof(token, key, nonceStore, 'user-1', 'other-delegation', proof.issuedAt + 1),
+    ).rejects.toMatchObject({ code: 'invalid_identity' });
+    expect(consumed.size).toBe(0);
+    await expect(
+      verifyJarvisIdentityProof(token, key, nonceStore, 'user-1', 'delegation-1', proof.issuedAt + 1),
+    ).resolves.toEqual(jarvisProof);
+  });
   it('accepts a valid proof', async () => {
     await expect(verifyPAIdentityProof(signAgentIdentityProof(proof, key), key, store(), proof.issuedAt + 1)).resolves.toEqual(proof);
   });
