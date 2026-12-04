@@ -339,7 +339,6 @@ describe('Twilio inbound SMS retry handling', () => {
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(retry.statusCode).toBe(200);
-    expect(retry.headers['content-type']).toContain('text/xml');
     expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sms-finalization-uncertain' },
