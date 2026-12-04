@@ -31,6 +31,22 @@ describe('registered provider health probes', () => {
     }), expect.any(AbortSignal));
   });
 
+  it('can restrict direct probes to the four runtime providers in the five-provider agreement', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      OPENAI_API_KEY: 'openai-test', OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      NVIDIA_API_KEY: 'nvidia-test', NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
+      QWEN_API_KEY: 'qwen-test', QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+      OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
+      DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
+      ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
+    }, invoke, ['nvidia', 'qwen', 'ollama', 'openai']);
+
+    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama']);
+    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
+  });
+
   it('does not send requests for unconfigured providers', async () => {
     const invoke = vi.fn();
     const results = await probeConfiguredProviders({}, invoke);
