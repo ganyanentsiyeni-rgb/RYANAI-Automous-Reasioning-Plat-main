@@ -11,30 +11,6 @@ RUN apk add --no-cache libc6-compat \
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --legacy-peer-deps
 
-# One-shot migration image uses the same verified Supabase CA as the API image.
-# It is invoked only by the separately approved production-migration workflow.
-FROM api-deps AS migrate
-WORKDIR /app
-ENV NODE_ENV=production \
-    NODE_USE_SYSTEM_CA=1 \
-    NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
-    SUPABASE_SSL_ROOT_CERT_PATH=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
-COPY certs/supabase/prod-ca-2021.crt /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
-RUN apk add --no-cache ca-certificates postgresql-client age \
-    && update-ca-certificates \
-    && test -s /etc/ssl/cert.pem \
-    && test -s /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
-COPY prisma ./prisma
-COPY src/db/migrate.ts ./src/db/migrate.ts
-COPY src/db/scopedPrismaMigration.ts ./src/db/scopedPrismaMigration.ts
-COPY src/server/supabasePooler.ts ./src/server/supabasePooler.ts
-COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
-RUN npm run db:generate \
-    && rm -rf /usr/local/lib/node_modules/npm \
-    && rm -f /usr/local/bin/npm /usr/local/bin/npx
-USER node
-CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node --import tsx/esm src/db/migrate.ts"]
-
 # Build the server and prune development-only dependencies before runtime copy.
 FROM api-deps AS api-builder
 COPY database.yml ./database.yml
@@ -48,6 +24,37 @@ COPY stacks ./stacks
 RUN npm run db:generate \
     && npm run build:server \
     && npm prune --omit=dev --legacy-peer-deps
+
+# One-shot migration image is isolated from the application's development toolchain.
+# Compile the migration runner in api-builder, then install only production packages
+# plus the exact Prisma CLI required by the explicitly approved migration workflow.
+FROM node:24-alpine AS migrate
+WORKDIR /app
+ENV NODE_ENV=production \
+    NODE_USE_SYSTEM_CA=1 \
+    NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
+    SUPABASE_SSL_ROOT_CERT_PATH=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
+    PUPPETEER_SKIP_DOWNLOAD=true
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --legacy-peer-deps
+COPY prisma ./prisma
+RUN npm install --no-save --package-lock=false --legacy-peer-deps prisma@6.19.3 \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
+COPY certs/supabase/prod-ca-2021.crt /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
+RUN apk add --no-cache ca-certificates postgresql-client age \
+    && apk upgrade --no-cache \
+    && update-ca-certificates \
+    && test -s /etc/ssl/cert.pem \
+    && test -s /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
+COPY --from=api-builder /app/dist/server ./dist/server
+COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
+RUN test -s dist/server/db/migrate.js \
+    && test -s node_modules/prisma/build/index.js \
+    && node --check dist/server/db/migrate.js \
+    && sh -n scripts/verify-node-ca.sh
+USER node
+CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/db/migrate.js"]
 
 # Keep the API runtime contract aligned with Dockerfile.api.
 # pg_dump is required by the optional, non-blocking startup backup.
