@@ -83,6 +83,17 @@ describe('AgentPAScript read-only observer', () => {
     expect(observer.getStatus().lastReport).toContain('skill execution is unavailable');
     expect(observer.getStatus().registeredSkills).toContain('task-awareness');
     expect(observer.getStatus().skillExecutionAvailable).toBe(false);
+    expect(observer.getStatus().skillStatuses).toHaveLength(6);
+    expect(observer.getStatus().skillStatuses.every((skill) =>
+      skill.executionAvailable === false &&
+      skill.lastUsedAt === null &&
+      skill.lastResult === 'not_executed' &&
+      skill.evidenceId === null &&
+      skill.state === 'catalogued'
+    )).toBe(true);
+    expect(observer.getStatus().skillStatuses.find((skill) =>
+      skill.id === 'pa-provider-model-routing'
+    )).toBeUndefined();
     expect(observer.getStatus()).not.toHaveProperty('adoptedSkills');
     await observer.stop();
   });

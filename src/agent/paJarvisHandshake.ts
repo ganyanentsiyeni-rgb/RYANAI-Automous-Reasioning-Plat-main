@@ -70,17 +70,11 @@ export async function verifyJarvisIdentityProof(
   delegationId: string,
   nowSeconds = Math.floor(Date.now() / 1000),
 ): Promise<AgentIdentityProof> {
-  const proof = await verifySignedIdentityProof(token, secret, nonceConsumer, nowSeconds, JARVIS_IDENTITY, JARVIS_IDENTITY, PA_IDENTITY);
-  if (
-    proof.issuer !== JARVIS_IDENTITY ||
-    proof.subject !== JARVIS_IDENTITY ||
-    proof.audience !== PA_IDENTITY ||
-    proof.ownerUserId !== ownerUserId ||
-    proof.delegationId !== delegationId
-  ) {
-    throw new AgentHandshakeError('invalid_identity');
-  }
-  return proof;
+  return verifySignedIdentityProof(
+    token, secret, nonceConsumer, nowSeconds,
+    JARVIS_IDENTITY, JARVIS_IDENTITY, PA_IDENTITY,
+    { ownerUserId, delegationId },
+  );
 }
 
 async function verifySignedIdentityProof(
@@ -91,6 +85,7 @@ async function verifySignedIdentityProof(
   expectedIssuer: string,
   expectedSubject: string,
   expectedAudience: string,
+  expectedBinding?: { ownerUserId: string; delegationId: string },
 ): Promise<AgentIdentityProof> {
   if (Buffer.byteLength(secret, 'utf8') < 32) throw new AgentHandshakeError('invalid_signature');
   const parts = token.split('.');
@@ -128,6 +123,13 @@ async function verifySignedIdentityProof(
   if (proof.issuedAt > nowSeconds + 30) throw new AgentHandshakeError('future_issued');
   if (proof.expiresAt <= nowSeconds || proof.expiresAt <= proof.issuedAt || proof.expiresAt - proof.issuedAt > 120) {
     throw new AgentHandshakeError('expired');
+  }
+
+  if (expectedBinding && (
+    proof.ownerUserId !== expectedBinding.ownerUserId ||
+    proof.delegationId !== expectedBinding.delegationId
+  )) {
+    throw new AgentHandshakeError('invalid_identity');
   }
 
   if (
