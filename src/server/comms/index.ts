@@ -635,7 +635,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           total: attempts.length,
           succeeded: attempts.filter((event) => event.eventType === 'provider.attempt.completed').length,
           failedOrBlocked: attempts.filter((event) => event.eventType === 'provider.attempt.failed').length,
-          degradedRuns: degradedEvents.length,
+          degradedRuns: degradedEvents.length > 0 ? 1 : 0,
           fallbackEvents: fallbackEvents.length,
         },
       };
