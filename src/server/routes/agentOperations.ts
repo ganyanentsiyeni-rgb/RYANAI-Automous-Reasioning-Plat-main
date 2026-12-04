@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
+import { probeConfiguredProviders } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -212,6 +213,30 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       select: { id: true, userId: true, objective: true, requestedModel: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true, createdAt: true },
     });
     return { approvals: runs };
+  });
+
+  // Live inference health for every provider in the API-owned registry. Admin-only because this sends billable probes.
+  fastify.post('/api/agent/ops/providers/probe', {
+    config: { rateLimit: { max: 2, timeWindow: '5 minutes' } },
+  }, async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+    try {
+      const providers = await probeConfiguredProviders();
+      return {
+        providers,
+        summary: {
+          total: providers.length,
+          healthy: providers.filter((item) => item.status === 'HEALTHY').length,
+          unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
+          degraded: providers.filter((item) => item.status === 'DEGRADED').length,
+        },
+        fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
+        note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy.',
+      };
+    } catch {
+      return reply.code(503).send({ error: 'Provider health probe could not complete. Check provider configuration and API logs.' });
+    }
   });
 
   // Read-only provider reliability history for RyanAI operations and internal Comms reporting.
