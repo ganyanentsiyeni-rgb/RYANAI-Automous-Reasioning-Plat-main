@@ -6,7 +6,7 @@
  * and are enabled only in NODE_ENV=test.
  */
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const databaseUrl = process.env.RYANAI_NOTIFICATION_TEST_DATABASE_URL;
 if (!databaseUrl) throw new Error('RYANAI_NOTIFICATION_TEST_DATABASE_URL must point to disposable CI PostgreSQL.');
@@ -143,11 +143,15 @@ try {
 
   // Insert a committed queue item without emitting NOTIFY. No task is
   // enqueued afterward, so the recovery sweep must be the worker wake-up path.
+  const missedObjective = 'CI: recover a committed task when PostgreSQL notification is missed.';
+  const missedObjectiveHash = createHash('sha256').update(missedObjective, 'utf8').digest('hex');
   const missed = await prisma.$transaction(async (tx) => {
     const created = await tx.agentRun.create({
       data: {
         userId,
-        objective: 'CI: recover a committed task when PostgreSQL notification is missed.',
+        objective: missedObjective,
+        planHash: missedObjectiveHash,
+        approvedPlanHash: missedObjectiveHash,
         status: 'queued',
         approvalStatus: 'approved',
         queueType: 'reasoning',
