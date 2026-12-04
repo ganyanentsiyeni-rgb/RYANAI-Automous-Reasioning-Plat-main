@@ -141,6 +141,28 @@ describe('API-owned provider registry', () => {
     })).toThrow(/HTTPS/);
   });
 
+  it('allows the Docker host gateway over HTTP only for Ollama', () => {
+    expect(resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11434/v1',
+    }).endpoint).toBe('http://host.docker.internal:11434/v1');
+
+    expect(() => resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      OPENAI_API_KEY: 'openai-only',
+      OPENAI_API_ENDPOINT: 'http://host.docker.internal:11434/v1',
+    })).toThrow(/HTTPS/);
+
+    expect(() => resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11435/v1',
+    })).toThrow(/HTTPS/);
+
+    expect(() => resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11434/admin',
+    })).toThrow(/HTTPS/);
+  });
+
   it('rejects embedded credentials, query strings and fragments', () => {
     expect(() => listProviderRegistry({
       OPENAI_API_ENDPOINT: 'https://user:pass@example.com/v1',

@@ -33,13 +33,33 @@ function selectedAdapter(brain: BrainId, env: ProviderEnvironment): InferenceAda
   return 'openai-compatible';
 }
 
-function validateEndpoint(endpoint: string, role: CanonicalBrainRole): string {
+function validateEndpoint(
+  endpoint: string,
+  role: CanonicalBrainRole,
+  allowDockerHostHttp = false,
+): string {
   let parsed: URL;
   try { parsed = new URL(endpoint); } catch { throw new Error('Invalid endpoint for the ' + role + ' brain.'); }
-  const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(parsed.hostname.toLowerCase());
-  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.protocol !== 'https:' && !loopback)) {
-    throw new Error('The ' + role + ' brain endpoint must use HTTPS unless it is loopback, without embedded credentials or query strings.');
+
+  const hostname = parsed.hostname.toLowerCase();
+  const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
+  const dockerHostGateway = allowDockerHostHttp
+    && parsed.protocol === 'http:'
+    && hostname === 'host.docker.internal'
+    && parsed.port === '11434'
+    && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
+
+  if (
+    !['http:', 'https:'].includes(parsed.protocol) ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash ||
+    (parsed.protocol !== 'https:' && !loopback && !dockerHostGateway)
+  ) {
+    throw new Error('The ' + role + ' brain endpoint must use HTTPS unless it is loopback or the Ollama Docker host gateway, without embedded credentials or query strings.');
   }
+
   return endpoint;
 }
 
@@ -137,7 +157,7 @@ export function resolveBrainProviderConfig(
       role,
       adapter: 'ollama',
       model: env.OLLAMA_MODEL || roleModel || '',
-      endpoint: validateEndpoint(env.OLLAMA_BASE_URL || env.OLLAMA_URL || OLLAMA_DEFAULT_ENDPOINT, role),
+      endpoint: validateEndpoint(env.OLLAMA_BASE_URL || env.OLLAMA_URL || OLLAMA_DEFAULT_ENDPOINT, role, true),
       credential: false,
     };
   }

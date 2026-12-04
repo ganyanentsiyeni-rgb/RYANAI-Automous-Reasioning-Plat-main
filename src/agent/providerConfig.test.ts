@@ -273,6 +273,36 @@ describe('canonical API brain roles and explicit Ollama adapter', () => {
     expect(() => resolveBrainProviderConfig('secondary', { QWEN_API_ENDPOINT: 'https://user:pass@models.example.test/v1' })).toThrow(/must use HTTPS/);
   });
 
+  it('allows the Docker host gateway only for explicitly selected Ollama', () => {
+    expect(resolveBrainProviderConfig('secondary', {
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11434/v1',
+      OLLAMA_MODEL: 'qwen2.5:1.5b',
+    })).toMatchObject({
+      role: 'qwen',
+      adapter: 'ollama',
+      endpoint: 'http://host.docker.internal:11434/v1',
+      model: 'qwen2.5:1.5b',
+      credential: false,
+    });
+
+    expect(() => resolveBrainProviderConfig('secondary', {
+      QWEN_API_ENDPOINT: 'http://host.docker.internal:11434/v1',
+    })).toThrow(/must use HTTPS/);
+
+    expect(() => resolveBrainProviderConfig('secondary', {
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11435/v1',
+      OLLAMA_MODEL: 'qwen2.5:1.5b',
+    })).toThrow(/must use HTTPS/);
+
+    expect(() => resolveBrainProviderConfig('secondary', {
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      OLLAMA_BASE_URL: 'http://host.docker.internal:11434/admin',
+      OLLAMA_MODEL: 'qwen2.5:1.5b',
+    })).toThrow(/must use HTTPS/);
+  });
+
   it('keeps Ollama as an adapter, not a replacement reasoning role', () => {
     expect(resolveBrainProviderConfig('secondary', {
       QWEN_PROVIDER: 'ollama', OLLAMA_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL: 'qwen3:8b',
