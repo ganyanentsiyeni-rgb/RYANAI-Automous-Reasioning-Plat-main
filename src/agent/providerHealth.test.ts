@@ -1,0 +1,57 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
+
+describe('registered provider health probes', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('probes configured providers with the selected allowlisted model and no fallback', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
+    vi.stubEnv('NVIDIA_API_KEY', 'test-nvidia-key');
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', 'nvidia-test-model');
+    vi.stubEnv('QWEN_API_KEY', 'test-qwen-key');
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-test-model');
+    vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
+    const invoke = vi.fn(async (request: { providerId: string; model: string; prompt: string }) => ({
+      response: PROVIDER_HEALTH_CHALLENGE,
+    }));
+
+    const results = await probeConfiguredProviders(process.env, invoke);
+
+    expect(results.map((item) => item.providerId)).toContain('openai');
+    expect(results.map((item) => item.providerId)).toContain('nvidia');
+    expect(results.map((item) => item.providerId)).toContain('qwen');
+    expect(results.map((item) => item.providerId)).toContain('ollama');
+    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(4);
+    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
+      providerId: 'nvidia', model: 'nvidia-test-model',
+      prompt: expect.stringContaining(PROVIDER_HEALTH_CHALLENGE),
+    }), expect.any(AbortSignal));
+  });
+
+  it('does not send requests for unconfigured providers', async () => {
+    const invoke = vi.fn();
+    const results = await probeConfiguredProviders({}, invoke);
+    expect(results.every((item) => item.status === 'UNCONFIGURED')).toBe(true);
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('marks an unexpected response and a provider exception as degraded', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({ response: 'not the challenge' })
+      .mockRejectedValueOnce(new Error('provider timeout'));
+    const results = await probeConfiguredProviders({
+      OPENAI_API_KEY: 'test-openai-key',
+      OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      NVIDIA_API_KEY: 'test-nvidia-key',
+      NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
+    }, invoke);
+    const openai = results.find((item) => item.providerId === 'openai');
+    const nvidia = results.find((item) => item.providerId === 'nvidia');
+    expect(openai).toMatchObject({ status: 'DEGRADED', lastError: 'Provider returned an unexpected probe response.' });
+    expect(nvidia).toMatchObject({ status: 'DEGRADED', lastError: 'provider timeout' });
+  });
+});
