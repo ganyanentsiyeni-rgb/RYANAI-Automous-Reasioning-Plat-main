@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { PA_TASK_AWARENESS_SKILL } from "../agent/awareness/operationalAwareness.js";
-import { getPASourcedSkillIds } from "./paSourcedSkills.js";
+import { ACTIVE_PA_SOURCED_SKILLS, getPASourcedSkillIds } from "./paSourcedSkills.js";
 
 export interface AgentPAHealthSnapshot {
   api: boolean;
@@ -10,6 +10,20 @@ export interface AgentPAHealthSnapshot {
   agentWorker?: boolean;
   mcpServer?: boolean | null;
   neonAudiobookDatabase?: boolean | null;
+}
+
+export interface AgentPASkillStatus {
+  id: string;
+  name: string;
+  sourceType: string;
+  sourceRef: string;
+  mode: 'read-only' | 'propose';
+  enabled: boolean;
+  state: 'catalogued' | 'disabled';
+  executionAvailable: false;
+  lastUsedAt: null;
+  lastResult: 'not_executed';
+  evidenceId: null;
 }
 
 export interface AgentPASerializedStatus {
@@ -25,6 +39,7 @@ export interface AgentPASerializedStatus {
   eBPFPolicyEnforced: false;
   genXPolicyEngineAvailable: false;
   registeredSkills: string[];
+  skillStatuses: AgentPASkillStatus[];
   skillExecutionAvailable: false;
   retryAttempts: number;
   lastTransitionAt: string | null;
@@ -191,6 +206,19 @@ export class AgentPAScript extends EventEmitter {
       eBPFPolicyEnforced: false,
       genXPolicyEngineAvailable: false,
       registeredSkills: [PA_TASK_AWARENESS_SKILL.id, ...getPASourcedSkillIds()],
+      skillStatuses: ACTIVE_PA_SOURCED_SKILLS.map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        sourceType: skill.sourceType,
+        sourceRef: skill.sourceRef,
+        mode: skill.mode,
+        enabled: skill.enabled,
+        state: 'catalogued' as const,
+        executionAvailable: false as const,
+        lastUsedAt: null,
+        lastResult: 'not_executed' as const,
+        evidenceId: null,
+      })),
       skillExecutionAvailable: false,
       retryAttempts: this.retryCount,
       lastTransitionAt: this.lastTransitionAt,
