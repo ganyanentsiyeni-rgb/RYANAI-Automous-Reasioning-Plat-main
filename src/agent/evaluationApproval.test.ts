@@ -182,6 +182,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
     const wrongPrincipal = invocationFixture();
     await expect(revalidateRyanAIEvaluationBeforeInference(wrongPrincipal.tx, {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'other-reviewer',
+      workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
     })).rejects.toThrow(/reviewer does not match/);
 

@@ -39,6 +39,7 @@ function makeHarness() {
     releaseApproval: {
       create: vi.fn(async ({ data }: { data: Record<string, any> }) => {
         state.approval = { ...data, consumedAt: data.consumedAt ?? null };
+        state.approval = { consumedAt: null, ...data };
         return state.approval;
       }),
       findUnique: vi.fn(async () => state.approval),
