@@ -102,7 +102,7 @@ describe('PA capability handler availability', () => {
       expect(() => assertPAExecutionHandlersAvailable(
         { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: [capability] },
         PA_WORKER_IMPLEMENTED_CAPABILITIES,
-      )).toThrow(/PA capability handlers are not implemented/;
+      )).toThrow(/PA capability handlers are not implemented/);
     }
   });
 
