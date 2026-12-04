@@ -43,6 +43,21 @@ describe('RyanAI Cockpit account boundary', () => {
     ));
   });
 
+  it('lets administrators trigger a real authenticated brain probe', async () => {
+    await act(async () => root.render(<RyanAICockpit userId="synthetic-admin" isAdmin />));
+    const button = await vi.waitFor(() => {
+      const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Probe all brains'));
+      expect(found).toBeTruthy();
+      return found as HTMLButtonElement;
+    });
+    await act(async () => { button.click(); });
+    await vi.waitFor(() => expect(api).toHaveBeenCalledWith(
+      expect.stringContaining('/api/agent/ops/brains/probe'),
+      expect.objectContaining({ method: 'POST' }),
+      'synthetic-admin',
+    ));
+  });
+
   it('loads owner-scoped persisted runs and worker awareness for the live operation panel', async () => {
     await act(async () => root.render(<RyanAICockpit userId="synthetic-user-a" />));
     await vi.waitFor(() => {
