@@ -1,7 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
-import { probeConfiguredProviders } from '../../agent/providerHealth.js';
-import type { ProviderId } from '../../agent/providerRegistry.js';
+import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -18,7 +17,6 @@ interface DispatchBody { objective: string; taskId?: string; }
 interface OfflineSyncBody { tasks: Array<{ taskId: string; objective: string }>; }
 interface PADelegationBody { objective: string; capabilities: PADelegationCapability[]; delegationId?: string; }
 const PA_DELEGATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'openai'] as const satisfies readonly ProviderId[];
 
 const PA_CAPABILITY_POLICY: Record<PADelegationCapability, { toolName: string; action: 'READ' | 'CREATE' | 'UPDATE' | 'EXECUTE'; target: string }> = {
   'repository.inspect': { toolName: 'mcp_repository_status', action: 'READ', target: 'repository-status' },
@@ -225,19 +223,20 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
       const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
+      const deferredProviders = [{
+        providerId: 'gigachat',
+        status: 'EVALUATION_ONLY',
+        reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
+      }] as const;
       return {
         providers,
-        deferredProviders: [{
-          providerId: 'gigachat',
-          status: 'EVALUATION_ONLY',
-          reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
-        }],
+        deferredProviders,
         summary: {
-          total: providers.length + 1,
+          total: providers.length + deferredProviders.length,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
-          deferred: 1,
+          deferred: deferredProviders.length,
         },
         fallbackPolicy: 'No automatic provider fallback is performed by health probes.',
         note: 'HEALTHY requires a successful challenge inference; configuration alone is never considered healthy. Deferred providers are not active and are excluded from runtime probes.',
