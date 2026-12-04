@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
 
 describe('registered provider health probes', () => {
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('probes configured providers with the selected allowlisted model and no fallback', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
@@ -45,6 +45,79 @@ describe('registered provider health probes', () => {
     expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama']);
     expect(invoke).toHaveBeenCalledTimes(4);
     expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
+  });
+
+  it('checks Ollama reachability and the local model list before inference', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen3:8b' }, { name: 'llama3.2:3b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://127.0.0.1:11434/api/tags');
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'HEALTHY', model: 'qwen3:8b',
+      endpointReachable: true, modelCount: 2, modelAvailable: true,
+    });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ providerId: 'ollama', model: 'qwen3:8b' }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('reports reachable Ollama without an allowlisted model without attempting inference', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen3:8b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const invoke = vi.fn();
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'UNCONFIGURED',
+      endpointReachable: true, modelCount: 1, modelAvailable: null,
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable allowlisted Ollama model without attempting inference', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'llama3.2:3b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const invoke = vi.fn();
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'DEGRADED',
+      endpointReachable: true, modelCount: 1, modelAvailable: false,
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reports Ollama unreachable without leaking the configured endpoint', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED http://private-host:11434/api/tags')));
+    const invoke = vi.fn();
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(results[0]).toMatchObject({ providerId: 'ollama', status: 'DEGRADED', endpointReachable: undefined });
+    expect(JSON.stringify(results)).not.toContain('private-host');
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('does not send requests for unconfigured providers', async () => {
