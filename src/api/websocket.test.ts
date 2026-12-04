@@ -85,6 +85,9 @@ describe('WebSocket session and message boundaries', () => {
 
   it('requires reauthentication at exactly five minutes', async () => {
     const socket = await openSocket();
+    // Keep the transport healthy so this test isolates the independent
+    // five-minute reauthentication deadline rather than the stale-socket guard.
+    socket.on('ping', () => socket.emit('pong'));
     await vi.advanceTimersByTimeAsync(299_999);
     expect(socket.close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
