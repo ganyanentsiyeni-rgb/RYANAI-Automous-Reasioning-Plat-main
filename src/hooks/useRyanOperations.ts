@@ -15,6 +15,24 @@ import type {
 const ACTIVE_RUN_STATES = new Set(['queued', 'running', 'leased', 'planning', 'executing']);
 const POLL_INTERVAL_MS = 4_000;
 
+export interface PendingAgentApproval {
+  id: string;
+  userId: string;
+  objective: string;
+  requestedModel: string | null;
+  status: string;
+  approvalStatus: string;
+  planSnapshot: unknown | null;
+  planHash: string | null;
+  baseCommitSha: string | null;
+  proposedDiffHash: string | null;
+  createdAt: string;
+}
+
+export interface PendingAgentApprovalList {
+  approvals: PendingAgentApproval[];
+}
+
 export class RyanOperationsError extends Error {
   constructor(
     message: string,
@@ -72,10 +90,26 @@ function isTaskList(value: unknown): value is AgentTaskListResponse {
     );
 }
 
+function isPendingApprovalList(value: unknown): value is PendingAgentApprovalList {
+  return !!value && typeof value === 'object'
+    && Array.isArray((value as { approvals?: unknown }).approvals)
+    && (value as { approvals: unknown[] }).approvals.every((item) =>
+      !!item && typeof item === 'object'
+      && typeof (item as { id?: unknown }).id === 'string'
+      && typeof (item as { userId?: unknown }).userId === 'string'
+      && typeof (item as { objective?: unknown }).objective === 'string'
+      && (item as { approvalStatus?: unknown }).approvalStatus === 'pending'
+      && typeof (item as { planHash?: unknown }).planHash === 'string',
+    );
+}
+
 export function useRyanOperations() {
   const [tasks, setTasks] = useState<AgentRunSummary[]>([]);
   const [awareness, setAwareness] = useState<OperationalAwareness | null>(null);
   const [paStatus, setPaStatus] = useState<PAStatusResponse['pa'] | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<PendingAgentApproval[]>([]);
+  const [approvalAccess, setApprovalAccess] = useState<'unknown' | 'admin' | 'denied'>('unknown');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,10 +122,11 @@ export function useRyanOperations() {
     const sequence = ++requestSequence.current;
     setRefreshing(true);
     try {
-      const [taskResult, awarenessResult, paResult] = await Promise.allSettled([
+      const [taskResult, awarenessResult, paResult, approvalResult] = await Promise.allSettled([
         requestJson<unknown>('/api/agent/ops/tasks', { signal }),
         requestJson<OperationalAwareness>('/api/agent/ops/awareness', { signal }),
         requestJson<PAStatusResponse>('/api/agent/ops/pa/status', { signal }),
+        requestJson<unknown>('/api/agent/ops/approvals/pending', { signal }),
       ]);
       if (signal?.aborted || sequence !== requestSequence.current || !mounted.current) return;
 
@@ -132,6 +167,29 @@ export function useRyanOperations() {
             ? 'PA observer unavailable (HTTP 503).'
             : paResult.reason instanceof Error ? paResult.reason.message : 'PA status unavailable'
           : 'PA status response did not match its contract.');
+      }
+
+      if (approvalResult.status === 'fulfilled'
+        && isPendingApprovalList(approvalResult.value)) {
+        setPendingApprovals(approvalResult.value.approvals);
+        setApprovalAccess('admin');
+        setApprovalError(null);
+      } else if (
+        approvalResult.status === 'rejected'
+        && approvalResult.reason instanceof RyanOperationsError
+        && approvalResult.reason.status === 403
+      ) {
+        // Expected for authenticated users who are not administrators.
+        setPendingApprovals([]);
+        setApprovalAccess('denied');
+        setApprovalError(null);
+      } else {
+        setApprovalAccess('unknown');
+        setApprovalError(approvalResult.status === 'rejected'
+          ? approvalResult.reason instanceof Error
+            ? approvalResult.reason.message
+            : 'Pending approvals could not be loaded.'
+          : 'Pending approval endpoint returned an invalid response.');
       }
 
       if (confirmedAnySource) setLastConfirmedAt(new Date().toISOString());
@@ -232,6 +290,9 @@ export function useRyanOperations() {
   }, [refreshNow]);
 
   return {
+    pendingApprovals,
+    canReviewApprovals: approvalAccess === 'admin',
+    approvalError,
     tasks,
     awareness,
     paStatus,

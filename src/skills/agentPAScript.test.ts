@@ -80,7 +80,10 @@ describe('AgentPAScript read-only observer', () => {
     await observer.start();
     expect(observer.getStatus().workState).toBe('monitoring');
     expect(observer.getStatus().lastReport).toContain('Optional MCP and Neon audiobook integrations are reported separately');
-    expect(observer.getStatus().adoptedSkills).toContain('task-awareness');
+    expect(observer.getStatus().lastReport).toContain('skill execution is unavailable');
+    expect(observer.getStatus().registeredSkills).toContain('task-awareness');
+    expect(observer.getStatus().skillExecutionAvailable).toBe(false);
+    expect(observer.getStatus()).not.toHaveProperty('adoptedSkills');
     await observer.stop();
   });
 

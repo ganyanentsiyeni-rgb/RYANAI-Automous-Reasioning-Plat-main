@@ -75,6 +75,7 @@ export default function PAAgentPage() {
   const [errors, setErrors] = useState<string[]>([]);
   const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [memoryCount, setMemoryCount] = useState<number | null>(null);
 
   const refreshRequestId = useRef(0);
   const activeRefreshController = useRef<AbortController | null>(null);
@@ -96,10 +97,11 @@ export default function PAAgentPage() {
     setErrors([]);
 
     try {
-      const [statusResult, tasksResult, awarenessResult] = await Promise.allSettled([
+      const [statusResult, tasksResult, awarenessResult, memoryResult] = await Promise.allSettled([
         authenticatedFetch('/api/agent/ops/pa/status', { headers: { Accept: 'application/json' }, signal: controller.signal }),
         authenticatedFetch('/api/agent/ops/tasks', { headers: { Accept: 'application/json' }, signal: controller.signal }),
         authenticatedFetch('/api/agent/ops/awareness', { headers: { Accept: 'application/json' }, signal: controller.signal }),
+        authenticatedFetch('/api/user/memory?limit=1', { headers: { Accept: 'application/json' }, signal: controller.signal }),
       ]);
       if (!isCurrentRequest()) return;
 
@@ -124,6 +126,21 @@ export default function PAAgentPage() {
         // request failure into a false "no runtime" state.
         setStatusState('unavailable');
         nextErrors.push(controller.signal.aborted ? 'PA status request timed out.' : 'PA status request failed.');
+      }
+
+      if (!isCurrentRequest()) return;
+      if (memoryResult.status === 'fulfilled') {
+        try {
+          const response = memoryResult.value;
+          const payload = await response.json() as { entries?: unknown[]; error?: string };
+          if (!response.ok) throw new Error(payload.error || 'Memory Vault is unavailable.');
+          setMemoryCount(Array.isArray(payload.entries) ? payload.entries.length : 0);
+        } catch (error) {
+          setMemoryCount(null);
+          if (!controller.signal.aborted) nextErrors.push(error instanceof Error ? error.message : 'Memory capability could not be verified.');
+        }
+      } else {
+        setMemoryCount(null);
       }
 
       if (!isCurrentRequest()) return;
@@ -303,10 +320,19 @@ export default function PAAgentPage() {
       </section>
 
       <section className="grid gap-3 md:grid-cols-2" aria-label="PA capabilities">
-        <Capability icon={BrainCircuit} title="Personal memory" description="Memory retrieval and authorised note capture are planned next. No memory write is exposed in this release." state="Next increment" />
-        <Capability icon={CalendarDays} title="Daily planning" description="Calendar, reminders and briefing integrations are not connected yet." state="Not connected" />
-        <Capability icon={MessageSquareText} title="Communications" description="Drafting and delivery stay in RyanAI Comms with destination verification and explicit approval." state="Approval gated" />
-        <Capability icon={Workflow} title="Agent coordination" description="RyanAI can submit scoped proposals; PA Agent records the handoff, and the owner approves before the reasoning workforce runs." state="Gen-X + owner approval" />
+        <Capability icon={BrainCircuit} title="Personal memory" description="Account-owned Memory Vault read/write capability is available through the governed memory API. The PA surface can use it only under the existing human authorization policy." state={memoryCount === null ? 'Checking' : `${memoryCount.toLocaleString()}+ entries`} />
+        <Capability icon={CalendarDays} title="Daily planning" description="Planning is represented by the existing task-awareness and delegation surfaces. External calendar/reminder providers are integration-dependent and are not falsely reported as connected." state="Task-aware" />
+        <Capability icon={MessageSquareText} title="Communications" description="RyanAI Comms provides owner-authorized drafting and delivery with destination verification, explicit approval and delivery evidence." state="Approval governed" />
+        <Capability icon={Workflow} title="Agent coordination" description="PA Agent can submit scoped delegations and monitor task awareness; execution remains bound to the existing AgentRun approval and authorization contracts." state="Operational" />
+      </section>
+      <section className="rounded-xl border border-white/10 bg-slate-950/40 p-4" aria-label="PA sourced skills">
+        <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-300" /><h2 className="text-sm font-semibold text-white">Operational PA skills</h2></div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(status?.adoptedSkills ?? []).map(skill => (
+            <span key={skill} className="rounded-full border border-cyan-300/15 bg-cyan-300/5 px-2.5 py-1 text-[10px] font-semibold text-cyan-100">{skill}</span>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-5 text-slate-500">These are RyanAI-native, provenance-tracked capabilities. A listed skill does not bypass authentication, approval, provider health or execution policy.</p>
       </section>
 
       <footer className="rounded-xl border border-white/10 bg-slate-950/50 p-4 text-xs leading-5 text-slate-400">

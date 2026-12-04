@@ -5,7 +5,7 @@ import '../loadEnv.js';
 import '../instrument.js';
 import { shutdownTelemetry } from '../telemetry.js';
 import { finishHttpBoundarySpan, startHttpBoundarySpan, type HttpBoundarySpan } from '../telemetry/httpBoundary.js';
-import { incrementMetric, observeMetricDuration } from '../telemetry/runtimeMetrics.js';
+import { incrementMetric, observeMetricDuration, startRuntimeMetricsSampler } from '../telemetry/runtimeMetrics.js';
 
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import { parseCorsOrigins } from './corsOrigins.js';
@@ -16,6 +16,7 @@ import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
+import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic } from './startupDiagnostics.js';
@@ -48,6 +49,7 @@ import { adminAuditRoutes } from './routes/adminAudit.js';
 import { adminUsersRoutes } from './routes/adminUsers.js';
 import { langGraphCheckpointerSetupRoutes } from './routes/langgraphCheckpointerSetup.js';
 import { adminAccountLifecycleRoutes } from './routes/adminAccountLifecycle.js';
+import { releaseApprovalRoutes } from './routes/releaseApprovals.js';
 import { quantRoutes } from './routes/quantRoutes.js';
 import { quantPortfolioOptimizationRoutes } from './routes/quantPortfolioOptimizationRoutes.js';
 import { quantReconciliationRoutes } from './routes/quantReconciliationRoutes.js';
@@ -849,6 +851,7 @@ async function registerPlugins() {
   registerCoreRoutes();
   const redis = await connectRedis(config.redis.url, 5000, true);
   redisClient = redis;
+  registerRedisDiagnosticProbe(() => redis.ping());
   const redisReadyAtStartup = isRedisReady(redis);
 
   // Register foundational Fastify plugins first. @fastify/redis waits for a
@@ -918,6 +921,7 @@ async function registerPlugins() {
   await fastify.register(adminUsersRoutes);
   await fastify.register(langGraphCheckpointerSetupRoutes);
   await fastify.register(adminAccountLifecycleRoutes);
+  await fastify.register(releaseApprovalRoutes);
   await fastify.register(quantRoutes);
   await fastify.register(quantPortfolioOptimizationRoutes);
   await fastify.register(quantStreamingRoutes);
@@ -973,6 +977,7 @@ async function start() {
     console.log('\n🚀 Starting Fastify Server...\n');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
+    stopRuntimeTrend = startRuntimeMetricsSampler();
 
     console.log('\n✓ RyanAI API Gateway is running!');
     console.log('\n📍 Endpoints:');
@@ -1146,6 +1151,7 @@ let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
 let stopIntelligenceEventWorker: (() => void) | undefined;
+let stopRuntimeTrend: (() => void) | undefined;
 const shutdown = async () => {
   console.log('\n📴 Shutting down gracefully...');
   stopScheduler?.();
@@ -1156,6 +1162,7 @@ const shutdown = async () => {
   stopAlerts?.();
   stopAgentPA?.();
   stopIntelligenceEventWorker?.();
+  stopRuntimeTrend?.();
   if (redisClient && !redisClientManagedByFastify) {
     redisClient.disconnect();
   }

@@ -1,3 +1,33 @@
+## 2026-12-03 — Restore release approval and Operations Center source integrity
+
+- Reconstructed the corrupted `src/server/routes/releaseApprovals.ts` from the last known clean implementation and restored the intended Fastify rate-limit/input schemas for request and decision endpoints.
+- Restored the truncated `src/hooks/useRyanOperations.ts` tail, including the approval decision completion, PA delegation path, return contract, and administrator approval state exposed to consumers.
+- Restored the truncated `src/pages/OperationsCenter.tsx` render tail, task-history/admin inbox markup, and administrator-only reasoning-run approval review/confirmation UI.
+- Kept the server authoritative for persisted reasoning plan/hash values; the UI displays returned hashes and never submits replacement hashes.
+- Branch-only source repair. No deployment, production migration, provider mutation, secret change, auto-merge, or gate bypass.
+
+## 2026-12-02 — Exact Vercel status-context identity repair
+
+- Compared the release-status catalog against live commit statuses on main SHA `52d6018b3f8060a68d143fe934aff8a6849a75b1`.
+- Corrected all four Vercel context names to the exact emitted project slug (`reasioning`), eliminating false missing-context failures caused by a spelling mismatch.
+- Added a regression assertion pinning the four observed provider context identities. The status validator remains fail-closed: rate-limited provider failures still block release.
+- Documentation and catalog/test repair only. No production deployment, migration, provider configuration change, credential mutation, or gate bypass.
+
+## 2026-12-02 — Release control plane foundation
+
+- Added immutable release manifest and append-only release evidence schema with database-enforced canonical SHA-256 validation, per-release hash-chain ordering, exact source/manifest binding, and UPDATE/DELETE rejection.
+- Added a Node control-plane module for deterministic JSON canonicalization, manifest validation, manifest persistence, serialized evidence appends, and chain verification; added unit tests and npm test integration.
+- Expanded the canonical exact-SHA release-check producer inventory to include all four Container Security matrix scans (standalone API, MCP, Studio Worker, and migration image), closing the gap where those scan results were not represented in the release inventory.
+- Documented the control-plane trust model and explicitly recorded that migration application and provider integration are not yet enabled. Existing provider-native build modes are not represented as shared OCI-digest deployment.
+- Feature branch only. No migration was applied, no secrets or provider settings were changed, and no deployment or merge was performed.
+
+## 2026-12-02 — RyanAI readiness report pinned to main 2f9d7e0
+
+- Added `docs/status/ryanai-status-report-2026-12-02.md`, the engineering and readiness report, pinned to observed head `2f9d7e0` (PR #1245). It supersedes the `31315e1` (PR #1244) baseline used in the first draft.
+- Recorded the verified CI state at `2f9d7e0`: 34 check runs (18 passing, 8 failing, 7 skipped, 1 pending) and 4 Vercel commit-status contexts (1 passing, 3 failing). The release gate remains closed.
+- Corrected the Ollama selection description to include the `OLLAMA_PRIMARY_ENABLED=true` path, which the first draft omitted.
+- Documentation-only change. No deployment, production database migration, secret change, provider mutation, or governance bypass was performed. Local tests and runtime checks were not run.
+
 ## 2026-11-30 — Agent Security & Control Plane trust-boundary increment
 
 - Added deterministic `src/agent/securityControlPlane.ts` primitives for context trust classification, explicit authority boundaries, delegated-capability intersection, persisted-scope widening rejection, and reserved authority-marker rejection.
@@ -1600,3 +1630,160 @@ The draft follow-up PR did not produce GitHub Actions workflow runs for its head
 - Repair only restores the existing intended control flow; no new authorization path, provider behavior, database migration, credential change, deployment, or production operation was introduced.
 - The repair is required for the branch's CI build/test jobs to reach the AgentRun verification coverage.
 - Exact-SHA CI remains the source of truth; no pass is claimed until the new workflow completes.
+
+
+## 2026-12-02 — Unified release control plane (proposed implementation; not yet applied)
+
+**Objective:** establish one fail-closed release authority across CI, artifact production, security, Gen-X authorization, Render, Railway, Vercel, and append-only evidence. This section is a remediation contract, not a claim that the implementation or deployment has completed.
+
+### Confirmed design requirements
+
+- Bind every candidate to one full 40-character source SHA, repository, branch, environment, release ID, and explicit human/Gen-X approval reference.
+- Generate an immutable manifest only after every required exact-SHA check passes. Missing, stale, queued, skipped, neutral, cancelled, or failed required checks block manifest creation and every provider job.
+- Add all release-produced container scan targets (API, web OCI image if used, MCP, studio-worker, migrate) to the canonical required-check producer inventory. A scan workflow that is not required by the release gate is not a gate.
+- Remove or hard-gate alternate publishing paths in `docker.yml`, `ci-cd.yml`, and any production release/migration workflow. No workflow-dispatch path may publish or deploy artifacts outside the canonical authorization and provenance contract.
+- Pin OCI artifacts by registry digest and bind them to the candidate SHA, SBOM, vulnerability report/SARIF, build provenance, and scan verdict. Vercel is not an OCI image deployment: record its immutable deployment identity and source SHA as a separate artifact kind.
+- After the shared gate, run Render, Railway, and Vercel as independent jobs. Attempt all three even when one fails; capture deployment ID, exact artifact/source identity, health result, and error separately. Overall success is derived only after all provider results are known.
+- Require explicit environment/project identity validation for database migrations. Reconcile the production Supabase project reference with the approved environment map; do not treat a generic Supabase pooler hostname as proof of target identity. Keep production migrations held until this is verified.
+- Keep Railway staging blocked until it has isolated project/service/database-volume resources from production.
+- Use immutable action commit references where supported, and pin reusable workflow references. Do not mass-rewrite action versions without checking compatibility and maintenance policy.
+
+### Minimal data contracts
+
+**Release manifest (immutable, versioned):** schema version; release ID; created-at UTC; source repository/SHA/branch; target environment; approval actor/reference; provider order; gate verdict and exact required-check run IDs/conclusions; migration verification; artifact inventory; per-artifact immutable identity; SBOM and scan report digests; provenance/attestation references; canonical manifest SHA-256.
+
+For OCI artifacts, require `registry/repository@sha256:<64 lowercase hex>`. A mutable tag may be recorded for readability but is never the deployment selector. For Vercel, record immutable deployment ID/URL, project/team identity, source SHA, and build metadata rather than inventing an OCI digest.
+
+**Append-only release evidence:** evidence ID; release ID; manifest hash; source SHA; provider/control-plane; event type; actor; recorded-at UTC; details; previous evidence hash; record hash. The event vocabulary includes gate evaluation, provider deploy start, health verification, deploy failure, rollback trigger, and Comms receipt. Provider events include deployment ID and deployed artifact identity. Health evidence includes endpoint, HTTP status, observation time, and latency where measured.
+
+Canonical JSON must be specified once and shared by writer and verifier. Normalize timestamps to UTC once, sort object keys recursively, preserve array order, reject unsupported JSON values, and hash the exact canonical envelope. Serialize append operations per release in a database transaction (advisory transaction lock or equivalent), read the latest predecessor, compute the next hash, insert, and commit. The database must reject UPDATE/DELETE on evidence rows. The manifest is immutable after insertion as well. Hash chaining detects modification only when the chain head is anchored or independently retained; it does not by itself prevent a privileged database owner from rewriting the entire chain.
+
+### Important correction to rollout semantics
+
+Do **not** stop Railway and Vercel merely because Render health verification fails. That would violate the established independent-provider requirement. The three provider jobs must all be attempted after the shared gate; each provider records its own result. A later promotion/overall-release decision can remain failed until every required provider is healthy. Rollback is provider-specific and must target a previously recorded known-good release; do not infer rollback targets.
+
+### Implementation sequence and acceptance tests
+
+1. **Contract/schema:** add versioned JSON Schema or TypeScript/Zod types for manifest and evidence; deterministic canonical JSON and hash helpers; reject malformed SHA, unpinned OCI refs, invalid provider order, missing approval, or incomplete required-check evidence.
+2. **Gate inventory:** make every release artifact build and security scan an exact-SHA required producer. Validate that every producer name exists exactly once and is actually emitted by the owning workflow. Test that a missing or failing MCP/migrate scan prevents manifest generation.
+3. **Artifact build/provenance:** build once, publish immutable artifacts, capture digests, SBOMs, scan reports and provenance. Test that provider deployment consumes the manifest's exact artifact identity and does not rebuild source independently.
+4. **Manifest generation:** create only after all checks pass; upload as immutable workflow artifact and persist its digest. Test failed, missing, stale, skipped, neutral, or mismatched-SHA checks block it.
+5. **Evidence persistence:** add migration-backed manifest/evidence tables, immutable triggers/permissions, transactional per-release append, and chain verifier. Test concurrent appends serialize, predecessor linkage is continuous, and UPDATE/DELETE fail.
+6. **Provider fan-out:** require manifest hash and approval reference; independent Render/Railway/Vercel jobs; record deploy-started and health-verified/deploy-failed events. Test one provider failure does not prevent attempts to the other two.
+7. **Target safety:** test Supabase project-ref/pooler identity and Railway staging isolation; production migration remains disabled until exact target proof and separate authorization.
+8. **Alternate path closure:** contract-test every workflow_dispatch/publish/release path; attempts to publish or deploy without a valid manifest and gate verdict must fail before credentials or provider APIs are used.
+9. **Documentation and operations:** update README, patches, architecture, and runbooks with actual implemented schema, workflow names, required check contexts, recovery behavior, and evidence queries. Keep planned work explicitly labeled until verified.
+
+### Verification checklist
+
+- [ ] One full exact source SHA is used throughout gate, manifest, image provenance, provider deployments, and evidence.
+- [ ] Every required check is present, unique, completed, successful, and attached to that SHA.
+- [ ] API, web OCI (when applicable), MCP, studio-worker, and migrate images have immutable digests and passing scans.
+- [ ] SBOM, scan report, provenance, and migration verification are bound to the manifest.
+- [ ] Gen-X/human approval is explicit, unexpired, scoped to this SHA/environment/provider set, and consumed according to policy.
+- [ ] No alternate publish/deploy workflow bypasses the canonical manifest gate.
+- [ ] Evidence chain verifies end-to-end; UPDATE/DELETE are rejected.
+- [ ] Render, Railway, and Vercel are each attempted independently and report their own health evidence.
+- [ ] Production project identity and Railway staging isolation are proven before those lanes are enabled.
+- [ ] README and patches reflect only what is implemented and verified; no deployment is claimed from CI success alone.
+
+**Safety status:** no production migration, secret change, provider mutation, deployment, auto-merge, or release authorization is implied by this plan. Keep the release gate RED until all acceptance tests pass on one exact candidate SHA.
+
+
+### Gen-X release approval API increment
+
+- [x] Add a separate `ReleaseApproval` record; do not repurpose phase-1 `SecurityApproval`.
+- [x] Require a verified human owner for request and decision routes; requester and decider must differ.
+- [x] Bind the request to the exact SHA, main branch, target environment, canonical Render/Railway/Vercel order, request hash, and expiry.
+- [x] Require a request-specific typed approval/rejection phrase and Gen-X decision rule.
+- [x] Commit approval state and append-only audit-chain event in one transaction; use conditional update to reject replay/concurrent decisions.
+- [ ] Add disposable-PostgreSQL route and concurrency integration tests; validate schema generation/typecheck.
+- [ ] Wire manifest issuance and exact-main dispatch to the approved record; provider workflow/evidence integration remains outstanding.
+
+The API is deliberately non-dispatching. Approval does not bypass exact-SHA CI/security gates or the separate `PUSH DEPLOY` request. No migration has been applied and no deployment has been triggered.
+
+
+### Release workflow approval preflight
+
+- [x] Require a Gen-X approval UUID as a Push Deploy workflow input.
+- [x] Verify approval status, expiry, unused state, exact SHA, production environment, main branch, provider order, request hash, and independent approver before CI/security release gate.
+- [x] Add offline contract tests for fail-closed verifier behavior.
+- [ ] Atomically claim/consume the approval through immutable manifest insertion before any provider deployment.
+- [ ] Build and record digest-pinned artifacts, then bind Render/Railway/Vercel jobs and evidence to the manifest.
+- [ ] Run disposable PostgreSQL replay/concurrency tests and exact-SHA workflow validation.
+
+The new preflight is read-only and does not close the single-use/replay gap. No hosted migration or deployment has been run.
+
+
+### Workflow dispatch input correction
+
+- [x] Allow `approval_id` to be omitted for a `NO` / non-deploy workflow run.
+- [x] Keep approval UUID validation fail-closed whenever `PUSH DEPLOY` is selected.
+- [x] Add a workflow contract test proving CI + approval gate precede all three independent provider jobs.
+- [ ] Complete manifest creation/atomic consumption and digest-pinned provider artifact binding before release activation.
+
+
+### Attachment worker lease-fencing follow-up — 2 December 2026
+
+- [x] Reconcile live Supabase catalog against the current attachment scanner contract: lease columns, v2 scan RPCs, cleanup lease RPCs, quarantine purge RPCs, and immutable Storage object-generation trigger are absent from the hosted schema.
+- [x] Confirm the three legacy scan/cleanup RPCs remain executable by `anon` and `authenticated`; trigger functions are not treated as direct client RPCs.
+- [x] Identify that PR #1271 grants `service_role` to legacy scan claim/finish functions despite the v2 scanner using lease-token RPCs.
+- [x] Identify that orphan-cleanup and quarantine-purge finalizers accept an unexpired token after its lease deadline if no replacement claim has yet rotated the token.
+- [ ] Apply the proposed follow-up migration only after exact-SHA CI and migration dependency review; it revokes service-role access to the legacy scan claim/finish RPCs and rejects expired cleanup/purge leases.
+- [ ] Validate the follow-up SQL and focused security-schema contract test on the exact PR head SHA.
+- [ ] Reconcile all pending attachment migrations against the live ledger and schema before any hosted migration.
+- [ ] Verify the post-migration function signatures, lease columns, Storage trigger, and role privileges using read-only catalog queries.
+- [ ] Do not enable or describe the scanner as operational until the hosted schema and worker deployment are verified together.
+
+**Safety boundary:** this follow-up branch changes repository files only. No hosted SQL was executed, no migration was applied, and no deployment or credential change was made. Exact-SHA CI evidence is still required.
+
+
+### Attachment worker lease-fencing correction — 2 December 2026
+
+- [x] Keep legacy scan claim/finish RPCs revoked from `service_role`; the current worker uses the v2 lease-token claim/finalize contract.
+- [x] Keep the legacy orphan-cleanup claim service-role-only where the deployed cleanup contract still uses it.
+- [x] Require matching token **and** unexpired deadline in orphan-cleanup and quarantine-purge finalizers.
+- [x] Add regression assertions for final RPC privileges and both expiry predicates.
+- [ ] Run the focused Node contract test and the complete required CI/security producer set on the exact PR head SHA.
+- [ ] Reconcile hosted migration ledger versions and schema before considering any Supabase migration; no hosted migration or deployment is authorized by this patch.
+
+The SQL change is a forward-only candidate. Do not infer hosted application from repository presence or PR merge status.
+
+
+### Live Supabase migration ledger reconciliation — 2 December 2026
+
+Read-only comparison against project `omqavyppdoniehseokvx` found 24 live ledger entries and 34 repository migration files (excluding `seed.sql`). Ten repository migrations are absent by exact migration name:
+
+- `20261119000100_profile_backfill_and_jarvis_search_path`
+- `20261119150000_shared_rooms_rls_and_creator_membership`
+- `20261119160000_memory_entries_user_key_unique`
+- `20261119170000_langgraph_checkpoint_writes_six_column_pk`
+- `20261126100000_secure_attachment_worker_leases`
+- `20261129120000_finalize_exhausted_attachment_scans`
+- `20261129130000_coordinate_attachment_cleanup_leases`
+- `20261129140000_quarantine_purge_leases`
+- `20261129150000_immutable_attachment_object_generations`
+- `20261202193000_restrict_attachment_scan_worker_rpcs`
+
+The repository bootstrap file `20261122000000_prisma_runtime_schema_bootstrap.sql` does not match a live ledger name; the ledger instead contains `prisma_runtime_schema_bootstrap_20261122` at version `20261122212158`. Treat this as a possible historical alias, not as proven content equivalence, until its effects are verified.
+
+The live schema independently confirms the attachment lease columns/RPCs and immutable Storage trigger are absent. This is a read-only finding. Do not use `db push`, `migration repair`, `migration up --include-all`, or any other hosted write to paper over the mismatch. First establish file-to-ledger equivalence, migration dependencies, and a safe ordered reconciliation plan.
+
+
+## 2026-12-02 — Attachment lease wall-clock expiry fencing
+
+- Added a forward-only migration that replaces the orphan-cleanup and quarantine-purge completion RPCs with atomic UPDATE predicates using `clock_timestamp()`.
+- This closes a subtle PostgreSQL timing gap: `now()` is fixed at transaction start, so a transaction that starts before lease expiry but waits on a row lock could otherwise pass an expiry check after the lease deadline.
+- Completion now requires the matching token and a lease deadline later than wall-clock time evaluated by the database write; completion timestamps also use wall-clock time.
+- Added a security-schema contract assertion that both predicates use `clock_timestamp()` and neither expiry predicate falls back to `now()`.
+- Forward-only follow-up merged in PR #1273; prior migrations were not rewritten. The merge-SHA Actions snapshot contained three skipped provider workflows and one cancelled Shared Rooms replay, with no successful required CI/security evidence. A follow-up corrects over-escaped regex assertions in the new contract test. No hosted SQL, migration, credential, provider, or deployment operation was performed. Isolated PostgreSQL concurrency tests remain required.
+- Forward-only follow-up; prior migrations are not rewritten. No hosted SQL, migration, credential, provider, or deployment operation was performed. Exact-SHA CI and isolated PostgreSQL concurrency tests remain required.
+
+
+## 2026-12-02 — Trigger-function search-path hardening
+
+- Added a forward-only Supabase migration to pin seven trigger-only functions to `search_path = pg_catalog`.
+- Revoked direct `EXECUTE` privileges from `PUBLIC`, `anon`, and `authenticated` while preserving the existing `service_role` grants and all trigger definitions.
+- Kept every function `SECURITY INVOKER`; no function body, trigger attachment, trigger timing, or cascade behavior is changed by the migration.
+- Added a static security-schema contract test for all seven functions.
+- Status: committed to a draft PR for exact-SHA CI. Disposable PostgreSQL trigger/cascade regression tests remain outstanding. No hosted SQL or migration was executed.

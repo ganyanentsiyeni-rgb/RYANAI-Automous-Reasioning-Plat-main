@@ -150,6 +150,20 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       /^github-pr-review-request:[1-9]\d*$/.test(event.target ?? '')) {
     return { decision: 'ALLOW', ruleId: 'GX-SELF-PATCH-REQUEST-001', reason: 'Verified owner may create an expiring review request; GitHub review submission and Self-Patch promotion remain separately gated.', severity: 'HIGH' };
   }
+  // Release approval request/decision records are owner-only, human-only and audited.
+  // These rules authorize recording the decision, never workflow dispatch or deployment.
+  if (tool === 'ryanai_provider_release_approval' && event.action === 'CREATE' &&
+      event.actorType === 'human' && event.ownerAuthorized === true &&
+      /^release-approval-request:[0-9a-f-]{36}$/i.test(event.target ?? '') &&
+      (event.environment === 'staging' || event.environment === 'production')) {
+    return { decision: 'ALLOW', ruleId: 'GX-RELEASE-APPROVAL-REQUEST-001', reason: 'Verified owner may create a pending exact-candidate release approval request; no provider workflow or deployment is authorized.', severity: 'CRITICAL' };
+  }
+  if (tool === 'ryanai_provider_release_approval' && event.action === 'UPDATE' &&
+      event.actorType === 'human' && event.ownerAuthorized === true && event.ownerConfirmed === true &&
+      /^release-approval-decision:[0-9a-f-]{36}$/i.test(event.target ?? '') &&
+      (event.environment === 'staging' || event.environment === 'production')) {
+    return { decision: 'ALLOW', ruleId: 'GX-RELEASE-APPROVAL-DECISION-001', reason: 'A distinct verified owner explicitly confirmed a request-specific release decision; manifest verification and provider gates remain mandatory.', severity: 'CRITICAL' };
+  }
   // Self-Patch promotion is a distinct critical operation. Owner confirmation alone
   // is not Gen-X authorization; keep it approval-gated until a dedicated adapter
   // supplies independently verified, exact-PR/SHA/diff authorization evidence.
@@ -158,6 +172,9 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   }
   if (event.action === 'CREATE' || event.action === 'UPDATE' || event.action === 'DELETE' || event.action === 'NETWORK') {
     return { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Mutating or network actions require an authenticated human approval and scoped credentials.', severity: 'HIGH' };
+  }
+  if (tool === 'system_diagnostics' && event.target === 'pa:runtime-diagnostics' && event.actorType === 'agent' && event.approvedAgentRun !== true) {
+    return { decision: 'DENY', ruleId: 'GX-APPROVED-DIAGNOSTICS-001', reason: 'Agent diagnostics require a revalidated approved AgentRun and live execution lease.', severity: 'HIGH' };
   }
   if (event.action === 'READ' && SAFE_READ_ONLY_TOOLS.has(tool)) {
     return { decision: 'ALLOW', ruleId: 'GX-READ-001', reason: 'Known read-only tool is allowed within its own access controls.', severity: 'LOW' };

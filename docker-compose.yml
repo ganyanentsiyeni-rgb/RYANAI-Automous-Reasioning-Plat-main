@@ -142,6 +142,12 @@ services:
       LOGIC_API_KEY: ${LOGIC_API_KEY:-}
       LOGIC_API_ENDPOINT: ${LOGIC_API_ENDPOINT:-https://api.openai.com/v1}
       LOGIC_REASONING_MODEL: ${LOGIC_REASONING_MODEL:-gpt-4o-mini}
+      PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-}
+      SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-}
+      LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
       GROK_API_KEY: ${GROK_API_KEY:-}
       GROK_API_ENDPOINT: ${GROK_API_ENDPOINT:-https://api.x.ai/v1}
       GROK_MODEL: ${GROK_MODEL:-}
@@ -345,6 +351,7 @@ services:
       dockerfile: Dockerfile
       target: web
       args:
+        VITE_APP_ENV: ${VITE_APP_ENV:-production}
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://omqavyppdoniehseokvx.supabase.co}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}

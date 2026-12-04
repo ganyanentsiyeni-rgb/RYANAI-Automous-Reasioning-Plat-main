@@ -14,6 +14,12 @@ describe('PhoneLink QR encoder', () => {
     expect(matrix[30][28]).toBe(true);
   });
 
+  it('accepts the compact PhoneLink alias on a long deployment origin', () => {
+    const url = 'https://ryanai-automous-reasioning-plat-main.vercel.app/#/p?code=abcdefghijklmnopqrstuvwx';
+    expect(new TextEncoder().encode(url).length).toBeLessThanOrEqual(106);
+    expect(createPhoneLinkQr(url)).toHaveLength(37);
+  });
+
   it('rejects payloads that exceed the supported QR version', () => {
     expect(() => createPhoneLinkQr('x'.repeat(107))).toThrow(/too long/i);
   });

@@ -93,12 +93,16 @@ describe('PA capability handler availability', () => {
   });
 
   it('keeps the worker implementation registry explicit and fails closed for remaining allowlisted capabilities', () => {
-    expect(PA_WORKER_IMPLEMENTED_CAPABILITIES).toEqual(['repository.inspect', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute']);
-    for (const capability of ['diagnostics.run', 'patch.propose', 'tests.run', 'evidence.record'] as const) {
+    expect(PA_WORKER_IMPLEMENTED_CAPABILITIES).toEqual(['repository.inspect', 'diagnostics.run', 'ai-inspector.inspect', 'comms.task.create', 'deployment.execute']);
+    expect(() => assertPAExecutionHandlersAvailable(
+      { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: ['diagnostics.run'] },
+      PA_WORKER_IMPLEMENTED_CAPABILITIES,
+    )).not.toThrow();
+    for (const capability of ['patch.propose', 'tests.run', 'evidence.record'] as const) {
       expect(() => assertPAExecutionHandlersAvailable(
         { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: [capability] },
         PA_WORKER_IMPLEMENTED_CAPABILITIES,
-      )).toThrow(/worker handlers are not implemented/);
+      )).toThrow(/PA capability handlers are not implemented/;
     }
   });
 
