@@ -170,17 +170,23 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
     throw new Error('Invalid endpoint configured for provider ' + providerId + '.');
   }
 
-  const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
+  const hostname = parsed.hostname.toLowerCase();
+  const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
   const allowLoopback = DEFINITIONS[providerId].allowLoopbackHttp === true;
+  const dockerHostGateway = providerId === 'ollama'
+    && parsed.protocol === 'http:'
+    && hostname === 'host.docker.internal'
+    && parsed.port === '11434'
+    && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
   if (
     !['http:', 'https:'].includes(parsed.protocol) ||
     parsed.username ||
     parsed.password ||
     parsed.search ||
     parsed.hash ||
-    (parsed.protocol !== 'https:' && !(allowLoopback && loopback))
+    (parsed.protocol !== 'https:' && !(allowLoopback && loopback) && !dockerHostGateway)
   ) {
-    throw new Error('Provider ' + providerId + ' endpoint must use HTTPS, except for explicitly supported loopback adapters, and cannot contain credentials, query strings, or fragments.');
+    throw new Error('Provider ' + providerId + ' endpoint must use HTTPS, except for explicitly supported loopback adapters or the Ollama Docker host gateway, and cannot contain credentials, query strings, or fragments.');
   }
   return parsed.toString().replace(/\/$/, '');
 }
