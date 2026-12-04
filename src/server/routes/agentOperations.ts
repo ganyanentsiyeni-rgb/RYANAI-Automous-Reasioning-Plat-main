@@ -266,10 +266,18 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     });
     const providerAttempts = attempts.filter((item) => item.eventType !== 'reasoning.degraded');
     const degradedEvents = attempts.filter((item) => item.eventType === 'reasoning.degraded');
-    const fallbackEvents = degradedEvents.filter((item) => {
-      const payload = item.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
+    const providerFallbackEvents = attempts.filter((item) => {
+      if (item.eventType === 'reasoning.degraded') return false;
+      const payload = item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload)
+        ? item.payload as Record<string, unknown> : {};
+      return payload.fallback === true || typeof payload.fallbackFrom === 'string' || typeof payload.fallbackTo === 'string';
+    });
+    const reasoningFallbackEvents = degradedEvents.filter((item) => {
+      const payload = item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload)
+        ? item.payload as Record<string, unknown> : {};
       return payload.fallbackStrategy !== 'verification_failed';
     });
+    const fallbackEvents = [...providerFallbackEvents, ...reasoningFallbackEvents];
     return {
       run: { id: run.id, executionStatus: run.status, approvalStatus: run.approvalStatus, createdAt: run.createdAt },
       attempts: providerAttempts,
