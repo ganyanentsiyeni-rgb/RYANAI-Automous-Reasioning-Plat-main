@@ -70,7 +70,7 @@ async function runProductionMigration(databaseUrl: string): Promise<void> {
       if (!ledger.rows[0]?.ledger) {
         throw new Error('missing');
       }
-      history = await pool.query(
+      history = await pool.query<{ migration_name: string; checksum: string; finished_at: Date | null; rolled_back_at: Date | null }>(
         'SELECT migration_name, checksum, finished_at, rolled_back_at FROM public."_prisma_migrations" ORDER BY migration_name',
       );
     } catch {
