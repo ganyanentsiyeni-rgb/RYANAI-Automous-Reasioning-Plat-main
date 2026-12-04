@@ -10,20 +10,23 @@ describe('providerIdentityForAttempt', () => {
     expect(providerIdentityForAttempt('logic', 'http://127.0.0.1:11434/v1', 'ollama')).toBe('ollama');
   });
 
-  it('matches known provider hosts and their true subdomains', () => {
+  it('identifies all five agreed providers from their configured endpoint identity', () => {
     expect(providerIdentityForAttempt('primary', 'https://integrate.api.nvidia.com/v1', 'openai-compatible')).toBe('nvidia');
+    expect(providerIdentityForAttempt('secondary', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'openai-compatible')).toBe('qwen');
+    expect(providerIdentityForAttempt('logic', 'http://127.0.0.1:11434/v1', 'ollama')).toBe('ollama');
+    expect(providerIdentityForAttempt('logic', 'https://gigachat.devices.sberbank.ru/api/v1', 'openai-compatible')).toBe('gigachat');
     expect(providerIdentityForAttempt('logic', 'https://api.openai.com/v1', 'openai-compatible')).toBe('openai');
-    expect(providerIdentityForAttempt('logic', 'https://gateway.openrouter.ai/v1', 'openai-compatible')).toBe('openrouter');
   });
 
-  it('does not trust lookalike hostnames', () => {
+  it('matches provider domains and true subdomains without accepting lookalike hostnames', () => {
+    expect(providerIdentityForAttempt('primary', 'https://gateway.integrate.api.nvidia.com/v1', 'openai-compatible')).toBe('nvidia');
     expect(providerIdentityForAttempt('primary', 'https://integrate.api.nvidia.com.attacker.example/v1', 'openai-compatible')).toBe('custom');
     expect(providerIdentityForAttempt('logic', 'https://not-openai.com/v1', 'openai-compatible')).toBe('custom');
-    expect(providerIdentityForAttempt('secondary', 'https://together.xyz.attacker.example/v1', 'openai-compatible')).toBe('custom');
+    expect(providerIdentityForAttempt('secondary', 'https://dashscope.aliyuncs.com.attacker.example/v1', 'openai-compatible')).toBe('custom');
   });
 
-  it('distinguishes Together from Qwen unless it is the secondary brain route', () => {
-    expect(providerIdentityForAttempt('secondary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('qwen');
+  it('never infers provider identity from the brain role', () => {
+    expect(providerIdentityForAttempt('secondary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('together');
     expect(providerIdentityForAttempt('primary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('together');
   });
 
