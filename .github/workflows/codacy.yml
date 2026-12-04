@@ -35,6 +35,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
+  cancel-stale-closed-pr-scans:
+    # On a main push, clean up legacy scans started before close-event
+    # cancellation was introduced. Only closed/deleted-PR runs are eligible.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    steps:
+      - name: Cancel Codacy runs for PRs that are no longer open
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const openPRs = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open', per_page: 100
+            });
+            const openHeads = new Set(openPRs.map(pr =>
+              `${pr.head.repo?.full_name ?? ''}:${pr.head.ref}`
+            ));
+            const runs = [];
+            for (const status of ['queued', 'in_progress']) {
+              runs.push(...await github.paginate(github.rest.actions.listWorkflowRuns, {
+                owner, repo, workflow_id: 'codacy.yml', status, per_page: 100
+              }));
+            }
+            let cancelled = 0;
+            for (const run of runs) {
+              if (run.id === context.runId || run.event !== 'pull_request') continue;
+              const head = `${run.head_repository?.full_name ?? ''}:${run.head_branch}`;
+              if (openHeads.has(head)) continue;
+              await github.rest.actions.cancelWorkflowRun({
+                owner, repo, run_id: run.id
+              });
+              cancelled++;
+              core.info(`Cancelled stale Codacy PR run ${run.id} (${head})`);
+            }
+            core.info(`Cancelled ${cancelled} stale Codacy PR run(s)`);
+
   codacy-security-scan:
     if: github.event.action != 'closed'
     permissions:
