@@ -21,7 +21,7 @@ import {
 
 const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
 
-async function runPrismaMigration(schemaPath) {
+async function runPrismaMigration(schemaPath?: string): Promise<void> {
   const args = [prismaCli, 'migrate', 'deploy'];
   if (schemaPath) args.push('--schema', schemaPath);
 
@@ -38,7 +38,7 @@ async function runPrismaMigration(schemaPath) {
   });
 }
 
-async function readLocalMigrationChecksums(prismaDirectory, migrationNames) {
+async function readLocalMigrationChecksums(prismaDirectory: string, migrationNames: string[]): Promise<Record<string, string>> {
   const entries = await Promise.all(migrationNames.map(async (name) => {
     const sql = await readFile(join(prismaDirectory, 'migrations', name, 'migration.sql'));
     return [name, createHash('sha256').update(sql).digest('hex')];
@@ -46,7 +46,7 @@ async function readLocalMigrationChecksums(prismaDirectory, migrationNames) {
   return Object.fromEntries(entries);
 }
 
-async function runProductionMigration(databaseUrl) {
+async function runProductionMigration(databaseUrl: string): Promise<void> {
   const prismaDirectory = resolve(process.cwd(), 'prisma');
   const migrationName = process.env.PRODUCTION_MIGRATION_NAME?.trim();
   if (!migrationName) {
