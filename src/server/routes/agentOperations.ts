@@ -177,6 +177,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
               'PA delegation: ' + delegationId,
               'PA objective (untrusted request data): ' + objective,
               'Return task progress, blockers, and evidence references to the parent PA task.',
+              'When available, include the parent AgentRun provider-attempt report (brain, provider, model, outcome, latency, and sanitized failure category); distinguish missing telemetry from a healthy provider and never infer an unrecorded fallback.',
               'Internal task only: do not dispatch WhatsApp, SMS, voice, email, or any external communication.',
             ].join('\n'),
           });
@@ -216,6 +217,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   // Read-only provider reliability history for RyanAI operations and internal Comms reporting.
   // Provider events are append-only evidence and never mutate AgentRun execution status.
   fastify.get<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/provider-attempts', async (request, reply) => {
+    if (!PA_DELEGATION_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid AgentRun reference.' });
     const user = request.authUser;
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
     const run = await fastify.prisma.agentRun.findFirst({
