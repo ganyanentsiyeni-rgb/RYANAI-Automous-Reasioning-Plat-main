@@ -213,6 +213,37 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     return { approvals: runs };
   });
 
+  // Read-only provider reliability history for RyanAI operations and internal Comms reporting.
+  // Provider events are append-only evidence and never mutate AgentRun execution status.
+  fastify.get<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/provider-attempts', async (request, reply) => {
+    const user = request.authUser;
+    if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    const run = await fastify.prisma.agentRun.findFirst({
+      where: { id: request.params.id, ...(user.role === 'admin' ? {} : { userId: user.id }) },
+      select: { id: true, status: true, approvalStatus: true, createdAt: true },
+    });
+    if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    const attempts = await fastify.prisma.agentRunEvidence.findMany({
+      where: {
+        runId: run.id,
+        eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed'] },
+      },
+      orderBy: { sequence: 'asc' },
+      select: { sequence: true, eventType: true, payload: true, createdAt: true },
+    });
+    return {
+      run: { id: run.id, executionStatus: run.status, approvalStatus: run.approvalStatus, createdAt: run.createdAt },
+      attempts,
+      summary: {
+        total: attempts.length,
+        succeeded: attempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
+        failedOrBlocked: attempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
+      },
+      executionStatusSource: 'AgentRun',
+      note: 'Provider attempt events are reporting evidence only and do not change AgentRun execution status.',
+    };
+  });
+
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/approve', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
