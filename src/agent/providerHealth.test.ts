@@ -169,7 +169,7 @@ describe('registered provider health probes', () => {
     const pending = probeConfiguredProviders({
       OPENAI_API_KEY: 'test-openai-key',
       OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
-    }, invoke);
+    }, invoke, ['openai']);
 
     await vi.advanceTimersByTimeAsync(20_000);
     const results = await pending;
