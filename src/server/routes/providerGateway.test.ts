@@ -177,4 +177,44 @@ describe('governed provider gateway', () => {
     expect(response.statusCode).toBe(403);
     await app.close();
   });
+
+  it('routes GigaChat through the owner-governed gateway and OAuth exchange', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url: target, headers });
+      if (target === 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth') {
+        return new Response(JSON.stringify({ access_token: 'short-lived-token' }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'GigaChat gateway response' } }],
+        usage: { prompt_tokens: 8, completion_tokens: 3 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(),
+      payload: { providerId: 'gigachat', model: 'GigaChat', prompt: 'hello' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      success: true, providerId: 'gigachat', model: 'GigaChat',
+      response: 'GigaChat gateway response', policyDecision: 'ALLOW',
+    });
+    expect(calls).toHaveLength(2);
+    expect(calls[0].headers.authorization).toBe('Basic gigachat-authorization-key');
+    expect(calls[1].url).toBe('https://api.giga.chat/v1/chat/completions');
+    expect(calls[1].headers.authorization).toBe('Bearer short-lived-token');
+    expect(response.body).not.toContain('gigachat-authorization-key');
+    await app.close();
+  });
+
 });
