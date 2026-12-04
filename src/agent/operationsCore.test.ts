@@ -45,6 +45,7 @@ describe('executeThreeBrainPlan', () => {
       return { brain, output: 'ok', latencyMs: 1 };
     });
     expect(result.degraded).toBe(true);
+    expect(result.fallbackStrategy).toBe('partial_specialist_synthesis');
     expect(result.verification.verified).toBe(false);
     expect(result.outputs.map((item) => item.brain)).toEqual(['primary', 'logic']);
   });
@@ -97,6 +98,7 @@ describe('degraded brain execution policy', () => {
       return { brain, output: 'Independent logic response', latencyMs: 4 };
     });
     expect(result.degraded).toBe(true);
+    expect(result.fallbackStrategy).toBe('standalone_logic');
     expect(result.synthesis).toContain('standalone Logic response');
     expect(result.synthesis).toContain('Independent logic response');
   });
