@@ -40,7 +40,9 @@ test('scan environments exclude production and Kali execution requires a scoped 
 test('evidence is append-only and content hashes are validated', () => {
   assert.match(migration, /reject_security_evidence_mutation/);
   assert.match(migration, /security_evidence_immutable/);
-  assert.match(migration, /sha256 ~ '^[0-9a-f]{64}$'/);
+  // Literal SQL check: the ^ and $ in the regex must be escaped, otherwise they are
+  // line anchors and can never match the CHECK clause in the middle of a line.
+  assert.match(migration, /sha256 ~ '\^\[0-9a-f\]\{64\}\$'/);
 });
 
 test('remediation records are recommendations and have no automatic apply state', () => {
@@ -62,8 +64,14 @@ test('legacy attachment worker RPCs are unavailable to public and authenticated 
   }
   assert.match(attachmentWorkerPrivileges, /FROM PUBLIC, anon, authenticated;/);
   assert.match(attachmentWorkerPrivileges, /GRANT EXECUTE ON FUNCTION public\.claim_ryanai_orphan_attachment_cleanup/);
-  assert.doesNotMatch(attachmentWorkerPrivileges, /GRANT EXECUTE ON FUNCTION public\.claim_ryanai_attachment_scan\(\)/);
-  assert.doesNotMatch(attachmentWorkerPrivileges, /GRANT EXECUTE ON FUNCTION public\.finish_ryanai_attachment_scan/);
+  // The worker RPCs are granted to service_role on purpose. Every EXECUTE grant in this
+  // migration must therefore target service_role only, never PUBLIC, anon or authenticated.
+  const executeGrantees = [...attachmentWorkerPrivileges.matchAll(/GRANT EXECUTE ON FUNCTION [^;]+ TO ([^;]+);/g)]
+    .map((match) => match[1].trim());
+  assert.ok(executeGrantees.length > 0, 'expected at least one EXECUTE grant');
+  for (const grantee of executeGrantees) {
+    assert.equal(grantee, 'service_role');
+  }
   assert.doesNotMatch(attachmentWorkerPrivileges, /DROP TRIGGER|agent_run_evidence/);
 });
 
