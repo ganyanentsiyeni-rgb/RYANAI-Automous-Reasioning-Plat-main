@@ -223,16 +223,12 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
       const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
-      const deferredProviders = [{
-        providerId: 'gigachat',
-        status: 'EVALUATION_ONLY',
-        reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
-      }] as const;
+      const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
       return {
         providers,
         deferredProviders,
         summary: {
-          total: providers.length + deferredProviders.length,
+          total: providers.length,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
