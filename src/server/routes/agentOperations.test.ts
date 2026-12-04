@@ -13,6 +13,7 @@ const database = vi.hoisted(() => ({
 }));
 const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
+const providerHealth = vi.hoisted(() => ({ probeConfiguredProviders: vi.fn() }));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
   listAgentRuns: vi.fn(),
@@ -23,6 +24,7 @@ const operations = vi.hoisted(() => ({
   publishBrainKnowledge: vi.fn(),
 }));
 vi.mock('../../agent/operations.js', () => operations);
+vi.mock('../../agent/providerHealth.js', () => providerHealth);
 vi.mock('../../agent/engineeringEvidence.js', () => evidence);
 vi.mock('../../agent/evaluationApproval.js', () => evaluation);
 vi.mock('../../agent/paDelegationService.js', () => paService);
@@ -60,6 +62,27 @@ beforeEach(() => {
 });
 
 describe('agent operations routes', () => {
+  it('restricts live provider inference probes to administrators', async () => {
+    const denied = await app.inject({
+      method: 'POST', url: '/api/agent/ops/providers/probe',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(denied.statusCode).toBe(403);
+    expect(providerHealth.probeConfiguredProviders).not.toHaveBeenCalled();
+
+    providerHealth.probeConfiguredProviders.mockResolvedValue([
+      { providerId: 'nvidia', status: 'HEALTHY', model: 'nvidia-test', latencyMs: 125, checkedAt: new Date().toISOString(), lastError: null },
+      { providerId: 'ollama', status: 'UNCONFIGURED', model: null, latencyMs: null, checkedAt: new Date().toISOString(), lastError: 'Not configured.' },
+    ]);
+    const allowed = await app.inject({
+      method: 'POST', url: '/api/agent/ops/providers/probe',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0 });
+    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
+  });
+
   it('denies knowledge publication to authenticated non-admin users', async () => {
     const response = await app.inject({
       method: 'POST', url: '/api/agent/ops/knowledge',
