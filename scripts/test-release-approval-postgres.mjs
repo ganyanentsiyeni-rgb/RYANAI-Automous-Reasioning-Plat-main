@@ -22,7 +22,7 @@ const reviewer = 'postgres-integration-reviewer';
 
 function hashRequest(releaseId, commitSha = sha, environment = 'staging') {
   return createHash('sha256')
-    .update([releaseId, commitSha.toLowerCase(), 'main', environment, PROVIDER_ORDER.join(',')].join('\\n'), 'utf8')
+    .update([releaseId, commitSha.toLowerCase(), 'main', environment, PROVIDER_ORDER.join(',')].join('\n'), 'utf8')
     .digest('hex');
 }
 
