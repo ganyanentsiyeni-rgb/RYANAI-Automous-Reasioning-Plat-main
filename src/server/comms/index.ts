@@ -618,7 +618,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       const runEvents = events.filter((event) => event.runId === run.id);
       const attempts = runEvents.filter((event) => event.eventType !== 'reasoning.degraded');
       const degradedEvents = runEvents.filter((event) => event.eventType === 'reasoning.degraded');
-      const isFallback = (event: typeof runEvents[number]) => {
+      const isFallback = (event: (typeof runEvents)[number]) => {
         const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
           ? event.payload as Record<string, unknown> : {};
         return event.eventType === 'reasoning.degraded'
