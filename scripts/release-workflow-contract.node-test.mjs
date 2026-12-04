@@ -13,9 +13,14 @@ test('approval is required only for an explicit Push Deploy run', () => {
 
 test('approval and exact-SHA gate are mandatory ancestors of all provider jobs', () => {
   assert.match(workflow, /gate:\n[\s\S]*?needs: \[ci_cd, approval\]/);
+  const job = (name) => workflow.match(new RegExp('  ' + name + ':\\n([\\s\\S]*?)(?=\\n  [a-z_]+:|$)'))?.[1] ?? '';
+  // Providers consume the manifest job, which only runs after the gate succeeds,
+  // so the gate is an ancestor of every provider job.
+  assert.match(job('manifest'), /needs: gate/, 'manifest must depend on the release gate');
+  assert.match(job('manifest'), /needs\.gate\.result == 'success'/, 'manifest must require a successful gate');
   for (const provider of ['render', 'railway', 'vercel']) {
-    const block = workflow.match(new RegExp('  ' + provider + ':\\n([\\s\\S]*?)(?=\\n  [a-z_]+:|$)'))?.[1] ?? '';
-    assert.match(block, /needs: gate/, provider + ' must depend on the release gate');
-    assert.match(block, /needs\.gate\.result == 'success'/, provider + ' must require successful gate');
+    const block = job(provider);
+    assert.match(block, /needs: manifest/, provider + ' must depend on the manifest job');
+    assert.match(block, /needs\.manifest\.result == 'success'/, provider + ' must require a successful manifest');
   }
 });
