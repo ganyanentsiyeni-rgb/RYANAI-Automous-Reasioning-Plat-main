@@ -8,7 +8,8 @@ const paService = vi.hoisted(() => ({
 const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
 const database = vi.hoisted(() => ({
-  agentRun: { findUnique: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  agentRun: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
+  agentRunEvidence: { findMany: vi.fn() },
   $transaction: vi.fn(),
 }));
 const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
@@ -139,6 +140,40 @@ describe('agent operations routes', () => {
     const allowed = await app.inject({ method: 'POST', url: '/api/agent/ops/brains/probe', headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' } });
     expect(allowed.statusCode).toBe(200);
     expect(operations.probeAllBrains).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports provider attempts and degraded reasoning without changing AgentRun status', async () => {
+    const runId = '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101';
+    const createdAt = new Date('2026-12-04T12:00:00.000Z');
+    database.agentRun.findFirst.mockResolvedValue({
+      id: runId, status: 'completed', approvalStatus: 'approved', createdAt,
+    });
+    database.agentRunEvidence.findMany.mockResolvedValue([
+      { sequence: 1, eventType: 'provider.attempt.failed', payload: { brain: 'secondary', provider: 'qwen', outcome: 'failure', fallback: false }, createdAt },
+      { sequence: 2, eventType: 'provider.attempt.completed', payload: { brain: 'logic', provider: 'openai', outcome: 'success', fallback: false }, createdAt },
+      { sequence: 3, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic', failedBrains: ['primary', 'secondary'], availableBrains: ['logic'], verified: false }, createdAt },
+      { sequence: 4, eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed', failedBrains: [], availableBrains: ['primary', 'secondary', 'logic'], verified: false }, createdAt },
+    ]);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/agent/ops/tasks/' + runId + '/provider-attempts',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      run: { id: runId, executionStatus: 'completed' },
+      summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 },
+      degradedEvents: [
+        { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } },
+        { eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'verification_failed' } },
+      ],
+      fallbackEvents: [{ eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } }],
+    });
+    expect(response.json().attempts).toHaveLength(2);
+    expect(database.agentRunEvidence.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { runId, eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed', 'reasoning.degraded'] } },
+    }));
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
   });
 
   it('requires authentication before dispatch', async () => {
