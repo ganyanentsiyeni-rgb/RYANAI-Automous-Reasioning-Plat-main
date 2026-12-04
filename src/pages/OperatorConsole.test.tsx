@@ -397,8 +397,8 @@ describe('OperationsCenter', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     vi.restoreAllMocks();
   });
 
@@ -584,7 +584,7 @@ describe('OperationsCenter', () => {
     const { rerender } = await render(<OperationsCenter userId="admin-user-1" isAdmin />);
     expect(await screen.findByText('Analyse the reasoning provider architecture')).toBeInTheDocument();
 
-    reawait render(<OperationsCenter userId="admin-user-2" isAdmin />);
+    await rerender(<OperationsCenter userId="admin-user-2" isAdmin />);
 
     expect(screen.queryByText('Analyse the reasoning provider architecture')).not.toBeInTheDocument();
     expect(screen.getByText('Loading reasoning-run approvals…')).toBeInTheDocument();
