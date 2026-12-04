@@ -278,14 +278,14 @@ describe('OperationsCenter', () => {
   it('loads authenticated task history, external actions, and reasoning run approvals for admins', async () => {
     render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
-    expect(await screen.findByText('Audit local inference latency across RTX nodes')).toBeInTheDocument();
-    expect(await screen.findByText('Send status summary to external endpoint')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Reasoning run approvals' })).toBeInTheDocument();
-    expect(await screen.findByText('Analyse the reasoning provider architecture')).toBeInTheDocument();
-    expect(screen.getByText('nvidia/nemotron-3-ultra-550b-a55b')).toBeInTheDocument();
-    expect(screen.getByText('plan-hash-123')).toBeInTheDocument();
-    expect(screen.getByText('commit-abc')).toBeInTheDocument();
-    expect(screen.getByText('diff-xyz')).toBeInTheDocument();
+    expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
+    expect(await screen.findByText('Send status summary to external endpoint')).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Reasoning run approvals' })).not.toBeNull();
+    expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
+    expect(screen.getByText('nvidia/nemotron-3-ultra-550b-a55b')).not.toBeNull();
+    expect(screen.getByText('plan-hash-123')).not.toBeNull();
+    expect(screen.getByText('commit-abc')).not.toBeNull();
+    expect(screen.getByText('diff-xyz')).not.toBeNull();
 
     expect(mockedAuthenticatedFetch).toHaveBeenCalledWith(
       '/api/agent/ops/tasks',
@@ -307,9 +307,9 @@ describe('OperationsCenter', () => {
   it('does not load or render reasoning run approvals for non-admin users', async () => {
     render(<OperationsCenter userId="standard-user-1" isAdmin={false} />);
 
-    expect(await screen.findByText('Audit local inference latency across RTX nodes')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Reasoning run approvals' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Analyse the reasoning provider architecture')).not.toBeInTheDocument();
+    expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Reasoning run approvals' })).toBeNull();
+    expect(screen.queryByText('Analyse the reasoning provider architecture')).toBeNull();
 
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/approvals/pending',
@@ -332,7 +332,7 @@ describe('OperationsCenter', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
 
-    expect(within(card).getByText(/This authorises the queued reasoning run to execute/i)).toBeInTheDocument();
+    expect(within(card).getByText(/This authorises the queued reasoning run to execute/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/approve',
       expect.anything(),
@@ -352,7 +352,7 @@ describe('OperationsCenter', () => {
       );
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect((await screen.findByRole('status')).textContent).toContain(
       'Reasoning run approved. Status: approved.',
     );
   });
@@ -366,7 +366,7 @@ describe('OperationsCenter', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Review rejection' }));
 
-    expect(within(card).getByText(/This permanently rejects the pending reasoning run/i)).toBeInTheDocument();
+    expect(within(card).getByText(/This permanently rejects the pending reasoning run/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/reject',
       expect.anything(),
@@ -386,7 +386,7 @@ describe('OperationsCenter', () => {
       );
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect((await screen.findByRole('status')).textContent).toContain(
       'Reasoning run rejected. Status: rejected.',
     );
   });
@@ -455,12 +455,12 @@ describe('OperationsCenter', () => {
     });
 
     const { rerender } = render(<OperationsCenter userId="admin-user-1" isAdmin />);
-    expect(await screen.findByText('Analyse the reasoning provider architecture')).toBeInTheDocument();
+    expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
 
     rerender(<OperationsCenter userId="admin-user-2" isAdmin />);
 
-    expect(screen.queryByText('Analyse the reasoning provider architecture')).not.toBeInTheDocument();
-    expect(screen.getByText('Loading reasoning-run approvals…')).toBeInTheDocument();
+    expect(screen.queryByText('Analyse the reasoning provider architecture')).toBeNull();
+    expect(screen.getByText('Loading reasoning-run approvals…')).not.toBeNull();
 
     secondUserPending.resolve(
       jsonResponse({
@@ -481,6 +481,6 @@ describe('OperationsCenter', () => {
       }),
     );
 
-    expect(await screen.findByText('Verify second account reasoning queue')).toBeInTheDocument();
+    expect(await screen.findByText('Verify second account reasoning queue')).not.toBeNull();
   });
 });
