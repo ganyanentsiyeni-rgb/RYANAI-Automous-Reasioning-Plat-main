@@ -7,7 +7,7 @@ import { DEFAULT_PHONELINK_SETTINGS } from '@/lib/settingsPreferences';
 import PhoneLinkWorkspace from './PhoneLinkWorkspace';
 
 vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: vi.fn() }));
-const qrFactory = vi.hoisted(() => vi.fn(() => Array.from({ length: 37 }, () => Array(37).fill(false))));
+const qrFactory = vi.hoisted(() => vi.fn(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0))));
 
 vi.mock('@/lib/phoneLinkQr', () => ({ createPhoneLinkQr: qrFactory }));
 
@@ -31,7 +31,7 @@ async function click(element: Element | null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  qrFactory.mockImplementation(() => Array.from({ length: 37 }, () => Array(37).fill(false)));
+  qrFactory.mockImplementation(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0)));
   window.location.hash = '#/phonelink';
   apiFetch.mockImplementation(async (input, init) => {
     const path = String(input);
@@ -149,6 +149,15 @@ describe('PhoneLink account-scoped requests', () => {
     await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Generate pairing QR')) ?? null);
     await vi.waitFor(() => expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).not.toBeNull());
     expect(container.querySelectorAll('svg[aria-label="PhoneLink pairing QR code"] rect').length).toBeGreaterThan(1);
+  });
+
+  it('rejects malformed QR encoder output instead of rendering a blank code', async () => {
+    qrFactory.mockImplementationOnce(() => [[true, false]]);
+    await mount('phone-owner-a');
+    await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Generate pairing QR')) ?? null);
+    await vi.waitFor(() => expect(container.textContent).toContain('QR code unavailable'));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('invalid matrix');
+    expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).toBeNull();
   });
 
   it('scopes pairing-code creation to the same signed-in account', async () => {
