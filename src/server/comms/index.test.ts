@@ -247,6 +247,9 @@ describe('Twilio inbound SMS retry handling', () => {
     });
     // The other concurrent webhook already owns the processing -> replying transition.
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    // No durable outbound dispatch was persisted before the interrupted finalization.
+    // Recovery must acknowledge without resuming the run or attempting another send.
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'This answer is already being finalized.' });
 
     const response = await send('/api/webhooks/twilio/sms', smsUrl, payload);
@@ -335,9 +338,13 @@ describe('Twilio inbound SMS retry handling', () => {
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(retry.statusCode).toBe(503);
-    expect(retry.json()).toMatchObject({ retryable: true });
-    expect(retry.body).toContain('already being finalized');
+    expect(retry.statusCode).toBe(200);
+    expect(retry.headers['content-type']).toContain('text/xml');
+    expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'sms-finalization-uncertain' },
+      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required' }),
+    }));
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
     }));
