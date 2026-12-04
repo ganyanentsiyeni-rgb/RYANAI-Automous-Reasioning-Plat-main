@@ -1,13 +1,140 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { listOfflineTasks } from '@/lib/offlineTaskOutbox';
 import { replayOfflineTaskBatch } from '@/lib/offlineTaskSyncClient';
 import OperatorConsole from './OperatorConsole';
 import OperationsCenter from '@/pages/OperationsCenter';
+
+type TextMatcher = string | RegExp;
+type QueryScope = Document | HTMLElement;
+const mountedTestRoots: Array<{ root: Root; container: HTMLDivElement }> = [];
+
+function normalizeTestText(value: string | null | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+function matchesTestText(value: string, matcher: TextMatcher): boolean {
+  const normalized = normalizeTestText(value);
+  if (matcher instanceof RegExp) {
+    matcher.lastIndex = 0;
+    return matcher.test(normalized);
+  }
+  return normalized === normalizeTestText(matcher);
+}
+
+function queryByTextIn(scope: QueryScope, matcher: TextMatcher): HTMLElement | null {
+  const candidates = Array.from(scope.querySelectorAll<HTMLElement>('*'))
+    .filter((element) => matchesTestText(element.textContent, matcher));
+  return candidates.find((element) =>
+    !Array.from(element.children).some((child) => matchesTestText(child.textContent, matcher)),
+  ) ?? candidates[0] ?? null;
+}
+
+function getByTextIn(scope: QueryScope, matcher: TextMatcher): HTMLElement {
+  const found = queryByTextIn(scope, matcher);
+  if (!found) throw new Error(`Unable to find text: ${String(matcher)}`);
+  return found;
+}
+
+function roleOf(element: HTMLElement): string | null {
+  const explicit = element.getAttribute('role');
+  if (explicit) return explicit.split(/\s+/)[0] ?? null;
+  const tag = element.tagName.toLowerCase();
+  if (tag === 'button') return 'button';
+  if (/^h[1-6]$/.test(tag)) return 'heading';
+  if (tag === 'section' && (element.hasAttribute('aria-label') || element.hasAttribute('aria-labelledby'))) return 'region';
+  if (tag === 'textarea' || tag === 'select') return tag === 'select' ? 'combobox' : 'textbox';
+  if (tag === 'input') {
+    const type = (element as HTMLInputElement).type;
+    return ['button', 'submit', 'reset', 'image'].includes(type) ? 'button' : type === 'checkbox' ? 'checkbox' : 'textbox';
+  }
+  return null;
+}
+
+function accessibleTestName(element: HTMLElement): string {
+  const labelledBy = element.getAttribute('aria-labelledby');
+  if (labelledBy) return normalizeTestText(labelledBy.split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' '));
+  return normalizeTestText(element.getAttribute('aria-label') ?? element.getAttribute('title') ?? element.textContent);
+}
+
+function queryByRoleIn(scope: QueryScope, role: string, options?: { name?: TextMatcher }): HTMLElement | null {
+  return Array.from(scope.querySelectorAll<HTMLElement>('*')).find((element) =>
+    roleOf(element) === role && (options?.name === undefined || matchesTestText(accessibleTestName(element), options.name)),
+  ) ?? null;
+}
+
+function getByRoleIn(scope: QueryScope, role: string, options?: { name?: TextMatcher }): HTMLElement {
+  const found = queryByRoleIn(scope, role, options);
+  if (!found) throw new Error(`Unable to find role ${role} with name ${String(options?.name ?? '')}`);
+  return found;
+}
+
+function findByTextIn(scope: QueryScope, matcher: TextMatcher): Promise<HTMLElement> {
+  return vi.waitFor(() => getByTextIn(scope, matcher));
+}
+
+function findByRoleIn(scope: QueryScope, role: string, options?: { name?: TextMatcher }): Promise<HTMLElement> {
+  return vi.waitFor(() => getByRoleIn(scope, role, options));
+}
+
+function findAllByRoleIn(scope: QueryScope, role: string, options?: { name?: TextMatcher }): Promise<HTMLElement[]> {
+  return vi.waitFor(() => {
+    const found = Array.from(scope.querySelectorAll<HTMLElement>('*'))
+      .filter((element) => roleOf(element) === role && (options?.name === undefined || matchesTestText(accessibleTestName(element), options.name)));
+    if (!found.length) throw new Error(`Unable to find role ${role}`);
+    return found;
+  });
+}
+
+const screen = {
+  getByText: (matcher: TextMatcher) => getByTextIn(document, matcher),
+  queryByText: (matcher: TextMatcher) => queryByTextIn(document, matcher),
+  findByText: (matcher: TextMatcher) => findByTextIn(document, matcher),
+  getByRole: (role: string, options?: { name?: TextMatcher }) => getByRoleIn(document, role, options),
+  queryByRole: (role: string, options?: { name?: TextMatcher }) => queryByRoleIn(document, role, options),
+  findByRole: (role: string, options?: { name?: TextMatcher }) => findByRoleIn(document, role, options),
+  findAllByRole: (role: string, options?: { name?: TextMatcher }) => findAllByRoleIn(document, role, options),
+};
+
+function within(scope: HTMLElement) {
+  return {
+    getByText: (matcher: TextMatcher) => getByTextIn(scope, matcher),
+    findByText: (matcher: TextMatcher) => findByTextIn(scope, matcher),
+    getByRole: (role: string, options?: { name?: TextMatcher }) => getByRoleIn(scope, role, options),
+  };
+}
+
+const waitFor = <T,>(callback: () => T | Promise<T>): Promise<T> => vi.waitFor(callback);
+
+const fireEvent = {
+  click: async (target: Element) => act(async () => {
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  }),
+};
+
+async function render(element: ReactElement) {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mountedTestRoots.push({ root, container });
+  await act(async () => root.render(element));
+  return {
+    container,
+    rerender: async (next: ReactElement) => act(async () => root.render(next)),
+  };
+}
+
+async function cleanup() {
+  const mounted = mountedTestRoots.splice(0);
+  await Promise.all(mounted.map(async ({ root, container }) => {
+    await act(async () => root.unmount());
+    container.remove();
+  }));
+}
+
 
 vi.mock('@/lib/authenticatedFetch', () => ({
   authenticatedFetch: vi.fn(),
@@ -88,7 +215,7 @@ describe('Operator Console account ownership', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
-    cleanup();
+    await cleanup();
     vi.restoreAllMocks();
   });
 
@@ -270,22 +397,22 @@ describe('OperationsCenter', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
     vi.restoreAllMocks();
   });
 
   it('loads authenticated task history, external actions, and reasoning run approvals for admins', async () => {
-    render(<OperationsCenter userId="admin-user-1" isAdmin />);
+    await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
-    expect(await screen.findByText('Audit local inference latency across RTX nodes')).toBeInTheDocument();
-    expect(await screen.findByText('Send status summary to external endpoint')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Reasoning run approvals' })).toBeInTheDocument();
-    expect(await screen.findByText('Analyse the reasoning provider architecture')).toBeInTheDocument();
-    expect(screen.getByText('nvidia/nemotron-3-ultra-550b-a55b')).toBeInTheDocument();
-    expect(screen.getByText('plan-hash-123')).toBeInTheDocument();
-    expect(screen.getByText('commit-abc')).toBeInTheDocument();
-    expect(screen.getByText('diff-xyz')).toBeInTheDocument();
+    expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
+    expect(await screen.findByText('Send status summary to external endpoint')).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Reasoning run approvals' })).not.toBeNull();
+    expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
+    expect(screen.getByText('nvidia/nemotron-3-ultra-550b-a55b')).not.toBeNull();
+    expect(screen.getByText('plan-hash-123')).not.toBeNull();
+    expect(screen.getByText('commit-abc')).not.toBeNull();
+    expect(screen.getByText('diff-xyz')).not.toBeNull();
 
     expect(mockedAuthenticatedFetch).toHaveBeenCalledWith(
       '/api/agent/ops/tasks',
@@ -305,11 +432,11 @@ describe('OperationsCenter', () => {
   });
 
   it('does not load or render reasoning run approvals for non-admin users', async () => {
-    render(<OperationsCenter userId="standard-user-1" isAdmin={false} />);
+    await render(<OperationsCenter userId="standard-user-1" isAdmin={false} />);
 
-    expect(await screen.findByText('Audit local inference latency across RTX nodes')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Reasoning run approvals' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Analyse the reasoning provider architecture')).not.toBeInTheDocument();
+    expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Reasoning run approvals' })).toBeNull();
+    expect(screen.queryByText('Analyse the reasoning provider architecture')).toBeNull();
 
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/approvals/pending',
@@ -324,15 +451,15 @@ describe('OperationsCenter', () => {
   });
 
   it('requires confirmation and posts approval for a reasoning run', async () => {
-    render(<OperationsCenter userId="admin-user-1" isAdmin />);
+    await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
     const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
 
-    expect(within(card).getByText(/This authorises the queued reasoning run to execute/i)).toBeInTheDocument();
+    expect(within(card).getByText(/This authorises the queued reasoning run to execute/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/approve',
       expect.anything(),
@@ -342,7 +469,7 @@ describe('OperationsCenter', () => {
     const confirmGroup = within(card).getByRole('group', {
       name: 'Confirm approve for reasoning run run-approval-1',
     });
-    fireEvent.click(within(confirmGroup).getByRole('button', { name: 'Confirm reasoning approval' }));
+    await fireEvent.click(within(confirmGroup).getByRole('button', { name: 'Confirm reasoning approval' }));
 
     await waitFor(() => {
       expect(mockedAuthenticatedFetch).toHaveBeenCalledWith(
@@ -352,21 +479,21 @@ describe('OperationsCenter', () => {
       );
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect((await screen.findByRole('status')).textContent).toContain(
       'Reasoning run approved. Status: approved.',
     );
   });
 
   it('requires confirmation and posts rejection for a reasoning run', async () => {
-    render(<OperationsCenter userId="admin-user-1" isAdmin />);
+    await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
     const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Review rejection' }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Review rejection' }));
 
-    expect(within(card).getByText(/This permanently rejects the pending reasoning run/i)).toBeInTheDocument();
+    expect(within(card).getByText(/This permanently rejects the pending reasoning run/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/reject',
       expect.anything(),
@@ -376,7 +503,7 @@ describe('OperationsCenter', () => {
     const confirmGroup = within(card).getByRole('group', {
       name: 'Confirm reject for reasoning run run-approval-1',
     });
-    fireEvent.click(within(confirmGroup).getByRole('button', { name: 'Confirm reasoning rejection' }));
+    await fireEvent.click(within(confirmGroup).getByRole('button', { name: 'Confirm reasoning rejection' }));
 
     await waitFor(() => {
       expect(mockedAuthenticatedFetch).toHaveBeenCalledWith(
@@ -386,7 +513,7 @@ describe('OperationsCenter', () => {
       );
     });
 
-    expect(await screen.findByRole('status')).toHaveTextContent(
+    expect((await screen.findByRole('status')).textContent).toContain(
       'Reasoning run rejected. Status: rejected.',
     );
   });
@@ -413,14 +540,14 @@ describe('OperationsCenter', () => {
       return jsonResponse({ status: 404, body: { error: 'Not found' } });
     });
 
-    render(<OperationsCenter userId="admin-user-1" isAdmin />);
+    await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
     const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
-    fireEvent.click(within(card).getByRole('button', { name: 'Confirm reasoning approval' }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
+    await fireEvent.click(within(card).getByRole('button', { name: 'Confirm reasoning approval' }));
 
     const alerts = await screen.findAllByRole('alert');
     expect(
@@ -454,13 +581,13 @@ describe('OperationsCenter', () => {
       return jsonResponse({ status: 404, body: { error: 'Not found' } });
     });
 
-    const { rerender } = render(<OperationsCenter userId="admin-user-1" isAdmin />);
-    expect(await screen.findByText('Analyse the reasoning provider architecture')).toBeInTheDocument();
+    const { rerender } = await render(<OperationsCenter userId="admin-user-1" isAdmin />);
+    expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
 
-    rerender(<OperationsCenter userId="admin-user-2" isAdmin />);
+    await rerender(<OperationsCenter userId="admin-user-2" isAdmin />);
 
-    expect(screen.queryByText('Analyse the reasoning provider architecture')).not.toBeInTheDocument();
-    expect(screen.getByText('Loading reasoning-run approvals…')).toBeInTheDocument();
+    expect(screen.queryByText('Analyse the reasoning provider architecture')).toBeNull();
+    expect(screen.getByText('Loading reasoning-run approvals…')).not.toBeNull();
 
     secondUserPending.resolve(
       jsonResponse({
@@ -481,6 +608,6 @@ describe('OperationsCenter', () => {
       }),
     );
 
-    expect(await screen.findByText('Verify second account reasoning queue')).toBeInTheDocument();
+    expect(await screen.findByText('Verify second account reasoning queue')).not.toBeNull();
   });
 });

@@ -50,9 +50,6 @@ vi.mock('./twilioSmsProvider.js', () => ({
       return { id: payload.MessageSid, type: 'message.received', data: payload };
     }
     send(...args: unknown[]) { return twilioSend(...args); }
-    async send() {
-      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
-    }
     normalizeDeliveryState() { return 'accepted'; }
     normalizeProviderStatus() { return 'queued'; }
     async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
@@ -190,7 +187,7 @@ describe('httpSMS heartbeat webhook handling', () => {
       },
     });
 
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toMatchObject({
       received: true,
       eventType: 'phone.heartbeat.online',
@@ -328,6 +325,7 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'sms-finalization-uncertain',
+      messageId: 'sms-finalization-uncertain',
       status: 'replying',
       metadata: null,
       agentRunId: 'sms-run-existing',
@@ -335,21 +333,30 @@ describe('Twilio inbound SMS retry handling', () => {
       conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
     });
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
-    // No durable outbound dispatch was persisted before the interrupted finalization.
-    // Recovery must acknowledge without resuming the run or attempting another send.
-    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
+    // The outbound dispatch is already durable when final reply-history persistence fails.
+    // Recovery must reconcile that dispatch and never send the same reply again.
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
+      id: 'dispatch-inbound-reply',
+      state: 'accepted',
+      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
+      communicationMessageId: 'outbound-reply-message',
+      updatedAt: new Date(),
+    });
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(retry.statusCode).toBe(200);
+    expect(retry.statusCode, retry.body).toBe(200);
     expect(retry.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'sms-finalization-uncertain' },
-      data: expect.objectContaining({ status: 'reply_dispatch_recovery_required' }),
+      data: expect.objectContaining({ status: 'reply_dispatch_awaiting_evidence' }),
     }));
     expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalledWith(expect.objectContaining({
       where: { providerMessageId: 'sms-reply:SM-reply-finalize-failure' },
     }));
+    expect(twilioSend).toHaveBeenCalledTimes(1);
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledTimes(1);
+    expect(prismaMock.outboundCommsDispatch.create).toHaveBeenCalledTimes(1);
   });
 
   it('recovers a replying SMS from its existing delivered receipt without creating or sending another SMS', async () => {

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.server.json",
+  "compilerOptions": {
+    "outDir": "./dist/migrate",
+    "rootDir": "./src",
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false
+  },
+  "files": ["src/db/migrate.ts"],
+  "include": [],
+  "exclude": ["node_modules", "dist", "build", "target", "scripts"]
+}

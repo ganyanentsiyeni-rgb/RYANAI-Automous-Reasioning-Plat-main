@@ -211,7 +211,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           reason: 'GigaChat is not registered for runtime inference; compatibility, hosting, credential handling, and governance approval remain required.',
         }],
         summary: {
-          total: providers.length,
+          total: providers.length + 1,
           healthy: providers.filter((item) => item.status === 'HEALTHY').length,
           unconfigured: providers.filter((item) => item.status === 'UNCONFIGURED').length,
           degraded: providers.filter((item) => item.status === 'DEGRADED').length,
