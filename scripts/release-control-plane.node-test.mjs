@@ -62,7 +62,7 @@ test("evidence rejects unsupported providers and event types", () => {
   assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "render", event_type: "mystery", actor: "test" }, null), /event_type/);
 });
 
-test("evidence chain verifier accepts a complete sequence and rejects tampering", () => {
+test("evidence chain verifier accepts a complete sequence and rejects tampering", async () => {
   const base = {
     release_id: "rel-chain-test",
     manifest_sha256: digest,
@@ -81,9 +81,17 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
     recorded_at: "2026-12-02T12:01:00.000Z",
     details: { deployment_id: "dep-test" },
   }, first.record_hash);
-  assert.deepEqual(verifyEvidenceChain([first, second]), []);
-  const tampered = { ...second, details: { deployment_id: "forged" } };
-  assert.ok(verifyEvidenceChain([first, tampered]).some((error) => error.includes("record hash")));
+  const toRow = (envelope) => ({ ...envelope });
+  const poolWith = (rows) => ({ query: async () => ({ rows, rowCount: rows.length }) });
+  assert.deepEqual(
+    await verifyEvidenceChain(poolWith([toRow(first), toRow(second)]), "rel-chain-test"),
+    { release_id: "rel-chain-test", events_verified: 2, head_hash: second.record_hash },
+  );
+  const tampered = { ...toRow(second), details: { deployment_id: "forged" } };
+  await assert.rejects(
+    verifyEvidenceChain(poolWith([toRow(first), tampered]), "rel-chain-test"),
+    /evidence chain verification failed/,
+  );
 });
 
 test("manifest rejects missing Gen-X approval, noncanonical provider order and invalid timestamp", () => {
