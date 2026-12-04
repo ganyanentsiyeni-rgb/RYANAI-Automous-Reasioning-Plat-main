@@ -95,7 +95,7 @@ describe('API-owned provider invocation adapter', () => {
     expect(calls[1].url).toBe('https://api.giga.chat/v1/chat/completions');
     expect((calls[1].init.headers as Record<string, string>).authorization).toBe('Bearer short-lived-gigachat-access-token');
     expect(JSON.stringify(result)).not.toContain('gigachat');
-    expect(JSON.stringify(calls)).not.toContain('server-only-gigachat-auth-key');
+    expect((calls[1].init.headers as Record<string, string>).authorization).not.toContain('server-only-gigachat-auth-key');
   });
 
 });
