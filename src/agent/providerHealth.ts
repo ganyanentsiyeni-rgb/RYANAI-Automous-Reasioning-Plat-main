@@ -38,7 +38,7 @@ function safeProbeError(error: unknown): string {
 /**
  * Executes one independent challenge inference per configured registry entry.
  * Probes run concurrently with a fixed upper bound (the registry size), have
- * individual and sweep deadlines, and never invoke the task fallback chain.
+ * individual hard deadlines, and never invoke the task fallback chain.
  * Error details are normalized so endpoint URLs and transport messages cannot
  * leak through the operations response.
  */
