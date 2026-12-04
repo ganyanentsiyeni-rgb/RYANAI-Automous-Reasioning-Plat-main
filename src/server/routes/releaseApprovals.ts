@@ -95,6 +95,7 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
         additionalProperties: false,
         required: ['commitSha', 'targetEnvironment', 'reason'],
         properties: {
+          commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40}' },
           commitSha: { type: 'string', pattern: '^[0-9a-fA-F]{40}$' },
           targetEnvironment: { type: 'string', enum: ['staging', 'production'] },
           reason: { type: 'string', minLength: 10, maxLength: 500 },
@@ -164,6 +165,7 @@ export const releaseApprovalRoutes: FastifyPluginAsync = async (fastify) => {
           additionalProperties: false,
           required: ['approvalId'],
           properties: {
+            approvalId: { type: 'string', pattern: '^[0-9a-fA-F-]{36}' },
             approvalId: { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$' },
           },
         },
