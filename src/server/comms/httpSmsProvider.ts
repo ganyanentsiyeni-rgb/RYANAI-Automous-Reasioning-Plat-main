@@ -132,7 +132,13 @@ export class HttpSmsProvider implements SmsProvider {
         .update(`${encodedHeader}.${encodedPayload}`)
         .digest('base64url');
 
+      // Reject malformed/non-canonical base64url encodings. Buffer's decoder
+      // tolerates alternate trailing pad bits, which can otherwise make a
+      // visibly altered signature decode to the same byte sequence.
+      if (!/^[A-Za-z0-9_-]+$/.test(encodedSignature)) return false;
       const actualBytes = Buffer.from(encodedSignature, 'base64url');
+      if (actualBytes.toString('base64url') !== encodedSignature) return false;
+
       const expectedBytes = Buffer.from(expected, 'base64url');
       return actualBytes.length === expectedBytes.length
         && timingSafeEqual(actualBytes, expectedBytes);
