@@ -50,9 +50,6 @@ vi.mock('./twilioSmsProvider.js', () => ({
       return { id: payload.MessageSid, type: 'message.received', data: payload };
     }
     send(...args: unknown[]) { return twilioSend(...args); }
-    async send() {
-      return { providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' };
-    }
     normalizeDeliveryState() { return 'accepted'; }
     normalizeProviderStatus() { return 'queued'; }
     async healthCheck() { return { configured: true, apiReachable: true, gatewayState: 'unknown', checkedAt: new Date().toISOString(), safeNote: 'test' }; }
