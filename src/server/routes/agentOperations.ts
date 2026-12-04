@@ -240,7 +240,12 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         total: attempts.length,
         succeeded: attempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
         failedOrBlocked: attempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
+        fallbackEvents: attempts.filter((item) => {
+          const payload = item.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
+          return payload.fallback === true || typeof payload.fallbackFrom === 'string' || typeof payload.fallbackTo === 'string';
+        }).length,
       },
+      fallbackPolicy: 'No automatic fallback is enabled by this reporting slice.',
       executionStatusSource: 'AgentRun',
       note: 'Provider attempt events are reporting evidence only and do not change AgentRun execution status.',
     };
