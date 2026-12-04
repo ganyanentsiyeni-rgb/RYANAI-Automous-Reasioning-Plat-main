@@ -62,6 +62,7 @@ export interface PAExecutionScope { delegationId: string; capabilities: PADelega
 /** Concrete Gen-X-checked capabilities implemented by the AgentRun worker. */
 export const PA_WORKER_IMPLEMENTED_CAPABILITIES = [
   'repository.inspect',
+  'diagnostics.run',
   'ai-inspector.inspect',
   'comms.task.create',
   'deployment.execute',

@@ -24,7 +24,8 @@ export interface AgentPASerializedStatus {
   observationsCompleted: number;
   eBPFPolicyEnforced: false;
   genXPolicyEngineAvailable: false;
-  adoptedSkills: string[];
+  registeredSkills: string[];
+  skillExecutionAvailable: false;
   retryAttempts: number;
   lastTransitionAt: string | null;
   outageStartedAt: string | null;
@@ -149,7 +150,7 @@ export class AgentPAScript extends EventEmitter {
       if (healthy) {
         this.retryCount = 0;
         this.lastError = null;
-        this.lastReport = "PA observer active: API, Supabase/PostgreSQL, Redis, checkpointer and agent worker probes passed. Optional MCP and Neon audiobook integrations are reported separately; unconfigured integrations do not degrade core observer health. Task Awareness and governed sourced PA skills are active. No privileged actions were performed.";
+        this.lastReport = "PA observer active: API, Supabase/PostgreSQL, Redis, checkpointer and agent worker probes passed. Optional MCP and Neon audiobook integrations are reported separately; unconfigured integrations do not degrade core observer health. Task Awareness is observed; sourced PA skills are registered in the catalogue only. No sourced-skill executor is wired, so skill execution is unavailable. No privileged actions were performed.";
         this.emit("report", this.getStatus());
         this.emit("heartbeat", this.getStatus());
       } else {
@@ -189,7 +190,8 @@ export class AgentPAScript extends EventEmitter {
       observationsCompleted: this.observationsCompleted,
       eBPFPolicyEnforced: false,
       genXPolicyEngineAvailable: false,
-      adoptedSkills: [PA_TASK_AWARENESS_SKILL.id, ...getPASourcedSkillIds()],
+      registeredSkills: [PA_TASK_AWARENESS_SKILL.id, ...getPASourcedSkillIds()],
+      skillExecutionAvailable: false,
       retryAttempts: this.retryCount,
       lastTransitionAt: this.lastTransitionAt,
       outageStartedAt: this.outageStartedAt,

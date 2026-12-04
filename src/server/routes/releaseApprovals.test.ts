@@ -45,6 +45,27 @@ describe('release approval API safety contract', () => {
     }).decision).not.toBe('ALLOW');
   });
 
+  it('validates exact release approval route schemas and rate limits', () => {
+    const shaPattern = '^[0-9a-fA-F]{40}$';
+    const approvalIdPattern = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$';
+
+    expect(routeSource).toContain("pattern: '" + shaPattern + "'");
+    expect(routeSource).toContain("pattern: '" + approvalIdPattern + "'");
+    expect(routeSource.split("rateLimit: { max: 5, timeWindow: '15 minutes' }")).toHaveLength(3);
+    expect(routeSource.split('schema: {')).toHaveLength(3);
+
+    const isValidSha = new RegExp(shaPattern);
+    expect(isValidSha.test('a'.repeat(40))).toBe(true);
+    expect(isValidSha.test('a'.repeat(40) + 'x')).toBe(false);
+    expect(isValidSha.test('x' + 'a'.repeat(40))).toBe(false);
+
+    const isValidApprovalId = new RegExp(approvalIdPattern);
+    expect(isValidApprovalId.test('11111111-1111-4111-8111-111111111111')).toBe(true);
+    expect(isValidApprovalId.test('11111111-1111-0111-8111-111111111111')).toBe(false);
+    expect(isValidApprovalId.test('11111111-1111-4111-7111-111111111111')).toBe(false);
+    expect(isValidApprovalId.test('11111111-1111-4111-8111-111111111111-extra')).toBe(false);
+  });
+
   it('records decisions transactionally and never dispatches deployment', () => {
     expect(routeSource).toContain('fastify.prisma.$transaction');
     expect(routeSource).toContain('releaseApproval.updateMany');

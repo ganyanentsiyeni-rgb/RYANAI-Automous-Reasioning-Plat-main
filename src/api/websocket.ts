@@ -139,6 +139,11 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
           context.expiryTimer = undefined;
         }
 
+        if (context.heartbeatTimer) {
+          clearInterval(context.heartbeatTimer);
+          context.heartbeatTimer = undefined;
+        }
+
         if (context.messageWindowTimer) {
           clearTimeout(context.messageWindowTimer);
           context.messageWindowTimer = undefined;
