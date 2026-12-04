@@ -53,6 +53,7 @@ COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
 RUN test -s dist/migrate/db/migrate.js \
     && test -s node_modules/prisma/build/index.js \
     && node --check dist/migrate/db/migrate.js \
+    && node node_modules/prisma/build/index.js --version \
     && sh -n scripts/verify-node-ca.sh
 USER node
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate.js"]
