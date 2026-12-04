@@ -177,7 +177,7 @@ describe('RyanAI evaluation pre-inference authorization revalidation', () => {
       runId: 'evaluation-run-1', authenticatedPrincipalId: 'reviewer-1',
       workerId: 'evaluation-worker-1', attempts: 1,
       expectedManifestDigest: approvalDigest, now,
-    })).rejects.toThrow(/cancelled or revoked/);
+    })).rejects.toThrow(/cancellation was requested/);
 
     const wrongPrincipal = invocationFixture();
     await expect(revalidateRyanAIEvaluationBeforeInference(wrongPrincipal.tx, {
