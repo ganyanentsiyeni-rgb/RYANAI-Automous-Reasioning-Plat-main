@@ -259,26 +259,32 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const attempts = await fastify.prisma.agentRunEvidence.findMany({
       where: {
         runId: run.id,
-        eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed'] },
+        eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed', 'reasoning.degraded'] },
       },
       orderBy: { sequence: 'asc' },
       select: { sequence: true, eventType: true, payload: true, createdAt: true },
     });
+    const providerAttempts = attempts.filter((item) => item.eventType !== 'reasoning.degraded');
+    const degradedEvents = attempts.filter((item) => item.eventType === 'reasoning.degraded');
+    const fallbackEvents = degradedEvents.filter((item) => {
+      const payload = item.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
+      return payload.fallbackStrategy !== 'verification_failed';
+    });
     return {
       run: { id: run.id, executionStatus: run.status, approvalStatus: run.approvalStatus, createdAt: run.createdAt },
-      attempts,
+      attempts: providerAttempts,
+      degradedEvents,
+      fallbackEvents,
       summary: {
-        total: attempts.length,
-        succeeded: attempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
-        failedOrBlocked: attempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
-        fallbackEvents: attempts.filter((item) => {
-          const payload = item.payload && typeof item.payload === 'object' ? item.payload as Record<string, unknown> : {};
-          return payload.fallback === true || typeof payload.fallbackFrom === 'string' || typeof payload.fallbackTo === 'string';
-        }).length,
+        total: providerAttempts.length,
+        succeeded: providerAttempts.filter((item) => item.eventType === 'provider.attempt.completed').length,
+        failedOrBlocked: providerAttempts.filter((item) => item.eventType === 'provider.attempt.failed').length,
+        degradedRuns: degradedEvents.length,
+        fallbackEvents: fallbackEvents.length,
       },
-      fallbackPolicy: 'No automatic fallback is enabled by this reporting slice.',
+      fallbackPolicy: 'This report records degraded reasoning strategies; it does not imply that a provider retry or automatic provider switch occurred.',
       executionStatusSource: 'AgentRun',
-      note: 'Provider attempt events are reporting evidence only and do not change AgentRun execution status.',
+      note: 'Provider and reasoning degradation events are append-only reporting evidence; they never mutate AgentRun execution status.',
     };
   });
 
