@@ -144,6 +144,11 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
           context.messageWindowTimer = undefined;
         }
 
+        if (context.heartbeatTimer) {
+          clearInterval(context.heartbeatTimer);
+          context.heartbeatTimer = undefined;
+        }
+
         connections.delete(connId);
 
         context.subscriptions.forEach((channel) => {
