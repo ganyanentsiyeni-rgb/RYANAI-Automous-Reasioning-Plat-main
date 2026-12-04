@@ -2,6 +2,8 @@ import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from 
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
+const PROVIDER_TIMEOUT_MS = 20_000;
+const SWEEP_TIMEOUT_MS = 25_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
 
@@ -14,64 +16,87 @@ export interface ProviderHealthResult {
   lastError: string | null;
 }
 
+function safeProbeError(error: unknown): string {
+  const message = error instanceof Error ? error.message.toLowerCase() : '';
+  if (message.includes('authentication') || message.includes('401') || message.includes('403')) {
+    return 'Provider authentication was rejected.';
+  }
+  if (message.includes('rate limit') || message.includes('quota') || message.includes('429')) {
+    return 'Provider rate limit or quota was reached.';
+  }
+  if (message.includes('timeout') || message.includes('timed out') || message.includes('abort')) {
+    return 'Provider inference timed out.';
+  }
+  if (message.includes('unconfigured') || message.includes('not configured')) {
+    return 'Provider configuration is incomplete.';
+  }
+  if (message.includes('temporarily unavailable') || message.includes('5xx') || message.includes('503')) {
+    return 'Provider is temporarily unavailable.';
+  }
+  return 'Provider inference probe failed.';
+}
+
 /**
- * Executes a bounded, fixed-prompt inference probe for every registered provider.
- * It never reports a provider healthy based on configuration alone and never
- * falls back to another provider. Credentials remain inside the invocation adapter.
+ * Executes one independent challenge inference per configured registry entry.
+ * Probes run concurrently with a fixed upper bound (the registry size), have
+ * individual and sweep deadlines, and never invoke the task fallback chain.
+ * Error details are normalized so endpoint URLs and transport messages cannot
+ * leak through the operations response.
  */
 export async function probeConfiguredProviders(
   env: ProviderEnvironment = process.env,
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
 ): Promise<ProviderHealthResult[]> {
   const registry = listProviderRegistry(env);
-  const results: ProviderHealthResult[] = [];
+  const sweepSignal = AbortSignal.timeout(SWEEP_TIMEOUT_MS);
 
-  for (const provider of registry) {
+  const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
     if (!provider.configured || !model) {
-      results.push({
+      return {
         providerId: provider.providerId,
         status: 'UNCONFIGURED',
         model,
         latencyMs: null,
         checkedAt,
         lastError: 'Provider credentials, local endpoint, or model allowlist are not configured.',
-      });
-      continue;
+      };
     }
 
     const startedAt = Date.now();
+    const providerSignal = AbortSignal.any([
+      AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      sweepSignal,
+    ]);
     try {
       const result = await invoke({
         providerId: provider.providerId,
         model,
         prompt: 'Reply with exactly this text and nothing else: ' + PROVIDER_HEALTH_CHALLENGE,
-      }, AbortSignal.timeout(20_000));
+      }, providerSignal);
       const latencyMs = Date.now() - startedAt;
       if (result.response.trim() !== PROVIDER_HEALTH_CHALLENGE) {
-        results.push({
+        return {
           providerId: provider.providerId, status: 'DEGRADED', model, latencyMs,
           checkedAt, lastError: 'Provider returned an unexpected probe response.',
-        });
-      } else {
-        results.push({
-          providerId: provider.providerId, status: 'HEALTHY', model, latencyMs,
-          checkedAt, lastError: null,
-        });
+        };
       }
+      return {
+        providerId: provider.providerId, status: 'HEALTHY', model, latencyMs,
+        checkedAt, lastError: null,
+      };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Provider inference probe failed.';
-      results.push({
+      return {
         providerId: provider.providerId,
         status: 'DEGRADED',
         model,
         latencyMs: Date.now() - startedAt,
         checkedAt,
-        lastError: message.slice(0, 300),
-      });
+        lastError: safeProbeError(error),
+      };
     }
-  }
+  }));
 
   return results;
 }
