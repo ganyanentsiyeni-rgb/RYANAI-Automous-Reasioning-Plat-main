@@ -13,6 +13,8 @@ describe('registered provider health probes', () => {
     vi.stubEnv('QWEN_API_KEY', 'test-qwen-key');
     vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-test-model');
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -24,15 +26,16 @@ describe('registered provider health probes', () => {
     expect(results.map((item) => item.providerId)).toContain('nvidia');
     expect(results.map((item) => item.providerId)).toContain('qwen');
     expect(results.map((item) => item.providerId)).toContain('ollama');
-    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(4);
-    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(results.map((item) => item.providerId)).toContain('gigachat');
+    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(5);
+    expect(invoke).toHaveBeenCalledTimes(5);
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
       providerId: 'nvidia', model: 'nvidia-test-model',
       prompt: expect.stringContaining(PROVIDER_HEALTH_CHALLENGE),
     }), expect.any(AbortSignal));
   });
 
-  it('can restrict direct probes to the four runtime providers in the five-provider agreement', async () => {
+  it('can restrict direct probes to the five runtime providers in the provider agreement', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'ollama-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders({
@@ -40,12 +43,13 @@ describe('registered provider health probes', () => {
       NVIDIA_API_KEY: 'nvidia-test', NVIDIA_MODEL_ALLOWLIST: 'nvidia-test-model',
       QWEN_API_KEY: 'qwen-test', QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
+      GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
       ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
-    }, invoke, ['nvidia', 'qwen', 'ollama', 'openai']);
+    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
 
-    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama']);
-    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat']);
+    expect(invoke).toHaveBeenCalledTimes(5);
     expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
   });
 
