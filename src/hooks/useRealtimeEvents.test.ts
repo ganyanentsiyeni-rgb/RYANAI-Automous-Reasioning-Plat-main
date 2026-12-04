@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalCursor, cursorKey, websocketUrl } from './useRealtimeEvents';
+import { canonicalCursor, cursorKey, reconnectDelay, websocketUrl } from './useRealtimeEvents';
 
 describe('useRealtimeEvents cursor protocol', () => {
   it('accepts canonical decimal strings beyond JavaScript safe integer range', () => {
@@ -22,6 +22,21 @@ describe('useRealtimeEvents cursor protocol', () => {
   });
 });
 
+
+describe('useRealtimeEvents reconnect backoff', () => {
+  it('uses bounded exponential retry delays with deterministic positive jitter', () => {
+    expect(reconnectDelay(1, () => 0)).toBe(500);
+    expect(reconnectDelay(2, () => 0)).toBe(1000);
+    expect(reconnectDelay(3, () => 0.5)).toBe(2250);
+    expect(reconnectDelay(6, () => 0)).toBe(15000);
+    expect(reconnectDelay(100, () => 0.999999)).toBeLessThanOrEqual(18749);
+  });
+
+  it('normalizes invalid retry attempts and jitter values safely', () => {
+    expect(reconnectDelay(0, () => -1)).toBe(500);
+    expect(reconnectDelay(Number.NaN, () => 2)).toBe(624);
+  });
+});
 
 describe('useRealtimeEvents WebSocket URL resolution', () => {
   it('converts configured HTTPS API origins to secure WebSocket URLs', () => {

@@ -65,6 +65,7 @@ async function createApp(standaloneApprovals = false) {
       nested.get('/api/aerial/status', async () => ({ allowed: true }));
       nested.get('/api/metrics', async () => ({ allowed: true }));
       nested.post('/api/comms/send', async () => ({ allowed: true }));
+      nested.post('/api/webhooks/httpsms', async () => ({ accepted: true }));
       nested.get('/ws', async () => ({ allowed: true }));
       nested.get('/api/phonelink/mobile/events', async () => ({ events: [] }));
       nested.get('/api/new-admin-feature', async () => ({ allowed: true }));
@@ -485,6 +486,18 @@ describe('Supabase API authentication', () => {
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ events: [] });
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('allows signed httpSMS webhooks to reach their route-level signature verification', async () => {
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/httpsms',
+      payload: { id: 'event-1', type: 'phone.heartbeat.online' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ accepted: true });
     expect(getUser).not.toHaveBeenCalled();
   });
 
