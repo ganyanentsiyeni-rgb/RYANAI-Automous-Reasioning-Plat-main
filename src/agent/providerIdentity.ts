@@ -10,7 +10,7 @@ export function providerIdentityForAttempt(_brain: BrainId, endpoint: string, ad
   const isHostOrSubdomain = (domain: string) => hostname === domain || hostname.endsWith('.' + domain);
   if (isHostOrSubdomain('integrate.api.nvidia.com')) return 'nvidia';
   if (isHostOrSubdomain('dashscope.aliyuncs.com') || isHostOrSubdomain('dashscope-intl.aliyuncs.com')) return 'qwen';
-  if (isHostOrSubdomain('gigachat.devices.sberbank.ru') || isHostOrSubdomain('gigachat.sber.ru')) return 'gigachat';
+  if (isHostOrSubdomain('api.giga.chat') || isHostOrSubdomain('giga.chat') || isHostOrSubdomain('gigachat.devices.sberbank.ru') || isHostOrSubdomain('gigachat.sber.ru')) return 'gigachat';
   if (isHostOrSubdomain('together.xyz') || isHostOrSubdomain('together.ai')) return 'together';
   if (isHostOrSubdomain('openrouter.ai')) return 'openrouter';
   if (isHostOrSubdomain('x.ai')) return 'xai';
