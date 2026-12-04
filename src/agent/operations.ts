@@ -15,6 +15,7 @@ import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRun
 import { publishAgentTaskNotification } from './queueNotifications.js';
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
 import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
@@ -40,21 +41,6 @@ const brains = {
 const localRuntime = (endpoint: string) => /localhost|127\.0\.0\.1/.test(endpoint) || endpoint === process.env.LM_STUDIO_URL || endpoint === process.env.OLLAMA_URL || endpoint === process.env.OLLAMA_BASE_URL;
 const asText = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? '') ?? '';
 const buildApprovalPlanHash = (objective: string) => createHash('sha256').update(objective, 'utf8').digest('hex');
-function providerIdentityForAttempt(brain: BrainId, endpoint: string, adapter: string, overrideProvider?: string): string {
-  if (overrideProvider) return overrideProvider;
-  if (adapter === 'ollama') return 'ollama';
-  let hostname = '';
-  try { hostname = new URL(endpoint).hostname.toLowerCase(); } catch { return brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'openai'; }
-  if (hostname.includes('nvidia')) return 'nvidia';
-  if (hostname.includes('together')) return 'qwen';
-  if (hostname.includes('openrouter')) return 'openrouter';
-  if (hostname.includes('x.ai')) return 'xai';
-  if (hostname.includes('deepseek')) return 'deepseek';
-  if (hostname.includes('anthropic')) return 'anthropic';
-  if (hostname.includes('openai')) return 'openai';
-  return brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'openai-compatible';
-}
-
 async function updateRunHandoffs(
   run: Pick<ClaimedAgentRun, 'id' | 'worker_id' | 'attempts'>,
   brain: BrainId,
