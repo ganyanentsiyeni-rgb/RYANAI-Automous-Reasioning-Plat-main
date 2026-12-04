@@ -2,7 +2,7 @@ import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from 
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
-export const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'openai'] as const satisfies readonly ProviderId[];
+export const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai'] as const satisfies readonly ProviderId[];
 const PROVIDER_TIMEOUT_MS = 20_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
