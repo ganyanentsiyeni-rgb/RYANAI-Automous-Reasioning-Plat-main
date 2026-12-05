@@ -26,6 +26,7 @@ const operations = vi.hoisted(() => ({
   probeAllBrains: vi.fn(),
   listBrainKnowledge: vi.fn(),
   publishBrainKnowledge: vi.fn(),
+  publishAgentRunLifecycleEvent: vi.fn(),
 }));
 vi.mock('../../agent/operations.js', () => operations);
 vi.mock('../../agent/providerHealth.js', () => providerHealth);

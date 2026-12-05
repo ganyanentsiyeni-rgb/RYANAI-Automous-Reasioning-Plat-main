@@ -476,17 +476,4 @@ function sendError(ws: WebSocket, code: string, message: string) {
   sendMessage(ws, msg);
 }
 
-function extractAuth(request: FastifyRequest): AuthContext | undefined {
-  if (!request.authUser) return undefined;
-  return {
-    userId: request.authUser.id,
-    email: request.authUser.email ?? '',
-    name: request.authUser.email || request.authUser.id,
-    roles: [request.authUser.role],
-    sessionId: uuid(),
-    issuedAt: Date.now(),
-    expiresAt: Date.now() + 86400000,
-  };
-}
-
 export default registerWebSocketRoutes;

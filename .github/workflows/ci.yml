@@ -251,11 +251,11 @@ jobs:
         # Prisma CLI is a dev dependency required by db:setup, even though the service runs in production mode.
         run: npm ci --include=dev --legacy-peer-deps
 
-      - name: Set up pinned Supabase CLI
+      - name: Install pinned Supabase CLI
         id: setup_supabase_cli
-        uses: supabase/setup-cli@v3
-        with:
-          version: 3.0.0
+        run: |
+          npm install --global supabase@3.0.0
+          supabase --version
 
       - name: Start isolated local Supabase stack
         run: supabase start
@@ -545,12 +545,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v7
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -566,11 +560,11 @@ jobs:
             src/lib/attachmentSignedUploadReservationMigration.test.ts \
             src/lib/attachments.test.ts \
             src/server/attachments/scanner.test.ts
-      - name: Set up pinned Supabase CLI
+      - name: Install pinned Supabase CLI
         id: setup_supabase_cli
-        uses: supabase/setup-cli@v3
-        with:
-          version: 3.0.0
+        run: |
+          npm install --global supabase@3.0.0
+          supabase --version
       - name: Start isolated local Supabase stack
         run: supabase start
       - name: Apply all migrations to a fresh local database
@@ -775,6 +769,18 @@ jobs:
           set -euo pipefail
           eval "$(supabase status --env)"
           export DATABASE_URL="$DB_URL"
+          node --input-type=module <<'NODE'
+          const database = new URL(process.env.DATABASE_URL);
+          const host = database.hostname.startsWith('[')
+            ? database.hostname.slice(1, -1).toLowerCase()
+            : database.hostname.toLowerCase();
+          if (!['127.0.0.1', 'localhost', '::1'].includes(host)
+              || database.port !== '54322'
+              || database.pathname !== '/postgres') {
+            throw new Error('Comms integration requires the local disposable Supabase database at loopback:54322/postgres.');
+          }
+          console.log('Comms integration database target verified: loopback:54322/postgres');
+          NODE
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export RYANAI_DISPOSABLE_DB=1

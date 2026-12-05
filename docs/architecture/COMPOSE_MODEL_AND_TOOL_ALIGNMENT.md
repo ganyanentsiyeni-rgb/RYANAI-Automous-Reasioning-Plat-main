@@ -34,7 +34,7 @@ The following observations are recorded from the supplied source review at the b
 
 - `src/config/models.ts` reads `MODEL_GATEWAY_URL` (default `http://localhost:8000/v1`) and `LOCAL_MODEL_URL` (default `http://localhost:8080/v1`). Compose passes both values to `api`.
 - `src/agent/providerConfig.ts` selects the Ollama adapter only when `SECONDARY_REASONING_PROVIDER` or `QWEN_PROVIDER` is set to `ollama`. Its default endpoint is `http://127.0.0.1:11434/v1`.
-- The provider configuration's `validateEndpoint` requires HTTPS unless the host is a loopback address (`localhost`, `127.0.0.1`, `[::1]`, or `::1`). A Compose service hostname such as `http://ollama:11434/v1` is therefore rejected by that validator.
+- The provider configuration's `validateEndpoint` requires HTTPS for cloud endpoints and permits HTTP only for loopback or the exact Ollama runtime hosts (`ollama` and `host.docker.internal`) on port 11434 with the `/v1` endpoint path.
 - `src/config/llm.ts` permits `RYANAI_INFERENCE_MODE=local` only with an Ollama URL on port 11434 and an approved host: `localhost`, `127.0.0.1`, `::1`, `ollama`, or `host.docker.internal`.
 - The current `docker-compose.yml` has no `ollama` service.
 
