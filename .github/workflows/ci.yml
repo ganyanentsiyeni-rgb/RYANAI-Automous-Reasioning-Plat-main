@@ -774,12 +774,17 @@ jobs:
           const host = database.hostname.startsWith('[')
             ? database.hostname.slice(1, -1).toLowerCase()
             : database.hostname.toLowerCase();
+          const port = Number(database.port);
           if (!['127.0.0.1', 'localhost', '::1'].includes(host)
-              || database.port !== '54322'
+              || !Number.isInteger(port)
+              || port < 1024
+              || port > 65535
               || database.pathname !== '/postgres') {
-            throw new Error('Comms integration requires the local disposable Supabase database at loopback:54322/postgres.');
+            throw new Error(`Comms integration requires the disposable local Supabase database on loopback with a valid dynamically allocated port and /postgres database (observed host=${host}, port=${database.port || 'default'}, database=${database.pathname}).`);
           }
-          console.log('Comms integration database target verified: loopback:54322/postgres');
+          // supabase/config.toml enables the experimental stack manager, which
+          // deliberately allocates a different loopback port for each run.
+          console.log(`Comms integration database target verified: loopback:${port}/postgres (ephemeral Supabase stack)`);
           NODE
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
