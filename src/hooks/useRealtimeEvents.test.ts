@@ -47,6 +47,10 @@ describe('useRealtimeEvents WebSocket URL resolution', () => {
     expect(websocketUrl('http://localhost:3001')).toBe('ws://localhost:3001/ws');
   });
 
+  it('attaches the short-lived ticket without changing the configured WebSocket origin', () => {
+    expect(websocketUrl('https://api.example.test', 'opaque-ticket')).toBe('wss://api.example.test/ws?ticket=opaque-ticket');
+  });
+
   it('rejects missing runtime origins instead of falling back to loopback', () => {
     expect(() => websocketUrl('')).toThrow('Realtime WebSocket base URL is not available');
   });

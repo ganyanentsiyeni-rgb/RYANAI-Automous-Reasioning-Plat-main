@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../lib/apiBaseUrl';
+import { authenticatedFetch } from '../lib/authenticatedFetch';
 
 export interface DurableRealtimeEvent {
   id: string;
@@ -34,11 +35,12 @@ export function reconnectDelay(attempt: number, random: () => number = Math.rand
   return baseDelay + jitter;
 }
 
-export function websocketUrl(baseUrl?: string): string {
+export function websocketUrl(baseUrl?: string, ticket?: string): string {
   const base = baseUrl || API_BASE_URL || (typeof window !== 'undefined' ? window.location.origin : '');
   if (!base) throw new Error('Realtime WebSocket base URL is not available in this runtime.');
   const url = new URL('/ws', base);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (ticket) url.searchParams.set('ticket', ticket);
   return url.toString();
 }
 
@@ -118,17 +120,40 @@ export function useRealtimeEvents(
     setCursor(initialCursor);
     setResyncRequired(false);
 
-    const connect = () => {
+    const scheduleReconnect = () => {
       if (stoppedRef.current) return;
-      const socket = new WebSocket(websocketUrl(baseUrl));
-      socketRef.current = socket;
+      reconnectAttemptRef.current += 1;
+      reconnectTimerRef.current = setTimeout(() => { void connect(); }, reconnectDelay(reconnectAttemptRef.current));
+    };
+
+    const connect = async () => {
+      if (stoppedRef.current) return;
+      let socket: WebSocket;
+      try {
+        // Browser WebSocket APIs cannot attach Authorization headers. Obtain a
+        // short-lived, one-time ticket over the normal authenticated HTTPS path.
+        const ticketResponse = await authenticatedFetch('/api/v1/realtime/events-ticket', { method: 'POST' });
+        if (!ticketResponse.ok) throw new Error(`Realtime ticket request failed (${ticketResponse.status}).`);
+        const ticketPayload = await ticketResponse.json() as { ticket?: unknown };
+        if (typeof ticketPayload.ticket !== 'string' || !/^[A-Za-z0-9_-]{40,}$/.test(ticketPayload.ticket)) {
+          throw new Error('Realtime ticket response was invalid.');
+        }
+        if (stoppedRef.current) return;
+        socket = new WebSocket(websocketUrl(baseUrl, ticketPayload.ticket));
+        socketRef.current = socket;
+      } catch {
+        setConnected(false);
+        scheduleReconnect();
+        return;
+      }
 
       socket.onopen = () => {
-        if (stoppedRef.current) return;
+        if (stoppedRef.current) {
+          socket.close();
+          return;
+        }
         setConnected(true);
         setResyncRequired(false);
-        // Do not reset backoff on a transient open. A connection must remain
-        // stable for 30 seconds before the retry history is cleared.
         if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
         connectionStableTimerRef.current = setTimeout(() => {
           reconnectAttemptRef.current = 0;
@@ -150,7 +175,6 @@ export function useRealtimeEvents(
           const data = message.data as Record<string, unknown>;
           const sequence = canonicalCursor(data.sequence);
           if (!sequence || typeof message.id !== 'string' || typeof data.eventType !== 'string' || typeof data.createdAt !== 'string') return;
-
           let isNew: boolean;
           try {
             isNew = BigInt(sequence) > BigInt(cursorRef.current);
@@ -158,7 +182,6 @@ export function useRealtimeEvents(
             isNew = false;
           }
           if (!isNew) return;
-
           setCursorValue(sequence);
           onEventRef.current({
             id: message.id,
@@ -178,7 +201,6 @@ export function useRealtimeEvents(
             setCursorValue(response.nextCursor ?? '0');
             return;
           }
-
           if (response.nextCursor !== undefined) setCursorValue(response.nextCursor);
           if (response.hasMore) subscribe(socket, canonicalCursor(response.nextCursor) ?? cursorRef.current);
           return;
@@ -189,23 +211,17 @@ export function useRealtimeEvents(
         }
       };
 
-      socket.onerror = () => {
-        socket.close();
-      };
-
+      socket.onerror = () => socket.close();
       socket.onclose = () => {
         if (socketRef.current === socket) socketRef.current = null;
         setConnected(false);
         if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
         connectionStableTimerRef.current = undefined;
-        if (!stoppedRef.current) {
-          reconnectAttemptRef.current += 1;
-          reconnectTimerRef.current = setTimeout(connect, reconnectDelay(reconnectAttemptRef.current));
-        }
+        scheduleReconnect();
       };
     };
 
-    connect();
+    void connect();
 
     return () => {
       stoppedRef.current = true;

@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { broadcast, publishRealtimeEvent, registerWebSocketRoutes } from './websocket';
 
-vi.mock('../server/routes/auth.js', () => ({ requireAdmin: vi.fn() }));
+vi.mock('../server/routes/auth.js', () => ({ requireUser: vi.fn() }));
 const { appendRealtimeEvent, replayRealtimeEvents } = vi.hoisted(() => ({ appendRealtimeEvent: vi.fn(), replayRealtimeEvents: vi.fn() }));
 vi.mock('../lib/prisma.js', () => ({ prisma: {} }));
 vi.mock('../server/realtime/eventStore.js', () => ({
@@ -37,6 +37,8 @@ beforeEach(async () => {
   replayRealtimeEvents.mockResolvedValue({ events: [], nextCursor: 0n, hasMore: false, cursorExpired: false, resyncRequired: false });
   const app = {
     rateLimit: vi.fn(() => vi.fn()),
+    redis: { set: vi.fn(), getdel: vi.fn() },
+    post: vi.fn(),
     get: vi.fn((_path, _options, handler) => {
       connect = handler;
     }),
@@ -54,6 +56,11 @@ async function openSocket() {
   await connect(socket, {
     authUser: {
       id: 'verified-admin',
+      email: 'admin@example.test',
+      role: 'admin',
+    },
+    realtimeIdentity: {
+      userId: 'verified-admin',
       email: 'admin@example.test',
       role: 'admin',
     },
