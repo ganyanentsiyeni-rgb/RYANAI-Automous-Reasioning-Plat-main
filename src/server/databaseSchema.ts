@@ -4,6 +4,9 @@ export interface DatabaseSchemaStatus {
   agentCheckpointer: boolean;
   agentQueueContract: boolean;
   paRuntime: boolean;
+  approvalThreadBinding: boolean;
+  studioArtifactIdempotency: boolean;
+  releaseControlPlane: boolean;
 }
 
 export interface DatabaseSchemaQueryResult {
@@ -109,7 +112,41 @@ export async function inspectDatabaseSchema(
             AND c.confupdtype = 'c'
             AND pg_catalog.pg_get_constraintdef(c.oid) ILIKE 'FOREIGN KEY (comms_run_id)%'
         )
-      ) AS pa_comms_run_contract
+      ) AS pa_comms_run_contract,
+      (
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'pending_actions'
+            AND column_name = 'thread_id' AND data_type = 'text' AND is_nullable = 'NO'
+        )
+        AND EXISTS (
+          SELECT 1 FROM pg_catalog.pg_indexes
+          WHERE schemaname = 'public' AND tablename = 'pending_actions'
+            AND indexname = 'pending_actions_thread_lookup_idx'
+        )
+      ) AS approval_thread_binding_contract,
+      (
+        EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'studio_artifacts'
+            AND column_name = 'idempotency_key' AND character_maximum_length = 240
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_catalog.pg_index i
+          JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
+          JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+          JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(i.indkey)
+          WHERE n.nspname = 'public' AND t.relname = 'studio_artifacts'
+            AND i.indisunique AND i.indisvalid AND i.indnatts = 1
+            AND a.attname = 'idempotency_key'
+        )
+      ) AS studio_artifact_idempotency_contract,
+      (
+        to_regclass('public.release_manifests') IS NOT NULL
+        AND to_regclass('public.release_evidence') IS NOT NULL
+        AND to_regclass('public.release_approvals') IS NOT NULL
+      ) AS release_control_plane_contract
   `);
 
   const row = tables.rows[0];
@@ -136,6 +173,12 @@ export async function inspectDatabaseSchema(
     row.communication_conversations === true &&
     row.communication_messages === true;
 
+  const featureContracts = {
+    approvalThreadBinding: row.approval_thread_binding_contract === true,
+    studioArtifactIdempotency: row.studio_artifact_idempotency_contract === true,
+    releaseControlPlane: row.release_control_plane_contract === true,
+  };
+
   const agentRunsContract = row.agent_runs_contract === true;
   const agentQueueContract =
     agentRunsContract &&
@@ -153,6 +196,7 @@ export async function inspectDatabaseSchema(
       agentCheckpointer: false,
       agentQueueContract,
       paRuntime,
+      ...featureContracts,
     };
   }
 
@@ -170,6 +214,7 @@ export async function inspectDatabaseSchema(
       agentCheckpointer: false,
       agentQueueContract,
       paRuntime,
+      ...featureContracts,
     };
   }
 
@@ -186,5 +231,6 @@ export async function inspectDatabaseSchema(
     agentCheckpointer: Number.isInteger(version) && version >= 5,
     agentQueueContract,
     paRuntime,
+    ...featureContracts,
   };
 }
