@@ -35,4 +35,4 @@ for (const testCase of cases) {
   );
 }
 
-process.stdout.write('Disposable database port guards rejected the wrong PostgreSQL port in both integration scripts.\\n');
+process.stdout.write('Disposable database port guards rejected the wrong PostgreSQL port in both integration scripts.\n');
