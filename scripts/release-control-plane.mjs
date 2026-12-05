@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 export const PROVIDER_ORDER = Object.freeze(["render", "railway", "vercel"]);
 export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...PROVIDER_ORDER]);
 export const EVIDENCE_EVENTS = Object.freeze([
-  "gate_evaluated", "approval_verified", "artifact_built", "artifact_scanned",
+  "gate_evaluated", "artifact_built", "artifact_scanned",
   "deploy_started", "health_verified", "deploy_failed", "rollback_triggered", "comms_notified",
 ]);
 export const EVIDENCE_EVENT_TYPES = EVIDENCE_EVENTS;
@@ -57,8 +57,8 @@ export function validateReleaseManifest(manifest) {
   if (!manifest.source?.repository || !manifest.source?.branch || !manifest.source?.target_environment) errors.push("source repository, branch, and target_environment are required");
   if (manifest.gate_status !== "PASSED") errors.push("only a PASSED gate can be manifested");
   if (manifest.governance?.policy_engine !== "RyanAI") errors.push("governance.policy_engine must be RyanAI");
-  if (manifest.governance?.approval_status !== "APPROVED" || !manifest.governance?.approved_by || !manifest.governance?.approval_ref) {
-    errors.push("an explicit, attributable RyanAI owner authorization is required");
+  if (manifest.governance?.authorization_mode !== "operator_dispatch") {
+    errors.push("governance.authorization_mode must be operator_dispatch");
   }
   if (!Array.isArray(manifest.governance?.provider_order) ||
       canonicalizeJson(manifest.governance.provider_order) !== canonicalizeJson(PROVIDER_ORDER)) {
@@ -141,11 +141,10 @@ export async function storeManifest(pool, manifest) {
   await pool.query(
     `INSERT INTO public.release_manifests
       (release_id, manifest_sha256, commit_sha, branch, target_environment, provider_order,
-       approved_by, approval_ref, gate_status, manifest_payload, canonical_payload, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PASSED',$9::jsonb,$10,$11::timestamptz)`,
+       gate_status, manifest_payload, canonical_payload, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,'PASSED',$7::jsonb,$8,$9::timestamptz)`,
     [manifest.release_id, envelope.manifestSha256, manifest.source.commit_sha, manifest.source.branch,
-      manifest.source.target_environment, PROVIDER_ORDER, manifest.governance.approved_by,
-      manifest.governance.approval_ref, JSON.stringify(envelope.payload), envelope.canonicalPayload, createdAt],
+      manifest.source.target_environment, PROVIDER_ORDER, JSON.stringify(envelope.payload), envelope.canonicalPayload, createdAt],
   );
   return { release_id: manifest.release_id, manifest_sha256: envelope.manifestSha256 };
 }
