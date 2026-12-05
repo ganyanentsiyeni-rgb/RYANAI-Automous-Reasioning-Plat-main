@@ -104,10 +104,35 @@ async function waitForScanResults(
   throw new Error(`Timed out waiting for scanner outcomes: ${JSON.stringify([...latest.entries()])}`);
 }
 
+function assertDisposableTargets(): void {
+  if (process.env.RYANAI_DISPOSABLE_DB !== '1' || process.env.RYANAI_DISPOSABLE_SUPABASE !== '1') {
+    throw new Error('Attachment integration requires both disposable-database safety flags.');
+  }
+
+  const databaseUrl = new URL(required('DATABASE_URL'));
+  const databaseHost = databaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
+      || !['127.0.0.1', 'localhost', '::1'].includes(databaseHost)
+      || databaseUrl.pathname !== '/postgres') {
+    throw new Error('DATABASE_URL must target the local disposable Supabase postgres database.');
+  }
+
+  const supabaseUrl = new URL(required('SUPABASE_URL'));
+  const apiHost = supabaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  if (!['http:', 'https:'].includes(supabaseUrl.protocol)
+      || !['127.0.0.1', 'localhost', '::1'].includes(apiHost)
+      || supabaseUrl.port !== '54321'
+      || supabaseUrl.username || supabaseUrl.password) {
+    throw new Error('SUPABASE_URL must target the local disposable Supabase API on port 54321.');
+  }
+
+  required('SUPABASE_SERVICE_ROLE_KEY');
+}
+
 async function main(): Promise<void> {
+  assertDisposableTargets();
   const supabaseUrl = required('SUPABASE_URL');
   const serviceRoleKey = process.env.SUPABASE_SECRET_KEY?.trim() || required('SUPABASE_SERVICE_ROLE_KEY');
-  required('DATABASE_URL');
 
   process.env.COMMUNICATIONS_ENABLED = 'true';
   process.env.COMMUNICATION_ATTACHMENTS_ENABLED = 'true';
