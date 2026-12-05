@@ -33,10 +33,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install pinned Supabase CLI
-        uses: supabase/setup-cli@v3
+      - name: Set up Node.js for the pinned Supabase CLI and PostgreSQL test client
+        uses: actions/setup-node@v7
         with:
-          version: 3.0.0
+          node-version: 24
+          cache: npm
+
+      - name: Install locked runtime dependencies, including pg for the scanner race test
+        run: npm ci --omit=dev --legacy-peer-deps
+
+      - name: Install pinned Supabase CLI
+        run: |
+          npm install --global supabase@3.0.0
+          supabase --version
 
       - name: Start disposable local Supabase stack
         run: supabase start
