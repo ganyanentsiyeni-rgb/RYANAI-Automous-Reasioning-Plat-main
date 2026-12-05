@@ -1599,13 +1599,10 @@ model ReleaseManifest {
   branch            String
   targetEnvironment String            @map("target_environment")
   providerOrder     String[]          @map("provider_order")
-  approvedBy        String            @map("approved_by")
-  approvalRef       String            @map("approval_ref")
   gateStatus        String            @map("gate_status")
   manifestPayload   Json              @map("manifest_payload")
   canonicalPayload  String            @map("canonical_payload") @db.Text
   createdAt         DateTime          @map("created_at") @db.Timestamptz(6)
-  approval          ReleaseApproval   @relation(fields: [approvalRef], references: [id], onDelete: Restrict, onUpdate: Restrict)
   evidence          ReleaseEvidence[]
 
   @@unique([releaseId, manifestSha256], map: "release_manifests_release_hash_key")
@@ -1657,7 +1654,6 @@ model ReleaseApproval {
   expiresAt         DateTime         @map("expires_at") @db.Timestamptz(6)
   decidedAt         DateTime?        @map("decided_at") @db.Timestamptz(6)
   consumedAt        DateTime?        @map("consumed_at") @db.Timestamptz(6)
-  manifests         ReleaseManifest[]
 
   @@index([status, expiresAt], map: "release_approvals_status_expiry_idx")
   @@index([releaseId, commitSha], map: "release_approvals_release_commit_idx")
