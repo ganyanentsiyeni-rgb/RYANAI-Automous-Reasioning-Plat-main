@@ -6,8 +6,10 @@ const root = resolve(process.cwd());
 const manifest = loadDatabaseManifest(resolve(root, 'database.yml'));
 
 assert.equal(manifest.version, 1);
+assertDatabaseManifestContract('u2eb');
 assertDatabaseManifestContract('staging');
 assertDatabaseManifestContract('production');
+assert.equal(manifest.environments.u2eb.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.staging.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.production.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.staging.primary.direct_url_env, undefined,
@@ -25,6 +27,8 @@ assert.equal(manifest.agent_runs.schema, 'public');
   'checkpoint_writes',
   'checkpoint_migrations',
 ].forEach(function (table) {
+  assert.ok(manifest.environments.u2eb.primary.required_runtime_tables.includes(table),
+    'U2EB database contract must declare runtime table: ' + table);
   assert.ok(manifest.environments.production.primary.required_runtime_tables.includes(table),
     'production database contract must declare runtime table: ' + table);
   assert.ok(manifest.environments.staging.primary.required_runtime_tables.includes(table),
@@ -32,6 +36,7 @@ assert.equal(manifest.agent_runs.schema, 'public');
 });
 assert.equal(manifest.fleet_contract.expected_agents, 12);
 assert.equal(manifest.fleet_contract.expected_workers, 10);
+assert.equal(getDatabaseStore('u2eb', 'cache').url_env, 'REDIS_URL');
 assert.equal(getDatabaseStore('production', 'cache').url_env, 'REDIS_URL');
 assert.equal(getDatabaseStore('production', 'audiobook').url_env, 'AUDIOBOOK_DATABASE_URL');
 assert.equal(getDatabaseStore('production', 'audiobook').direct_url_env, 'AUDIOBOOK_DATABASE_URL_UNPOOLED');
