@@ -173,13 +173,11 @@ describe('live smoke script contracts', () => {
     expect(result.stderr).not.toContain('fixture-invalid');
   });
 
-  it('fails when anonymous reasoning and WebSocket access are exposed', async () => {
+  it('fails when anonymous reasoning is exposed while the ticketed WebSocket boundary remains closed', async () => {
     const result = await runScript(await fixture(false));
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Expected HTTP 401, received HTTP 400');
-    expect(result.stderr).toContain(
-      'Expected HTTP 401, received WebSocket upgrade',
-    );
+    expect(result.stdout).toContain('PASS WebSocket endpoint rejects anonymous upgrades');
   });
 
   it('integration checks share the authenticated WebSocket contract while reporting unavailable databases', async () => {
