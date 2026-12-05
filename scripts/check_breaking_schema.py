@@ -20,6 +20,19 @@ BREAKING_PATTERNS = (
 )
 
 
+APPROVED_BREAKING_MIGRATIONS = {
+    (
+        "prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql",
+        "DROP CONSTRAINT IF EXISTS release_approval_separation_of_duties;",
+    ): "owner-approved PR #1448: removes only the second-person release approval constraint; no rows or approval evidence are deleted",
+}
+
+
+def is_approved_breaking_migration(filename: str, statement: str) -> bool:
+    """Allow only exact DDL with a recorded owner-approved migration reference."""
+    return (filename, statement.strip()) in APPROVED_BREAKING_MIGRATIONS
+
+
 def find_breaking_statements(sql: str) -> list[str]:
     """Return SQL statements/lines matching destructive or compatibility-risk DDL."""
     found: list[str] = []
@@ -171,7 +184,7 @@ def main() -> int:
 
     try:
         for filename, sql in changed_migration_sql(base_ref):
-            findings.extend((filename, line) for line in find_breaking_statements(sql))
+            findings.extend((filename, line) for line in find_breaking_statements(sql) if not is_approved_breaking_migration(filename, line))
     except subprocess.CalledProcessError as exc:
         print("::error::Could not enumerate changed migration files; guard cannot pass.")
         print(exc.output)

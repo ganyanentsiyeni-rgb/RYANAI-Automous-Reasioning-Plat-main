@@ -787,19 +787,12 @@ jobs:
               || !Number.isInteger(port)
               || port < 1024
               || port > 65535
+              || port === 5432
               || database.pathname !== '/postgres') {
             throw new Error(`Comms integration requires the disposable local Supabase database on loopback with a valid dynamically allocated port and /postgres database (observed host=${host}, port=${database.port || 'default'}, database=${database.pathname}).`);
           }
           // supabase/config.toml enables the experimental stack manager, which
           // deliberately allocates a different loopback port for each run.
-          console.log(`Comms integration database target verified: loopback:${port}/postgres (ephemeral Supabase stack)`);
-          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
-          const port = Number(database.port);
-          if (!['127.0.0.1', 'localhost', '::1'].includes(host)
-              || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
-              || database.pathname !== '/postgres') {
-            throw new Error('Comms integration requires the loopback disposable Supabase database on its dynamically assigned port.');
-          }
           console.log('Disposable Supabase database target verified without printing credentials.');
           NODE
           export SUPABASE_URL="$API_URL"
