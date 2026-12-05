@@ -42,6 +42,8 @@ The protocol explicitly records that the benchmark harness/fixtures, Ollama endp
 
 The GitHub API branch response for `main` at audit time reported `protected: true`, while its nested protection object reported `enabled: false`, required-status-check enforcement `off`, and no required contexts. This is an inconsistent/insufficient protection snapshot and must be independently rechecked against the repository ruleset and branch-protection configuration by an authorized maintainer. This audit does not change any ruleset or protection setting.
 
+The repository ruleset endpoint was also queried directly. Ruleset `main-protection` (`27357206`) is reported as `enforcement: active` and targets `refs/heads/main`, but its pull-request rule currently specifies `required_approving_review_count: 0`, `require_code_owner_review: false`, and an empty `required_reviewers` list. The ruleset has no required-status-check rule. It enables Copilot code review on pushes and draft PRs, but that automated review setting is not an independent human approval. The ruleset reports no bypass actors and `current_user_can_bypass: never`. Therefore, the ruleset is active but does not enforce the user's intended minimum of independent human approval and mandatory CI status checks. This finding is based on the returned ruleset configuration; no settings have been changed.
+
 Observed main HEAD at audit time:
 
 - SHA: `034cc3b9a4a8f39d0ca5c1e703717e4e77f9bded`
