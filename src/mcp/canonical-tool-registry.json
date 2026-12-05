@@ -379,6 +379,25 @@
         "type": "object",
         "properties": {}
       }
+    },
+    {
+      "name": "database_health",
+      "owner": "platform",
+      "risk": "network-read",
+      "capability": "database.health.read",
+      "execution": "bounded-http-read",
+      "approval": "none",
+      "audit": "required",
+      "timeoutMs": 10000,
+      "idempotency": "safe",
+      "productionAccess": false,
+      "secretAccess": false,
+      "description": "Read independent, bounded connectivity status for Supabase, Neon audiobook, and MongoDB Atlas through the authenticated RyanAI API. Does not mutate data or claim schema parity.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
     }
   ]
 }
