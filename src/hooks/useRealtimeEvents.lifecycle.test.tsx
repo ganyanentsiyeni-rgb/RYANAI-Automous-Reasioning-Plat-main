@@ -23,7 +23,6 @@ class MockWebSocket {
 let root: Root;
 let container: HTMLDivElement;
 let state: ReturnType<typeof useRealtimeEvents>;
-let received: DurableRealtimeEvent[];
 
 function Probe({ onEvent }: { onEvent: (event: DurableRealtimeEvent) => void }) {
   // The test captures the hook result after each React render.
@@ -52,7 +51,6 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', MockWebSocket);
   vi.useFakeTimers();
   MockWebSocket.instances = [];
-  received = [];
   localStorage.clear();
   auth.fetch.mockResolvedValue({
     ok: true,
