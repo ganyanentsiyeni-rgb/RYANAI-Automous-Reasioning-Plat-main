@@ -655,7 +655,7 @@ export default function AdminConsole({ userId }: { userId: string }) {
 
       <section id="admin-engineering" className="scroll-mt-6 space-y-4" aria-labelledby="engineering-approvals-title">
         <div className="flex flex-wrap items-end justify-between gap-3">
-          <div><h2 id="engineering-approvals-title" className="text-xl font-semibold text-white">Engineering plan approvals</h2><p className="mt-1 text-sm text-slate-400">Approval binds the stored plan hash, base commit and proposed diff hash. Self-approval is blocked by the API.</p></div>
+          <div><h2 id="engineering-approvals-title" className="text-xl font-semibold text-white">Engineering plan approvals</h2><p className="mt-1 text-sm text-slate-400">Approval binds the stored plan hash, base commit and proposed diff hash. The authenticated job owner may approve their own exact snapshot.</p></div>
           <span className="text-xs text-slate-500">{resourceErrors.jobs ? 'Queue status unavailable' : pendingJobs.length + ' awaiting review'}</span>
         </div>
         {resourceErrors.jobs && <UnavailableState label="Engineering approval queue unavailable" detail={resourceErrors.jobs} />}
@@ -663,7 +663,7 @@ export default function AdminConsole({ userId }: { userId: string }) {
         <div className="space-y-3">
           {jobs.map((job) => {
             const canApprove = job.status === 'queued' && job.approvalStatus === 'pending'
-              && Boolean(job.planHash && job.baseCommitSha && job.proposedDiffHash) && job.userId !== userId;
+              && Boolean(job.planHash && job.baseCommitSha && job.proposedDiffHash);
             return (
               <article key={job.id} className="rounded-xl border border-white/10 bg-slate-900/60 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -687,7 +687,7 @@ export default function AdminConsole({ userId }: { userId: string }) {
                     <InfoRow label="Approver ID" value={job.approvedBy ?? 'Not approved'} />
                   </dl>
                 </details>
-                {job.userId === userId && job.approvalStatus === 'pending' && <p className="mt-3 text-xs text-amber-200">You created this job. Ask a different administrator to review it.</p>}
+                
                 {job.approvalStatus === 'pending' && !job.planHash && <p className="mt-3 text-xs text-rose-200">Missing plan bindings; approval is unavailable.</p>}
                 <div className="mt-4 flex justify-end">
                   <button type="button" onClick={() => void approveJob(job)} disabled={!canApprove || Boolean(busyId) || Boolean(resourceErrors.jobs)} className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-40">
