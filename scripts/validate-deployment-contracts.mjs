@@ -238,13 +238,9 @@ const hasReusableExactShaCiCd =
   && ciCdWorkflow.includes("github.event_name == 'workflow_dispatch' && inputs.publish_images == true")
   && platformDeployWorkflow.includes('  manifest:\n    name: Immutable release manifest and artifact gate\n    needs: gate')
   && platformDeployWorkflow.includes('needs.gate.outputs.sha')
-  // Provider jobs intentionally consume the immutable manifest produced after the
-  // exact-SHA gate; requiring a direct gate dependency would reject this safe DAG.
+  // Provider jobs consume the immutable manifest, which is created only after
+  // the exact-SHA gate succeeds; direct gate dependencies would bypass the manifest.
   && providerJobsConsumeGatedManifest;
-  && platformDeployWorkflow.includes('needs.manifest.outputs.sha')
-  // The immutable manifest is created only after the exact-SHA gate succeeds.
-  // All three providers must consume that manifest rather than bypassing it.
-  && (platformDeployWorkflow.match(/^\s{4}needs:\s*manifest\s*$/gm) ?? []).length === 3;
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
