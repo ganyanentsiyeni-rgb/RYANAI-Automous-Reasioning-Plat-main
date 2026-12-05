@@ -446,8 +446,9 @@ export default function RyanAICockpit({
   const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId), undefined, userId);
 
   useEffect(() => {
-    if (realtime.resyncRequired) void refreshOperation();
-  }, [realtime.resyncRequired, refreshOperation]);
+    if (!realtime.resyncRequired) return;
+    void refreshOperation().finally(realtime.acknowledgeResync);
+  }, [realtime.resyncRequired, realtime.acknowledgeResync, refreshOperation]);
 
   useEffect(() => {
     const controller = new AbortController();
