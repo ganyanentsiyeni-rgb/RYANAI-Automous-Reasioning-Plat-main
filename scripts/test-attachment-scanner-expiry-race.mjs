@@ -49,8 +49,23 @@ try {
     [bucket, objectName, 'clean', null, token],
   );
 
-  // Allow the UPDATE to reach the row lock, then let the lease expire.
-  await delay(200);
+  // Observe Session B blocked on the target row before waiting beyond expiry.
+  let blocked = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const activity = await setup.query(`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock'
+          AND query ILIKE '%finish_ryanai_attachment_scan_v2%'
+      ) AS blocked
+    `);
+    if (activity.rows[0].blocked) {
+      blocked = true;
+      break;
+    }
+    await delay(100);
+  }
+  assert.equal(blocked, true, 'The finisher must be observed waiting on the row lock.');
   await delay(1300);
   await lockHolder.query('COMMIT');
   lockOpen = false;
