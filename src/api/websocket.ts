@@ -391,11 +391,13 @@ export async function publishRealtimeEvent(input: {
   channel: string;
   eventType: string;
   payload: Record<string, unknown>;
+  idempotencyKey?: string;
 }) {
   const persisted = await appendRealtimeEvent(prisma, {
     audience: { type: 'user', id: input.userId },
     channel: input.channel,
     eventType: input.eventType,
+    idempotencyKey: input.idempotencyKey,
     payload: input.payload,
   });
   const key = scopedChannelKey(input.userId, input.channel);
