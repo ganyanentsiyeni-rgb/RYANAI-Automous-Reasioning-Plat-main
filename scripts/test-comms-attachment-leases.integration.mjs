@@ -287,7 +287,7 @@ async function main() {
         'exhausted finalizer respects renewed lease after row-lock wait',
       ],
       fixtures: fixtures.length,
-    }) + '\\n');
+    }) + String.fromCharCode(10));
   } finally {
     if (fixtures.length) {
       await pool.query(
