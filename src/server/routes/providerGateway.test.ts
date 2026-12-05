@@ -183,6 +183,7 @@ describe('governed provider gateway', () => {
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
     const calls: Array<{ url: string; headers: Record<string, string> }> = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
       const target = String(url);
@@ -201,7 +202,7 @@ describe('governed provider gateway', () => {
     const app = await makeApp();
     const response = await app.inject({
       method: 'POST', url: '/api/internal/mcp/reasoning',
-      headers: headers(),
+      headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
       payload: { providerId: 'gigachat', model: 'GigaChat', prompt: 'hello' },
     });
     expect(response.statusCode).toBe(200);
