@@ -7,7 +7,7 @@ const providers = readFileSync(new URL('../../config/providers/provider-certific
 describe('RyanAI provider certification and zero-trust policy contracts', () => {
   it('does not label uncertified providers production-approved', () => {
     for (const provider of ['nvidia', 'qwen', 'ollama', 'openai']) {
-      const block = providers.match(new RegExp('^  ' + provider + ':\\n([\\s\\S]*?)(?=^  [a-z]+:|^brain_routing_matrix:)', 'm'))?.[1];
+      const block = providers.match(new RegExp('^  ' + provider + ':\n([\\s\\S]*?)(?=^  [a-z]+:|^brain_routing_matrix:)', 'm'))?.[1];
       expect(block, provider + ' provider block').toBeTruthy();
       expect(block).toContain('status: "PENDING_CERTIFICATION"');
       expect(block).not.toContain('status: "PRODUCTION_APPROVED"');
@@ -18,20 +18,20 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
 
   it('keeps one canonical certification status per provider', () => {
     for (const provider of ['nvidia', 'qwen', 'ollama', 'openai', 'gigachat']) {
-      const block = providers.match(new RegExp('^  ' + provider + ':\\n([\\s\\S]*?)(?=^  [a-z]+:|^brain_routing_matrix:)', 'm'))?.[1] ?? '';
+      const block = providers.match(new RegExp('^  ' + provider + ':\n([\\s\\S]*?)(?=^  [a-z]+:|^brain_routing_matrix:)', 'm'))?.[1] ?? '';
       expect(block.match(/^    status:/gm) ?? [], provider + ' status keys').toHaveLength(1);
     }
   });
 
   it('declares all three brain roles with no automatic provider fallback', () => {
-    const matrix = providers.split('brain_routing_matrix:\\n')[1]?.split('production_activation_requirements:')[0] ?? '';
+    const matrix = providers.split('brain_routing_matrix:\n')[1]?.split('production_activation_requirements:')[0] ?? '';
     for (const [role, authoritative] of [['primary', 'nvidia'], ['secondary', 'qwen']] as const) {
-      const line = matrix.split('\\n').find((entry) => entry.trimStart().startsWith(role + ':')) ?? '';
+      const line = matrix.split('\n').find((entry) => entry.trimStart().startsWith(role + ':')) ?? '';
       expect(line).toContain('authoritative_provider: "' + authoritative + '"');
       expect(line).toContain('allowed_fallbacks: []');
       expect(line).toContain('NO_AUTOMATIC_PROVIDER_FALLBACK');
     }
-    const logic = matrix.split('\\n').find((entry) => entry.trimStart().startsWith('logic:')) ?? '';
+    const logic = matrix.split('\n').find((entry) => entry.trimStart().startsWith('logic:')) ?? '';
     expect(logic).toContain('allowed_fallbacks: []');
     expect(logic).toContain('NO_FALLBACK_STRICT');
   });
