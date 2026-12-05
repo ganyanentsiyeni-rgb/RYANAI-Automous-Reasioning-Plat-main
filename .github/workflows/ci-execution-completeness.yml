@@ -14,7 +14,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: ci-execution-completeness-\${{ github.event.pull_request.number || github.ref }}
+  group: ci-execution-completeness-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -26,11 +26,11 @@ jobs:
       - name: Resolve candidate SHA
         id: candidate
         env:
-          PR_HEAD_SHA: \${{ github.event.pull_request.head.sha }}
-          WORKFLOW_SHA: \${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          WORKFLOW_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          candidate_sha="\${PR_HEAD_SHA:-$WORKFLOW_SHA}"
+          candidate_sha="${PR_HEAD_SHA:-$WORKFLOW_SHA}"
           if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Invalid candidate SHA: $candidate_sha"
             exit 2
@@ -41,7 +41,7 @@ jobs:
       - name: Checkout candidate SHA
         uses: actions/checkout@v7
         with:
-          ref: \${{ steps.candidate.outputs.sha }}
+          ref: ${{ steps.candidate.outputs.sha }}
           persist-credentials: false
 
       - name: Test exact-SHA and workflow provenance validators
@@ -49,10 +49,10 @@ jobs:
 
       - name: Verify required CI contexts execute on this exact SHA
         env:
-          GH_TOKEN: \${{ github.token }}
-          GITHUB_REPOSITORY: \${{ github.repository }}
-          EXPECTED_SHA: \${{ steps.candidate.outputs.sha }}
-          EVENT_NAME: \${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "pull_request" ]]; then
