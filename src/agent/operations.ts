@@ -48,6 +48,7 @@ export async function publishAgentRunLifecycleEvent(input: {
       userId: input.userId,
       channel: 'tasks.updates',
       eventType: input.eventType,
+      idempotencyKey: `agent-run:${input.taskId}:${input.eventType}:${input.attempt ?? 0}`,
       payload: {
         taskId: input.taskId,
         status: input.status,
