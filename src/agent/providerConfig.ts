@@ -43,9 +43,9 @@ function validateEndpoint(
 
   const hostname = parsed.hostname.toLowerCase();
   const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname);
-  const dockerHostGateway = allowDockerHostHttp
+  const ollamaHttpEndpoint = allowDockerHostHttp
     && parsed.protocol === 'http:'
-    && hostname === 'host.docker.internal'
+    && ['host.docker.internal', 'ollama'].includes(hostname)
     && parsed.port === '11434'
     && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
 
@@ -55,9 +55,9 @@ function validateEndpoint(
     parsed.password ||
     parsed.search ||
     parsed.hash ||
-    (parsed.protocol !== 'https:' && !loopback && !dockerHostGateway)
+    (parsed.protocol !== 'https:' && !loopback && !ollamaHttpEndpoint)
   ) {
-    throw new Error('The ' + role + ' brain endpoint must use HTTPS unless it is loopback or the Ollama Docker host gateway, without embedded credentials or query strings.');
+    throw new Error('The ' + role + ' brain endpoint must use HTTPS unless it is loopback or the approved Ollama host on port 11434, without embedded credentials or query strings.');
   }
 
   return endpoint;
