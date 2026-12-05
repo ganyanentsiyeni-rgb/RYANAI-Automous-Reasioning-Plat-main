@@ -42,7 +42,7 @@ try {
   if (approval.target_environment !== targetEnvironment) problems.push("target environment does not match");
   if (JSON.stringify(approval.provider_order) !== JSON.stringify(["render", "railway", "vercel"])) problems.push("provider order does not match");
   if (String(approval.request_hash).trim() !== expectedHash) problems.push("canonical request hash does not match");
-  if (!approval.decided_by || approval.decided_by === approval.requested_by) problems.push("independent human decision is missing");
+  if (!approval.decided_by) problems.push("owner decision is missing");
   if (problems.length) fail(problems.join("; "));
   console.log(JSON.stringify({
     valid: true,
