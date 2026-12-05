@@ -1,11 +1,10 @@
 name: CI execution completeness
 
 on:
-  # Validate checks against the contributor's exact PR head, not GitHub's
-  # synthetic refs/pull/<number>/merge commit. Manual runs validate their
-  # explicitly selected workflow SHA.
-  pull_request:
-    branches: [main]
+  # This is a post-push release audit, not a per-PR polling job. PR validation
+  # is provided by the individual build, test, and security workflows.
+  # Keeping the long-poll audit off pull_request prevents one 30-minute runner
+  # reservation per open PR from exhausting the repository's Actions capacity.
   push:
     branches: [main]
   workflow_dispatch:
@@ -15,7 +14,7 @@ permissions:
   checks: read
 
 concurrency:
-  group: ci-execution-completeness-${{ github.event.pull_request.number || github.ref }}
+  group: ci-execution-completeness-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -27,11 +26,10 @@ jobs:
       - name: Resolve candidate SHA
         id: candidate
         env:
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           WORKFLOW_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          candidate_sha="${PR_HEAD_SHA:-$WORKFLOW_SHA}"
+          candidate_sha="$WORKFLOW_SHA"
           if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "Invalid candidate SHA: $candidate_sha" >&2
             exit 2
@@ -54,11 +52,9 @@ jobs:
           EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
         run: |
           set -euo pipefail
-          # PRs use the staging catalogue: the Render configuration audit is
-          # main/release-only. A manual run on main uses the release catalogue.
-          if [[ "$GITHUB_EVENT_NAME" == "pull_request" || "$GITHUB_REF" != "refs/heads/main" ]]; then
-            catalog="scripts/ci/required-staging-checks.json"
-          else
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
             catalog="scripts/ci/required-release-checks.json"
+          else
+            catalog="scripts/ci/required-staging-checks.json"
           fi
           node scripts/ci/verify-ci-execution.mjs "$catalog" "$EXPECTED_SHA" 1800
