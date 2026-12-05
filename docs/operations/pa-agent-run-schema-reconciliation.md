@@ -36,6 +36,6 @@ The durable AgentRun queue/lease implementation remains unchanged by this schema
 
 ## Current safety boundary
 
-The prior read-only inspection found the Supabase project has the PA base tables and AgentRun lease columns, but its migration ledger did not contain the fail-closed approval-default migration; `pa_delegations.comms_run_id` was absent from that inspected database. The canonical repository already contains the migration that adds this column, so the immediate discrepancy is migration application/ledger state, not missing migration source. A separate Render-managed PostgreSQL instance was empty; the API's actual `DATABASE_URL` target was not exposed, so that empty instance must not be assumed to be the API's database.
+The prior read-only inspection found the Supabase project has the PA base tables and AgentRun lease columns, but its migration ledger contains neither `20261122100000_fail_closed_agent_run_approval` nor `20261124180000_pa_delegation_comms_run`. The latter is the canonical migration that adds `pa_delegations.comms_run_id`; the immediate discrepancy is migration application/ledger state, not missing migration source. A fresh read-only ledger query confirmed both migration names return no completed rows. A separate Render-managed PostgreSQL instance was empty; the API's actual `DATABASE_URL` target was not exposed, so that empty instance must not be assumed to be the API's database.
 
 No migration, database write, merge, or deployment is authorized by this document or PR.
