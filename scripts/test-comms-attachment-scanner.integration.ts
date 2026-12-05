@@ -113,8 +113,9 @@ function assertDisposableTargets(): void {
   const databaseHost = databaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(databaseHost)
+      || databaseUrl.port !== '54322'
       || databaseUrl.pathname !== '/postgres') {
-    throw new Error('DATABASE_URL must target the local disposable Supabase postgres database.');
+    throw new Error('DATABASE_URL must target local disposable Supabase PostgreSQL on port 54322.');
   }
 
   const supabaseUrl = new URL(required('SUPABASE_URL'));
