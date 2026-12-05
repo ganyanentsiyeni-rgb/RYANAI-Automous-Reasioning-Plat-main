@@ -36,14 +36,14 @@ let pool;
 const fixtures = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function fixture({ bucket = 'ryanai-comms-attachments', status = 'pending', attempts = 0, age = '1 minute', infected = false } = {}) {
+async function fixture({ bucket = 'ryanai-comms-attachments', status = 'pending', attempts = 0, age = '500 years', infected = false } = {}) {
   const owner = randomUUID();
   const objectName = `${owner}/${randomUUID()}/${randomUUID()}/${randomUUID()}.txt`;
   const result = await pool.query(
     `INSERT INTO public.ryanai_attachment_scans
       (bucket_id, object_name, user_id, status, attempts, created_at, updated_at, scanned_at)
      VALUES ($1, $2, $3, $4, $5, clock_timestamp() - $6::interval,
-       clock_timestamp() - $6::interval, CASE WHEN $7 THEN clock_timestamp() - interval '2 days' ELSE NULL END)
+       clock_timestamp() - $6::interval, CASE WHEN $7 THEN clock_timestamp() - interval '500 years' ELSE NULL END)
      RETURNING id, bucket_id, object_name`,
     [bucket, objectName, owner, infected ? 'infected' : status, attempts, age, infected],
   );
@@ -66,6 +66,22 @@ async function waitUntilBlocked(pid, label) {
     await delay(25);
   }
   throw new Error(`Timed out waiting for the expected PostgreSQL row-lock wait: ${label}`);
+}
+
+
+async function retireFixtures() {
+  if (!fixtures.length) return;
+  await pool.query(
+    `UPDATE public.ryanai_attachment_scans
+     SET status = 'clean', attempts = 5,
+         lease_token = NULL, lease_expires_at = NULL,
+         orphan_cleanup_lease_token = NULL, orphan_cleanup_lease_expires_at = NULL,
+         quarantine_purge_lease_token = NULL, quarantine_purge_lease_expires_at = NULL,
+         orphan_purged_at = COALESCE(orphan_purged_at, clock_timestamp()),
+         purged_at = COALESCE(purged_at, clock_timestamp())
+     WHERE object_name = ANY($1::text[])`,
+    [fixtures],
+  );
 }
 
 async function testScannerCompetingClaims() {
@@ -161,7 +177,7 @@ async function testScannerFinishWallClockAfterLockWait() {
 }
 
 async function testScannerOrphanMutualExclusion() {
-  const scannerFirst = await fixture({ age: '2 days' });
+  const scannerFirst = await fixture({ age: '500 years' });
   const scannerClaim = (await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()')).rows
     .find((item) => item.object_name === scannerFirst.object_name);
   assert.ok(scannerClaim, 'scanner should claim the orphan candidate first');
@@ -203,7 +219,7 @@ async function testOrphanCompetingClaims() {
 }
 
 async function testQuarantineCompetingClaims() {
-  const a = await fixture({ status: 'infected', infected: true });
+  const a = await fixture({ status: 'infected', infected: true, age: '500 years' });
   const b = await fixture({ status: 'infected', infected: true });
   const [left, right] = await Promise.all([
     pool.query('SELECT * FROM public.claim_ryanai_quarantine_purge_v1(clock_timestamp(), 1)'),
@@ -267,12 +283,19 @@ async function main() {
     await pool.query('SELECT 1');
     await testBrowserRolesCannotExecuteWorkerRpcs();
     await testScannerCompetingClaims();
+    await retireFixtures();
     await testScannerLeaseReclamationAndTokenFencing();
+    await retireFixtures();
     await testScannerFinishWallClockAfterLockWait();
+    await retireFixtures();
     await testScannerOrphanMutualExclusion();
+    await retireFixtures();
     await testOrphanCompetingClaims();
+    await retireFixtures();
     await testQuarantineCompetingClaims();
+    await retireFixtures();
     await testExhaustedFinalizerDoesNotOverrideRenewedLease();
+    await retireFixtures();
     process.stdout.write(JSON.stringify({
       result: 'passed',
       tests: [
