@@ -84,12 +84,13 @@ export async function fetchCheckRunProvenance({
     return response.json();
   };
   return Promise.all(checks.map(async (check) => {
-    const details = new URL(check.details_url ?? "");
-    const match = details.pathname.match(new RegExp("^/repos/" + repo.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + "/actions/runs/(\\d+)/job/(\\d+)$"));
-    if (details.origin !== "https://github.com" || !match) {
+    let details;
+    try { details = new URL(check.details_url ?? ""); } catch { return { ...check, provenance_error: "missing or invalid Actions job URL" }; }
+    const match = details.pathname.match(/^\\/repos\\/([^/]+)\\/([^/]+)\\/actions\\/runs\\/(\\d+)\\/job\\/(\\d+)$/);
+    if (details.origin !== "https://github.com" || !match || match[1] + "/" + match[2] !== repo) {
       return { ...check, provenance_error: "missing or invalid Actions job URL" };
     }
-    const [, runId, jobId] = match;
+    const [, , , runId, jobId] = match;
     let data = cache.get(runId);
     if (!data) {
       data = (async () => {
