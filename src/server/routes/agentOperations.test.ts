@@ -10,6 +10,7 @@ const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
 const database = vi.hoisted(() => ({
   agentRun: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
   agentRunEvidence: { findMany: vi.fn() },
+  systemTelemetry: { create: vi.fn() },
   $transaction: vi.fn(),
 }));
 const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
@@ -55,6 +56,7 @@ beforeAll(async () => {
 });
 afterAll(() => app.close());
 beforeEach(() => {
+  vi.stubEnv('RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED', 'false');
   vi.clearAllMocks();
   database.$transaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({ agentRun: { updateMany: database.agentRun.updateMany } }));
   evidence.appendRunEvidence.mockResolvedValue({ id: 'evidence-1' });
@@ -88,6 +90,46 @@ describe('agent operations routes', () => {
     expect(allowed.json().deferredProviders).toEqual([]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
+    expect(database.systemTelemetry.create).not.toHaveBeenCalled();
+  });
+
+  it('persists one sanitized append-only evidence row per provider only when explicitly enabled', async () => {
+    vi.stubEnv('RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED', 'true');
+    providerHealth.probeConfiguredProviders.mockResolvedValue([
+      {
+        providerId: 'nvidia', status: 'HEALTHY', model: 'nvidia-test', latencyMs: 125,
+        checkedAt: '2026-12-05T20:00:00.000Z', lastError: null,
+        endpointReachable: true, modelCount: 3, modelAvailable: true,
+      },
+      {
+        providerId: 'ollama', status: 'DEGRADED', model: 'local-test', latencyMs: 45,
+        checkedAt: '2026-12-05T20:00:01.000Z', lastError: 'Provider inference probe failed.',
+      },
+    ]);
+    database.systemTelemetry.create.mockResolvedValue({ id: 'telemetry-1' });
+
+    const response = await app.inject({
+      method: 'POST', url: '/api/agent/ops/providers/probe',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(database.systemTelemetry.create).toHaveBeenCalledTimes(2);
+    expect(database.systemTelemetry.create).toHaveBeenCalledWith({
+      data: {
+        status: 'provider_probe',
+        recordedAt: new Date('2026-12-05T20:00:00.000Z'),
+        payload: {
+          schemaVersion: 'ryanai-provider-probe/v1', providerId: 'nvidia', outcome: 'HEALTHY',
+          model: 'nvidia-test', checkedAt: '2026-12-05T20:00:00.000Z', latencyMs: 125,
+          error: null, endpointReachable: true, modelCount: 3, modelAvailable: true,
+          fallbackPerformed: false,
+        },
+      },
+    });
+    const serialized = JSON.stringify(database.systemTelemetry.create.mock.calls);
+    expect(serialized).not.toContain('endpoint');
+    expect(serialized).not.toContain('secret');
   });
 
   it('denies knowledge publication to authenticated non-admin users', async () => {
