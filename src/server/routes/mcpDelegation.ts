@@ -159,48 +159,51 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     ])];
     const audiobookRequiredTables = audiobookConfig.required_tables ?? [];
     const inspectPostgresSchema = async (
-      client: typeof fastify.prisma,
-      schema: string,
+      runQuery: () => Promise<Array<{ table_name: string }>>,
       requiredTables: string[],
     ): Promise<{ reachable: boolean; missingTables: string[] }> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        const rows = await client.$queryRaw<Array<{ table_name: string }>>`
-          SELECT table_name
-          FROM information_schema.tables
-          WHERE table_schema = ${schema}
-            AND table_type = 'BASE TABLE'
-            AND table_name = ANY(${requiredTables})
-        `;
+        const rows = await Promise.race([
+          runQuery(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('schema probe timeout')), 2500); }),
+        ]);
         const present = new Set(rows.map((row) => row.table_name));
         return { reachable: true, missingTables: requiredTables.filter((name) => !present.has(name)) };
       } catch {
         return { reachable: false, missingTables: [] };
+      } finally {
+        if (timer) clearTimeout(timer);
       }
     };
     const [primarySchema, audiobookSchema] = await Promise.all([
       primaryConfigured
-        ? bounded(() => inspectPostgresSchema(fastify.prisma, primaryConfig.schema ?? 'public', primaryRequiredTables))
-            .then((result) => result ? result : { reachable: false, missingTables: [] })
-        : Promise.resolve({ reachable: false, missingTables: [] }),
+        ? inspectPostgresSchema(
+            () => fastify.prisma.$queryRaw<Array<{ table_name: string }>>`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = ${primaryConfig.schema ?? 'public'}
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${primaryRequiredTables})
+            `,
+            primaryRequiredTables,
+          )
+        : Promise.resolve({ reachable: false, missingTables: [] as string[] }),
       audiobookConfigured && fastify.audiobookPrisma
-        ? bounded(() => inspectPostgresSchema(fastify.audiobookPrisma, audiobookConfig.schema ?? 'public', audiobookRequiredTables))
-            .then((result) => result ? result : { reachable: false, missingTables: [] })
-        : Promise.resolve({ reachable: false, missingTables: [] }),
+        ? inspectPostgresSchema(
+            () => fastify.audiobookPrisma!.$queryRaw<Array<{ table_name: string }>>`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = ${audiobookConfig.schema ?? 'public'}
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${audiobookRequiredTables})
+            `,
+            audiobookRequiredTables,
+          )
+        : Promise.resolve({ reachable: false, missingTables: [] as string[] }),
     ]);
     const primaryReachable = primarySchema.reachable;
     const audiobookReachable = audiobookSchema.reachable;
-    let mongoReachable = false;
-    let mongoClient = null;
-    if (mongoConfigured) {
-      try {
-        mongoClient = createMongoRuntimeClient(environment);
-        if (mongoClient) {
-          const connected = await bounded(() => mongoClient!.connect());
-          mongoReachable = connected && await pingMongoRuntime(mongoClient, 1500);
-        }
-      } catch { mongoReachable = false; }
-      finally { if (mongoClient) await mongoClient.close().catch(() => undefined); }
-    }
     const stores = {
       supabase: {
         configured: primaryConfigured, reachable: primaryReachable,
