@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
-import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains } from '../../agent/operations.js';
+import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
 import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
@@ -291,6 +291,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       return true;
     });
     if (!approved) return reply.code(409).send({ error: 'AgentRun approval changed concurrently; refresh and review again.' });
+    await publishAgentRunLifecycleEvent({ userId: run.userId, taskId: run.id, eventType: 'task.approved', status: 'queued' });
     try { await fastify.prisma.$queryRaw`SELECT pg_notify('agent_task_queue', ${request.params.id})::text`; } catch (error) { fastify.log.warn({ err: error, taskId: request.params.id }, 'Approved AgentRun queue notification failed; recovery sweep remains available.'); }
     return { success: true, status: 'approved', taskId: run.id, approvedBy: request.authUser.id, approvedAt: now };
   });
@@ -364,6 +365,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       return true;
     });
     if (!revoked) return reply.code(409).send({ error: 'AgentRun approval changed concurrently; refresh and retry.' });
+    await publishAgentRunLifecycleEvent({ userId: run.userId, taskId: run.id, eventType: 'task.revoked', status: run.status === 'queued' ? 'cancelled' : 'running' });
     return {
       success: true,
       status: 'revoked',
@@ -385,6 +387,8 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       return true;
     });
     if (!rejected) return reply.code(409).send({ error: 'AgentRun is not awaiting approval or was already decided.' });
+    const rejectedRun = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { userId: true } });
+    if (rejectedRun) await publishAgentRunLifecycleEvent({ userId: rejectedRun.userId, taskId: request.params.id, eventType: 'task.rejected', status: 'cancelled' });
     return { success: true, status: 'rejected', taskId: request.params.id, approvedBy: request.authUser.id, decidedAt: now };
   });
   fastify.get('/api/agent/ops/knowledge', async (request, reply) => {
