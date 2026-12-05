@@ -6,7 +6,7 @@ vi.mock('@supabase/server/core', () => ({ createContextClient }));
 
 import { mcpDelegationRoutes } from './mcpDelegation.js';
 import { installAuthentication } from './auth.js';
-import { verifyMcpDelegationToken } from '../security/mcpDelegation.js';
+import { issueMcpDelegationToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 const serviceToken = 'mcp-service-test-token-with-at-least-32-bytes';
 const signingSecret = 'mcp-signing-test-secret-with-at-least-32-bytes';
@@ -19,12 +19,17 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('RYANAI_DATABASE_ENVIRONMENT', 'u2eb');
+    vi.stubEnv('DATABASE_URL', 'postgresql://health-test.invalid/ryanai');
+    vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
     getUser.mockResolvedValue({
       data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: {}, user_metadata: {}, is_anonymous: false } },
       error: null,
     });
     app = Fastify();
+    app.decorate('prisma', { $queryRaw: vi.fn().mockResolvedValue(1) });
+    app.decorate('audiobookPrisma', { $queryRaw: vi.fn().mockResolvedValue(1) });
     installAuthentication(app);
     await app.register(mcpDelegationRoutes);
     await app.ready();
