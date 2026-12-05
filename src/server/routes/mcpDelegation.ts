@@ -197,15 +197,14 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     // using the same database.yml environment resolution as the other stores.
     // Always close the short-lived client; never create or mutate collections.
     let mongoReachable = false;
-    const mongoClient = mongoConfigured ? createMongoRuntimeClient(environment) : null;
-    if (mongoClient) {
-      try {
-        mongoReachable = await pingMongoRuntime(mongoClient);
-      } catch {
-        mongoReachable = false;
-      } finally {
-        await mongoClient.close().catch(() => undefined);
-      }
+    let mongoClient: ReturnType<typeof createMongoRuntimeClient> = null;
+    try {
+      mongoClient = mongoConfigured ? createMongoRuntimeClient(environment) : null;
+      if (mongoClient) mongoReachable = await pingMongoRuntime(mongoClient);
+    } catch {
+      mongoReachable = false;
+    } finally {
+      if (mongoClient) await mongoClient.close().catch(() => undefined);
     }
     const stores = {
       supabase: {
