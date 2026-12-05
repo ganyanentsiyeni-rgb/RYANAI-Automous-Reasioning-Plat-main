@@ -224,6 +224,9 @@ const serviceStatus = {
   agentCheckpointer: false,
   agentQueueContract: false,
   paRuntime: false,
+  approvalThreadBinding: false,
+  studioArtifactIdempotency: false,
+  releaseControlPlane: false,
   api: false,
 };
 
@@ -268,6 +271,9 @@ function registerCoreRoutes() {
         ...readiness.services,
         agentQueueContract: serviceStatus.agentQueueContract,
         paRuntime: serviceStatus.paRuntime,
+        approvalThreadBinding: serviceStatus.approvalThreadBinding,
+        studioArtifactIdempotency: serviceStatus.studioArtifactIdempotency,
+        releaseControlPlane: serviceStatus.releaseControlPlane,
       },
       agentQueue: (() => {
         const worker = getAgentTaskWorkerStatus();
@@ -313,6 +319,9 @@ function registerCoreRoutes() {
       agentCheckpointer: serviceStatus.agentCheckpointer,
       agentQueueContract: serviceStatus.agentQueueContract,
       paRuntime: serviceStatus.paRuntime,
+      approvalThreadBinding: serviceStatus.approvalThreadBinding,
+      studioArtifactIdempotency: serviceStatus.studioArtifactIdempotency,
+      releaseControlPlane: serviceStatus.releaseControlPlane,
       mongo: mongoReady,
     },
   });
@@ -801,6 +810,19 @@ async function initializeDatabase() {
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
     serviceStatus.agentQueueContract = schema.agentQueueContract;
     serviceStatus.paRuntime = schema.paRuntime;
+    serviceStatus.approvalThreadBinding = schema.approvalThreadBinding;
+    serviceStatus.studioArtifactIdempotency = schema.studioArtifactIdempotency;
+    serviceStatus.releaseControlPlane = schema.releaseControlPlane;
+
+    if (!schema.approvalThreadBinding) {
+      console.warn('Approval-thread binding is unavailable until its schema contract is applied.');
+    }
+    if (!schema.studioArtifactIdempotency) {
+      console.warn('Studio artifact idempotency is unavailable until its schema contract is applied.');
+    }
+    if (!schema.releaseControlPlane) {
+      console.warn('Release-control features are unavailable until their schema tables are applied.');
+    }
 
     if (!schema.agentQueueContract) {
       console.warn('AgentRun queue is disabled until approval_status defaults to pending.');
@@ -1112,6 +1134,9 @@ async function start() {
           agentCheckpointer: serviceStatus.agentCheckpointer,
           agentQueueContract: serviceStatus.agentQueueContract,
           paRuntime: serviceStatus.paRuntime,
+          approvalThreadBinding: serviceStatus.approvalThreadBinding,
+          studioArtifactIdempotency: serviceStatus.studioArtifactIdempotency,
+          releaseControlPlane: serviceStatus.releaseControlPlane,
           agentWorker: isAgentWorkerReady(worker),
           mcpServer: mcp.status === 'fulfilled' ? mcp.value : false,
           neonAudiobookDatabase: audiobookPrisma
@@ -1122,6 +1147,9 @@ async function start() {
         serviceStatus.redis = snapshot.redis;
         serviceStatus.agentQueueContract = snapshot.agentQueueContract;
         serviceStatus.paRuntime = snapshot.paRuntime;
+        serviceStatus.approvalThreadBinding = snapshot.approvalThreadBinding;
+        serviceStatus.studioArtifactIdempotency = snapshot.studioArtifactIdempotency;
+        serviceStatus.releaseControlPlane = snapshot.releaseControlPlane;
         if (!snapshot.database) serviceStatus.agentCheckpointer = false;
         syncAgentWorker(snapshot.database, snapshot.redis);
         return snapshot;
