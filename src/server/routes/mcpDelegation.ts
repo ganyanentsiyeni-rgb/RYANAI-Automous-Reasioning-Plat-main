@@ -66,8 +66,9 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const principal = request.authUser;
     if (!principal?.id) return reply.code(401).send({ error: 'Verified user identity is required.' });
 
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
+      || (process.env.NODE_ENV === 'production' ? 'production'
+        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
     for (const scope of request.body.scopes) {
       const policy = evaluateGenXSecurityEvent({
         agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
@@ -206,8 +207,9 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes(scope as (typeof MCP_DELEGATED_SCOPES)[number])) {
       return reply.code(403).send({ error: 'Delegated identity does not grant this MCP capability.' });
     }
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
+      || (process.env.NODE_ENV === 'production' ? 'production'
+        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
     const policy = evaluateGenXSecurityEvent({
       agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
       principal: claims.sub,
