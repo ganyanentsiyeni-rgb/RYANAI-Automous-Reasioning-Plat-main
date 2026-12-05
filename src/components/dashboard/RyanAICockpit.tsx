@@ -22,6 +22,7 @@ import {
   Wifi,
 } from 'lucide-react';
 
+import { useRealtimeEvents } from '@/hooks/useRealtimeEvents';
 import { usePlatformHealth } from '@/hooks/usePlatformHealth';
 import { API_BASE_URL } from '@/lib/apiBaseUrl';
 import { API_ROUTES } from '@/config/core';
@@ -439,6 +440,15 @@ export default function RyanAICockpit({
     [request, sending, runId],
   );
 
+  const handleRealtimeTaskEvent = useCallback(() => {
+    void refreshOperation();
+  }, [refreshOperation]);
+  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId));
+
+  useEffect(() => {
+    if (realtime.resyncRequired) void refreshOperation();
+  }, [realtime.resyncRequired, refreshOperation]);
+
   useEffect(() => {
     const controller = new AbortController();
 
@@ -446,16 +456,17 @@ export default function RyanAICockpit({
       void refreshOperation(controller.signal);
     }, 0);
 
+    // Live events are the fast path; polling remains a bounded recovery fallback.
     const timer = window.setInterval(() => {
       void refreshOperation();
-    }, 5_000);
+    }, realtime.connected ? 30_000 : 5_000);
 
     return () => {
       controller.abort();
       window.clearTimeout(initialRefresh);
       window.clearInterval(timer);
     };
-  }, [refreshOperation]);
+  }, [refreshOperation, realtime.connected]);
 
   // Submit an authenticated reasoning request and consume its SSE stream.
   async function runReasoning(
