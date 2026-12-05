@@ -115,7 +115,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     preHandler: requireMcpService,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
   }, async (request, reply) => {
-    const bearer = /^Bearer ([^\\s]+)$/i.exec(request.headers.authorization || '')?.[1];
+    const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization || '')?.[1];
     if (!bearer) return reply.code(401).send({ error: 'Delegated user identity is required.' });
     const secret = process.env.RYANAI_MCP_DELEGATION_SECRET?.trim() ?? '';
     let claims;
