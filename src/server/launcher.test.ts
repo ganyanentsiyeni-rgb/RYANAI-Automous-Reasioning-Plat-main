@@ -95,7 +95,10 @@ vi.mock('./routes/metrics.js', () => ({ metricsRoutes: async () => {} }));
 vi.mock('./databaseSchema.js', () => ({
   inspectDatabaseSchema: async () => ({
     communications: true,
+    requiredTables: true,
     agentCheckpointer: true,
+    agentQueueContract: true,
+    paRuntime: true,
   }),
 }));
 // Keep launcher route tests isolated from background workers. The test exercises
