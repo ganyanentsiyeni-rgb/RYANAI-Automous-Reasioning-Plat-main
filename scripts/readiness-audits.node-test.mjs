@@ -255,6 +255,7 @@ test('production migration follows single-owner authorization; Render staging is
   assert.ok(!migration.includes('required_reviewers'));
   assert.ok(!migration.includes('prevent_self_review'));
   assert.ok(!migration.includes('independently reviewed'));
+  assert.ok(!/reviewer|approver/i.test(migration));
   assert.ok(!migration.includes('deployments: read'));
 
   assert.ok(stagingDeployment.includes('name: Deploy API to Render staging'));
