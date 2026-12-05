@@ -14,14 +14,14 @@ The AgentRun approval default is `pending`. The historical `approved` default is
 
 ## Runtime behavior
 
-API startup performs read-only catalog inspection. Database readiness is false unless:
-- the 32-column AgentRun queue/lease contract is present;
-- the approval default is `pending`;
-- `pa_delegations`, `pa_identity_nonces`, and `pa_execution_receipts` exist;
-- `pa_delegations.comms_run_id` is nullable text with its unique index and AgentRun FK;
-- communication and required runtime tables exist.
+API startup performs read-only catalog inspection. Operational readiness (`/readyz`) requires:
+- the core 32-column AgentRun queue/lease contract and checkpointer tables;
+- `agent_runs.approval_status` defaulting to `pending`;
+- `pa_delegations`, `pa_identity_nonces`, and `pa_execution_receipts`;
+- `pa_delegations.comms_run_id` as nullable text with its unique index and AgentRun FK;
+- communication and required runtime tables.
 
-This prevents the PA route/worker from reaching Prisma queries that reference a missing Comms link. Startup must never create or alter tables. Liveness (`/health`) remains distinct from operational readiness (`/readyz`); a live process is not proof that the worker or PA subsystem can execute.
+A missing PA or approval contract does **not** prevent the API process from starting. `/health` remains a liveness probe and returns 200 while the process is alive; `/readyz` remains 503 until all operational dependencies are ready. The AgentRun/PA worker stays disabled until both the pending-approval and PA schema contracts pass, preventing queries against missing PA columns. Startup never creates or alters tables.
 
 The durable AgentRun queue/lease implementation remains unchanged by this schema repair. Queue claiming, lease expiry/recovery, heartbeat fencing, retry limits, and explicit approval continue to be governed by the existing worker implementation and tests.
 
