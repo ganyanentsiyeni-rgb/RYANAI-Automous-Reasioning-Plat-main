@@ -2,6 +2,8 @@ export interface DatabaseSchemaStatus {
   communications: boolean;
   requiredTables: boolean;
   agentCheckpointer: boolean;
+  agentQueueContract: boolean;
+  paRuntime: boolean;
 }
 
 export interface DatabaseSchemaQueryResult {
@@ -15,6 +17,8 @@ export type DatabaseSchemaQuery = (
 /**
  * Read-only schema verification for the API startup path.
  * All DDL belongs in versioned Prisma migrations, never in this function.
+ * PA/queue schema is reported separately so an incomplete feature contract
+ * degrades readiness and disables workers without preventing API liveness.
  */
 export async function inspectDatabaseSchema(
   query: DatabaseSchemaQuery,
@@ -114,9 +118,6 @@ export async function inspectDatabaseSchema(
     'coding_tasks',
     'communication_conversations',
     'communication_messages',
-    'pa_delegations',
-    'pa_identity_nonces',
-    'pa_execution_receipts',
     'checkpoints',
     'checkpoint_blobs',
     'checkpoint_writes',
@@ -127,16 +128,24 @@ export async function inspectDatabaseSchema(
     row.communication_conversations === true &&
     row.communication_messages === true;
 
-  // A present agent_runs table is not sufficient: the worker lease/queue SQL
-  // depends on the complete contract declared in database.yml. PA also depends
-  // on its three durable tables and the nullable Comms AgentRun FK.
-  const agentRunsContract =
-    row.agent_runs_contract === true &&
+  const agentRunsContract = row.agent_runs_contract === true;
+  const agentQueueContract =
+    agentRunsContract &&
     row.agent_runs_pending_approval_default === true;
-  const paContract = row.pa_comms_run_contract === true;
+  const paRuntime =
+    row.pa_delegations === true &&
+    row.pa_identity_nonces === true &&
+    row.pa_execution_receipts === true &&
+    row.pa_comms_run_contract === true;
 
-  if (!requiredTables || !agentRunsContract || !paContract) {
-    return { communications, requiredTables: false, agentCheckpointer: false };
+  if (!requiredTables || !agentRunsContract) {
+    return {
+      communications,
+      requiredTables: false,
+      agentCheckpointer: false,
+      agentQueueContract,
+      paRuntime,
+    };
   }
 
   const checkpointTablesPresent =
@@ -147,7 +156,13 @@ export async function inspectDatabaseSchema(
     row.checkpoint_task_path === true;
 
   if (!checkpointTablesPresent) {
-    return { communications, requiredTables, agentCheckpointer: false };
+    return {
+      communications,
+      requiredTables,
+      agentCheckpointer: false,
+      agentQueueContract,
+      paRuntime,
+    };
   }
 
   const migration = await query(
@@ -161,5 +176,7 @@ export async function inspectDatabaseSchema(
     // @langchain/langgraph-checkpoint-postgres 1.1.2 has six ordered
     // migrations (0..5); v=5 adds checkpoint_writes.task_path.
     agentCheckpointer: Number.isInteger(version) && version >= 5,
+    agentQueueContract,
+    paRuntime,
   };
 }
