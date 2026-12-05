@@ -58,7 +58,10 @@ describe('owner-triggered LangGraph checkpointer setup', () => {
   it('does not rerun setup when the migration ledger is already initialized', async () => {
     vi.mocked(inspectDatabaseSchema).mockResolvedValue({
       communications: true,
+      requiredTables: true,
       agentCheckpointer: true,
+      agentQueueContract: true,
+      paRuntime: true,
     });
     vi.mocked(postgresPool.query).mockResolvedValue({
       rows: [{ version: 5 }],
