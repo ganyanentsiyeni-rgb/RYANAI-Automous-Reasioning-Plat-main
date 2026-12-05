@@ -1113,6 +1113,9 @@ async function start() {
             serviceStatus.agentCheckpointer = schema.agentCheckpointer;
             serviceStatus.agentQueueContract = schema.agentQueueContract;
             serviceStatus.paRuntime = schema.paRuntime;
+            serviceStatus.approvalThreadBinding = schema.approvalThreadBinding;
+            serviceStatus.studioArtifactIdempotency = schema.studioArtifactIdempotency;
+            serviceStatus.releaseControlPlane = schema.releaseControlPlane;
             if (!schema.requiredTables) {
               throw new Error(
                 'Primary database schema is incomplete or incompatible with the RyanAI runtime contract.',
