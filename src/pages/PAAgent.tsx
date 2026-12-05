@@ -26,7 +26,7 @@ type PAStatus = {
   lastError: string | null;
   observationsCompleted: number;
   retryAttempts: number;
-  health: { api: boolean; database: boolean; redis: boolean; agentCheckpointer?: boolean; agentWorker?: boolean; mcpServer?: boolean | null; neonAudiobookDatabase?: boolean | null };
+  health: { api: boolean; database: boolean; redis: boolean; agentCheckpointer?: boolean; agentQueueContract?: boolean; paRuntime?: boolean; agentWorker?: boolean; mcpServer?: boolean | null; neonAudiobookDatabase?: boolean | null };
   eBPFPolicyEnforced: false;
   genXPolicyEngineAvailable: boolean;
   adoptedSkills?: string[];
@@ -267,6 +267,8 @@ export default function PAAgentPage() {
           <Probe icon={Database} label="PostgreSQL" value={status ? status.health.database : null} />
           <Probe icon={Wifi} label="Redis" value={status ? status.health.redis : null} />
           <Probe icon={Database} label="Agent checkpointer" value={status ? status.health.agentCheckpointer ?? null : null} />
+          <Probe icon={ShieldCheck} label="Approval contract" value={status ? status.health.agentQueueContract ?? null : null} />
+          <Probe icon={Database} label="PA schema" value={status ? status.health.paRuntime ?? null : null} />
           <Probe icon={Workflow} label="Agent worker" value={status ? status.health.agentWorker ?? null : null} />
           <Probe icon={Workflow} label="MCP server" value={status ? status.health.mcpServer ?? null : null} unconfigured={status?.health.mcpServer === null} />
           <Probe icon={Database} label="Neon audiobook DB" value={status ? status.health.neonAudiobookDatabase ?? null : null} unconfigured={status?.health.neonAudiobookDatabase === null} />

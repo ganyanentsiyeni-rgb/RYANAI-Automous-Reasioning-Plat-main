@@ -16,7 +16,7 @@ function responseFor(url: string, label: string) {
     json: async () => ({ pa: {
       active: true, workState: 'monitoring', lastHeartbeat: new Date().toISOString(),
       lastReport: label, lastError: null, observationsCompleted: 1, retryAttempts: 0,
-      health: { api: true, database: true, redis: true, agentCheckpointer: true, agentWorker: true, mcpServer: null, neonAudiobookDatabase: null },
+      health: { api: true, database: true, redis: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true, agentWorker: true, mcpServer: null, neonAudiobookDatabase: null },
       eBPFPolicyEnforced: false, genXPolicyEngineAvailable: true,
     } }),
   };
@@ -80,6 +80,8 @@ describe('PA Agent runtime refresh', () => {
     await act(async () => root.render(<PAAgentPage />));
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
     expect(container.textContent).toContain('verified snapshot');
+    expect(container.textContent).toContain('Approval contract');
+    expect(container.textContent).toContain('PA schema');
 
     await act(async () => window.dispatchEvent(new Event('focus')));
     await act(async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); });
