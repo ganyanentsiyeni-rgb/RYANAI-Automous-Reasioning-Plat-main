@@ -76,3 +76,22 @@ No disposable database was identified or used during this source review. Before 
 ## Non-actions
 
 No live SQL was executed for this review. No DDL/DML, ACL change, migration, ledger edit, worker restart, deployment, history rewrite, or governance-rule change was performed. This document does not authorize any of those actions.
+
+## Addendum: scanner claim path has the same transaction-time defect
+
+A complete pass across the migration sequence found a second scanner-path use of transaction-start time. The claim_ryanai_attachment_scan_v2() definition in both 20261126100000_secure_attachment_worker_leases.sql and its replacement in 20261129130000_coordinate_attachment_cleanup_leases.sql uses now() for:
+- deciding whether an existing scanning lease has expired;
+- checking that an orphan-cleanup lease is no longer active; and
+- assigning the new scanner lease expiry.
+
+Because now() is fixed at transaction start, a claim transaction that waits on a row lock can make its reclaim decision using stale time. It can delay reclaim after a lease actually expires, and the new lease expiry can be shortened by time spent waiting. The scanner claim function therefore also needs a wall-clock review; correcting only the finish function is incomplete.
+
+### Superseding correction scope
+
+The forward-only correction described above must replace both:
+- public.claim_ryanai_attachment_scan_v2(); and
+- public.finish_ryanai_attachment_scan_v2(text,text,text,text,uuid).
+
+For claim, use clock_timestamp() for expiry comparisons and for the new lease_expires_at value at the row update. Preserve the row-locking/skip-locked claim contract, attempt ceiling, cleanup mutual exclusion, token rotation, ordering, and service-role-only execution. For finish, use clock_timestamp() in the final UPDATE expiry predicate so a transaction that waited past expiry cannot mark an attachment clean with a stale claim. Keep the same exact-token fence and failure behavior.
+
+The disposable concurrency suite must cover both sides: (a) a claimant waiting across expiry must make its reclaim decision against wall-clock time and issue a fresh lease with a full lease interval; (b) a finisher waiting across expiry must be rejected even when its transaction began before expiry. This addendum supersedes the narrower finish-only correction scope above.
