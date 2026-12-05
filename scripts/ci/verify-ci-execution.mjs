@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { fetchAllCheckRuns, fetchCheckRunProvenance } from "./fetch-check-runs.mjs";
-import { EXPECTED_CHECK_APP_SLUG, loadRequiredChecks, validateChecks } from "./require-latest-exact-sha-checks.mjs";
+import { EXPECTED_CHECK_APP_SLUG, latestChecksByName, loadRequiredChecks, validateChecks } from "./require-latest-exact-sha-checks.mjs";
 
 const [catalogPath, expectedSha, maxWaitSeconds = "1800"] = process.argv.slice(2);
 if (!catalogPath || !/^[0-9a-f]{40}$/.test(expectedSha ?? "")) {
@@ -37,7 +37,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let lastReport = "";
 while (true) {
   const observedRuns = await fetchAllCheckRuns({ repo, expectedSha, token });
-  const runs = await fetchCheckRunProvenance({ repo, checks: observedRuns, token });
+  const latest = latestChecksByName(observedRuns);
+  const requiredRuns = required.map(name => latest.get(name)).filter(Boolean);
+  const runs = await fetchCheckRunProvenance({ repo, checks: requiredRuns, token });
   const failures = validateChecks(runs, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
   const report = JSON.stringify({
     expectedSha,
