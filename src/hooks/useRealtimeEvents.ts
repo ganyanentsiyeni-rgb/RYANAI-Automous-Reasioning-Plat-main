@@ -235,7 +235,7 @@ export function useRealtimeEvents(
       socketRef.current?.close();
       socketRef.current = null;
     };
-  }, [baseUrl, channel, enabled, setCursorValue, subscribe]);
+  }, [baseUrl, channel, enabled, scopeId, setCursorValue, subscribe]);
 
   const acknowledgeResync = useCallback(() => {
     setResyncRequired(false);
