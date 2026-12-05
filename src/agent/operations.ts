@@ -15,6 +15,26 @@ import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRun
 import { publishAgentTaskNotification } from './queueNotifications.js';
 import { publishRealtimeEvent } from '../api/websocket.js';
 
+import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
+import { summarizeProviderError } from './providerErrors.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
+import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
+import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
+import { enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
+import { dispatchConnectedGitHubPushDeploy } from '../server/routes/githubIntegration.js';
+import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
+import { runRyanAIInspectorAudit } from '../server/engineering/ryanaiSpecialistTaskHandlers.js';
+import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
+import type { ExecutionChange } from './executionPlanner.js';
+import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
+import { withTelemetrySpan } from '../telemetry/core.js';
+import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
+import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
+import { assertObjectiveIntegrity } from './securityControlPlane.js';
+import { collectPADiagnostics } from './diagnostics.js';
+import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
+
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
   taskId: string;
@@ -39,25 +59,6 @@ export async function publishAgentRunLifecycleEvent(input: {
     console.warn('[agent-worker] Durable lifecycle event publication failed:', error instanceof Error ? error.message : String(error));
   }
 }
-import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
-import { summarizeProviderError } from './providerErrors.js';
-import { providerIdentityForAttempt } from './providerIdentity.js';
-import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
-import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
-import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
-import { enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
-import { dispatchConnectedGitHubPushDeploy } from '../server/routes/githubIntegration.js';
-import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
-import { runRyanAIInspectorAudit } from '../server/engineering/ryanaiSpecialistTaskHandlers.js';
-import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
-import type { ExecutionChange } from './executionPlanner.js';
-import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
-import { withTelemetrySpan } from '../telemetry/core.js';
-import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
-import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
-import { assertObjectiveIntegrity } from './securityControlPlane.js';
-import { collectPADiagnostics } from './diagnostics.js';
-import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
