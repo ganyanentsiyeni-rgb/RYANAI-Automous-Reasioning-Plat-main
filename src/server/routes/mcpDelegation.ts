@@ -111,8 +111,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   
-  // Independent, bounded, read-only probes. Schema parity is deliberately
-  // reported as not_checked until a migration-backed structural validator is wired.
+  // Independent, bounded, read-only probes. PostgreSQL table contracts are
+  // checked against database.yml; MongoDB reachability is a read-only admin ping.
   fastify.get('/api/internal/mcp/database-health', {
     preHandler: requireMcpService,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
@@ -135,17 +135,6 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (policy.decision !== 'ALLOW') {
       return reply.code(403).send({ error: 'Gen-X denied database health access.', ruleId: policy.ruleId });
     }
-    const bounded = async (operation: () => Promise<unknown>, timeoutMs = 2500): Promise<boolean> => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          operation(),
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('probe timeout')), timeoutMs); }),
-        ]);
-        return true;
-      } catch { return false; }
-      finally { if (timer) clearTimeout(timer); }
-    };
     // Resolve every store from database.yml so U2EB, staging and production
     // cannot silently drift from the canonical environment contract.
     const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
@@ -153,6 +142,23 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
     const primaryConfig = getDatabaseStore(environment, 'primary');
     const audiobookConfig = getDatabaseStore(environment, 'audiobook');
+    // MongoDB Atlas is an independent optional store. Use the shared URI resolver,
+    // issue only the bounded admin ping, and always close this short-lived client.
+    let mongoReachable = false;
+    if (mongoConfigured) {
+      try {
+        const mongoClient = createMongoRuntimeClient(environment);
+        if (mongoClient) {
+          try {
+            mongoReachable = await pingMongoRuntime(mongoClient, 1500);
+          } finally {
+            await mongoClient.close().catch(() => undefined);
+          }
+        }
+      } catch {
+        mongoReachable = false;
+      }
+    }
     const primaryRequiredTables = [...new Set([
       ...(primaryConfig.required_tables ?? []),
       ...(primaryConfig.required_runtime_tables ?? []),
