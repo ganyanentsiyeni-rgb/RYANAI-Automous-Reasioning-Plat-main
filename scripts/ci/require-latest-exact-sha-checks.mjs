@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 
+export const EXPECTED_CHECK_APP_SLUG = "github-actions";
+
 export function latestChecksByName(checks) {
   const latestByName = new Map();
   for (const check of checks) {
@@ -23,14 +25,16 @@ export function parseCheckRuns(ndjson) {
   });
 }
 
-export function validateChecks(checks, required, expectedSha) {
+export function validateChecks(checks, required, expectedSha, expectedAppSlug = EXPECTED_CHECK_APP_SLUG) {
   const latest = latestChecksByName(checks);
   const failures = [];
   for (const name of required) {
     const check = latest.get(name);
     if (!check) failures.push(name + ": missing");
     else if (check.head_sha !== expectedSha) failures.push(name + ": latest attempt is for a different SHA");
-    else if (check.status !== "completed" || check.conclusion !== "success") {
+    else if (check.app?.slug !== expectedAppSlug) {
+      failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + expectedAppSlug);
+    } else if (check.status !== "completed" || check.conclusion !== "success") {
       failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
     }
   }
@@ -61,7 +65,7 @@ async function main() {
     for (const failure of failures) console.error("::error::" + failure);
     process.exit(1);
   }
-  console.log("All " + required.length + " required check contexts have a successful latest attempt on " + expectedSha);
+  console.log("All " + required.length + " required check contexts have a successful latest attempt on " + expectedSha + " from " + EXPECTED_CHECK_APP_SLUG);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
