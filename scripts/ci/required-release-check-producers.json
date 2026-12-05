@@ -184,14 +184,12 @@
       "workflow": ".github/workflows/database.yml",
       "job": "validate-supabase-prisma-fresh-stack",
       "job_name": "Verify Supabase and Prisma fresh-stack migrations"
-      "job": "validate-supabase-prisma-fresh-stack"
     },
     {
       "name": "Ephemeral PostgreSQL integration dry-run",
       "workflow": ".github/workflows/database.yml",
       "job": "validate-ephemeral-postgres-dry-run",
       "job_name": "Ephemeral PostgreSQL integration dry-run"
-      "job": "validate-ephemeral-postgres-dry-run"
     },
     {
       "name": "Build and verify canonical Dockerfile.database",
