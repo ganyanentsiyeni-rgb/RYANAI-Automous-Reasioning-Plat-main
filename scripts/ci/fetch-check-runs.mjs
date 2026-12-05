@@ -15,6 +15,13 @@ function nextPageUrl(linkHeader, expectedUrl) {
   return null;
 }
 
+function validateRepo(repo) {
+  const parts = typeof repo === "string" ? repo.split("/") : [];
+  if (parts.length !== 2 || parts.some(part => !part || part === "." || part === "..")) {
+    throw new Error("Invalid GITHUB_REPOSITORY");
+  }
+}
+
 export async function fetchAllCheckRuns({
   repo,
   expectedSha,
@@ -22,7 +29,7 @@ export async function fetchAllCheckRuns({
   fetchImpl = fetch,
   requestTimeoutMs = 15_000,
 }) {
-  if (!/^[^/]+\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+  validateRepo(repo);
   if (!/^[0-9a-f]{40}$/.test(expectedSha ?? "")) throw new Error("Invalid expected commit SHA");
   if (!token) throw new Error("GitHub token is required");
   if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > 60_000) {
@@ -55,7 +62,8 @@ export async function fetchAllCheckRuns({
     }
     runs.push(...payload.check_runs);
     const next = nextPageUrl(response.headers.get("link"), endpoint);
-    pageUrl = next && !visited.has(next.toString()) ? next : next ? (() => { throw new Error("GitHub pagination loop detected"); })() : null;
+    if (next && visited.has(next.toString())) throw new Error("GitHub pagination loop detected");
+    pageUrl = next;
   }
 
   return runs;
@@ -68,43 +76,80 @@ export async function fetchCheckRunProvenance({
   fetchImpl = fetch,
   requestTimeoutMs = 15_000,
 }) {
-  if (!/^[^/]+\\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+  validateRepo(repo);
+  if (!Array.isArray(checks)) throw new Error("Check runs must be an array");
   if (!token) throw new Error("GitHub token is required");
+  if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > 60_000) {
+    throw new Error("GitHub request timeout must be an integer between 1 and 60000 milliseconds");
+  }
+
   const cache = new Map();
-  const request = async (url) => {
-    const parsed = new URL(url, API_ORIGIN);
-    if (parsed.origin !== API_ORIGIN || !parsed.pathname.startsWith("/repos/" + repo + "/actions/")) {
+  const request = async (path) => {
+    const url = new URL(path, API_ORIGIN);
+    if (url.origin !== API_ORIGIN || !url.pathname.startsWith("/repos/" + repo + "/actions/")) {
       throw new Error("Check provenance URL has an unexpected origin or repository path");
     }
-    const response = await fetchImpl(parsed.toString(), {
-      headers: { accept: "application/vnd.github+json", authorization: "Bearer " + token, "x-github-api-version": "2022-11-28" },
+    const response = await fetchImpl(url.toString(), {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: "Bearer " + token,
+        "x-github-api-version": "2022-11-28",
+      },
       signal: AbortSignal.timeout(requestTimeoutMs),
     });
     if (!response.ok) throw new Error("GitHub Actions provenance API returned " + response.status);
     return response.json();
   };
-  return Promise.all(checks.map(async (check) => {
+
+  return Promise.all(checks.map(async check => {
     let details;
-    try { details = new URL(check.details_url ?? ""); } catch { return { ...check, provenance_error: "missing or invalid Actions job URL" }; }
-    const match = details.pathname.match(/^\\/repos\\/([^/]+)\\/([^/]+)\\/actions\\/runs\\/(\\d+)\\/job\\/(\\d+)$/);
-    if (details.origin !== "https://github.com" || !match || match[1] + "/" + match[2] !== repo) {
+    try {
+      details = new URL(check.details_url ?? "");
+    } catch {
       return { ...check, provenance_error: "missing or invalid Actions job URL" };
     }
-    const [, , , runId, jobId] = match;
+
+    const parts = details.pathname.split("/");
+    const validJobPath = parts.length === 9
+      && parts[1] === "repos"
+      && parts[2] === repo.split("/")[0]
+      && parts[3] === repo.split("/")[1]
+      && parts[4] === "actions"
+      && parts[5] === "runs"
+      && /^\d+$/.test(parts[6])
+      && parts[7] === "job"
+      && /^\d+$/.test(parts[8]);
+    if (
+      details.origin !== "https://github.com"
+      || details.username
+      || details.password
+      || details.search
+      || details.hash
+      || !validJobPath
+    ) {
+      return { ...check, provenance_error: "missing or invalid Actions job URL" };
+    }
+
+    const runId = parts[6];
+    const jobId = parts[8];
     let data = cache.get(runId);
     if (!data) {
       data = (async () => {
         const [run, jobs] = await Promise.all([
-          request(API_ORIGIN + "/repos/" + repo + "/actions/runs/" + runId),
-          request(API_ORIGIN + "/repos/" + repo + "/actions/runs/" + runId + "/jobs?per_page=100"),
+          request("/repos/" + repo + "/actions/runs/" + runId),
+          request("/repos/" + repo + "/actions/runs/" + runId + "/jobs?per_page=100"),
         ]);
         return { run, jobs };
       })();
       cache.set(runId, data);
     }
+
     const { run, jobs } = await data;
-    const job = Array.isArray(jobs.jobs) ? jobs.jobs.find(item => String(item.id) === jobId) : null;
+    const job = Array.isArray(jobs.jobs)
+      ? jobs.jobs.find(item => String(item.id) === jobId)
+      : null;
     if (!job) return { ...check, provenance_error: "job ID is absent from workflow run" };
+
     return {
       ...check,
       workflow_path: run.path,
