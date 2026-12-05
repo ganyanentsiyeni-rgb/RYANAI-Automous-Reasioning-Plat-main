@@ -51,7 +51,7 @@ Fourteen repository Supabase migration filenames were absent by exact-name compa
 
 ### Important alias and ledger facts
 
-- The live Prisma ledger contains 57 completed rows in the previous reconciliation; all were finished, none rolled back, none incomplete. The exact-name diff had seven repository migrations missing and no live-only Prisma migration names.
+- The live Prisma ledger contains 57 completed rows in the previous reconciliation; all were finished, none rolled back, none incomplete. The exact-name diff had seven repository migrations missing and no live-only Prisma migration names. Re-checked on `main` at `bccd4ac3` on 2026-12-05 (read-only): the diff is eight. The seven above plus `20261205120000_realtime_event_idempotency`, which landed on main later that day. All 57 live ledger names exist in the repository.
 - The live Supabase ledger contains 24 entries. It includes the bootstrap alias above and historical names that differ from repository filenames.
 - The live memory unique index and six-column checkpoint primary key are positive evidence that two migration effects are already present. They must be reconciled by SQL/checksum, not replayed merely because filenames differ.
 - The bootstrap migration embeds a historical snapshot of many Prisma migrations and writes checksums into `_prisma_migrations`. It is not a safe substitute for verifying the canonical migration file checksums and catalog state individually.
@@ -70,7 +70,7 @@ Fourteen repository Supabase migration filenames were absent by exact-name compa
 1. Export both full migration ledgers with checksums, timestamps, rollback state, and applied-step counts; preserve the export with timestamp and checksum.
 2. Retrieve the exact SQL and checksum for the three alias candidates (memory uniqueness, checkpoint key, Prisma bootstrap). Compare their complete effects with the repository files and record explicit alias mappings only when byte/content and catalog semantics support them.
 3. Finish the Supabase function privilege matrix for all legacy and v2 attachment RPCs, including EXECUTE grants to `PUBLIC`, `anon`, `authenticated`, and `service_role`.
-4. Reconcile the 7 missing Prisma migrations and remaining Supabase effects in a disposable PostgreSQL/Supabase-compatible environment. Replay the complete canonical chain from an empty database and compare schema, indexes, constraints, triggers, RLS, functions, and privileges.
+4. Reconcile the 8 missing Prisma migrations (seven on the inspected branch, plus `20261205120000_realtime_event_idempotency` on main) and remaining Supabase effects in a disposable PostgreSQL/Supabase-compatible environment. Replay the complete canonical chain from an empty database and compare schema, indexes, constraints, triggers, RLS, functions, and privileges.
 5. Build an idempotent, minimal forward-only remediation plan from the verified catalog diff. Preserve data; never blindly replay bootstrap or historical backfill SQL.
 6. Validate Prisma schema/migration drift, queue claiming, lease recovery, PA/Comms separation, RLS/security, and application tests on the disposable environment.
 7. Only after that, request explicit human approval for any hosted DDL. Apply through the governed CI migration workflow with backups and exact-SHA CI/security gates.
