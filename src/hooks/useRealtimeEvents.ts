@@ -219,7 +219,9 @@ export function useRealtimeEvents(
         connectionStableTimerRef.current = undefined;
         scheduleReconnect();
       };
-    };    void connect();
+    };
+
+    void connect();
 
     return () => {
       stoppedRef.current = true;
