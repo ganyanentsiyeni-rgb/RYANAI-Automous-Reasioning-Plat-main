@@ -78,3 +78,22 @@ Fourteen repository Supabase migration filenames were absent by exact-name compa
 ## Explicit non-actions
 
 No hosted schema changes, data updates, migration-ledger edits, migration replay, schema push, worker restart, secret/config edits, merge, or deployment occurred. PR #1348 remains draft; CI and independent review are not established by this investigation.
+
+## Critical attachment-worker RPC exposure
+
+A follow-up read-only privilege and function-definition inspection resolved the previous privilege uncertainty:
+
+| SECURITY DEFINER RPC | anon EXECUTE | authenticated EXECUTE | service_role EXECUTE |
+|---|---:|---:|---:|
+| `claim_ryanai_attachment_scan()` | Yes | Yes | Yes |
+| `finish_ryanai_attachment_scan(text,text,text,text)` | Yes | Yes | Yes |
+| `claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)` | Yes | Yes | Yes |
+
+The catalog reports `PUBLIC` itself does not have EXECUTE, but the two browser-facing roles have effective EXECUTE grants. The scan claim and finish functions are SECURITY DEFINER. The legacy finish function accepts a caller-selected bucket/object and status; it can set a scanning row to `clean` without a lease token or proof of scanner identity. The claim RPC exposes a scan candidate. Together, the observed grants create a high-severity attachment trust-boundary failure: unauthenticated or ordinary authenticated clients can invoke privileged worker operations and may be able to mark an attachment clean without the intended trusted scanner workflow.
+
+The intended hardening migrations are not reflected in this project:
+- `20261126100000_secure_attachment_worker_leases`: v2 token-fenced RPCs and legacy RPC revocation absent.
+- `20261202193000_restrict_attachment_scan_worker_rpcs`: intended browser-role revocation absent.
+- `20261202210000_harden_attachment_worker_lease_fencing` and `20261202220000_use_wall_clock_for_attachment_lease_fences`: v2 expiry-fenced finish functions absent.
+
+This is a live security finding, not merely a migration-ledger naming discrepancy. It must be escalated for controlled remediation. No grants or functions were changed during this inspection. Do not attempt to fix it by applying historical migrations individually: first validate the complete forward-only security migration sequence in a disposable environment, including the intended service-role grant matrix and storage/RLS behavior. Then obtain explicit authorization for the hosted privilege changes through the governed CI migration workflow.
