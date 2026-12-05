@@ -56,9 +56,9 @@ export function validateReleaseManifest(manifest) {
   if (!/^[0-9a-f]{40}$/.test(manifest.source?.commit_sha ?? "")) errors.push("source.commit_sha must be a full lowercase 40-character SHA");
   if (!manifest.source?.repository || !manifest.source?.branch || !manifest.source?.target_environment) errors.push("source repository, branch, and target_environment are required");
   if (manifest.gate_status !== "PASSED") errors.push("only a PASSED gate can be manifested");
-  if (manifest.governance?.policy_engine !== "Gen-X") errors.push("governance.policy_engine must be Gen-X");
+  if (manifest.governance?.policy_engine !== "RyanAI") errors.push("governance.policy_engine must be RyanAI");
   if (manifest.governance?.approval_status !== "APPROVED" || !manifest.governance?.approved_by || !manifest.governance?.approval_ref) {
-    errors.push("an explicit, attributable Gen-X approval is required");
+    errors.push("an explicit, attributable RyanAI owner authorization is required");
   }
   if (!Array.isArray(manifest.governance?.provider_order) ||
       canonicalizeJson(manifest.governance.provider_order) !== canonicalizeJson(PROVIDER_ORDER)) {
