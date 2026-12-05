@@ -103,6 +103,36 @@ async function testScannerCompetingClaims() {
   }
 }
 
+
+async function testScannerSkipsLockedCandidate() {
+  const first = await fixture();
+  const second = await fixture();
+  const holder = await pool.connect();
+  try {
+    await holder.query('BEGIN');
+    await holder.query('SELECT id FROM public.ryanai_attachment_scans WHERE object_name = $1 FOR UPDATE', [first.object_name]);
+    const skipped = await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()');
+    assert.equal(skipped.rows.length, 1);
+    assert.equal(skipped.rows[0].object_name, second.object_name,
+      'scanner claim must skip the first candidate while another session holds its row lock');
+    await holder.query('COMMIT');
+    const reclaimed = await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()');
+    assert.ok(reclaimed.rows.some((row) => row.object_name === first.object_name),
+      'locked candidate must remain claimable after the lock is released');
+    for (const row of [...skipped.rows, ...reclaimed.rows]) {
+      await pool.query(
+        'SELECT public.finish_ryanai_attachment_scan_v2($1,$2,$3,$4,$5)',
+        [row.bucket_id, row.object_name, 'clean', null, row.lease_token],
+      );
+    }
+  } catch (error) {
+    await holder.query('ROLLBACK').catch(() => undefined);
+    throw error;
+  } finally {
+    holder.release();
+  }
+}
+
 async function testScannerLeaseReclamationAndTokenFencing() {
   const row = await fixture();
   const first = (await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()')).rows
@@ -284,6 +314,8 @@ async function main() {
     await testBrowserRolesCannotExecuteWorkerRpcs();
     await testScannerCompetingClaims();
     await retireFixtures();
+    await testScannerSkipsLockedCandidate();
+    await retireFixtures();
     await testScannerLeaseReclamationAndTokenFencing();
     await retireFixtures();
     await testScannerFinishWallClockAfterLockWait();
@@ -301,6 +333,7 @@ async function main() {
       tests: [
         'browser-role RPC denial',
         'scanner competing claims',
+        'scanner SKIP LOCKED candidate selection',
         'lease reclamation and stale-token fencing',
         'completion after expiry',
         'scanner completion after row-lock wait',
