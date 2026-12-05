@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
 import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
+import { getDatabaseStore, getDatabaseUrl } from '../../config/databaseConfig.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 interface DelegationBody { scopes: string[]; }
@@ -145,36 +146,82 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
       } catch { return false; }
       finally { if (timer) clearTimeout(timer); }
     };
-    const primaryConfigured = Boolean(process.env.DATABASE_URL?.trim());
-    const audiobookConfigured = Boolean(process.env.AUDIOBOOK_DATABASE_URL?.trim());
-    const mongoConfigured = Boolean(process.env.MONGODB_URI?.trim());
-    const [primaryReachable, audiobookReachable] = await Promise.all([
-      primaryConfigured ? bounded(() => fastify.prisma.$queryRaw`SELECT 1`) : Promise.resolve(false),
-      audiobookConfigured && fastify.audiobookPrisma
-        ? bounded(() => fastify.audiobookPrisma!.$queryRaw`SELECT 1`) : Promise.resolve(false),
-    ]);
-    let mongoReachable = false;
-    let mongoClient = null;
-    if (mongoConfigured) {
+    // Resolve every store from database.yml so U2EB, staging and production
+    // cannot silently drift from the canonical environment contract.
+    const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
+    const audiobookConfigured = Boolean(getDatabaseUrl(environment, 'audiobook'));
+    const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
+    const primaryConfig = getDatabaseStore(environment, 'primary');
+    const audiobookConfig = getDatabaseStore(environment, 'audiobook');
+    const primaryRequiredTables = [...new Set([
+      ...(primaryConfig.required_tables ?? []),
+      ...(primaryConfig.required_runtime_tables ?? []),
+    ])];
+    const audiobookRequiredTables = audiobookConfig.required_tables ?? [];
+    const inspectPostgresSchema = async (
+      runQuery: () => Promise<Array<{ table_name: string }>>,
+      requiredTables: string[],
+    ): Promise<{ reachable: boolean; missingTables: string[] }> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        mongoClient = createMongoRuntimeClient(environment);
-        if (mongoClient) {
-          const connected = await bounded(() => mongoClient!.connect());
-          mongoReachable = connected && await pingMongoRuntime(mongoClient, 1500);
-        }
-      } catch { mongoReachable = false; }
-      finally { if (mongoClient) await mongoClient.close().catch(() => undefined); }
-    }
+        const rows = await Promise.race([
+          runQuery(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('schema probe timeout')), 2500); }),
+        ]);
+        const present = new Set(rows.map((row) => row.table_name));
+        return { reachable: true, missingTables: requiredTables.filter((name) => !present.has(name)) };
+      } catch {
+        return { reachable: false, missingTables: [] };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    };
+    const [primarySchema, audiobookSchema] = await Promise.all([
+      primaryConfigured
+        ? inspectPostgresSchema(
+            () => fastify.prisma.$queryRaw<Array<{ table_name: string }>>`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = ${primaryConfig.schema ?? 'public'}
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${primaryRequiredTables})
+            `,
+            primaryRequiredTables,
+          )
+        : Promise.resolve({ reachable: false, missingTables: [] as string[] }),
+      audiobookConfigured && fastify.audiobookPrisma
+        ? inspectPostgresSchema(
+            () => fastify.audiobookPrisma!.$queryRaw<Array<{ table_name: string }>>`
+              SELECT table_name
+              FROM information_schema.tables
+              WHERE table_schema = ${audiobookConfig.schema ?? 'public'}
+                AND table_type = 'BASE TABLE'
+                AND table_name = ANY(${audiobookRequiredTables})
+            `,
+            audiobookRequiredTables,
+          )
+        : Promise.resolve({ reachable: false, missingTables: [] as string[] }),
+    ]);
+    const primaryReachable = primarySchema.reachable;
+    const audiobookReachable = audiobookSchema.reachable;
     const stores = {
-      supabase: { configured: primaryConfigured, reachable: primaryReachable, schema: 'not_checked' },
-      neonAudiobook: { configured: audiobookConfigured, reachable: audiobookReachable, schema: 'not_checked' },
+      supabase: {
+        configured: primaryConfigured, reachable: primaryReachable,
+        schema: primaryReachable ? (primarySchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
+        missingTables: primarySchema.missingTables,
+      },
+      neonAudiobook: {
+        configured: audiobookConfigured, reachable: audiobookReachable,
+        schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
+        missingTables: audiobookSchema.missingTables,
+      },
       mongoAtlas: { configured: mongoConfigured, reachable: mongoReachable, schema: 'not_checked' },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
-    const requiredStoreFailed = !primaryConfigured || !primaryReachable;
+    const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0;
     reply.header('cache-control', 'no-store');
     return {
-      status: requiredStoreFailed || (audiobookConfigured && !audiobookReachable) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
+      status: requiredStoreFailed || (audiobookConfigured && (!audiobookReachable || audiobookSchema.missingTables.length > 0)) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
       environment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
       note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
     };
