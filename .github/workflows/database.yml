@@ -163,6 +163,9 @@ jobs:
       - name: Apply committed migrations to ephemeral PostgreSQL
         run: npx prisma migrate deploy --schema=prisma/schema.prisma
 
+      - name: Verify realtime idempotency under concurrent PostgreSQL retries
+        run: node --import tsx scripts/test-realtime-event-idempotency-postgres.mjs
+
       - name: Verify standalone Prisma fresh-install ordering
         run: |
           node --input-type=module <<'NODE'
