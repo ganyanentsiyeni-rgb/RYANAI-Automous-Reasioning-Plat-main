@@ -39,7 +39,7 @@ ENV NODE_ENV=production \
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --legacy-peer-deps
 COPY prisma ./prisma
-RUN npm install --no-save --package-lock=false --legacy-peer-deps prisma@6.19.3 \
+RUN npm install --no-save --package-lock=false --include=dev --legacy-peer-deps prisma@6.19.3 \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx
 COPY certs/supabase/prod-ca-2021.crt /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
