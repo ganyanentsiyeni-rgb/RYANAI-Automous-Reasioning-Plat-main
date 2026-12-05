@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { appendRealtimeEvent, appendRealtimeEventWithStatus } from './eventStore.js';
+import { appendRealtimeEvent, appendRealtimeEventWithStatus, replayRealtimeEvents } from './eventStore.js';
 
 describe('appendRealtimeEvent idempotency', () => {
   const input = {
@@ -86,5 +86,33 @@ describe('appendRealtimeEvent idempotency', () => {
     await expect(appendRealtimeEvent(db, { ...input, idempotencyKey: ' ' })).rejects.toThrow('Invalid realtime event idempotency key');
     await expect(appendRealtimeEvent(db, { ...input, idempotencyKey: 'x'.repeat(201) })).rejects.toThrow('Invalid realtime event idempotency key');
     expect(db.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('replayRealtimeEvents expired cursor recovery', () => {
+  it('returns the latest committed sequence as the resync cursor', async () => {
+    const findFirst = vi.fn().mockResolvedValue({ sequence: 10n });
+    const findUnique = vi.fn().mockResolvedValue({ nextSequence: 25n });
+    const findMany = vi.fn();
+    const db = {
+      realtimeEvent: { findFirst, findMany },
+      realtimeChannelSequence: { findUnique },
+    } as unknown as PrismaClient;
+
+    const result = await replayRealtimeEvents(db, {
+      audience: { type: 'user', id: 'user-1' },
+      channel: 'tasks.updates',
+      afterSequence: 2n,
+    });
+
+    expect(result).toMatchObject({
+      events: [],
+      nextCursor: 25n,
+      hasMore: false,
+      cursorExpired: true,
+      resyncRequired: true,
+    });
+    expect(findMany).not.toHaveBeenCalled();
   });
 });

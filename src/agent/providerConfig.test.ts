@@ -322,6 +322,22 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
     };
 
     expect(resolveBrainProviderConfig('primary', env)).toMatchObject({
+      role: 'nvidia',
+      adapter: 'ollama',
+      model: 'qwen4:35b-a3b',
+      endpoint: 'http://ollama:11434/v1',
+      credential: false,
+    });
+    expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
+      role: 'qwen',
+      adapter: 'ollama',
+      model: 'qwen4:35b-a3b',
+      endpoint: 'http://ollama:11434/v1',
+      credential: false,
+    });
+  });
+
+  it('keeps primary and secondary model overrides independent when they use different model variants', () => {
       role: 'nvidia', adapter: 'ollama', model: 'qwen4:35b-a3b',
       endpoint: 'http://ollama:11434/v1', credential: false,
     });
@@ -344,6 +360,7 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
     expect(resolveBrainProviderConfig('secondary', env).model).toBe('qwen4:14b');
   });
 
+  it('preserves the shared OLLAMA_MODEL override as the compatibility override for both roles', () => {
   it('preserves the shared OLLAMA_MODEL compatibility override for both roles', () => {
     const env = {
       PRIMARY_REASONING_PROVIDER: 'ollama',
@@ -367,6 +384,14 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
     };
 
     expect(resolveProviderProbeConfig('primary', env)).toMatchObject({
+      model: 'qwen4:35b-a3b',
+      endpoint: 'http://ollama:11434/v1',
+      apiKey: 'ollama',
+    });
+    expect(resolveProviderProbeConfig('secondary', env)).toMatchObject({
+      model: 'qwen4:14b',
+      endpoint: 'http://ollama:11434/v1',
+      apiKey: 'ollama',
       model: 'qwen4:35b-a3b', endpoint: 'http://ollama:11434/v1', apiKey: 'ollama',
     });
     expect(resolveProviderProbeConfig('secondary', env)).toMatchObject({
