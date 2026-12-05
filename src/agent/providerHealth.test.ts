@@ -203,6 +203,7 @@ describe('registered provider health probes', () => {
       GROK_API_KEY: 'test-xai', GROK_MODEL_ALLOWLIST: 'grok-test',
       OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'test-gigachat', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      GIGACHAT_EVAL_APPROVED: 'true',
     };
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders(env, invoke);
