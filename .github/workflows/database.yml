@@ -52,6 +52,51 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Build and smoke-test Dockerfile.database bootstrap in an isolated container
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=ryanai-database-contract:ci
+          container=ryanai-database-contract
+          cleanup() { docker rm -f "$container" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker build --file Dockerfile.database --tag "$image" .
+          docker run --detach --name "$container" \
+            --publish 127.0.0.1:55432:5432 \
+            --env POSTGRES_USER=ryanai_contract \
+            --env POSTGRES_PASSWORD=ci_only_database_password \
+            --env POSTGRES_DB=ryanai_contract \
+            "$image"
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec "$container" pg_isready -U ryanai_contract -d ryanai_contract; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = true
+          result="$(docker exec "$container" psql -U ryanai_contract -d ryanai_contract -v ON_ERROR_STOP=1 -Atc "
+            SELECT
+              EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon' AND NOT rolcanlogin)
+              AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated' AND NOT rolcanlogin)
+              AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname='service_role' AND NOT rolcanlogin AND rolbypassrls)
+              AND to_regclass('auth.users') IS NOT NULL
+              AND to_regprocedure('auth.uid()') IS NOT NULL
+              AND (
+                SELECT count(*) = 5
+                FROM information_schema.columns
+                WHERE table_schema='auth' AND table_name='users'
+              )
+          ")"
+          test "$result" = "t"
+          identity="$(docker exec "$container" psql -U ryanai_contract -d ryanai_contract -v ON_ERROR_STOP=1 -Atc "
+            SELECT auth.uid() = '00000000-0000-0000-0000-000000000123'::uuid
+            FROM (SELECT set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000123', false)) AS claims
+          ")"
+          test "$identity" = "t"
+          echo "PASS: Dockerfile.database builds and initializes only the expected local Supabase Auth compatibility surface."
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
