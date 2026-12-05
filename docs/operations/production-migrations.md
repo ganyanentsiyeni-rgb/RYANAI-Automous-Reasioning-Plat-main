@@ -45,7 +45,7 @@ The API reasoning worker filters on `queue_type = 'reasoning'`; without this
 schema change, its queue-claim SQL fails with PostgreSQL `42703`.
 
 **This migration is explicitly excluded from the production migration
-allowlist pending technical impact evidence. Do not dispatch it.** The review
+allowlist pending technical impact evidence. Do not dispatch it.** The technical impact evidence
 must cover:
 
 - The exact population matched by each `OR` predicate in the migration's
@@ -64,7 +64,7 @@ must cover:
 The current migration tests use synthetic fixtures; they do not establish the
 production row distribution or prove that the classification predicates are
 safe against live data. Do not treat the migration's presence in the repository,
-a successful code check, or the earlier allowlist change as migration approval.
+a successful code check, or the earlier allowlist change as authorization to execute.
 
 Only a separate code change may add this migration back to the production
 allowlist after the impact evidence is complete. That still does not authorize
@@ -97,7 +97,7 @@ The **Deploy Platforms via CI** workflow is also manual. It requires the explici
 checks. Railway, Render, and Vercel are mandatory jobs; failure or missing
 provider credentials on any target fails the release. The protected `production`
 environment remains required. This deployment workflow does not run or authorize
-database migrations; the separate migration workflow and its approval remain mandatory
+database migrations; the separate migration workflow and its explicit operator dispatch remain mandatory
 when a release includes database changes.
 
 A migration success for an older commit cannot authorize deployment of a
