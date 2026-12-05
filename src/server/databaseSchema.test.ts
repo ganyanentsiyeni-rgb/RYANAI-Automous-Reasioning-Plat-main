@@ -42,6 +42,8 @@ describe('inspectDatabaseSchema', () => {
     expect(query.mock.calls[0][0]).toContain('COUNT(*) = 32');
     expect(query.mock.calls[0][0]).toContain("column_name = 'comms_run_id'");
     expect(query.mock.calls[0][0]).toContain("column_default IN ('''pending''::text', '''pending''')");
+    expect(query.mock.calls[0][0]).toContain('pg_catalog.pg_index');
+    expect(query.mock.calls[0][0]).toContain('i.indisunique');
     expect(query.mock.calls[0][0]).not.toMatch(/\b(?:CREATE|ALTER|DROP)\b/i);
   });
 

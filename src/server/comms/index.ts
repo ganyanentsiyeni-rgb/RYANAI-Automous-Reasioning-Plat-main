@@ -962,6 +962,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           reply.type('application/json');
           return reply.code(503).send({ error: 'The inbound SMS is still being prepared; the provider may retry this webhook.', retryable: true });
         }
+        reply.type('text/xml');
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       if (media.length) {
@@ -1057,6 +1058,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
     } catch (error) {
       if (mediaStorageFailed) {
+        reply.type('application/json');
         await fastify.prisma.communicationMessage.updateMany({
           where: { providerMessageId: body.MessageSid, status: 'processing' },
           data: { status: 'attachment_failed' },
@@ -1065,6 +1067,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return reply.code(503).send({ error: 'Inbound media is temporarily unavailable; the provider may retry this webhook.' });
       }
       request.log.error({ err: error }, 'RyanAI SMS conversation failed');
+      reply.type('application/json');
       return reply.code(503).send({ error: 'Inbound SMS processing is temporarily unavailable; the provider may retry this webhook.', retryable: true });
     }
   });

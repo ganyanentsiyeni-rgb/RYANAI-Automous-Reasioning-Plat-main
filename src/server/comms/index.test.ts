@@ -686,7 +686,7 @@ describe('Comms conversation ownership', () => {
       summary: { total: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 },
       fallbackEvents: [{ eventType: 'reasoning.degraded', payload: { fallbackStrategy: 'standalone_logic' } }],
     });
-    expect(body.summary).toMatchObject({ runs: 1, providerAttempts: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 2, fallbackEvents: 1 });
+    expect(body.summary).toMatchObject({ runs: 1, providerAttempts: 2, succeeded: 1, failedOrBlocked: 1, degradedRuns: 1, fallbackEvents: 1 });
     expect(prismaMock.communicationConversation.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' },
     }));
