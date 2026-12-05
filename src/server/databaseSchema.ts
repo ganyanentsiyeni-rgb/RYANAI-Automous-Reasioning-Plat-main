@@ -83,10 +83,18 @@ export async function inspectDatabaseSchema(
         )
         AND EXISTS (
           SELECT 1
-          FROM pg_catalog.pg_indexes
-          WHERE schemaname = 'public'
-            AND tablename = 'pa_delegations'
-            AND indexdef ILIKE 'CREATE UNIQUE INDEX% (comms_run_id)'
+          FROM pg_catalog.pg_index i
+          JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
+          JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+          JOIN pg_catalog.pg_attribute a
+            ON a.attrelid = t.oid
+            AND a.attnum = ANY(i.indkey)
+          WHERE n.nspname = 'public'
+            AND t.relname = 'pa_delegations'
+            AND i.indisunique
+            AND i.indisvalid
+            AND i.indnatts = 1
+            AND a.attname = 'comms_run_id'
         )
         AND EXISTS (
           SELECT 1
