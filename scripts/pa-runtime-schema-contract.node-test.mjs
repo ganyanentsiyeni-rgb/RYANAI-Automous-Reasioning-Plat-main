@@ -27,7 +27,7 @@ test('PA and queue schema drift degrades readiness without taking down API liven
   assert.match(schema, /agent_runs_pending_approval_default/);
   assert.match(schema, /pa_comms_run_contract/);
   assert.match(schema, /comms_run_id/);
-  assert.match(manifest, /agent_queue:[\s\S]*?approval_status_default: pending/);
+  assert.match(manifest, /agent_runs:[\s\S]*?default_approval_status: pending/);
   assert.match(launcher, /fastify\.get\('\/health', livenessCheck\)/);
   assert.match(launcher, /const fullyReady = readiness\.ready[\s\S]*?serviceStatus\.agentQueueContract[\s\S]*?serviceStatus\.paRuntime/);
   assert.match(launcher, /const canRun = canMonitorBrains[\s\S]*?serviceStatus\.agentQueueContract[\s\S]*?serviceStatus\.paRuntime/);

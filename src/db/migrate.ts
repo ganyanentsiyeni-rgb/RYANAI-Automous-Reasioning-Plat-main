@@ -25,7 +25,7 @@ async function runPrismaMigration(schemaPath?: string): Promise<void> {
   const args = [prismaCli, 'migrate', 'deploy'];
   if (schemaPath) args.push('--schema', schemaPath);
 
-  await new Promise((resolvePromise, reject) => {
+  await new Promise<void>((resolvePromise, reject) => {
     const child = spawn(process.execPath, args, {
       stdio: 'inherit',
       shell: false,
