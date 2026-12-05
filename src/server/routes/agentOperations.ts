@@ -204,6 +204,30 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
       const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
+
+      // Durable probe evidence is opt-in until the operator explicitly enables writes
+      // against the existing system_telemetry table in the target environment.
+      if (process.env.RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED === 'true') {
+        await Promise.all(providers.map((provider) => fastify.prisma.systemTelemetry.create({
+          data: {
+            status: 'provider_probe',
+            recordedAt: new Date(provider.checkedAt),
+            payload: {
+              schemaVersion: 'ryanai-provider-probe/v1',
+              providerId: provider.providerId,
+              outcome: provider.status,
+              model: provider.model,
+              checkedAt: provider.checkedAt,
+              latencyMs: provider.latencyMs,
+              error: provider.lastError,
+              endpointReachable: provider.endpointReachable ?? null,
+              modelCount: provider.modelCount ?? null,
+              modelAvailable: provider.modelAvailable ?? null,
+              fallbackPerformed: false,
+            },
+          },
+        })));
+      }
       return {
         providers,
         deferredProviders,
