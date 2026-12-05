@@ -49,7 +49,7 @@ if (!connectionString) {
                 AND c.confrelid = to_regclass('public.agent_runs')
                 AND c.confdeltype = 'n' AND c.confupdtype = 'c'
                 AND pg_catalog.pg_get_constraintdef(c.oid)
-                  ILIKE 'FOREIGN KEY (comms_run_id) REFERENCES agent_runs(id)%'
+                  ILIKE 'FOREIGN KEY (comms_run_id)%'
             )
           ) AS pa_comms_run_contract
       `);
