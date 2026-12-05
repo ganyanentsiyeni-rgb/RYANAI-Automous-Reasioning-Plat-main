@@ -277,6 +277,76 @@ describe('useRealtimeEvents connection lifecycle', () => {
     expect(state.resyncRequired).toBe(false);
   });
 
+  it('keeps replay pagination, cursor monotonicity, and resync state coherent across reconnect', async () => {
+    auth.fetch
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ticket: 'a'.repeat(48) }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ ticket: 'b'.repeat(48) }) });
+    const onEvent = await mount();
+    const first = MockWebSocket.instances[0];
+    await act(async () => first.onopen?.(new Event('open')));
+
+    const response = (data: Record<string, unknown>) => ({
+      data: JSON.stringify({ type: 'response', channel: 'subscribe', data }),
+    }) as MessageEvent;
+
+    // First replay page advances the durable cursor and requests page two.
+    await act(async () => first.onmessage?.(response({
+      replayed: 50,
+      hasMore: true,
+      nextCursor: '50',
+    })));
+    expect(state.cursor).toBe('50');
+    expect(JSON.parse(first.send.mock.calls[1][0]).data.afterSequence).toBe('50');
+
+    // Backlog exhaustion requires an authoritative refresh; reconnect alone
+    // must not clear that requirement.
+    await act(async () => first.onmessage?.({
+      data: JSON.stringify({
+        type: 'error',
+        error: { code: 'REPLAY_BACKLOG_EXCEEDED', message: 'Replay backlog exceeded.' },
+      }),
+    } as MessageEvent));
+    expect(state.resyncRequired).toBe(true);
+
+    await act(async () => first.onclose?.(new CloseEvent('close')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await flushPromises();
+    const second = MockWebSocket.instances[1];
+    expect(second).toBeDefined();
+    await act(async () => second.onopen?.(new Event('open')));
+    expect(state.resyncRequired).toBe(true);
+    expect(JSON.parse(second.send.mock.calls[0][0]).data.afterSequence).toBe('50');
+
+    // A buffered/live event may arrive before the final page response. The
+    // older page cursor must never overwrite the newer durable event cursor.
+    await act(async () => second.onmessage?.({
+      data: JSON.stringify({
+        id: 'event-51',
+        type: 'event',
+        channel: 'tasks.updates',
+        data: {
+          sequence: '51',
+          eventType: 'task.running',
+          payload: { taskId: 'task-51' },
+          createdAt: '2026-12-05T00:00:00.000Z',
+        },
+      }),
+    } as MessageEvent));
+    await act(async () => second.onmessage?.(response({
+      replayed: 1,
+      hasMore: false,
+      nextCursor: '50',
+    })));
+
+    expect(onEvent).toHaveBeenCalledOnce();
+    expect(state.cursor).toBe('51');
+    expect(localStorage.getItem('ryanai:realtime-cursor:user-a:tasks.updates')).toBe('51');
+    expect(state.resyncRequired).toBe(true);
+
+    await act(async () => state.acknowledgeResync());
+    expect(state.resyncRequired).toBe(false);
+  });
+
   it('does not open a socket when the ticket request resolves after unmount', async () => {
     let resolveTicket!: (value: { ok: boolean; json: () => Promise<{ ticket: string }> }) => void;
     auth.fetch.mockReturnValue(new Promise((resolve) => { resolveTicket = resolve; }));
