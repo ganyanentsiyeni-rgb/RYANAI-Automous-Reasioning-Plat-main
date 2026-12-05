@@ -14,7 +14,7 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 | Identity | ART-301 | Zero-trust and HITL policy | policies/rego/ryanai_zero_trust.rego | Added in PR branch; OPA validation pending |
 | Identity | ART-302 | Workload identity registry | docs/security/WORKLOAD_IDENTITY_REGISTRY.md | INCOMPLETE |
 | Privacy | ART-401 | Data classification, retention and DR targets | docs/governance/DATA_PROTECTION_AND_DR_POLICY.md | INCOMPLETE |
-| Privacy | ART-402 | Pre-inference and incident runbook | docs/governance/INCIDENT_RESPONSE_RUNBOOK.md | INCOMPLETE |
+| Privacy | ART-402 | Pre-inference and incident runbook | src/server/logger.ts; src/server/logger.test.ts; docs/governance/INCIDENT_RESPONSE_RUNBOOK.md | Request-log privacy hardening and regression tests added in PR branch; provider-dispatch redaction, non-Fastify sink coverage and incident tabletop evidence remain INCOMPLETE |
 | Database | ART-501 | Read-only schema reconciliation | Prisma-first schema and migration audit | INCOMPLETE; no Alembic implementation assumed |
 | Database | ART-502 | Staging PITR restore rehearsal | Isolated staging restore evidence | INCOMPLETE; manifest metadata is not a restore test |
 | Deployment | ART-601 | Render/Railway/Vercel digest map | Exact environment deployment evidence | INCOMPLETE |
