@@ -35,7 +35,7 @@ The repository does **not** create secrets or infrastructure. Configure these on
 
 Use equivalent STAGING_* names in the staging environment.
 
-The production environment should require a human reviewer and should disallow administrator bypass where organizational policy permits. Environment protection rules are the control that prevents the job from receiving environment secrets before approval.
+The production environment is used to scope production secrets and variables. Do not configure required reviewers, approval gates, or wait timers. Release execution is authorized solely by the operator's explicit workflow dispatch after exact-main-SHA CI/security validation.
 
 ## Rollout command boundary
 
@@ -75,5 +75,5 @@ This PR does not:
 - execute a production database migration;
 - create a PagerDuty maintenance window or incident during CI tests;
 - change paid plans;
-- bypass branch protection or required review;
+- bypass exact-main-SHA CI/security validation;
 - enable an automatic push-to-production trigger.

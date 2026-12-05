@@ -5,7 +5,7 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 | Domain | ID | Deliverable | Path / evidence | Status |
 |---|---|---|---|---|
 | Control plane | ART-101 | Five-provider contract and three-brain routing | config/providers/provider-certification-matrix.yaml; src/agent/providerConfig.ts | Added; routing semantics aligned to runtime; CI pending |
-| Control plane | ART-102 | Durable provider probes and Ollama live inference | Existing provider health engine plus persistence | INCOMPLETE; live target-runtime evidence not authorized |
+| Control plane | ART-102 | Durable provider probes and Ollama live inference | src/agent/providerHealth.ts; POST /api/agent/ops/providers/probe; public.system_telemetry | Code added: opt-in append-only sanitized probe records behind RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED=true; default OFF; schema already exists; CI and live runtime evidence pending; no DB writes/migrations executed |
 | Control plane | ART-103 | Logic no-fallback and deterministic challenge proof | src/agent/providerConfig.test.ts; src/agent/providerHealth.test.ts | Routing/no-fallback test cases added; exact-SHA CI pending; live challenge evidence remains pending |
 | Supply chain | ART-201 | SBOM, vulnerability and provenance workflow | .github/workflows/supply-chain-provenance.yml | NOT ADDED; workflow must match npm ecosystem and attest actual build subject |
 | Supply chain | ART-202 | Signed manifest and immutable API digest | Exact-SHA build/attestation output | INCOMPLETE |
@@ -19,3 +19,19 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 | Testing | ART-701 | API, CommsReceipt and lease-recovery suite | Exact-SHA CI reports | INCOMPLETE |
 
 Completion requires exact commit SHA, CI run URL, workflow/job, environment, timestamp, result and immutable evidence digest. Do not substitute sample JSON or mocked probes for live evidence. No production DB writes, migrations, provider probes or deployments are authorized by this register.
+
+
+## ART-102 evidence contract
+
+The provider probe route can append one `system_telemetry` row per provider using
+`status=provider_probe` and payload schema `ryanai-provider-probe/v1`. The payload
+contains provider/model identity, outcome, server probe timestamp, latency, normalized
+error, Ollama reachability/model-list facts where applicable, and
+`fallbackPerformed=false`. It deliberately excludes endpoint URLs, credentials,
+request/response bodies, and raw transport errors.
+
+Persistence is disabled unless the target environment explicitly sets
+`RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED=true`. This change does not set that flag,
+run a migration, perform a database write, or claim live provider certification.
+Activation requires explicit authorization for writes in the selected environment,
+followed by exact-SHA CI and target-runtime verification.

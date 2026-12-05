@@ -2,7 +2,7 @@
 """Governed production release orchestrator.
 
 This module is intentionally inert unless the workflow supplies an explicit
-release approval flag. It performs the ephemeral database pre-flight before
+operator execution authorization marker. It performs the ephemeral database pre-flight before
 any live migration, keeps PagerDuty maintenance active through rollout and
 health verification, and triggers/resolves one PagerDuty incident key.
 """
