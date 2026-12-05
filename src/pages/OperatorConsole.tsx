@@ -10,6 +10,7 @@ import {
 } from '@/lib/offlineTaskOutbox';
 import { replayOfflineTaskBatch } from '@/lib/offlineTaskSyncClient';
 import { useRealtimeEvents } from '@/hooks/useRealtimeEvents';
+import { refreshAndAcknowledgeResync } from '@/hooks/realtimeResyncRecovery';
 import OperationalAwarenessPanel from '@/components/OperationalAwarenessPanel';
 import { AgentReadyTaskFilter, type AgentReadyTaskFilterValue } from '@/components/agent-ui/AgentReadyTaskFilter';
 import { AgentUiApprovalController } from '@/components/agent-ui/AgentUiApprovalController';
@@ -139,27 +140,29 @@ export default function OperatorConsole({ userId }: { userId: string }) {
     setSyncing(false);
   }, [userId]);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     const requestId = ++refreshRequestId.current;
     if (!userId) {
       setTasks([]);
       setSelectedId('');
       setLoading(false);
-      return;
+      return false;
     }
     setLoading(true);
     try {
       const response = await authenticatedFetch('/api/agent/ops/tasks', { headers: { Accept: 'application/json' } }, userId);
       const payload = await response.json() as { tasks?: OperatorTask[]; error?: string };
       if (!response.ok) throw new Error(payload.error || 'Task history is unavailable (' + response.status + ').');
-      if (requestId !== refreshRequestId.current) return;
+      if (requestId !== refreshRequestId.current) return false;
       const nextTasks = Array.isArray(payload.tasks) ? payload.tasks : [];
       setTasks(nextTasks);
       setSelectedId((current) => current && nextTasks.some((task) => task.id === current) ? current : nextTasks[0]?.id ?? '');
       setRefreshedAt(new Date().toISOString());
       setError('');
+      return true;
     } catch (cause) {
       if (requestId === refreshRequestId.current) setError(cause instanceof Error ? cause.message : 'Could not load operator task history.');
+      return false;
     } finally {
       if (requestId === refreshRequestId.current) setLoading(false);
     }
@@ -170,7 +173,18 @@ export default function OperatorConsole({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (!realtime.resyncRequired) return;
-    void refresh().finally(realtime.acknowledgeResync);
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const recover = async () => {
+      const recovered = await refreshAndAcknowledgeResync(refresh, realtime.acknowledgeResync);
+      if (!active || recovered) return;
+      retryTimer = setTimeout(() => { void recover(); }, 5_000);
+    };
+    void recover();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [realtime.resyncRequired, realtime.acknowledgeResync, refresh]);
 
   const refreshOutbox = useCallback(async () => {
