@@ -126,6 +126,21 @@ agent_runs:
     - completed_at
     - queue_type
 
+pa_runtime:
+  schema: public
+  required_tables:
+    - pa_delegations
+    - pa_identity_nonces
+    - pa_execution_receipts
+  pa_delegations:
+    nullable_link_column: comms_run_id
+    type: text
+    unique: true
+    references:
+      table: agent_runs
+      column: id
+      on_delete: set_null
+      on_update: cascade
 runtime:
   database:
     client: prisma

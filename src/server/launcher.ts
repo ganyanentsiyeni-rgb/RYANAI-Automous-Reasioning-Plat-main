@@ -222,6 +222,8 @@ const serviceStatus = {
   database: false,
   redis: false,
   agentCheckpointer: false,
+  agentQueueContract: false,
+  paRuntime: false,
   api: false,
 };
 
@@ -253,13 +255,20 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
-    reply.code(readiness.ready ? 200 : 503);
+    const fullyReady = readiness.ready
+      && serviceStatus.agentQueueContract
+      && serviceStatus.paRuntime;
+    reply.code(fullyReady ? 200 : 503);
     return {
       optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
-      status: readiness.ready ? 'online' : 'degraded',
+      status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
-      services: readiness.services,
+      services: {
+        ...readiness.services,
+        agentQueueContract: serviceStatus.agentQueueContract,
+        paRuntime: serviceStatus.paRuntime,
+      },
       agentQueue: (() => {
         const worker = getAgentTaskWorkerStatus();
         return {
@@ -302,6 +311,8 @@ function registerCoreRoutes() {
       database: serviceStatus.database,
       redis: serviceStatus.redis,
       agentCheckpointer: serviceStatus.agentCheckpointer,
+      agentQueueContract: serviceStatus.agentQueueContract,
+      paRuntime: serviceStatus.paRuntime,
       mongo: mongoReady,
     },
   });
@@ -788,6 +799,15 @@ async function initializeDatabase() {
     console.log(`✓ Database connected: ${result.rows[0].now}`);
     serviceStatus.database = true;
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
+    serviceStatus.agentQueueContract = schema.agentQueueContract;
+    serviceStatus.paRuntime = schema.paRuntime;
+
+    if (!schema.agentQueueContract) {
+      console.warn('AgentRun queue is disabled until approval_status defaults to pending.');
+    }
+    if (!schema.paRuntime) {
+      console.warn('PA runtime schema is incomplete; API liveness continues while PA/AgentRun workers remain disabled.');
+    }
 
     if (!schema.agentCheckpointer) {
       console.warn(
@@ -1004,7 +1024,10 @@ async function start() {
       }
 
       // Durable agent execution additionally requires Redis and its queue listener.
-      const canRun = canMonitorBrains && redisHealthy;
+      const canRun = canMonitorBrains
+        && redisHealthy
+        && serviceStatus.agentQueueContract
+        && serviceStatus.paRuntime;
       if (canRun && !stopAgentWorker) {
         stopAgentWorker = startAgentTaskWorker({ connectionString: config.database.url });
         fastify.log.info('Durable agent task worker started after dependency recovery.');
@@ -1066,6 +1089,8 @@ async function start() {
             const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
             serviceStatus.database = schema.requiredTables;
             serviceStatus.agentCheckpointer = schema.agentCheckpointer;
+            serviceStatus.agentQueueContract = schema.agentQueueContract;
+            serviceStatus.paRuntime = schema.paRuntime;
             if (!schema.requiredTables) {
               throw new Error(
                 'Primary database schema is incomplete or incompatible with the RyanAI runtime contract.',
@@ -1085,6 +1110,8 @@ async function start() {
           database: database.status === 'fulfilled',
           redis: redis.status === 'fulfilled' && redis.value === 'PONG',
           agentCheckpointer: serviceStatus.agentCheckpointer,
+          agentQueueContract: serviceStatus.agentQueueContract,
+          paRuntime: serviceStatus.paRuntime,
           agentWorker: isAgentWorkerReady(worker),
           mcpServer: mcp.status === 'fulfilled' ? mcp.value : false,
           neonAudiobookDatabase: audiobookPrisma
@@ -1093,6 +1120,8 @@ async function start() {
         };
         serviceStatus.database = snapshot.database;
         serviceStatus.redis = snapshot.redis;
+        serviceStatus.agentQueueContract = snapshot.agentQueueContract;
+        serviceStatus.paRuntime = snapshot.paRuntime;
         if (!snapshot.database) serviceStatus.agentCheckpointer = false;
         syncAgentWorker(snapshot.database, snapshot.redis);
         return snapshot;
