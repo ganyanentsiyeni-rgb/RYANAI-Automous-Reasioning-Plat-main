@@ -178,6 +178,40 @@ describe('useRealtimeEvents connection lifecycle', () => {
     expect(socket.send).toHaveBeenCalledTimes(2);
   });
 
+  it('does not regress the cursor when a buffered live event precedes the final replay response', async () => {
+    const onEvent = await mount();
+    const socket = MockWebSocket.instances[0];
+    await act(async () => socket.onopen?.(new Event('open')));
+
+    await act(async () => socket.onmessage?.({
+      data: JSON.stringify({
+        id: 'event-9',
+        type: 'event',
+        channel: 'tasks.updates',
+        data: {
+          sequence: '9',
+          eventType: 'task.running',
+          payload: { taskId: 'task-9' },
+          createdAt: '2026-12-05T00:00:00.000Z',
+        },
+      }),
+    } as MessageEvent));
+
+    // The server flushes buffered live events before sending the final
+    // replay-page response, whose page cursor can therefore be older.
+    await act(async () => socket.onmessage?.({
+      data: JSON.stringify({
+        type: 'response',
+        channel: 'subscribe',
+        data: { replayed: 1, hasMore: false, nextCursor: '8' },
+      }),
+    } as MessageEvent));
+
+    expect(onEvent).toHaveBeenCalledOnce();
+    expect(state.cursor).toBe('9');
+    expect(localStorage.getItem('ryanai:realtime-cursor:user-a:tasks.updates')).toBe('9');
+  });
+
   it('surfaces expired-cursor recovery and accepts a later resync after acknowledgement', async () => {
     await mount();
     const socket = MockWebSocket.instances[0];
