@@ -128,7 +128,8 @@ describe('agent operations routes', () => {
       },
     });
     const serialized = JSON.stringify(database.systemTelemetry.create.mock.calls);
-    expect(serialized).not.toContain('endpoint');
+    expect(serialized).not.toContain('http://');
+    expect(serialized).not.toContain('https://');
     expect(serialized).not.toContain('secret');
   });
 
