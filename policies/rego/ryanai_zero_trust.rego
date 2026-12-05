@@ -35,7 +35,7 @@ deny contains "IDENTITY_VIOLATION: workload identity is not registered." if {
   not input.workload_identity in object.keys(allowed_workload_actions)
 }
 deny contains "IDENTITY_VIOLATION: workload identity is not active." if {
-  input.identity_status != "active"
+  not input.identity_status == "active"
 }
 deny contains "CAPABILITY_VIOLATION: action is outside workload capability grants." if {
   input.workload_identity in object.keys(allowed_workload_actions)
