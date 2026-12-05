@@ -45,7 +45,7 @@ jobs:
           ref: ${{ steps.candidate.outputs.sha }}
 
       - name: Test paginated check-run retrieval
-        run: node --test scripts/ci/fetch-check-runs.test.mjs
+        run: node --test scripts/ci/fetch-check-runs.test.mjs scripts/ci/require-latest-exact-sha-checks.test.mjs
 
       - name: Verify required CI contexts execute on this exact SHA
         env:
