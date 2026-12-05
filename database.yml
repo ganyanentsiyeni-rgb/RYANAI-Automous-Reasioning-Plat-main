@@ -17,6 +17,9 @@ environments:
         - agent_handoffs
         - agent_brain_health
         - agent_run_evidence
+        - pa_delegations
+        - pa_identity_nonces
+        - pa_execution_receipts
       required_runtime_tables:
         - coding_tasks
         - communication_conversations
@@ -125,6 +128,24 @@ agent_runs:
     - updated_at
     - completed_at
     - queue_type
+
+pa_runtime:
+  schema: public
+  required_tables:
+    - pa_delegations
+    - pa_identity_nonces
+    - pa_execution_receipts
+  pa_delegations:
+    nullable_link_column: comms_run_id
+    type: text
+    unique: true
+    references:
+      table: agent_runs
+      column: id
+      on_delete: set_null
+      on_update: cascade
+  agent_runs:
+    approval_status_default: pending
 
 runtime:
   database:
