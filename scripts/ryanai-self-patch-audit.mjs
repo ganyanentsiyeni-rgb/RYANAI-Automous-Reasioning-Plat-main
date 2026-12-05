@@ -57,52 +57,7 @@ async function github(path, token) {
   if (!response.ok) throw new Error(`GitHub API ${response.status} for ${path}`);
   return response.json();
 }
-async function githubResponse(path, token) {
-  const response = await fetch(new URL(path, API), { headers: {
-    accept: 'application/vnd.github+json', authorization: `Bearer ${token}`,
-    'x-github-api-version': '2022-11-28',
-  }});
-  return { status: response.status, data: response.ok ? await response.json() : null };
-}
-async function auditRepositoryGovernance(repository, adminToken) {
-  const [protection, rulesets] = await Promise.all([
-    githubResponse(`/repos/${repository}/branches/main/protection`, adminToken),
-    githubResponse(`/repos/${repository}/rulesets?per_page=100`, adminToken),
-  ]);
-  const protectionState = classifyGovernanceResponse(protection.status);
-  const rulesetsState = classifyGovernanceResponse(rulesets.status);
-  const p = protection.data || {};
-  const r = Array.isArray(rulesets.data) ? rulesets.data : [];
-  return {
-    readOnly: true,
-    branchProtection: {
-      state: protectionState, httpStatus: protection.status,
-      ...(protectionState === 'available' ? {
-        enforceAdmins: p.enforce_admins?.enabled ?? null,
-        requiredApprovals: p.required_pull_request_reviews?.required_approving_review_count ?? null,
-        dismissStaleReviews: p.required_pull_request_reviews?.dismiss_stale_reviews ?? null,
-        codeOwnerReviews: p.required_pull_request_reviews?.require_code_owner_reviews ?? null,
-        requiredStatusChecks: p.required_status_checks?.contexts ?? [],
-        strictStatusChecks: p.required_status_checks?.strict ?? null,
-        restrictionsEnabled: Boolean(p.restrictions),
-      } : {}),
-    },
-    rulesets: {
-      state: rulesetsState, httpStatus: rulesets.status,
-      count: rulesetsState === 'available' ? r.length : null,
-      items: rulesetsState === 'available' ? r.map((item) => ({
-        id: item.id, name: item.name, target: item.target, enforcement: item.enforcement,
-        source: item.source, ruleTypes: (item.rules || []).map((rule) => rule.type),
-        bypassActors: (item.bypass_actors || []).map((actor) => ({
-          actorId: actor.actor_id ?? null, actorType: actor.actor_type ?? null,
-          bypassMode: actor.bypass_mode ?? null,
-        })),
-      })) : [],
-    },
-    note: '403 means the token lacks the required read permission; 404 means the resource may be absent or hidden by GitHub permission filtering. No governance settings are changed.',
-  };
-}
-export async function runAudit({ repository, sha, token, adminToken, env = process.env }) {
+export async function runAudit({ repository, sha, token, env = process.env }) {
   if (!repository || !/^[^/]+\/[^/]+$/.test(repository)) throw new Error('GITHUB_REPOSITORY must be owner/repository.');
   if (!sha || !/^[a-f0-9]{40}$/i.test(sha)) throw new Error('GITHUB_SHA must be a full commit SHA.');
   if (!token) throw new Error('A read-only GitHub token is required.');
@@ -123,9 +78,7 @@ export async function runAudit({ repository, sha, token, adminToken, env = proce
     })),
     github(`/repos/${repository}/actions/variables?per_page=100`, token).catch(() => ({ variables: [], unavailable: true })),
   ]);
-  const repositoryGovernance = adminToken
-    ? await auditRepositoryGovernance(repository, adminToken)
-    : { readOnly: true, state: 'missing_token', note: 'GH_ADMIN_TOKEN is not configured; governance was not inspected.' };
+  const repositoryGovernance = { readOnly: true, state: 'not_inspected', note: 'Privileged repository governance is intentionally excluded from the routine scheduled audit. Inspect it only through the separately protected main-governance workflow.' };
   return {
     schemaVersion: 2, generatedAt: new Date().toISOString(),
     scope: { repository, commitSha: sha, exclusions: ['Gen-X', 'Jarvis'] },
@@ -141,7 +94,7 @@ export async function runAudit({ repository, sha, token, adminToken, env = proce
     limitations: [
       'GitHub Actions secrets and environment secret values are never read.',
       'Remote provider variable values are never read.',
-      'Repository governance is inspected with GET requests only; no settings are changed.',
+      'Privileged repository governance is not queried by this routine audit; use the separately protected main-governance workflow.',
       'This audit does not dispatch, rerun, patch, merge, migrate, deploy, or mutate infrastructure.',
       'PA Agent and outbound Comms delivery require the separately approved integration adapter and destination/provider verification.',
     ],
@@ -150,7 +103,7 @@ export async function runAudit({ repository, sha, token, adminToken, env = proce
 async function main() {
   const report = await runAudit({
     repository: process.env.GITHUB_REPOSITORY, sha: process.env.GITHUB_SHA,
-    token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN, adminToken: process.env.GH_ADMIN_TOKEN,
+    token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN,
   });
   const output = JSON.stringify(report, null, 2);
   if (process.env.GITHUB_OUTPUT) {
