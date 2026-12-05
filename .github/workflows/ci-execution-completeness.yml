@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   checks: read
+  actions: read
 
 concurrency:
   group: ci-execution-completeness-${{ github.ref }}
