@@ -117,9 +117,6 @@ jobs:
           ref: ${{ needs.preflight.outputs.target_sha }}
           persist-credentials: false
 
-      - name: Continue under the single-owner release policy
-        run: echo "No independent or second-person approval is required; exact-SHA preflight and APPLY authorization remain mandatory."
-
       - name: Validate protected database configuration without exposing credentials
         env:
           PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
