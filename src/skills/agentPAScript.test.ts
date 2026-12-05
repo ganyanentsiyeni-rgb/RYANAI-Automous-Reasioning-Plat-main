@@ -118,6 +118,28 @@ describe('AgentPAScript read-only observer', () => {
     await observer.stop();
   });
 
+  it('reports an incomplete approval or PA schema contract as degraded', async () => {
+    const observer = new AgentPAScript({
+      healthCheck: async () => ({
+        api: true,
+        database: true,
+        redis: true,
+        agentCheckpointer: true,
+        agentQueueContract: false,
+        paRuntime: false,
+        agentWorker: false,
+      }),
+    });
+    await observer.start();
+    expect(observer.getStatus().workState).toBe('degraded');
+    expect(observer.getStatus().health).toMatchObject({
+      agentQueueContract: false,
+      paRuntime: false,
+      agentWorker: false,
+    });
+    await observer.stop();
+  });
+
   it('reports an unhealthy dependency as degraded rather than healthy', async () => {
     const observer = new AgentPAScript({
       healthCheck: async () => ({ api: true, database: false, redis: true }),
