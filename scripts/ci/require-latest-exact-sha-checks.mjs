@@ -25,7 +25,7 @@ export function parseCheckRuns(ndjson) {
   });
 }
 
-export function validateChecks(checks, required, expectedSha, expectedAppSlug = EXPECTED_CHECK_APP_SLUG) {
+export function validateChecks(checks, required, expectedSha, expectedAppSlug = EXPECTED_CHECK_APP_SLUG, expectedProducers = null) {
   const latest = latestChecksByName(checks);
   const failures = [];
   for (const name of required) {
@@ -34,6 +34,16 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
     else if (check.head_sha !== expectedSha) failures.push(name + ": latest attempt is for a different SHA");
     else if (check.app?.slug !== expectedAppSlug) {
       failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + expectedAppSlug);
+    } else if (expectedProducers) {
+      const producer = expectedProducers[name];
+      if (!producer) failures.push(name + ": no canonical workflow producer mapping");
+      else if (check.provenance_error) failures.push(name + ": " + check.provenance_error);
+      else if (check.workflow_path !== producer.workflow) failures.push(name + ": workflow path mismatch (observed=" + (check.workflow_path ?? "missing") + ", expected=" + producer.workflow + ")");
+      else if (check.workflow_run_sha !== expectedSha || check.job_head_sha !== expectedSha) failures.push(name + ": workflow run or job SHA mismatch");
+      else if (String(check.workflow_run_id) !== String(check.job_run_id)) failures.push(name + ": job belongs to a different workflow run");
+      else if (String(check.job_id) !== new URL(check.details_url).pathname.split("/").pop()) failures.push(name + ": job ID does not match check details URL");
+      else if (check.job_name !== check.name) failures.push(name + ": workflow job name does not match check context");
+      else if (check.status !== "completed" || check.conclusion !== "success") failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
     } else if (check.status !== "completed" || check.conclusion !== "success") {
       failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
     }
