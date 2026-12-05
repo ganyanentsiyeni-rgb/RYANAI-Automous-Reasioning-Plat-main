@@ -33,7 +33,7 @@ jobs:
         env:
           REPOSITORY: ${{ github.repository }}
         shell: bash
-        run: printf 'name=%s\\n' "$(printf '%s' "ghcr.io/${REPOSITORY}/api" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+        run: printf 'name=%s\n' "$(printf '%s' "ghcr.io/${REPOSITORY}/api" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
