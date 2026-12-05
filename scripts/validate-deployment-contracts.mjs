@@ -230,7 +230,11 @@ const hasReusableExactShaCiCd =
   && platformDeployWorkflow.includes('needs.gate.outputs.sha')
   // Each provider job must depend on the exact-SHA gate, either alone (`needs: gate`) or as one entry
   // of an ordered list (`needs: [gate, render]`), which the ordered Render -> Railway -> Vercel release uses.
-  && (platformDeployWorkflow.match(/needs:\s*(?:gate\b|\[\s*gate\b)/g) ?? []).length === 3;
+  // Providers consume the immutable manifest, which itself depends on the exact-SHA gate.
+  // Keep the full gate -> manifest -> provider chain asserted rather than requiring a direct edge.
+  && platformDeployWorkflow.includes('needs: gate')
+  && (platformDeployWorkflow.match(/needs:\s*manifest\b/g) ?? []).length === 3
+  && platformDeployWorkflow.includes('ref: ${{ needs.manifest.outputs.sha }}');
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
