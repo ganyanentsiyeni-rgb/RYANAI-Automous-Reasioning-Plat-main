@@ -6,7 +6,7 @@ secret_policy: "NAMES_ONLY_SECRET_MANAGER_REFERENCES"
 providers:
   nvidia:
     display_name: "NVIDIA NIM"
-    status: "PRODUCTION_APPROVED"
+    status: "CERTIFICATION_PENDING"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "NVIDIA_API_ENDPOINT"
     credential_env: "NVIDIA_API_KEY"
@@ -33,7 +33,8 @@ providers:
     display_name: "OpenAI API"
     status: "PRODUCTION_APPROVED"
     allowed_environments: ["dev", "staging", "production"]
-    endpoint_env: "OPENAI_BASE_URL"
+    endpoint_env: "OPENAI_API_ENDPOINT"
+    endpoint_fallback_env: "OPENAI_BASE_URL"
     credential_env: "OPENAI_API_KEY"
     data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
   gigachat:
@@ -46,11 +47,11 @@ providers:
     credential_env: "GIGACHAT_AUTH_KEY"
     restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_eval_header: "X-RyanAI-Eval-Mode: true"}
 brain_routing_matrix:
-  primary: {authoritative_provider: "nvidia", allowed_fallbacks: ["qwen", "openai"], fallback_mode: "CIRCUIT_BREAKER_ORDERED"}
-  secondary: {authoritative_provider: "qwen", allowed_fallbacks: ["nvidia", "ollama"], fallback_mode: "CIRCUIT_BREAKER_ORDERED"}
+  primary: {authoritative_provider: "nvidia", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
+  secondary: {authoritative_provider: "qwen", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
   logic:
-    authoritative_provider: "logic"
-    backing_provider: "ollama"
+    authoritative_provider: "LOGIC_REASONING_PROVIDER_CONFIG"
+    supported_explicit_selectors: ["openai", "grok", "xai", "ollama"]
     allowed_fallbacks: []
     fallback_mode: "NO_FALLBACK_STRICT"
     challenge_response_validation: {enabled: true, require_exact_deterministic_match: true, abort_on_provider_substitution: true}
@@ -62,3 +63,6 @@ production_activation_requirements:
   require_exact_sha_ci: true
   require_runtime_identity_verification: true
 # Owner approval does not itself prove endpoint, credential, model, ZDR or live inference readiness.
+
+# No provider is production-certified by this configuration file; certification requires
+# live endpoint evidence, exact-SHA CI, contract evidence and runtime identity verification.
