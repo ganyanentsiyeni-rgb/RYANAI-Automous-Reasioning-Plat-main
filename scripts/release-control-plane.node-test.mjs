@@ -12,7 +12,7 @@ const validManifest = () => ({
   release_id: "rel-test-001",
   created_at: "2026-12-02T12:00:00.000Z",
   source: { repository: "ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main", commit_sha: commit, branch: "main", target_environment: "staging" },
-  governance: { policy_engine: "Gen-X", approval_status: "APPROVED", approved_by: "gen-x-operator", approval_ref: "apr-test-001", provider_order: [...PROVIDER_ORDER] },
+  governance: { policy_engine: "RyanAI", approval_status: "APPROVED", approved_by: "gen-x-operator", approval_ref: "apr-test-001", provider_order: [...PROVIDER_ORDER] },
   gate_status: "PASSED",
   required_checks: [{ name: "CI", commit_sha: commit, conclusion: "success" }],
   artifacts: { images: { api: { ref: `ghcr.io/example/api@sha256:${digest}`, digest: `sha256:${digest}` } } },
@@ -94,13 +94,13 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   );
 });
 
-test("manifest rejects missing Gen-X approval, noncanonical provider order and invalid timestamp", () => {
+test("manifest rejects missing RyanAI owner authorization, noncanonical provider order and invalid timestamp", () => {
   const manifest = validManifest();
   manifest.governance.approval_status = "PENDING";
   manifest.governance.provider_order = ["railway", "render", "vercel"];
   manifest.created_at = "not-a-date";
   const errors = validateReleaseManifest(manifest);
-  assert.ok(errors.some((error) => error.includes("Gen-X approval")));
+  assert.ok(errors.some((error) => error.includes("RyanAI owner authorization")));
   assert.ok(errors.some((error) => error.includes("provider_order")));
   assert.ok(errors.some((error) => error.includes("created_at")));
 });

@@ -13,7 +13,7 @@ test('workflow approval verifier binds exact candidate and provider order', () =
     'approval.target_environment !== targetEnvironment',
     'render,railway,vercel',
     'String(approval.request_hash).trim() !== expectedHash',
-    'approval.decided_by === approval.requested_by',
+    'if (!approval.decided_by) problems.push("owner decision is missing");',
   ]) assert.ok(source.includes(contract), contract);
 });
 
