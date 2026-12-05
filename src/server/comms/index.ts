@@ -962,6 +962,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           reply.type('application/json');
           return reply.code(503).send({ error: 'The inbound SMS is still being prepared; the provider may retry this webhook.', retryable: true });
         }
+        reply.type('text/xml');
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       if (media.length) {
