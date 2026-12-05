@@ -7,6 +7,8 @@ export interface AgentPAHealthSnapshot {
   database: boolean;
   redis: boolean;
   agentCheckpointer?: boolean;
+  agentQueueContract?: boolean;
+  paRuntime?: boolean;
   agentWorker?: boolean;
   mcpServer?: boolean | null;
   neonAudiobookDatabase?: boolean | null;
@@ -139,7 +141,10 @@ export class AgentPAScript extends EventEmitter {
       this.observationsCompleted += 1;
       this.lastHeartbeatISO = new Date().toISOString();
       const healthy = this.health.api && this.health.database && this.health.redis
-        && this.health.agentCheckpointer !== false && this.health.agentWorker !== false
+        && this.health.agentCheckpointer !== false
+        && this.health.agentQueueContract !== false
+        && this.health.paRuntime !== false
+        && this.health.agentWorker !== false
         && this.health.mcpServer !== false
         && this.health.neonAudiobookDatabase !== false;
       const healthKey = JSON.stringify(this.health);
