@@ -21,6 +21,9 @@ const readyTables = {
   agent_runs_contract: true,
   agent_runs_pending_approval_default: true,
   pa_comms_run_contract: true,
+  approval_thread_binding_contract: true,
+  studio_artifact_idempotency_contract: true,
+  release_control_plane_contract: true,
 };
 
 describe('inspectDatabaseSchema', () => {
@@ -35,6 +38,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: true,
       agentQueueContract: true,
       paRuntime: true,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0][0]).toContain("'plan_snapshot'");
@@ -43,6 +49,9 @@ describe('inspectDatabaseSchema', () => {
     expect(query.mock.calls[0][0]).toContain("column_name = 'comms_run_id'");
     expect(query.mock.calls[0][0]).toContain("column_default IN ('''pending''::text', '''pending''')");
     expect(query.mock.calls[0][0]).toContain('pg_catalog.pg_index');
+    expect(query.mock.calls[0][0]).toContain("column_name = 'thread_id'");
+    expect(query.mock.calls[0][0]).toContain("column_name = 'idempotency_key'");
+    expect(query.mock.calls[0][0]).toContain("to_regclass('public.release_approvals')");
     expect(query.mock.calls[0][0]).toContain('i.indisunique');
     expect(query.mock.calls[0][0]).not.toMatch(/\b(?:CREATE|ALTER|DROP)\b/i);
   });
@@ -58,6 +67,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: false,
       agentQueueContract: false,
       paRuntime: true,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -88,6 +100,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: true,
       agentQueueContract: true,
       paRuntime: false,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -103,6 +118,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: true,
       agentQueueContract: true,
       paRuntime: false,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -164,5 +182,52 @@ describe('inspectDatabaseSchema', () => {
       paRuntime: true,
     });
     expect(query).toHaveBeenCalledOnce();
+  });
+});
+
+describe('feature-specific schema contracts', () => {
+  it('reports approval-thread drift without blocking the core queue or PA runtime', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ ...readyTables, approval_thread_binding_contract: false }] })
+      .mockResolvedValueOnce({ rows: [{ version: 5 }] });
+
+    await expect(inspectDatabaseSchema(query)).resolves.toMatchObject({
+      requiredTables: true,
+      agentQueueContract: true,
+      paRuntime: true,
+      approvalThreadBinding: false,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: true,
+    });
+  });
+
+  it('reports Studio idempotency drift independently', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ ...readyTables, studio_artifact_idempotency_contract: false }] })
+      .mockResolvedValueOnce({ rows: [{ version: 5 }] });
+
+    await expect(inspectDatabaseSchema(query)).resolves.toMatchObject({
+      requiredTables: true,
+      agentQueueContract: true,
+      paRuntime: true,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: false,
+      releaseControlPlane: true,
+    });
+  });
+
+  it('reports missing release-control tables without blocking AgentRun execution', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ ...readyTables, release_control_plane_contract: false }] })
+      .mockResolvedValueOnce({ rows: [{ version: 5 }] });
+
+    await expect(inspectDatabaseSchema(query)).resolves.toMatchObject({
+      requiredTables: true,
+      agentQueueContract: true,
+      paRuntime: true,
+      approvalThreadBinding: true,
+      studioArtifactIdempotency: true,
+      releaseControlPlane: false,
+    });
   });
 });
