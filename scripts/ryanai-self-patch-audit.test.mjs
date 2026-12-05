@@ -58,5 +58,5 @@ test('privileged governance workflow is isolated to the main-governance environm
   const workflow = readFileSync('.github/workflows/enforce-main-protection.yml', 'utf8');
   assert.match(workflow, /environment: main-governance/);
   assert.match(workflow, /required_approving_review_count": 0/);
-  assert.match(workflow, /assert pr\\.get\\("required_approving_review_count"\\) == 0/);
+  assert.ok(workflow.includes('assert pr.get("required_approving_review_count") == 0'));
 });
