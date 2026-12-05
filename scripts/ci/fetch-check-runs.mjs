@@ -68,7 +68,7 @@ export async function fetchCheckRunProvenance({
   fetchImpl = fetch,
   requestTimeoutMs = 15_000,
 }) {
-  if (!/^[^/]+\\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+  if (!/^[^/]+\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
   if (!token) throw new Error("GitHub token is required");
   const cache = new Map();
   const request = async (url) => {
@@ -86,7 +86,7 @@ export async function fetchCheckRunProvenance({
   return Promise.all(checks.map(async (check) => {
     let details;
     try { details = new URL(check.details_url ?? ""); } catch { return { ...check, provenance_error: "missing or invalid Actions job URL" }; }
-    const match = details.pathname.match(/^\\/repos\\/([^/]+)\\/([^/]+)\\/actions\\/runs\\/(\\d+)\\/job\\/(\\d+)$/);
+    const match = details.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)$/);
     if (details.origin !== "https://github.com" || !match || match[1] + "/" + match[2] !== repo) {
       return { ...check, provenance_error: "missing or invalid Actions job URL" };
     }
