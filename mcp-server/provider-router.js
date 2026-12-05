@@ -7,6 +7,7 @@ export const SUPPORTED_REASONING_PROVIDERS = Object.freeze([
   'qwen',
   'xai',
   'ollama',
+  'gigachat',
 ]);
 
 /**
@@ -57,6 +58,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       'content-type': 'application/json',
       authorization: 'Bearer ' + delegatedToken,
       'x-ryanai-service-token': serviceToken,
+      ...(providerId === 'gigachat' && options.evaluationMode === true ? { 'x-ryanai-eval-mode': 'true' } : {}),
     },
     body: JSON.stringify({
       providerId,

@@ -2,7 +2,7 @@ import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from 
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
-export const RYANAI_PROVIDER_PROBE_IDS = ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai'] as const satisfies readonly ProviderId[];
+export const RYANAI_PROVIDER_PROBE_IDS = ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const satisfies readonly ProviderId[];
 const PROVIDER_TIMEOUT_MS = 20_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
@@ -64,6 +64,18 @@ export async function probeConfiguredProviders(
         latencyMs: null,
         checkedAt,
         lastError: 'Provider credentials, local endpoint, or model allowlist are not configured.',
+      };
+    }
+
+    if (provider.providerId === 'gigachat' &&
+        (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
+      return {
+        providerId: provider.providerId,
+        status: 'DEGRADED',
+        model,
+        latencyMs: null,
+        checkedAt,
+        lastError: 'GigaChat evaluation-only policy blocks probes outside explicitly approved development/evaluation.',
       };
     }
 

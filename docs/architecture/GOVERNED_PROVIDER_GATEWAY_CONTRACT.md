@@ -14,16 +14,16 @@ The target hosting boundary remains Render for the API and MCP services, with Ra
 | Area | Observed implementation | Gap / disposition |
 | --- | --- | --- |
 | OpenAI | API has `src/server/routes/internalOpenAi.ts`; it invokes the API-owned model client. MCP `routeOpenAIGateway` calls it with a shared service token. The API route is disabled unless `RYANAI_OPENAI_GATEWAY_ENABLED=true`. | Transitional route is service-token-only and has no delegated user identity or Gen-X request context. Keep disabled; replace with delegated gateway contract before enabling. |
-| DeepSeek | `mcp-server/provider-router.js` contains a DeepSeek OpenAI-compatible adapter with a loopback default endpoint and optional remote key. Tests cover local/remote endpoint validation and response parsing. | Direct MCP-to-provider routing bypasses the API-owned provider authority. Move the adapter behind the API registry; MCP must never receive `DEEPSEEK_API_KEY`. |
-| Claude | `models/catalog.json` offers `~anthropic/claude-sonnet-latest`; `src/agent/modelSelection.ts` resolves it through the OpenRouter registry entry and the shared API-owned invocation adapter. | This remains an OpenRouter-routed model selection, not a native Anthropic adapter. Preserve it only as an explicitly labelled aggregator route. |
+| DeepSeek | `src/agent/providerRegistry.ts` and `src/agent/providerInvocation.ts` own DeepSeek endpoint, credential, model allowlist and OpenAI-compatible invocation. MCP forwards provider identity and model to `/api/internal/mcp/reasoning`; it has no DeepSeek adapter or credential. | Keep API as the only provider authority. Retire stale direct-adapter documentation and retain regression tests that prove MCP forwards all nine provider IDs unchanged. |
+| Anthropic / Claude | Native Anthropic Messages API is available through the API-owned `anthropic-messages` adapter. OpenRouter may separately expose Anthropic models through its own allowlist. | Keep native Anthropic and OpenRouter as distinct provider identities, credentials, endpoints and health results; never report an OpenRouter model as a direct Anthropic call. |
 | ChatGPT / GPT | `models/catalog.json` offers `~openai/gpt-latest` through OpenRouter. Existing `gpt-4o` and `gpt-4o-mini` remain on the configured Logic provider. The Logic override resolves through the canonical registry and shared API-owned adapter. | Separate direct OpenAI API integration from OpenRouter. Do not imply that a ChatGPT subscription is an OpenAI API credential or that RyanAI can invoke a user's ChatGPT app session. |
-| Vercel AI Gateway | References remain in `src/agent/providerConfig.ts`, its tests, `mcp-server/provider-router.js`, its tests, `.env.example`, and `docker-compose.yml`. | Remove from supported provider selectors, defaults, tests, sample configuration, and deployment manifests in a dedicated code PR. No live configuration or secrets are changed here. |
+| GigaChat | API-owned OAuth adapter is registered and MCP now forwards `gigachat` through the same delegated API gateway. | Remains `EVALUATION_ONLY`; production and staging stay blocked until explicit evaluation approval, provider contract review and live certification. |
 
 ## Canonical provider registry contract
 
 The registry is API-owned and server-side. Each entry must be explicit and versioned:
 
-- `providerId`: stable canonical ID (for example `openai`, `deepseek`, `anthropic`, `openrouter`, `nvidia`, `qwen`, `xai`, `ollama`).
+- `providerId`: one of the nine stable canonical IDs: `openai`, `deepseek`, `anthropic`, `openrouter`, `nvidia`, `qwen`, `xai`, `ollama`, or `gigachat`.
 - `adapter`: a known adapter kind (`openai-compatible`, `anthropic-messages`, or `ollama`); never accept an arbitrary adapter name from a client.
 - `endpoint`: server configuration only; HTTPS required for remote endpoints, loopback HTTP allowed only for explicitly local adapters. Reject URL credentials, query strings, and fragments.
 - `credentialRef`: server-side secret reference name only; never return a secret or accept a credential value from a request.

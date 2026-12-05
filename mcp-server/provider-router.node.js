@@ -14,7 +14,7 @@ const fetchOk = async () => new Response(JSON.stringify({
 
 test('MCP exposes provider identities, not provider endpoints or credentials', () => {
   assert.deepEqual(SUPPORTED_REASONING_PROVIDERS, [
-    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama',
+    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
   ]);
 });
 
@@ -85,4 +85,51 @@ test('rejects a response whose provider/model does not match the request', async
       success: true, providerId: 'deepseek', model: 'other', response: 'unexpected',
     }), { status: 200 }),
   }), /invalid response/);
+
+test('each of the nine provider selections is forwarded unchanged to the API gateway', async () => {
+  for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
+    let request;
+    const result = await routeReasoning('provider parity challenge', providerId, 'allowlisted-test-model', {
+      env,
+      delegatedToken,
+      fetch: async (url, init) => {
+        request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({
+          success: true, providerId, model: 'allowlisted-test-model',
+          response: 'verified response',
+        }), { status: 200 });
+      },
+    });
+    assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
+    assert.equal(request.body.providerId, providerId);
+    assert.equal(request.headers.authorization, 'Bearer ' + delegatedToken);
+    assert.equal(result.provider, providerId);
+    assert.equal(result.response, 'verified response');
+  }
+});
+
+
+test('GigaChat evaluation intent is explicit and never inferred by MCP', async () => {
+  let headers;
+  await routeReasoning('evaluation challenge', 'gigachat', 'GigaChat', {
+    env, delegatedToken, evaluationMode: true,
+    fetch: async (_url, init) => {
+      headers = init.headers;
+      return new Response(JSON.stringify({
+        success: true, providerId: 'gigachat', model: 'GigaChat', response: 'evaluation response',
+      }), { status: 200 });
+    },
+  });
+  assert.equal(headers['x-ryanai-eval-mode'], 'true');
+  await routeReasoning('ordinary challenge', 'gigachat', 'GigaChat', {
+    env, delegatedToken,
+    fetch: async (_url, init) => {
+      assert.equal(init.headers['x-ryanai-eval-mode'], undefined);
+      return new Response(JSON.stringify({
+        success: true, providerId: 'gigachat', model: 'GigaChat', response: 'ordinary response',
+      }), { status: 200 });
+    },
+  });
+});
+
 });

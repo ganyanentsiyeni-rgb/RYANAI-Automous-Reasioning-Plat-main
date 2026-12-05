@@ -37,6 +37,42 @@ providers:
     endpoint_fallback_env: "OPENAI_BASE_URL"
     credential_env: "OPENAI_API_KEY"
     data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+  deepseek:
+    display_name: "DeepSeek"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "DEEPSEEK_API_ENDPOINT"
+    credential_env: "DEEPSEEK_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    certification_checks: ["authenticated live inference", "model allowlist", "provider identity match", "sanitized usage evidence"]
+  anthropic:
+    display_name: "Anthropic"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "ANTHROPIC_API_ENDPOINT"
+    endpoint_fallback_env: "ANTHROPIC_BASE_URL"
+    credential_env: "ANTHROPIC_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    certification_checks: ["native Messages API inference", "model allowlist", "provider identity match", "sanitized usage evidence"]
+  openrouter:
+    display_name: "OpenRouter"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "OPENROUTER_API_ENDPOINT"
+    endpoint_fallback_env: "OPENROUTER_BASE_URL"
+    credential_env: "OPENROUTER_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    certification_checks: ["authenticated live inference", "model allowlist", "upstream model identity", "routing metadata"]
+  xai:
+    display_name: "xAI Grok"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "GROK_API_ENDPOINT"
+    endpoint_fallback_env: "XAI_BASE_URL"
+    credential_env: "GROK_API_KEY"
+    credential_fallback_env: "XAI_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    certification_checks: ["authenticated live inference", "model allowlist", "provider identity match", "sanitized usage evidence"]
   gigachat:
     display_name: "GigaChat"
     status: "EVALUATION_ONLY"

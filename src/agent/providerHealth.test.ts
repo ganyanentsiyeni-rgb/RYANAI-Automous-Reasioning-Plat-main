@@ -15,6 +15,7 @@ describe('registered provider health probes', () => {
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -35,7 +36,7 @@ describe('registered provider health probes', () => {
     }), expect.any(AbortSignal));
   });
 
-  it('can restrict direct probes to the five runtime providers in the provider agreement', async () => {
+  it('can restrict direct probes to an explicit provider subset', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'ollama-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders({
@@ -185,6 +186,50 @@ describe('registered provider health probes', () => {
       latencyMs: 20_000,
     });
     expect(invoke.mock.calls[0]?.[1].aborted).toBe(true);
+  });
+
+
+  it('probes all nine registered providers independently when configured', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'ollama-test-model' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const env = {
+      OPENAI_API_KEY: 'test-openai', OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      DEEPSEEK_API_KEY: 'test-deepseek', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test',
+      ANTHROPIC_API_KEY: 'test-anthropic', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test',
+      OPENROUTER_API_KEY: 'test-openrouter', OPENROUTER_MODEL_ALLOWLIST: 'openai/gpt-test',
+      NVIDIA_API_KEY: 'test-nvidia', NVIDIA_MODEL_ALLOWLIST: 'nvidia-test',
+      QWEN_API_KEY: 'test-qwen', QWEN_MODEL_ALLOWLIST: 'qwen-test',
+      GROK_API_KEY: 'test-xai', GROK_MODEL_ALLOWLIST: 'grok-test',
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
+      GIGACHAT_AUTH_KEY: 'test-gigachat', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      GIGACHAT_EVAL_APPROVED: 'true',
+    };
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders(env, invoke);
+
+    expect(results.map((item) => item.providerId)).toEqual([
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+    ]);
+    expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
+    expect(invoke).toHaveBeenCalledTimes(9);
+  });
+
+
+  it('never probes GigaChat in staging or production even when evaluation approval is set', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      NODE_ENV: 'production',
+      GIGACHAT_AUTH_KEY: 'gigachat-test',
+      GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      GIGACHAT_EVAL_APPROVED: 'true',
+    }, invoke, ['gigachat']);
+    expect(results[0]).toMatchObject({
+      providerId: 'gigachat',
+      status: 'DEGRADED',
+      lastError: expect.stringContaining('evaluation-only policy'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
   });
 
 });
