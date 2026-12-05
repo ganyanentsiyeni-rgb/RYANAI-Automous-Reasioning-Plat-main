@@ -6,7 +6,6 @@ secret_policy: "NAMES_ONLY_SECRET_MANAGER_REFERENCES"
 providers:
   nvidia:
     display_name: "NVIDIA NIM"
-    status: "CERTIFICATION_PENDING"
     status: "PENDING_CERTIFICATION"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "NVIDIA_API_ENDPOINT"
