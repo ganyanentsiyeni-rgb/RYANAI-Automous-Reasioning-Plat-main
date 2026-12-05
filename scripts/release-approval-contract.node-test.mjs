@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 const schema = await readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
 const migration = await readFile(new URL("../prisma/migrations/20261202170000_release_approvals/migration.sql", import.meta.url), "utf8");
 const securityMigration = await readFile(new URL("../prisma/migrations/20261106000000_security_centre_core/migration.sql", import.meta.url), "utf8");
+const ownerMigration = await readFile(new URL("../prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql", import.meta.url), "utf8");
 test("provider release approvals are distinct from phase-1 security approvals", () => {
   assert.match(schema, /model ReleaseApproval \{/);
   assert.match(schema, /approval\s+ReleaseApproval\s+@relation\(fields: \[approvalRef\]/);
@@ -13,8 +14,9 @@ test("provider release approvals are distinct from phase-1 security approvals", 
   assert.match(securityMigration, /environment IN \('isolated_kali_lab', 'staging'\)/);
   assert.doesNotMatch(securityMigration, /'production'/);
 });
-test("release approval decisions are independent, time-limited, and single-use", () => {
+test("release approval decisions are owner-authorized, time-limited, and single-use", () => {
   assert.match(migration, /decided_by <> requested_by/);
+  assert.match(ownerMigration, /DROP CONSTRAINT IF EXISTS release_approval_separation_of_duties/);
   assert.match(migration, /expires_at > requested_at/);
   assert.match(migration, /OLD\.status = 'pending' AND NEW\.status IN \('approved','rejected'\)/);
   assert.match(migration, /OLD\.consumed_at IS NULL AND NEW\.consumed_at IS NOT NULL/);
