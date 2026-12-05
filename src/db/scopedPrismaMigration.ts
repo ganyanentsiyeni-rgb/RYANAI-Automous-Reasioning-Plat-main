@@ -1,6 +1,13 @@
 import { cp, mkdir, readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
+type MigrationRecord = {
+  migration_name: string;
+  checksum: string;
+  finished_at?: Date | string | null;
+  rolled_back_at?: Date | string | null;
+};
+
 // Production migration approval is explicit and narrow. A later migration
 // requires its own reviewed change and approval before being added here.
 export const PRODUCTION_MIGRATION_ALLOWLIST = Object.freeze([
@@ -16,8 +23,11 @@ export const PRODUCTION_MIGRATION_EXCLUSIONS = Object.freeze([
 export function assertAppliedMigrationChecksumsMatch({
   localMigrationChecksums,
   appliedMigrationRecords,
-}) {
-  const localChecksums = new Map(Object.entries(localMigrationChecksums));
+}: {
+  localMigrationChecksums: Record<string, string>;
+  appliedMigrationRecords: readonly MigrationRecord[];
+}): void {
+  const localChecksums = new Map<string, string>(Object.entries(localMigrationChecksums));
   for (const record of appliedMigrationRecords) {
     const expected = localChecksums.get(record.migration_name);
     if (!expected) {
@@ -36,7 +46,16 @@ export function assertOnlyApprovedMigrationPending({
   appliedMigrationNames,
   unresolvedMigrationNames = [],
   migrationName,
-}) {
+}: {
+  localMigrationNames: readonly string[];
+  appliedMigrationNames: readonly string[];
+  unresolvedMigrationNames?: readonly string[];
+  migrationName: string;
+}): {
+  migrationName: string;
+  pendingMigrations: string[];
+  excludedPendingMigrations: string[];
+} {
   if (!PRODUCTION_MIGRATION_ALLOWLIST.includes(migrationName)) {
     throw new Error('Requested production migration is not in the reviewed allowlist.');
   }
@@ -81,7 +100,11 @@ export async function stageApprovedPrismaMigration({
   prismaDirectory,
   migrationName,
   destinationDirectory,
-}) {
+}: {
+  prismaDirectory: string;
+  migrationName: string;
+  destinationDirectory: string;
+}): Promise<string> {
   if (!PRODUCTION_MIGRATION_ALLOWLIST.includes(migrationName)) {
     throw new Error('Requested production migration is not in the reviewed allowlist.');
   }

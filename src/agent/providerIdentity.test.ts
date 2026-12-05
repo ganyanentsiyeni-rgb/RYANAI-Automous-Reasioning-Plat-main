@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { providerIdentityForAttempt } from './providerIdentity.js';
 
 describe('providerIdentityForAttempt', () => {
+  it('preserves a normalized explicit provider override', () => {
   it('normalizes and preserves an explicit provider override', () => {
     expect(providerIdentityForAttempt('primary', 'https://api.openai.com/v1', 'openai', ' Custom-Provider ')).toBe('custom-provider');
   });
@@ -19,11 +20,15 @@ describe('providerIdentityForAttempt', () => {
     expect(providerIdentityForAttempt('logic', 'https://api.giga.chat/v1', 'gigachat-oauth')).toBe('gigachat');
   });
 
-  it('matches provider domains and true subdomains without accepting lookalike hostnames', () => {
+  it('matches provider domains and true subdomains without accepting lookalike hosts', () => {
     expect(providerIdentityForAttempt('primary', 'https://gateway.integrate.api.nvidia.com/v1', 'openai-compatible')).toBe('nvidia');
     expect(providerIdentityForAttempt('primary', 'https://integrate.api.nvidia.com.attacker.example/v1', 'openai-compatible')).toBe('custom');
     expect(providerIdentityForAttempt('logic', 'https://not-openai.com/v1', 'openai-compatible')).toBe('custom');
     expect(providerIdentityForAttempt('secondary', 'https://dashscope.aliyuncs.com.attacker.example/v1', 'openai-compatible')).toBe('custom');
+  });
+
+  it('distinguishes Together from Qwen only on the configured secondary route', () => {
+    expect(providerIdentityForAttempt('secondary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('qwen');
     expect(providerIdentityForAttempt('logic', 'https://gateway.openrouter.ai/v1', 'openai-compatible')).toBe('openrouter');
   });
 
