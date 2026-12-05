@@ -161,7 +161,7 @@ jobs:
             assert.equal(paCommsColumn.rows[0]?.is_nullable, 'YES', 'pa_delegations.comms_run_id must remain nullable');
 
             const paCommsIndex = await client.query(`
-              SELECT i.indisunique AS unique, i.indisvalid AS valid,
+              SELECT i.indisunique AS is_unique, i.indisvalid AS is_valid,
                      i.indnkeyatts AS key_columns,
                      ARRAY(
                        SELECT a.attname::text
@@ -179,8 +179,8 @@ jobs:
                 AND t.relname = 'pa_delegations'
                 AND idx.relname = 'pa_delegations_comms_run_id_key'
             `);
-            assert.equal(paCommsIndex.rows[0]?.unique, true, 'PA comms_run_id index must be unique');
-            assert.equal(paCommsIndex.rows[0]?.valid, true, 'PA comms_run_id index must be valid');
+            assert.equal(paCommsIndex.rows[0]?.is_unique, true, 'PA comms_run_id index must be unique');
+            assert.equal(paCommsIndex.rows[0]?.is_valid, true, 'PA comms_run_id index must be valid');
             assert.equal(paCommsIndex.rows[0]?.key_columns, 1, 'PA comms_run_id index must have one key column');
             assert.deepEqual(paCommsIndex.rows[0]?.columns, ['comms_run_id'], 'PA comms_run_id index must cover only comms_run_id');
 
