@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import { useRealtimeEvents } from '@/hooks/useRealtimeEvents';
+import { refreshAndAcknowledgeResync } from '@/hooks/realtimeResyncRecovery';
 import { usePlatformHealth } from '@/hooks/usePlatformHealth';
 import { API_BASE_URL } from '@/lib/apiBaseUrl';
 import { API_ROUTES } from '@/config/core';
@@ -432,9 +433,10 @@ export default function RyanAICockpit({
         }
 
         setOperationSnapshotError(null);
+        return true;
       } catch (cause) {
-        if (signal?.aborted) return;
-        setOperationSnapshotError(errorMessage(cause));
+        if (!signal?.aborted) setOperationSnapshotError(errorMessage(cause));
+        return false;
       }
     },
     [request, sending, runId],
@@ -447,7 +449,18 @@ export default function RyanAICockpit({
 
   useEffect(() => {
     if (!realtime.resyncRequired) return;
-    void refreshOperation().finally(realtime.acknowledgeResync);
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const recover = async () => {
+      const recovered = await refreshAndAcknowledgeResync(refreshOperation, realtime.acknowledgeResync);
+      if (!active || recovered) return;
+      retryTimer = setTimeout(() => { void recover(); }, 5_000);
+    };
+    void recover();
+    return () => {
+      active = false;
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [realtime.resyncRequired, realtime.acknowledgeResync, refreshOperation]);
 
   useEffect(() => {
