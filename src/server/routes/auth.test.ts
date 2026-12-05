@@ -66,7 +66,12 @@ async function createApp(standaloneApprovals = false) {
       nested.get('/api/metrics', async () => ({ allowed: true }));
       nested.post('/api/comms/send', async () => ({ allowed: true }));
       nested.post('/api/webhooks/httpsms', async () => ({ accepted: true }));
-      nested.get('/ws', async () => ({ allowed: true }));
+      nested.get('/ws', {
+        preHandler: async (request, reply) => {
+          const ticket = (request.query as { ticket?: string }).ticket;
+          if (!ticket) return reply.code(401).send({ error: 'A valid live event ticket is required.' });
+        },
+      }, async () => ({ allowed: true }));
       nested.get('/api/phonelink/mobile/events', async () => ({ events: [] }));
       nested.get('/api/new-admin-feature', async () => ({ allowed: true }));
       nested.get('/api/agent/ops/brains', async (request) => ({ user: request.authUser }));
@@ -401,10 +406,16 @@ describe('Supabase API authentication', () => {
     expect(getUser).toHaveBeenCalledExactlyOnceWith('synthetic-access-token');
   });
 
+  it('requires a one-time ticket for WebSocket upgrades rather than accepting a bearer token directly', async () => {
+    const app = await createApp();
+    const response = await app.inject({ method: 'GET', url: '/ws', headers: bearer });
+    expect(response.statusCode).toBe(401);
+    expect(response.json()).toMatchObject({ error: 'A valid live event ticket is required.' });
+  });
+
   it.each([
     ['GET', '/api/metrics'],
     ['POST', '/api/comms/send'],
-    ['GET', '/ws'],
     ['POST', '/api/reason/approve'],
     ['GET', '/api/new-admin-feature'],
   ] as const)('denies ordinary members %s %s', async (method, url) => {
