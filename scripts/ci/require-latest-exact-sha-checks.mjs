@@ -39,6 +39,7 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
       if (!producer) failures.push(name + ": no canonical workflow producer mapping");
       else if (check.provenance_error) failures.push(name + ": " + check.provenance_error);
       else if (check.workflow_path !== producer.workflow) failures.push(name + ": workflow path mismatch (observed=" + (check.workflow_path ?? "missing") + ", expected=" + producer.workflow + ")");
+      else if (check.job_name !== producer.job_name) failures.push(name + ": trusted job-name mismatch (observed=" + (check.job_name ?? "missing") + ", expected=" + producer.job_name + ")");
       else if (check.workflow_run_sha !== expectedSha || check.job_head_sha !== expectedSha) failures.push(name + ": workflow run or job SHA mismatch");
       else if (String(check.workflow_run_id) !== String(check.job_run_id)) failures.push(name + ": job belongs to a different workflow run");
       else {

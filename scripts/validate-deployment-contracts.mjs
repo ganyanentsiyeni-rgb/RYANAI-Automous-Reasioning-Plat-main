@@ -224,7 +224,9 @@ const hasThreePlatformPushDeployContract =
 const providerJobsConsumeGatedManifest = ['render', 'railway', 'vercel'].every((jobName) => {
   const start = platformDeployWorkflow.indexOf(`  ${jobName}:\n`);
   if (start < 0) return false;
-  const nextJob = platformDeployWorkflow.indexOf('\n  ', start + 1);
+  const nextJobMatch = /\n  [a-zA-Z0-9_-]+:\n/g;
+  nextJobMatch.lastIndex = start + 1;
+  const nextJob = nextJobMatch.exec(platformDeployWorkflow)?.index ?? -1;
   const job = platformDeployWorkflow.slice(start, nextJob < 0 ? undefined : nextJob);
   return job.includes('needs: manifest')
     && job.includes("if: ${{ needs.manifest.result == 'success' }}")
