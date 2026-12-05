@@ -793,6 +793,7 @@ jobs:
           }
           // supabase/config.toml enables the experimental stack manager, which
           // deliberately allocates a different loopback port for each run.
+          console.log(`Comms integration database target verified: loopback:${port}/postgres (ephemeral Supabase stack)`);
           console.log('Disposable Supabase database target verified without printing credentials.');
           NODE
           export SUPABASE_URL="$API_URL"
