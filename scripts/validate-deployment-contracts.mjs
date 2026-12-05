@@ -221,13 +221,26 @@ const hasThreePlatformPushDeployContract =
   && ['railway:', 'render:', 'vercel:'].every((job) =>
     platformDeployWorkflow.includes(job)
   );
+const providerJobsConsumeGatedManifest = ['render', 'railway', 'vercel'].every((jobName) => {
+  const start = platformDeployWorkflow.indexOf(`  ${jobName}:\n`);
+  if (start < 0) return false;
+  const nextJob = platformDeployWorkflow.indexOf('\n  ', start + 1);
+  const job = platformDeployWorkflow.slice(start, nextJob < 0 ? undefined : nextJob);
+  return job.includes('needs: manifest')
+    && job.includes("if: ${{ needs.manifest.result == 'success' }}")
+    && job.includes('needs.manifest.outputs.sha');
+});
 const hasReusableExactShaCiCd =
   ciCdWorkflow.includes('workflow_call:')
   && ciCdWorkflow.includes('inputs.commit_sha')
   && ciCdWorkflow.includes('ref: ${{ inputs.commit_sha || github.sha }}')
   && ciCdWorkflow.includes('inputs.commit_sha || github.sha')
   && ciCdWorkflow.includes("github.event_name == 'workflow_dispatch' && inputs.publish_images == true")
+  && platformDeployWorkflow.includes('  manifest:\n    name: Immutable release manifest and artifact gate\n    needs: gate')
   && platformDeployWorkflow.includes('needs.gate.outputs.sha')
+  // Provider jobs intentionally consume the immutable manifest produced after the
+  // exact-SHA gate; requiring a direct gate dependency would reject this safe DAG.
+  && providerJobsConsumeGatedManifest;
   && platformDeployWorkflow.includes('needs.manifest.outputs.sha')
   // The immutable manifest is created only after the exact-SHA gate succeeds.
   // All three providers must consume that manifest rather than bypassing it.

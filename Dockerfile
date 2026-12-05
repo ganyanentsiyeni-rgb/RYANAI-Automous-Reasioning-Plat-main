@@ -44,6 +44,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache \
     && rm -rf /tmp/npm-cache /root/.npm
 COPY prisma ./prisma
+RUN npm install --prefix /opt/prisma-cli --no-save --package-lock=false --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache prisma@6.19.3 \
+    && rm -rf /tmp/npm-cache /root/.npm \
 # Install the pinned Prisma CLI in a clean temporary npm prefix. The root package marks
 # Prisma as a devDependency, so adding it to the production install in /app would omit it.
 # Copy only that isolated CLI dependency tree into the runtime image, then remove npm.
@@ -64,9 +66,9 @@ COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
 RUN set -eux; \
     find dist/migrate -maxdepth 5 -type f -print; \
     test -s dist/migrate/db/migrate.js || { echo "Missing compiled migration runner: dist/migrate/db/migrate.js" >&2; exit 1; }; \
-    test -s node_modules/prisma/build/index.js || { echo "Missing pinned Prisma CLI entrypoint: node_modules/prisma/build/index.js" >&2; find node_modules/prisma -maxdepth 3 -type f -name 'index.js' -print 2>/dev/null || true; exit 1; }; \
+    test -s /opt/prisma-cli/node_modules/prisma/build/index.js || { echo "Missing isolated pinned Prisma CLI entrypoint: /opt/prisma-cli/node_modules/prisma/build/index.js" >&2; find /opt/prisma-cli/node_modules/prisma -maxdepth 3 -type f -name 'index.js' -print 2>/dev/null || true; exit 1; }; \
     node --check dist/migrate/db/migrate.js; \
-    node node_modules/prisma/build/index.js --version; \
+    node /opt/prisma-cli/node_modules/prisma/build/index.js --version; \
     sh -n scripts/verify-node-ca.sh
 USER node
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate.js"]
