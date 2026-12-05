@@ -13,6 +13,14 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 | Identity | ART-302 | Workload identity, credential lifecycle and revocation registry | docs/security/WORKLOAD_IDENTITY_REGISTRY.md | PR #1507 open; all environment identities remain UNVERIFIED pending principal, binding, permission and revocation evidence |
 | Privacy | ART-401 | Data classification, retention and disaster recovery targets | docs/governance/DATA_PROTECTION_AND_DR_POLICY.md | Expanded in ART-401 PR; data-domain lifecycle, deletion/legal-hold, processor, backup and restore evidence requirements defined; enforcement and measured recovery remain UNVERIFIED |
 | Privacy | ART-402 | Pre-inference and incident runbook | docs/governance/INCIDENT_RESPONSE_RUNBOOK.md | Existing runbook; implementation-level redaction proof and incident exercise evidence pending |
+| Supply chain | ART-201 | SBOM, vulnerability and provenance workflow | .github/workflows/supply-chain-provenance.yml; CycloneDX SBOM; npm audit JSON; exact-SHA evidence manifest; GitHub artifact attestation | Added; PR CI pending; SBOM attestation is for the generated SBOM, not a container image; high/critical dependency findings block the job |
+| Supply chain | ART-202 | Signed manifest and immutable API digest | Exact-SHA build/attestation output | INCOMPLETE |
+| Supply chain | ART-201 | SBOM, vulnerability and provenance workflow | .github/workflows/supply-chain-provenance.yml | NOT ADDED; workflow must match npm ecosystem and attest actual build subject |
+| Supply chain | ART-202 | Signed manifest and immutable API digest | .github/workflows/docker-publish.yml; ryanai.api-image-evidence/v1; GHCR digest attestation | Workflow added; publish run and attestation verification pending; deployment digest verification remains ART-601 |
+| Identity | ART-301 | Zero-trust and HITL policy | policies/rego/ryanai_zero_trust.rego | Added in PR branch; OPA validation pending |
+| Identity | ART-302 | Workload identity registry | docs/security/WORKLOAD_IDENTITY_REGISTRY.md | INCOMPLETE |
+| Privacy | ART-401 | Data classification, retention and DR targets | docs/governance/DATA_PROTECTION_AND_DR_POLICY.md | INCOMPLETE |
+| Privacy | ART-402 | Pre-inference and incident runbook | src/server/logger.ts; src/server/logger.test.ts; docs/governance/INCIDENT_RESPONSE_RUNBOOK.md | Request-log privacy hardening and regression tests added in PR branch; provider-dispatch redaction, non-Fastify sink coverage and incident tabletop evidence remain INCOMPLETE |
 | Database | ART-501 | Read-only schema reconciliation | Prisma-first schema and migration audit | INCOMPLETE; no Alembic implementation assumed |
 | Database | ART-502 | Staging PITR restore rehearsal | Isolated staging restore evidence | INCOMPLETE; no restore rehearsal claimed; manifest metadata is not a restore test |
 | Deployment | ART-601 | Render/Railway/Vercel digest map | Exact environment deployment evidence | INCOMPLETE |
