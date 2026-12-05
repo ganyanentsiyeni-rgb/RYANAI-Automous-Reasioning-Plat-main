@@ -37,9 +37,20 @@ ENV NODE_ENV=production \
     SUPABASE_SSL_ROOT_CERT_PATH=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
     PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --legacy-peer-deps
+# Keep npm's content-addressed cache outside the final image and install
+# only the pinned Prisma CLI, not the application's development dependency tree.
+# The latter pulled node-gyp/tar into the migration image and left large cache
+# archives for secret scanning to inspect.
+RUN npm ci --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache \
+    && rm -rf /tmp/npm-cache /root/.npm
 COPY prisma ./prisma
-RUN npm install --no-save --package-lock=false --include=dev --legacy-peer-deps prisma@6.19.3 \
+# Install the pinned Prisma CLI in a clean temporary npm prefix. The root package marks
+# Prisma as a devDependency, so adding it to the production install in /app would omit it.
+# Copy only that isolated CLI dependency tree into the runtime image, then remove npm.
+RUN npm install --prefix /tmp/prisma-cli --no-save --package-lock=false --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache prisma@6.19.3 \
+    && mkdir -p /app/node_modules \
+    && cp -a /tmp/prisma-cli/node_modules/. /app/node_modules/ \
+    && rm -rf /tmp/prisma-cli /tmp/npm-cache /root/.npm \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx
 COPY certs/supabase/prod-ca-2021.crt /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt

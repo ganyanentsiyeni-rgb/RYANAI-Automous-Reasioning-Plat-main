@@ -63,6 +63,48 @@ describe('API-owned provider invocation adapter', () => {
       providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'hello',
     }, AbortSignal.timeout(5_000))).rejects.toThrow(/provider tool calls are not executed/);
   });
+  it('refreshes an expired GigaChat token once and reuses the refreshed token until expiry', async () => {
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-refresh-test-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat-2-Max');
+    let oauthCalls = 0;
+    let chatCalls = 0;
+    const usedBearerTokens: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url);
+      if (target === 'https://ngw.devices.sberbank.ru:9443/api/v2/oauth') {
+        oauthCalls += 1;
+        return new Response(JSON.stringify({
+          access_token: 'refresh-token-' + oauthCalls,
+          expires_at: Date.now() + 1_800_000,
+        }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      chatCalls += 1;
+      usedBearerTokens.push((init?.headers as Record<string, string>).authorization);
+      if (chatCalls === 1) return new Response('unauthorized', { status: 401 });
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'refreshed response' } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+
+    const request = {
+      providerId: 'gigachat' as const,
+      model: 'GigaChat-2-Max',
+      prompt: 'safe refresh test',
+    };
+    const first = await invokeConfiguredProvider(request, AbortSignal.timeout(5_000));
+    const second = await invokeConfiguredProvider(request, AbortSignal.timeout(5_000));
+
+    expect(first.response).toBe('refreshed response');
+    expect(second.response).toBe('refreshed response');
+    expect(oauthCalls).toBe(2);
+    expect(chatCalls).toBe(3);
+    expect(usedBearerTokens).toEqual([
+      'Bearer refresh-token-1',
+      'Bearer refresh-token-2',
+      'Bearer refresh-token-2',
+    ]);
+  });
+
   it('exchanges the GigaChat authorization key for a scoped OAuth token before inference', async () => {
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'server-only-gigachat-auth-key');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat-2-Max');

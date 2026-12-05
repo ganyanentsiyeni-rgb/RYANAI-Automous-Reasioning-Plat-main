@@ -1787,3 +1787,10 @@ The live schema independently confirms the attachment lease columns/RPCs and imm
 - Kept every function `SECURITY INVOKER`; no function body, trigger attachment, trigger timing, or cascade behavior is changed by the migration.
 - Added a static security-schema contract test for all seven functions.
 - Status: committed to a draft PR for exact-SHA CI. Disposable PostgreSQL trigger/cascade regression tests remain outstanding. No hosted SQL or migration was executed.
+
+
+## 2026-12-05 governance credential boundary correction
+
+- The routine `ryanai-self-patch-audit` no longer receives `GH_ADMIN_TOKEN`; its governance field explicitly reports `not_inspected` rather than attempting privileged API reads.
+- The manual ruleset updater is scoped to the `main-governance` GitHub Environment and sets the required approving-review count to zero. The `Single-owner release gate` remains the automated owner-controlled release gate.
+- Before the updater is used, configure the `main-governance` environment to allow deployments from `main` only, move `GH_ADMIN_TOKEN` into that environment, and remove the repository-level copy. No environment settings or live ruleset were changed by this code patch.
