@@ -53,7 +53,7 @@ function normalizeCursor(cursor: bigint | number): bigint {
  * Callers may broadcast the returned event only after this function resolves.
  * The audience must be derived from authenticated server-side context.
  */
-export async function appendRealtimeEvent(
+export async function appendRealtimeEventWithStatus(
   prisma: PrismaClient,
   input: AppendRealtimeEventInput,
 ) {
@@ -71,30 +71,31 @@ export async function appendRealtimeEvent(
   }
 
   try {
-    return await prisma.$transaction(async (tx) => {
-    const scope = {
-      audienceType: input.audience.type,
-      audienceId: input.audience.id,
-      channel: input.channel,
-    };
-    const counter = await tx.realtimeChannelSequence.upsert({
-      where: { audienceType_audienceId_channel: scope },
-      create: { ...scope, nextSequence: 1n },
-      update: { nextSequence: { increment: 1n } },
-      select: { nextSequence: true },
-    });
+    const event = await prisma.$transaction(async (tx) => {
+      const scope = {
+        audienceType: input.audience.type,
+        audienceId: input.audience.id,
+        channel: input.channel,
+      };
+      const counter = await tx.realtimeChannelSequence.upsert({
+        where: { audienceType_audienceId_channel: scope },
+        create: { ...scope, nextSequence: 1n },
+        update: { nextSequence: { increment: 1n } },
+        select: { nextSequence: true },
+      });
 
-    return tx.realtimeEvent.create({
-      data: {
-        ...scope,
-        sequence: counter.nextSequence,
-        eventType: input.eventType,
-        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
-        payload: input.payload as Prisma.InputJsonValue,
-        expiresAt: new Date(Date.now() + retentionMs),
-      },
+      return tx.realtimeEvent.create({
+        data: {
+          ...scope,
+          sequence: counter.nextSequence,
+          eventType: input.eventType,
+          ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+          payload: input.payload as Prisma.InputJsonValue,
+          expiresAt: new Date(Date.now() + retentionMs),
+        },
+      });
     });
-    });
+    return { event, created: true as const };
   } catch (error) {
     // The partial unique index arbitrates concurrent retries. A losing
     // transaction rolls back its sequence allocation before returning the winner.
@@ -107,10 +108,22 @@ export async function appendRealtimeEvent(
           idempotencyKey: input.idempotencyKey,
         },
       });
-      if (existing) return existing;
+      if (existing) return { event: existing, created: false as const };
     }
     throw error;
   }
+}
+
+/**
+ * Backward-compatible event-only append API. Publishers that deliver live
+ * notifications should use appendRealtimeEventWithStatus to suppress retries.
+ */
+export async function appendRealtimeEvent(
+  prisma: PrismaClient,
+  input: AppendRealtimeEventInput,
+) {
+  const result = await appendRealtimeEventWithStatus(prisma, input);
+  return result.event;
 }
 
 /**

@@ -8,7 +8,7 @@ import { createLogger } from '../shared/logger.js';
 import { requireUser } from '../server/routes/auth.js';
 import { parseCorsOrigins } from '../server/corsOrigins.js';
 import { prisma } from '../lib/prisma.js';
-import { appendRealtimeEvent, replayRealtimeEvents } from '../server/realtime/eventStore.js';
+import { appendRealtimeEventWithStatus, replayRealtimeEvents } from '../server/realtime/eventStore.js';
 
 const logger = createLogger('websocket');
 
@@ -393,13 +393,19 @@ export async function publishRealtimeEvent(input: {
   payload: Record<string, unknown>;
   idempotencyKey?: string;
 }) {
-  const persisted = await appendRealtimeEvent(prisma, {
+  const appendResult = await appendRealtimeEventWithStatus(prisma, {
     audience: { type: 'user', id: input.userId },
     channel: input.channel,
     eventType: input.eventType,
     idempotencyKey: input.idempotencyKey,
     payload: input.payload,
   });
+  const persisted = appendResult.event;
+  // A retry receives the original durable record but must not re-emit it to
+  // sockets: the original publisher owns live delivery for this event.
+  if (!appendResult.created) {
+    return { id: persisted.id, sequence: persisted.sequence.toString() };
+  }
   const key = scopedChannelKey(input.userId, input.channel);
   for (const connId of channels.get(key) ?? []) {
     const conn = connections.get(connId);

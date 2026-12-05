@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { appendRealtimeEvent } from './eventStore.js';
+import { appendRealtimeEvent, appendRealtimeEventWithStatus } from './eventStore.js';
 
 describe('appendRealtimeEvent idempotency', () => {
   const input = {
@@ -49,6 +49,36 @@ describe('appendRealtimeEvent idempotency', () => {
         idempotencyKey: input.idempotencyKey,
       },
     });
+  });
+
+  it('reports a newly persisted event as created', async () => {
+    const event = { id: 'event-created', sequence: 5n, createdAt: new Date(), expiresAt: new Date() };
+    const tx = {
+      realtimeChannelSequence: { upsert: vi.fn().mockResolvedValue({ nextSequence: 5n }) },
+      realtimeEvent: { create: vi.fn().mockResolvedValue(event) },
+    };
+    const db = { $transaction: vi.fn(async (callback: (value: unknown) => unknown) => callback(tx)) } as unknown as PrismaClient;
+
+    const result = await appendRealtimeEventWithStatus(db, input);
+
+    expect(result).toEqual({ event, created: true });
+  });
+
+  it('reports the existing event as not created after a unique-key race', async () => {
+    const existing = { id: 'event-original', sequence: 4n, createdAt: new Date(), expiresAt: new Date() };
+    const conflict = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+    const findFirst = vi.fn().mockResolvedValue(existing);
+    const db = {
+      $transaction: vi.fn().mockRejectedValue(conflict),
+      realtimeEvent: { findFirst },
+    } as unknown as PrismaClient;
+
+    const result = await appendRealtimeEventWithStatus(db, input);
+
+    expect(result).toEqual({ event: existing, created: false });
   });
 
   it('rejects blank or oversized idempotency keys', async () => {
