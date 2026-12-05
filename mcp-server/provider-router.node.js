@@ -108,4 +108,28 @@ test('each of the nine provider selections is forwarded unchanged to the API gat
   }
 });
 
+
+test('GigaChat evaluation intent is explicit and never inferred by MCP', async () => {
+  let headers;
+  await routeReasoning('evaluation challenge', 'gigachat', 'GigaChat', {
+    env, delegatedToken, evaluationMode: true,
+    fetch: async (_url, init) => {
+      headers = init.headers;
+      return new Response(JSON.stringify({
+        success: true, providerId: 'gigachat', model: 'GigaChat', response: 'evaluation response',
+      }), { status: 200 });
+    },
+  });
+  assert.equal(headers['x-ryanai-eval-mode'], 'true');
+  await routeReasoning('ordinary challenge', 'gigachat', 'GigaChat', {
+    env, delegatedToken,
+    fetch: async (_url, init) => {
+      assert.equal(init.headers['x-ryanai-eval-mode'], undefined);
+      return new Response(JSON.stringify({
+        success: true, providerId: 'gigachat', model: 'GigaChat', response: 'ordinary response',
+      }), { status: 200 });
+    },
+  });
+});
+
 });
