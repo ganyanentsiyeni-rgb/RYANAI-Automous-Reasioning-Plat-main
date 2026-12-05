@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { classifyCheck, summarizeChecks, redactEnvironment, classifyGovernanceResponse } from './ryanai-self-patch-audit.mjs';
 
 test('classifies successful, failed and pending workflow checks distinctly', () => {
@@ -46,4 +47,16 @@ test('classifies governance API responses without treating denied access as succ
   assert.equal(classifyGovernanceResponse(404), 'not_found_or_hidden');
   assert.equal(classifyGovernanceResponse(401), 'unauthorized');
   assert.equal(classifyGovernanceResponse(500), 'error');
+});
+
+test('routine audit workflow never receives the privileged governance token', () => {
+  const workflow = readFileSync('.github/workflows/ryanai-self-patch-audit.yml', 'utf8');
+  assert.match(workflow, /GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.doesNotMatch(workflow, /GH_ADMIN_TOKEN|secrets\.GH_ADMIN_TOKEN/);
+});
+test('privileged governance workflow is isolated to the main-governance environment', () => {
+  const workflow = readFileSync('.github/workflows/enforce-main-protection.yml', 'utf8');
+  assert.match(workflow, /environment: main-governance/);
+  assert.match(workflow, /required_approving_review_count: 0/);
+  assert.match(workflow, /required_approving_review_count\") == 0/);
 });
