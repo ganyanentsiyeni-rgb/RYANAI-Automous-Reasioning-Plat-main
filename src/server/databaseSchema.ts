@@ -29,6 +29,9 @@ export async function inspectDatabaseSchema(
       to_regclass('public.coding_tasks') IS NOT NULL AS coding_tasks,
       to_regclass('public.communication_conversations') IS NOT NULL AS communication_conversations,
       to_regclass('public.communication_messages') IS NOT NULL AS communication_messages,
+      to_regclass('public.pa_delegations') IS NOT NULL AS pa_delegations,
+      to_regclass('public.pa_identity_nonces') IS NOT NULL AS pa_identity_nonces,
+      to_regclass('public.pa_execution_receipts') IS NOT NULL AS pa_execution_receipts,
       to_regclass('public.checkpoints') IS NOT NULL AS checkpoints,
       to_regclass('public.checkpoint_blobs') IS NOT NULL AS checkpoint_blobs,
       to_regclass('public.checkpoint_writes') IS NOT NULL AS checkpoint_writes,
@@ -55,7 +58,46 @@ export async function inspectDatabaseSchema(
             'locked_at', 'lease_expires_at', 'heartbeat_at', 'next_attempt_at',
             'created_at', 'updated_at', 'completed_at', 'queue_type'
           )
-      ) AS agent_runs_contract
+      ) AS agent_runs_contract,
+      (
+        SELECT column_default IN ('''pending''::text', '''pending''')
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'agent_runs'
+          AND column_name = 'approval_status'
+          AND is_nullable = 'NO'
+      ) AS agent_runs_pending_approval_default,
+      (
+        EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'pa_delegations'
+            AND column_name = 'comms_run_id'
+            AND data_type = 'text'
+            AND is_nullable = 'YES'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_catalog.pg_indexes
+          WHERE schemaname = 'public'
+            AND tablename = 'pa_delegations'
+            AND indexdef ILIKE 'CREATE UNIQUE INDEX% (comms_run_id)'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_catalog.pg_constraint c
+          JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+          JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+          WHERE n.nspname = 'public'
+            AND t.relname = 'pa_delegations'
+            AND c.contype = 'f'
+            AND c.confrelid = to_regclass('public.agent_runs')
+            AND c.confdeltype = 'n'
+            AND c.confupdtype = 'c'
+            AND pg_catalog.pg_get_constraintdef(c.oid) ILIKE 'FOREIGN KEY (comms_run_id) REFERENCES agent_runs(id)%'
+        )
+      ) AS pa_comms_run_contract
   `);
 
   const row = tables.rows[0];
@@ -72,6 +114,9 @@ export async function inspectDatabaseSchema(
     'coding_tasks',
     'communication_conversations',
     'communication_messages',
+    'pa_delegations',
+    'pa_identity_nonces',
+    'pa_execution_receipts',
     'checkpoints',
     'checkpoint_blobs',
     'checkpoint_writes',
@@ -83,11 +128,14 @@ export async function inspectDatabaseSchema(
     row.communication_messages === true;
 
   // A present agent_runs table is not sufficient: the worker lease/queue SQL
-  // depends on the complete contract declared in database.yml. Treat a partial
-  // or stale table as schema-unready before the worker can claim any run.
-  const agentRunsContract = row.agent_runs_contract === true;
+  // depends on the complete contract declared in database.yml. PA also depends
+  // on its three durable tables and the nullable Comms AgentRun FK.
+  const agentRunsContract =
+    row.agent_runs_contract === true &&
+    row.agent_runs_pending_approval_default === true;
+  const paContract = row.pa_comms_run_contract === true;
 
-  if (!requiredTables || !agentRunsContract) {
+  if (!requiredTables || !agentRunsContract || !paContract) {
     return { communications, requiredTables: false, agentCheckpointer: false };
   }
 
