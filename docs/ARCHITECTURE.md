@@ -420,7 +420,7 @@ The previous mainline repair PR (#860) was merged even though its exact-head CI 
 
 ### Main-branch independent review requirement
 
-The `main` ruleset must require at least one independent approving review in GitHub itself. The `Single-owner release gate` is an additional exact-head review check, not a replacement for the branch ruleset's required approval count. Required CI/security contexts must also pass on the exact candidate SHA, stale approvals must be dismissed after pushes, review threads must be resolved, and bypass actors must remain empty. The reviewed-protection workflow is intentionally manual: it requires the exact `ENFORCE-REVIEWED-PROTECTION` confirmation and an administrator credential before applying ruleset `27357206`, then reads the live ruleset back and verifies the resulting settings. A code change to this workflow is only a proposal; it is not evidence that the live ruleset has changed.
+The `main` ruleset uses the owner-controlled `Single-owner release gate` and exact-head CI/security checks; it must not require an additional independent human approver. Stale approvals are dismissed where reviews exist, review threads are resolved, and bypass actors remain empty. The reviewed-protection workflow is intentionally manual and isolated behind the `main-governance` GitHub Environment. That environment must be restricted to the `main` branch, with the privileged `GH_ADMIN_TOKEN` stored only as an environment secret and no additional reviewer requirement. The workflow reads the live ruleset back after an explicitly authorized dispatch. A code change to this workflow is only a proposal; it is not evidence that the live ruleset has changed.
 
 
 ## Provider release orchestration

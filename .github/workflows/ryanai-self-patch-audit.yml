@@ -43,7 +43,6 @@ jobs:
         id: audit
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          GH_ADMIN_TOKEN: ${{ secrets.GH_ADMIN_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_SHA: ${{ github.sha }}
         run: node scripts/ryanai-self-patch-audit.mjs > ryanai-self-patch-report.json

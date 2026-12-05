@@ -4,6 +4,7 @@ import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { PrismaClient } from '@prisma/client';
 import { resolveProviderProbeConfig } from '../src/agent/providerProbeConfig.ts';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE } from '../src/agent/brainProbe.ts';
+import { normalizeProviderHealthStatus } from '../src/agent/providerHealthStatus.ts';
 
 function safeProviderFailureDiagnostic(error) {
   const pending = [error];
@@ -99,7 +100,12 @@ try {
     ? 'Credential missing; no provider request made.'
     : safeProviderFailureDiagnostic(error);
   record = {
-    brain, model, status: apiKey ? 'DEGRADED' : 'UNCONFIGURED',
+    brain, model,
+    status: normalizeProviderHealthStatus({
+      credentialConfigured: Boolean(apiKey),
+      responseValidated: false,
+      diagnostic: safeMessage,
+    }),
     latencyMs: Date.now() - started, lastSuccessAt: null, lastError: safeMessage,
   };
 }
