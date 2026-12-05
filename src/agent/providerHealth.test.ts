@@ -187,4 +187,30 @@ describe('registered provider health probes', () => {
     expect(invoke.mock.calls[0]?.[1].aborted).toBe(true);
   });
 
+
+  it('probes all nine registered providers independently when configured', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'ollama-test-model' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const env = {
+      OPENAI_API_KEY: 'test-openai', OPENAI_MODEL_ALLOWLIST: 'gpt-4o-mini',
+      DEEPSEEK_API_KEY: 'test-deepseek', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test',
+      ANTHROPIC_API_KEY: 'test-anthropic', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test',
+      OPENROUTER_API_KEY: 'test-openrouter', OPENROUTER_MODEL_ALLOWLIST: 'openai/gpt-test',
+      NVIDIA_API_KEY: 'test-nvidia', NVIDIA_MODEL_ALLOWLIST: 'nvidia-test',
+      QWEN_API_KEY: 'test-qwen', QWEN_MODEL_ALLOWLIST: 'qwen-test',
+      GROK_API_KEY: 'test-xai', GROK_MODEL_ALLOWLIST: 'grok-test',
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
+      GIGACHAT_AUTH_KEY: 'test-gigachat', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+    };
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders(env, invoke);
+
+    expect(results.map((item) => item.providerId)).toEqual([
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+    ]);
+    expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
+    expect(invoke).toHaveBeenCalledTimes(9);
+  });
+
 });
