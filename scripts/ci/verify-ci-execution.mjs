@@ -12,7 +12,10 @@ if (!catalogPath || !/^[0-9a-f]{40}$/.test(expectedSha ?? "")) {
 const required = loadRequiredChecks(catalogPath);
 const producerPath = new URL("./required-release-check-producers.json", import.meta.url);
 const producerInventory = JSON.parse(fs.readFileSync(producerPath, "utf8"));
-const expectedProducers = Object.fromEntries(producerInventory.contexts.map(({ name, workflow }) => [name, { workflow }]));
+const expectedProducers = Object.fromEntries(producerInventory.contexts.filter(({ name }) => required.includes(name)).map(({ name, workflow }) => [name, { workflow }]));
+if (required.some(name => !expectedProducers[name])) {
+  throw new Error("Required CI catalog contains a context without a canonical workflow producer mapping");
+}
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
 if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are required");
