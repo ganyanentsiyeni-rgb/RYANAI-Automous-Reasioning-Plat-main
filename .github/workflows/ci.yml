@@ -560,11 +560,11 @@ jobs:
             src/lib/attachmentSignedUploadReservationMigration.test.ts \
             src/lib/attachments.test.ts \
             src/server/attachments/scanner.test.ts
-      - name: Set up pinned Supabase CLI
+      - name: Install pinned Supabase CLI
         id: setup_supabase_cli
-        uses: supabase/setup-cli@v3
-        with:
-          version: 3.0.0
+        run: |
+          npm install --global supabase@3.0.0
+          supabase --version
       - name: Start isolated local Supabase stack
         run: supabase start
       - name: Apply all migrations to a fresh local database
@@ -771,7 +771,9 @@ jobs:
           export DATABASE_URL="$DB_URL"
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DATABASE_URL);
-          const host = database.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+          const host = database.hostname.startsWith('[')
+            ? database.hostname.slice(1, -1).toLowerCase()
+            : database.hostname.toLowerCase();
           if (!['127.0.0.1', 'localhost', '::1'].includes(host)
               || database.port !== '54322'
               || database.pathname !== '/postgres') {
