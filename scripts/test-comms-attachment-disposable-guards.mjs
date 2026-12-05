@@ -30,7 +30,7 @@ for (const testCase of cases) {
   assert.notEqual(result.status, 0, `${testCase.name} must reject PostgreSQL port 5432`);
   assert.match(
     result.stderr,
-    /DATABASE_URL must target local disposable Supabase PostgreSQL on port 54322/,
+    /DATABASE_URL must target loopback disposable Supabase PostgreSQL on its dynamically assigned port/,
     `${testCase.name} must explain the required disposable database port`,
   );
 }

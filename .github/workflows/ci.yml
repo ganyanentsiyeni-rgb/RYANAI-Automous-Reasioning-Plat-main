@@ -267,10 +267,18 @@ jobs:
           supabase db reset --local
           # Capture status output privately: it includes local service keys.
           eval "$(supabase status --env)"
-          [[ "${DB_URL:-}" == *"127.0.0.1"* || "${DB_URL:-}" == *"localhost"* ]] || {
-            echo "::error::Supabase DB_URL is not loopback; refusing disposable integration tests."
-            exit 1
+          node --input-type=module <<'NODE'
+          const database = new URL(process.env.DB_URL);
+          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
+          const port = Number(database.port);
+          if (!['127.0.0.1', 'localhost', '::1'].includes(host)
+              || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
+              || database.pathname !== '/postgres'
+              || !database.username || !database.password) {
+            throw new Error('Supabase DB_URL is not a loopback disposable Supabase database on its dynamically assigned port.');
           }
+          console.log('Disposable Supabase database target verified without printing credentials.');
+          NODE
           echo "DATABASE_URL=$DB_URL" >> "$GITHUB_ENV"
           echo "RYANAI_DISPOSABLE_DB=1" >> "$GITHUB_ENV"
           echo "RYANAI_DISPOSABLE_SUPABASE=1" >> "$GITHUB_ENV"
@@ -771,15 +779,14 @@ jobs:
           export DATABASE_URL="$DB_URL"
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DATABASE_URL);
-          const host = database.hostname.startsWith('[')
-            ? database.hostname.slice(1, -1).toLowerCase()
-            : database.hostname.toLowerCase();
+          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
+          const port = Number(database.port);
           if (!['127.0.0.1', 'localhost', '::1'].includes(host)
-              || database.port !== '54322'
+              || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
               || database.pathname !== '/postgres') {
-            throw new Error('Comms integration requires the local disposable Supabase database at loopback:54322/postgres.');
+            throw new Error('Comms integration requires the loopback disposable Supabase database on its dynamically assigned port.');
           }
-          console.log('Comms integration database target verified: loopback:54322/postgres');
+          console.log('Disposable Supabase database target verified without printing credentials.');
           NODE
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
