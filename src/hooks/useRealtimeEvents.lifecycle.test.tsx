@@ -150,8 +150,6 @@ describe('useRealtimeEvents connection lifecycle', () => {
     expect(JSON.parse(second.send.mock.calls[0][0]).data.afterSequence).toBe('3');
   });
 
-
-
   it('follows replay pages in sequence and persists each page cursor', async () => {
     await mount();
     const socket = MockWebSocket.instances[0];
@@ -162,21 +160,21 @@ describe('useRealtimeEvents connection lifecycle', () => {
     }) as MessageEvent;
 
     await act(async () => socket.onmessage?.(replayResponse({
-      replayed: 100,
+      replayed: 50,
       hasMore: true,
-      nextCursor: '100',
+      nextCursor: '50',
     })));
-    expect(state.cursor).toBe('100');
+    expect(state.cursor).toBe('50');
     expect(socket.send).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(socket.send.mock.calls[1][0]).data.afterSequence).toBe('100');
+    expect(JSON.parse(socket.send.mock.calls[1][0]).data.afterSequence).toBe('50');
 
     await act(async () => socket.onmessage?.(replayResponse({
-      replayed: 23,
+      replayed: 13,
       hasMore: false,
-      nextCursor: '123',
+      nextCursor: '63',
     })));
-    expect(state.cursor).toBe('123');
-    expect(localStorage.getItem('ryanai:realtime-cursor:user-a:tasks.updates')).toBe('123');
+    expect(state.cursor).toBe('63');
+    expect(localStorage.getItem('ryanai:realtime-cursor:user-a:tasks.updates')).toBe('63');
     expect(socket.send).toHaveBeenCalledTimes(2);
   });
 
