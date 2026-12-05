@@ -18,17 +18,22 @@ function assertDisposableTargets() {
   const databaseHost = databaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(databaseHost)
-      || databaseUrl.port !== '54322'
+      || !Number.isInteger(Number(databaseUrl.port))
+      || Number(databaseUrl.port) <= 1024
+      || Number(databaseUrl.port) > 65535
+      || Number(databaseUrl.port) === 5432
       || databaseUrl.pathname !== '/postgres') {
-    throw new Error('DATABASE_URL must target local disposable Supabase PostgreSQL on port 54322.');
+    throw new Error('DATABASE_URL must target loopback disposable Supabase PostgreSQL on its dynamically assigned port.');
   }
   const supabaseUrl = new URL(required('SUPABASE_URL'));
   const apiHost = supabaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['http:', 'https:'].includes(supabaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(apiHost)
-      || supabaseUrl.port !== '54321'
+      || !Number.isInteger(Number(supabaseUrl.port))
+      || Number(supabaseUrl.port) <= 1024
+      || Number(supabaseUrl.port) > 65535
       || supabaseUrl.username || supabaseUrl.password) {
-    throw new Error('SUPABASE_URL must target the local disposable Supabase API on port 54321.');
+    throw new Error('SUPABASE_URL must target the loopback disposable Supabase API on its dynamically assigned port.');
   }
   required('SUPABASE_SERVICE_ROLE_KEY');
 }
