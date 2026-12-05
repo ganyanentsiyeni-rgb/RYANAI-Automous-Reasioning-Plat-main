@@ -14,6 +14,11 @@ const required = loadRequiredChecks(catalogPath);
 const inventoryPath = new URL("./required-release-check-producers.json", import.meta.url);
 const inventory = JSON.parse(fs.readFileSync(inventoryPath, "utf8"));
 if (!Array.isArray(inventory.contexts) || inventory.version !== 1) throw new Error("Invalid trusted producer inventory");
+for (const item of inventory.contexts) {
+  if (!item || typeof item.name !== "string" || !item.name.trim() || typeof item.workflow !== "string" || !item.workflow.startsWith(".github/workflows/") || typeof item.job !== "string" || !item.job.trim()) {
+    throw new Error("Trusted producer inventory entries require name, workflow path, and job identifier");
+  }
+}
 const producers = new Map(inventory.contexts.map(item => [item.name, item]));
 for (const name of required) {
   if (!producers.has(name)) throw new Error("Required check has no trusted workflow producer mapping: " + name);
@@ -41,7 +46,7 @@ while (true) {
       const check = latest.get(name);
       const producer = producers.get(name);
       try {
-        const errors = await fetchCheckProvenance({ check, repo, token, expectedWorkflow: producer.workflow, expectedSha });
+        const errors = await fetchCheckProvenance({ check, repo, token, expectedContext: producer.name, expectedWorkflow: producer.workflow, expectedSha });
         for (const error of errors) provenanceFailures.push(name + ": " + error);
       } catch (error) {
         provenanceFailures.push(name + ": provenance lookup failed: " + error.message);
