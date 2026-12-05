@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
+import { fetchAllCheckRuns } from "./fetch-check-runs.mjs";
 
 const [catalogPath, expectedSha, maxWaitSeconds = "1800"] = process.argv.slice(2);
 if (!catalogPath || !expectedSha) {
@@ -20,18 +21,7 @@ const deadline = Date.now() + Number(maxWaitSeconds) * 1000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function getChecks() {
-  const response = await fetch(
-    `https://api.github.com/repos/${repo}/commits/${expectedSha}/check-runs?per_page=100`,
-    {
-      headers: {
-        accept: "application/vnd.github+json",
-        authorization: `Bearer ${token}`,
-        "x-github-api-version": "2022-11-28",
-      },
-    },
-  );
-  if (!response.ok) throw new Error(`GitHub check-runs API returned ${response.status}`);
-  return (await response.json()).check_runs ?? [];
+  return fetchAllCheckRuns({ repo, expectedSha, token });
 }
 
 function latestByName(runs) {

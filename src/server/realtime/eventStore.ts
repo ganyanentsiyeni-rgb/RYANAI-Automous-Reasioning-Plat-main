@@ -164,7 +164,9 @@ export async function replayRealtimeEvents(
   if (cursorExpired) {
     return {
       events: [],
-      nextCursor: afterSequence,
+      // Advance to the latest committed sequence before the client refreshes
+      // its authoritative state; otherwise every reconnect repeats this expiry.
+      nextCursor: latestSequence,
       hasMore: false,
       cursorExpired: true,
       resyncRequired: true,
