@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 import fs from "node:fs";
-import { fetchAllCheckRuns } from "./fetch-check-runs.mjs";
-import { fetchCheckProvenance } from "./fetch-check-provenance.mjs";
-import { EXPECTED_CHECK_APP_SLUG, loadRequiredChecks, latestChecksByName, validateChecks } from "./require-latest-exact-sha-checks.mjs";
 import { fetchAllCheckRuns, fetchCheckRunProvenance } from "./fetch-check-runs.mjs";
 import { EXPECTED_CHECK_APP_SLUG, loadRequiredChecks, validateChecks } from "./require-latest-exact-sha-checks.mjs";
 
@@ -39,10 +36,6 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let lastReport = "";
 while (true) {
-  const runs = await fetchAllCheckRuns({ repo, expectedSha, token });
-  const failures = validateChecks(runs, required, expectedSha, EXPECTED_CHECK_APP_SLUG);
-  const report = JSON.stringify({ expectedSha, expectedProducerApp: EXPECTED_CHECK_APP_SLUG, totalObserved: runs.length, required: required.length, failures });
-  if (report !== lastReport) { console.log(report); lastReport = report; }
   const observedRuns = await fetchAllCheckRuns({ repo, expectedSha, token });
   const runs = await fetchCheckRunProvenance({ repo, checks: observedRuns, token });
   const failures = validateChecks(runs, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
