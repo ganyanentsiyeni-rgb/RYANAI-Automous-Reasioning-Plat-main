@@ -111,8 +111,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   
-  // Independent, bounded, read-only probes. Schema parity is deliberately
-  // reported as not_checked until a migration-backed structural validator is wired.
+  // Independent, bounded, read-only probes. PostgreSQL table contracts are
+  // checked against database.yml; MongoDB reachability is a read-only admin ping.
   fastify.get('/api/internal/mcp/database-health', {
     preHandler: requireMcpService,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
@@ -142,6 +142,23 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
     const primaryConfig = getDatabaseStore(environment, 'primary');
     const audiobookConfig = getDatabaseStore(environment, 'audiobook');
+    // MongoDB Atlas is an independent optional store. Use the shared URI resolver,
+    // issue only the bounded admin ping, and always close this short-lived client.
+    let mongoReachable = false;
+    if (mongoConfigured) {
+      try {
+        const mongoClient = createMongoRuntimeClient(environment);
+        if (mongoClient) {
+          try {
+            mongoReachable = await pingMongoRuntime(mongoClient, 1500);
+          } finally {
+            await mongoClient.close().catch(() => undefined);
+          }
+        }
+      } catch {
+        mongoReachable = false;
+      }
+    }
     const primaryRequiredTables = [...new Set([
       ...(primaryConfig.required_tables ?? []),
       ...(primaryConfig.required_runtime_tables ?? []),

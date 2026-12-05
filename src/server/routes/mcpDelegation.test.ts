@@ -5,6 +5,12 @@ const { getUser, createContextClient, createMongoRuntimeClient, pingMongoRuntime
   getUser: vi.fn(), createContextClient: vi.fn(),
   createMongoRuntimeClient: vi.fn(), pingMongoRuntime: vi.fn(),
 }));
+const { getUser, createContextClient } = vi.hoisted(() => ({ getUser: vi.fn(), createContextClient: vi.fn() }));
+const { createMongoRuntimeClient, pingMongoRuntime } = vi.hoisted(() => ({
+  createMongoRuntimeClient: vi.fn(),
+  pingMongoRuntime: vi.fn(),
+}));
+vi.mock('../mongoRuntime.js', () => ({ createMongoRuntimeClient, pingMongoRuntime }));
 vi.mock('@supabase/server/core', () => ({ createContextClient }));
 vi.mock('../mongoRuntime.js', () => ({ createMongoRuntimeClient, pingMongoRuntime }));
 
@@ -211,6 +217,11 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://mongo-health.invalid:27017/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close });
+
+  it('pings configured MongoDB Atlas read-only and closes the client', async () => {
+    vi.stubEnv('MONGODB_URI', 'mongodb://health-test.invalid/ryanai');
+    const close = vi.fn().mockResolvedValue(undefined);
+    createMongoRuntimeClient.mockReturnValue({ close } as never);
     pingMongoRuntime.mockResolvedValue(true);
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
@@ -231,6 +242,15 @@ describe('API MCP delegation endpoint', () => {
       configured: true, reachable: true, schema: 'not_checked',
     });
     expect(response.json().status).toBe('healthy');
+      headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer ' + issued.token },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().stores.mongoAtlas).toMatchObject({
+      configured: true, reachable: true, schema: 'not_checked',
+    });
+    expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
+    expect(pingMongoRuntime).toHaveBeenCalledWith(expect.anything(), 1500);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
 });
