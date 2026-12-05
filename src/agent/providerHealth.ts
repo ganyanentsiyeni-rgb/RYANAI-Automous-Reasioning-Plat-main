@@ -67,6 +67,18 @@ export async function probeConfiguredProviders(
       };
     }
 
+    if (provider.providerId === 'gigachat' &&
+        (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
+      return {
+        providerId: provider.providerId,
+        status: 'DEGRADED',
+        model,
+        latencyMs: null,
+        checkedAt,
+        lastError: 'GigaChat evaluation-only policy blocks probes outside explicitly approved development/evaluation.',
+      };
+    }
+
     const startedAt = Date.now();
     const controller = new AbortController();
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
