@@ -23,3 +23,9 @@ test("rejects duplicate contexts and catalog drift",()=>{
  assert.ok(failures.some(x=>x.includes("Duplicate required check context")));
  assert.ok(failures.some(x=>x.includes("out of sync")));
 });
+
+test("rejects an inventory display name that differs from the emitted job name",()=>{
+ const inventory=base({job_name:"Wrong Display Name"});
+ const failures=run(inventory,wf("  codacy-security-scan:\n    name: Codacy Security Scan\n"));
+ assert.ok(failures.some(x=>x.includes("name mismatch")));
+});
