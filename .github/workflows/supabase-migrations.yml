@@ -7,6 +7,7 @@ on:
       - "supabase/**"
       - ".github/workflows/supabase-migrations.yml"
       - "scripts/test-shared-rooms-rls.sql"
+      - "scripts/test-attachment-scanner-expiry-race.mjs"
   pull_request:
     branches: [main, master]
     paths:
