@@ -61,6 +61,22 @@ export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = 
   return runs;
 }
 
+export async function fetchCheckRunProvenance({
+  repo,
+  checks,
+  token,
+  fetchImpl = fetch,
+  requestTimeoutMs = 15_000,
+}) {
+  if (!/^[^/]+\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+  if (!token) throw new Error("GitHub token is required");
+  const cache = new Map();
+  const request = async (url) => {
+    const parsed = new URL(url, API_ORIGIN);
+    if (parsed.origin !== API_ORIGIN || !parsed.pathname.startsWith("/repos/" + repo + "/actions/")) {
+      throw new Error("Check provenance URL has an unexpected origin or repository path");
+    }
+    const response = await fetchImpl(parsed.toString(), {
 export async function fetchCheckRunProvenance({ repo, checks, token, fetchImpl = fetch, requestTimeoutMs = 15000 }) {
   validateRequestOptions(repo, token, requestTimeoutMs);
   const cache = new Map();
@@ -75,6 +91,39 @@ export async function fetchCheckRunProvenance({ repo, checks, token, fetchImpl =
     });
     if (!response.ok) throw new Error("GitHub Actions provenance API returned " + response.status);
     return response.json();
+  };
+  return Promise.all(checks.map(async (check) => {
+    let details;
+    try { details = new URL(check.details_url ?? ""); } catch { return { ...check, provenance_error: "missing or invalid Actions job URL" }; }
+    const match = details.pathname.match(/^\/repos\/([^/]+)\/([^/]+)\/actions\/runs\/(\d+)\/job\/(\d+)$/);
+    if (details.origin !== "https://github.com" || !match || match[1] + "/" + match[2] !== repo) {
+      return { ...check, provenance_error: "missing or invalid Actions job URL" };
+    }
+    const [, , , runId, jobId] = match;
+    let data = cache.get(runId);
+    if (!data) {
+      data = (async () => {
+        const [run, jobs] = await Promise.all([
+          request(API_ORIGIN + "/repos/" + repo + "/actions/runs/" + runId),
+          request(API_ORIGIN + "/repos/" + repo + "/actions/runs/" + runId + "/jobs?per_page=100"),
+        ]);
+        return { run, jobs };
+      })();
+      cache.set(runId, data);
+    }
+    const { run, jobs } = await data;
+    const job = Array.isArray(jobs.jobs) ? jobs.jobs.find(item => String(item.id) === jobId) : null;
+    if (!job) return { ...check, provenance_error: "job ID is absent from workflow run" };
+    return {
+      ...check,
+      workflow_path: run.path,
+      workflow_run_sha: run.head_sha,
+      workflow_run_id: run.id,
+      job_id: job.id,
+      job_name: job.name,
+      job_run_id: job.run_id,
+      job_head_sha: job.head_sha,
+    };
   }
   return Promise.all(checks.map(async check => {
     let identity;
