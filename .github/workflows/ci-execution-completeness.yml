@@ -1,7 +1,7 @@
 name: CI execution completeness
 
 on:
-  # This is a post-push release audit, not a per-PR polling job.
+  # Post-push audit only: avoid multiplying runner demand on every pull request.
   push:
     branches: [main]
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           candidate_sha="$WORKFLOW_SHA"
           if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid candidate SHA: $candidate_sha" >&2
+            echo "::error::Invalid candidate SHA: $candidate_sha"
             exit 2
           fi
           echo "sha=$candidate_sha" >> "$GITHUB_OUTPUT"
@@ -50,9 +50,4 @@ jobs:
           EXPECTED_SHA: ${{ steps.candidate.outputs.sha }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
-            catalog="scripts/ci/required-release-checks.json"
-          else
-            catalog="scripts/ci/required-staging-checks.json"
-          fi
-          node scripts/ci/verify-ci-execution.mjs "$catalog" "$EXPECTED_SHA" 1800
+          node scripts/ci/verify-ci-execution.mjs scripts/ci/required-release-checks.json "$EXPECTED_SHA" 1800
