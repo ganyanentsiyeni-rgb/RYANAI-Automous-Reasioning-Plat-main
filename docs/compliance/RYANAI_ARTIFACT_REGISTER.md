@@ -9,6 +9,8 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 | Control plane | ART-103 | Logic no-fallback and deterministic challenge proof | src/agent/providerConfig.test.ts; src/agent/providerHealth.test.ts | Routing/no-fallback test cases added; exact-SHA CI pending; live challenge evidence remains pending |
 | Supply chain | ART-201 | SBOM, vulnerability and provenance workflow | .github/workflows/supply-chain-provenance.yml; CycloneDX SBOM; npm audit JSON; exact-SHA evidence manifest; GitHub artifact attestation | Added; PR CI pending; SBOM attestation is for the generated SBOM, not a container image; high/critical dependency findings block the job |
 | Supply chain | ART-202 | Signed manifest and immutable API digest | Exact-SHA build/attestation output | INCOMPLETE |
+| Supply chain | ART-201 | SBOM, vulnerability and provenance workflow | .github/workflows/supply-chain-provenance.yml | NOT ADDED; workflow must match npm ecosystem and attest actual build subject |
+| Supply chain | ART-202 | Signed manifest and immutable API digest | .github/workflows/docker-publish.yml; ryanai.api-image-evidence/v1; GHCR digest attestation | Workflow added; publish run and attestation verification pending; deployment digest verification remains ART-601 |
 | Identity | ART-301 | Zero-trust and HITL policy | policies/rego/ryanai_zero_trust.rego | Added in PR branch; OPA validation pending |
 | Identity | ART-302 | Workload identity registry | docs/security/WORKLOAD_IDENTITY_REGISTRY.md | INCOMPLETE |
 | Privacy | ART-401 | Data classification, retention and DR targets | docs/governance/DATA_PROTECTION_AND_DR_POLICY.md | INCOMPLETE |
