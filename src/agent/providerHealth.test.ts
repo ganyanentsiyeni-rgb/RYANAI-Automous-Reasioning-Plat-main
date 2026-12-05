@@ -15,6 +15,7 @@ describe('registered provider health probes', () => {
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'local-test-model');
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -35,7 +36,7 @@ describe('registered provider health probes', () => {
     }), expect.any(AbortSignal));
   });
 
-  it('can restrict direct probes to the five runtime providers in the provider agreement', async () => {
+  it('can restrict direct probes to an explicit provider subset', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'ollama-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders({
@@ -211,6 +212,23 @@ describe('registered provider health probes', () => {
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
     expect(invoke).toHaveBeenCalledTimes(9);
+  });
+
+
+  it('never probes GigaChat in staging or production even when evaluation approval is set', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      NODE_ENV: 'production',
+      GIGACHAT_AUTH_KEY: 'gigachat-test',
+      GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      GIGACHAT_EVAL_APPROVED: 'true',
+    }, invoke, ['gigachat']);
+    expect(results[0]).toMatchObject({
+      providerId: 'gigachat',
+      status: 'DEGRADED',
+      lastError: expect.stringContaining('evaluation-only policy'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
   });
 
 });
