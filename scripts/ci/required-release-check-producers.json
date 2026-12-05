@@ -4,117 +4,195 @@
     {
       "name": "Validate (typecheck, lint, test, build)",
       "workflow": ".github/workflows/ci.yml",
-      "job": "validate"
+      "job": "validate",
+      "job_name": "Validate (typecheck, lint, test, build)"
     },
     {
       "name": "MCP server and workflow worker",
       "workflow": ".github/workflows/ci.yml",
-      "job": "subprojects"
+      "job": "subprojects",
+      "job_name": "MCP server and workflow worker"
     },
     {
       "name": "Integration and end-to-end checks",
       "workflow": ".github/workflows/ci.yml",
-      "job": "integration"
+      "job": "integration",
+      "job_name": "Integration and end-to-end checks"
     },
     {
       "name": "PostgreSQL 19 compatibility",
       "workflow": ".github/workflows/ci.yml",
-      "job": "postgres19-compatibility"
+      "job": "postgres19-compatibility",
+      "job_name": "PostgreSQL 19 compatibility"
     },
     {
       "name": "Issue 435 migrations and attachment security",
       "workflow": ".github/workflows/ci.yml",
-      "job": "issue-435-supabase"
+      "job": "issue-435-supabase",
+      "job_name": "Issue 435 migrations and attachment security"
     },
     {
       "name": "Audit Render API configuration (read-only)",
       "workflow": ".github/workflows/ci.yml",
-      "job": "render-api-config-audit"
+      "job": "render-api-config-audit",
+      "job_name": "Audit Render API configuration (read-only)"
     },
     {
       "name": "validate-database",
       "workflow": ".github/workflows/database.yml",
-      "job": "validate-database"
+      "job": "validate-database",
+      "job_name": "validate-database"
     },
     {
       "name": "Upgrade legacy pgvector database safely (quoted)",
       "workflow": ".github/workflows/prisma-pgvector-upgrade.yml",
-      "job": "legacy-pgvector-upgrade[quoted]"
+      "job": "legacy-pgvector-upgrade",
+      "job_name": "Upgrade legacy pgvector database safely (quoted)",
+      "matrix": {
+        "key": "legacy_session_column",
+        "value": "quoted"
+      },
+      "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
     },
     {
       "name": "Upgrade legacy pgvector database safely (unquoted)",
       "workflow": ".github/workflows/prisma-pgvector-upgrade.yml",
-      "job": "legacy-pgvector-upgrade[unquoted]"
+      "job": "legacy-pgvector-upgrade",
+      "job_name": "Upgrade legacy pgvector database safely (unquoted)",
+      "matrix": {
+        "key": "legacy_session_column",
+        "value": "unquoted"
+      },
+      "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
     },
     {
       "name": "Test agent API contracts",
       "workflow": ".github/workflows/agent-regression.yml",
-      "job": "regression"
+      "job": "regression",
+      "job_name": "Test agent API contracts"
     },
     {
       "name": "Dependency audit",
       "workflow": ".github/workflows/security.yml",
-      "job": "dependency-audit"
+      "job": "dependency-audit",
+      "job_name": "Dependency audit"
     },
     {
       "name": "Trivy filesystem scan",
       "workflow": ".github/workflows/security.yml",
-      "job": "trivy"
+      "job": "trivy",
+      "job_name": "Trivy filesystem scan"
     },
     {
       "name": "Analyze (javascript-typescript)",
       "workflow": ".github/workflows/codeql.yml",
-      "job": "analyze[javascript-typescript]"
+      "job": "analyze",
+      "job_name": "Analyze (javascript-typescript)",
+      "matrix": {
+        "key": "language",
+        "value": "javascript-typescript"
+      },
+      "name_template": "Analyze (${{ matrix.language }})"
     },
     {
       "name": "Analyze (python)",
       "workflow": ".github/workflows/codeql.yml",
-      "job": "analyze[python]"
+      "job": "analyze",
+      "job_name": "Analyze (python)",
+      "matrix": {
+        "key": "language",
+        "value": "python"
+      },
+      "name_template": "Analyze (${{ matrix.language }})"
     },
     {
       "name": "TruffleHog secret audit",
       "workflow": ".github/workflows/secret-scan.yml",
-      "job": "secret-scan"
+      "job": "secret-scan",
+      "job_name": "TruffleHog secret audit"
     },
     {
       "name": "Codacy Security Scan",
       "workflow": ".github/workflows/codacy.yml",
-      "job": "codacy"
+      "job": "codacy-security-scan",
+      "job_name": "Codacy Security Scan"
     },
     {
       "name": "Scan api image",
       "workflow": ".github/workflows/docker.yml",
-      "job": "scan-api-image"
+      "job": "scan-api-image",
+      "job_name": "Scan api image"
     },
     {
       "name": "Scan web image",
       "workflow": ".github/workflows/docker.yml",
-      "job": "scan-web-image"
+      "job": "scan-web-image",
+      "job_name": "Scan web image"
     },
     {
       "name": "Generate & Upload SBOMs",
       "workflow": ".github/workflows/sbom.yml",
-      "job": "generate-sbom"
+      "job": "generate-sbom",
+      "job_name": "Generate & Upload SBOMs"
     },
     {
       "name": "Scan standalone-api image",
       "workflow": ".github/workflows/container-security.yml",
-      "job": "scan"
+      "job": "scan",
+      "job_name": "Scan standalone-api image",
+      "matrix": {
+        "key": "image",
+        "value": "standalone-api"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Scan mcp image",
       "workflow": ".github/workflows/container-security.yml",
-      "job": "scan"
+      "job": "scan",
+      "job_name": "Scan mcp image",
+      "matrix": {
+        "key": "image",
+        "value": "mcp"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Scan studio-worker image",
       "workflow": ".github/workflows/container-security.yml",
-      "job": "scan"
+      "job": "scan",
+      "job_name": "Scan studio-worker image",
+      "matrix": {
+        "key": "image",
+        "value": "studio-worker"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Scan migrate image",
       "workflow": ".github/workflows/container-security.yml",
-      "job": "scan"
+      "job": "scan",
+      "job_name": "Scan migrate image",
+      "matrix": {
+        "key": "image",
+        "value": "migrate"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Verify Supabase and Prisma fresh-stack migrations",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-supabase-prisma-fresh-stack"
+    },
+    {
+      "name": "Ephemeral PostgreSQL integration dry-run",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-ephemeral-postgres-dry-run"
+    },
+    {
+      "name": "Build and verify canonical Dockerfile.database",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-database-dockerfile"
     }
   ]
 }
