@@ -54,7 +54,20 @@ async function fixture(protectedRoutes = true) {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Forbidden' });
     return { brains: ['primary', 'secondary', 'logic'].map((brain) => ({ brain, status: 'HEALTHY' })) };
   });
-  app.get('/ws', { websocket: true }, (socket) => socket.on('error', () => {}));
+  app.post('/api/v1/realtime/events-ticket', async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Unauthorized' });
+    const ticket = request.authUser.role === 'admin' ? 'fixture-admin-ticket' : 'fixture-user-ticket';
+    return reply.code(201).send({ ticket, expiresIn: 30 });
+  });
+  app.get('/ws', {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      const ticket = (request.query as { ticket?: string }).ticket;
+      if (!['fixture-admin-ticket', 'fixture-user-ticket'].includes(ticket ?? '')) {
+        return reply.code(401).send({ error: 'A valid live event ticket is required.' });
+      }
+    },
+  }, (socket) => socket.on('error', () => {}));
   return app.listen({ port: 0, host: '127.0.0.1' });
 }
 
@@ -149,18 +162,15 @@ describe('live smoke script contracts', () => {
     expect(result.stderr).toContain('TEST_ADMIN_ACCESS_TOKEN is required');
   });
 
-  it('fails rather than skipping invalid tokens or non-admin WebSocket users', async () => {
+  it('fails closed rather than skipping invalid bearer tokens for reasoning and realtime tickets', async () => {
     const result = await runScript(await fixture(), {
       tokens:
-        'TEST_USER_ACCESS_TOKEN=fixture-invalid\nTEST_ADMIN_ACCESS_TOKEN=fixture-user',
+        'TEST_USER_ACCESS_TOKEN=fixture-invalid\\nTEST_ADMIN_ACCESS_TOKEN=fixture-invalid',
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Expected HTTP 400, received HTTP 401');
-    expect(result.stderr).toContain(
-      'Expected WebSocket upgrade, received HTTP 403',
-    );
+    expect(result.stderr).toContain('Expected HTTP 201 realtime ticket, received HTTP 401');
     expect(result.stderr).not.toContain('fixture-invalid');
-    expect(result.stderr).not.toContain('fixture-user');
   });
 
   it('fails when anonymous reasoning and WebSocket access are exposed', async () => {
