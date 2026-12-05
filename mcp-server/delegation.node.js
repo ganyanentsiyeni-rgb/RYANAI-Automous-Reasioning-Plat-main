@@ -116,3 +116,26 @@ test('does not allow arbitrary HTTP service aliases', async () => {
     fetchImpl: async () => { throw new Error('fetch must not be called'); },
   }), /must use HTTPS/);
 });
+
+test('database_health requires its dedicated delegated scope and API-side authorization', async () => {
+  const token = tokenFor({ scope: ['database_health'] });
+  let requestBody;
+  const result = await authorizeDelegatedTool({
+    token, nowSeconds: 1_800_000_010, toolName: 'database_health', secret, serviceToken,
+    apiBaseUrl: 'https://ryanai-api.example.test',
+    fetchImpl: async (url, init) => {
+      assert.equal(String(url), 'https://ryanai-api.example.test/api/internal/mcp/authorize');
+      requestBody = JSON.parse(init.body);
+      assert.equal(init.headers.authorization, 'Bearer ' + token);
+      assert.equal(init.headers['x-ryanai-service-token'], serviceToken);
+      return { ok: true, json: async () => ({ allowed: true, scope: 'database_health', principalId: 'user-123' }) };
+    },
+  });
+  assert.deepEqual(requestBody, { scope: 'database_health' });
+  assert.equal(result.scope, 'database_health');
+  await assert.rejects(() => authorizeDelegatedTool({
+    token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
+    apiBaseUrl: 'https://ryanai-api.example.test',
+    fetchImpl: async () => { throw new Error('must not call API without scope'); },
+  }), /does not grant/);
+});
