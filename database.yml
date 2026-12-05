@@ -17,9 +17,6 @@ environments:
         - agent_handoffs
         - agent_brain_health
         - agent_run_evidence
-        - pa_delegations
-        - pa_identity_nonces
-        - pa_execution_receipts
       required_runtime_tables:
         - coding_tasks
         - communication_conversations
@@ -53,9 +50,6 @@ environments:
         - agent_handoffs
         - agent_brain_health
         - agent_run_evidence
-        - pa_delegations
-        - pa_identity_nonces
-        - pa_execution_receipts
       required_runtime_tables:
         - coding_tasks
         - communication_conversations
@@ -147,8 +141,8 @@ pa_runtime:
       column: id
       on_delete: set_null
       on_update: cascade
-  agent_runs:
-    approval_status_default: pending
+agent_queue:
+  approval_status_default: pending
 
 runtime:
   database:
