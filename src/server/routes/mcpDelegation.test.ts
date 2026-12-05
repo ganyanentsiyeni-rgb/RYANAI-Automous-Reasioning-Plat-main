@@ -6,7 +6,7 @@ vi.mock('@supabase/server/core', () => ({ createContextClient }));
 
 import { mcpDelegationRoutes } from './mcpDelegation.js';
 import { installAuthentication } from './auth.js';
-import { verifyMcpDelegationToken } from '../security/mcpDelegation.js';
+import { issueMcpDelegationToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 const serviceToken = 'mcp-service-test-token-with-at-least-32-bytes';
 const signingSecret = 'mcp-signing-test-secret-with-at-least-32-bytes';
@@ -19,12 +19,27 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('RYANAI_DATABASE_ENVIRONMENT', 'u2eb');
+    vi.stubEnv('DATABASE_URL', 'postgresql://health-test.invalid/ryanai');
+    vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
     getUser.mockResolvedValue({
       data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: {}, user_metadata: {}, is_anonymous: false } },
       error: null,
     });
     app = Fastify();
+    app.decorate('prisma', { $queryRaw: vi.fn().mockResolvedValue([
+      { table_name: 'users' }, { table_name: 'agent_runs' }, { table_name: 'agent_handoffs' },
+      { table_name: 'agent_brain_health' }, { table_name: 'agent_run_evidence' },
+      { table_name: 'coding_tasks' }, { table_name: 'communication_conversations' },
+      { table_name: 'communication_messages' }, { table_name: 'checkpoints' },
+      { table_name: 'checkpoint_blobs' }, { table_name: 'checkpoint_writes' },
+      { table_name: 'checkpoint_migrations' },
+    ]) });
+    app.decorate('audiobookPrisma', { $queryRaw: vi.fn().mockResolvedValue([
+      { table_name: 'supabase_identities' }, { table_name: 'audiobook_projects' },
+      { table_name: 'audiobook_chapters' }, { table_name: 'audiobook_render_jobs' },
+    ]) });
     installAuthentication(app);
     await app.register(mcpDelegationRoutes);
     await app.ready();
@@ -158,4 +173,32 @@ describe('API MCP delegation endpoint', () => {
     });
     expect(response.statusCode).toBe(503);
   });
+  
+  it('reports independent database connectivity using the selected database.yml environment', async () => {
+    const issued = issueMcpDelegationToken({
+      subject: 'verified-user-id', role: 'user', actorType: 'human',
+      scopes: ['database_health'], secret: signingSecret,
+    });
+    const response = await app.inject({
+      method: 'GET', url: '/api/internal/mcp/database-health',
+      headers: {
+        'x-ryanai-service-token': serviceToken,
+        authorization: 'Bearer ' + issued.token,
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toMatchObject({
+      status: 'healthy',
+      environment: 'u2eb',
+      stores: {
+        supabase: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
+        neonAudiobook: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
+        mongoAtlas: { configured: false, reachable: false, schema: 'not_checked' },
+        dockerDatabase: { applicable: false, ciContract: 'not_reported' },
+      },
+    });
+    expect(JSON.stringify(response.json())).not.toContain('health-test.invalid');
+  });
+
 });
