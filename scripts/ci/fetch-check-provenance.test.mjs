@@ -5,8 +5,8 @@ import { fetchCheckProvenance, parseJobDetailsUrl, validateRuntimeProvenance } f
 const repo = "ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main";
 const sha = "a".repeat(40);
 const check = { name: "Build and test", details_url: `https://github.com/${repo}/actions/runs/123/job/456` };
-const job = { run_id: 123, name: check.name, head_sha: sha };
-const workflowRun = { head_sha: sha, path: ".github/workflows/ci.yml" };
+const job = { id: 456, run_id: 123, name: check.name };
+const workflowRun = { id: 123, head_sha: sha, path: ".github/workflows/ci.yml" };
 
 test("parses only same-repository Actions job URLs", () => {
   assert.deepEqual(parseJobDetailsUrl(check.details_url, repo), { runId: 123, jobId: 456 });
