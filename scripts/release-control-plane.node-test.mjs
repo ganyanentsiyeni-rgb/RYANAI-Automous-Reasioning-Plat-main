@@ -33,6 +33,9 @@ test("canonical JSON rejects undefined, non-finite numbers, cycles and class ins
 test("manifest accepts only exact-SHA passed checks and digest-pinned images", () => {
   const manifest = validManifest();
   assert.deepEqual(validateReleaseManifest(manifest), []);
+  assert.equal(manifest.governance.authorization_mode, "operator_dispatch");
+  assert.equal(Object.hasOwn(manifest.governance, "approval_ref"), false);
+  assert.equal(Object.hasOwn(manifest.governance, "approved_by"), false);
   manifest.required_checks[0].commit_sha = "c".repeat(40);
   assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("exact source SHA")));
   manifest.required_checks[0].commit_sha = commit;
