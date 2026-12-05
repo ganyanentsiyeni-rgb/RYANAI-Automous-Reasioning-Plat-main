@@ -13,7 +13,6 @@ export function validateProducerInventory({inventory,catalog,readWorkflow}){
  for(const entry of inventory.contexts){
   const {name,workflow,job:jobId,job_name:expectedJobName,matrix,name_template:template}=entry??{};
   if(![name,workflow,jobId,expectedJobName].every(v=>typeof v==="string"&&v.trim())){failures.push("Each producer entry requires non-empty name, workflow, job, and job_name");continue;}
-  if(![name,workflow,jobId].every(v=>typeof v==="string"&&v.trim())){failures.push("Each producer entry requires non-empty name, workflow, and job");continue;}
   if(seen.has(name))failures.push(`Duplicate required check context: ${name}`);
   seen.add(name);
   let doc;try{doc=parse(readWorkflow(workflow));}catch(error){failures.push(`Cannot parse producer workflow for "${name}": ${error.message}`);continue;}
