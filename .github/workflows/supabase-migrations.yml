@@ -7,12 +7,14 @@ on:
       - "supabase/**"
       - ".github/workflows/supabase-migrations.yml"
       - "scripts/test-shared-rooms-rls.sql"
+      - "scripts/test-attachment-scanner-expiry-race.mjs"
   pull_request:
     branches: [main, master]
     paths:
       - "supabase/**"
       - ".github/workflows/supabase-migrations.yml"
       - "scripts/test-shared-rooms-rls.sql"
+      - "scripts/test-attachment-scanner-expiry-race.mjs"
   workflow_dispatch:
 
 permissions:
@@ -44,6 +46,14 @@ jobs:
 
       - name: Lint the resulting local database
         run: supabase db lint --fail-on error
+
+      - name: Verify attachment scanner lease expiry under a concurrent row-lock wait
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status --env)"
+          test -n "${DB_URL:-}"
+          node scripts/test-attachment-scanner-expiry-race.mjs
 
       - name: Exercise Shared Rooms policies with authenticated JWT subjects
         shell: bash
