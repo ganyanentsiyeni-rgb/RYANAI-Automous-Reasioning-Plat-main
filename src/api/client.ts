@@ -140,14 +140,10 @@ export class RyanAIClient {
           this.connectionState.value = 'connected';
           this.reconnectAttempts = 0;
 
-          // Restore subscriptions only. Requests are intentionally not replayed.
+          // Restore subscriptions and page through durable history before live delivery.
           for (const channel of this.subscriptions.keys()) {
-            this.sendRaw({
-              id: randomMessageId(),
-              type: 'request',
-              channel: 'subscribe',
-              data: { channel, afterSequence: this.eventCursor.getCursor(channel).sequence },
-              timestamp: Date.now(),
+            void this.subscribeChannel(channel).catch(() => {
+              this.connectionState.value = 'degraded';
             });
           }
 
@@ -291,7 +287,7 @@ export class RyanAIClient {
     this.subscriptions.set(channel, handlers);
 
     if (this.connected.value) {
-      void this.send('subscribe', { channel }).catch(() => {
+      void this.subscribeChannel(channel).catch(() => {
         this.connectionState.value = 'degraded';
       });
     }
@@ -303,6 +299,42 @@ export class RyanAIClient {
       if (next.length === 0) this.subscriptions.delete(channel);
       else this.subscriptions.set(channel, next);
     };
+  }
+
+  /**
+   * Subscribe from the last accepted per-channel cursor. The server returns at
+   * most 50 durable events per page; drain every page before considering the
+   * channel caught up so older events cannot be silently stranded.
+   */
+  private async subscribeChannel(channel: string): Promise<void> {
+    let afterSequence = this.eventCursor.getCursor(channel).sequence;
+    for (let page = 0; page < 1_000; page += 1) {
+      const response = await this.send('subscribe', { channel, afterSequence: String(afterSequence) });
+      if (!response || typeof response !== 'object') return;
+
+      const result = response as {
+        hasMore?: unknown;
+        nextCursor?: unknown;
+        cursorExpired?: unknown;
+        resyncRequired?: unknown;
+      };
+
+      if (result.cursorExpired === true || result.resyncRequired === true) {
+        this.connectionState.value = 'degraded';
+        throw new Error(`Durable event history expired for channel "${channel}"; a full state resynchronization is required.`);
+      }
+      if (result.hasMore !== true) return;
+      if (typeof result.nextCursor !== 'string' && typeof result.nextCursor !== 'number') {
+        throw new Error(`Invalid durable replay cursor for channel "${channel}".`);
+      }
+
+      const nextSequence = String(result.nextCursor);
+      if (!/^(0|[1-9][0-9]*)$/.test(nextSequence) || BigInt(nextSequence) <= BigInt(String(afterSequence))) {
+        throw new Error(`Durable replay cursor did not advance for channel "${channel}".`);
+      }
+      afterSequence = nextSequence;
+    }
+    throw new Error(`Durable replay exceeded the 1,000-page safety limit for channel "${channel}".`);
   }
 
   public async reasoning(prompt: string, context?: Record<string, unknown>): Promise<string> {
