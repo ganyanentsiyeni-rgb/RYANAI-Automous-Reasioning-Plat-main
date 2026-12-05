@@ -10,20 +10,28 @@ test('existing PA Comms AgentRun migration matches the Prisma nullable unique re
   assert.doesNotMatch(migration, /DROP\s+(?:TABLE|COLUMN)|DELETE\s+FROM/i);
 });
 
-test('API startup readiness is read-only and fails closed on PA schema drift', async () => {
+test('PA and queue schema drift degrades readiness without taking down API liveness', async () => {
   const schema = await readFile(new URL('../src/server/databaseSchema.ts', import.meta.url), 'utf8');
   const manifest = await readFile(new URL('../database.yml', import.meta.url), 'utf8');
+  const launcher = await readFile(new URL('../src/server/launcher.ts', import.meta.url), 'utf8');
   const audit = await readFile(new URL('./audit-pa-runtime-schema.mjs', import.meta.url), 'utf8');
+
   for (const table of ['pa_delegations', 'pa_identity_nonces', 'pa_execution_receipts']) {
     assert.match(schema, new RegExp(`to_regclass\\('public\\.${table}'\\)`));
-    assert.ok(manifest.includes(`- ${table}`), `database.yml must require ${table}`);
+    assert.ok(manifest.includes(`- ${table}`), `database.yml must require ${table} in pa_runtime`);
     assert.ok(audit.includes(table), `read-only audit must verify ${table}`);
   }
+
+  assert.match(schema, /agentQueueContract/);
+  assert.match(schema, /paRuntime/);
   assert.match(schema, /agent_runs_pending_approval_default/);
   assert.match(schema, /pa_comms_run_contract/);
   assert.match(schema, /comms_run_id/);
-  assert.match(schema, /ON DELETE SET NULL|confdeltype = 'n'/);
-  assert.match(schema, /ON UPDATE CASCADE|confupdtype = 'c'/);
+  assert.match(manifest, /agent_queue:[\s\S]*?approval_status_default: pending/);
+  assert.match(launcher, /fastify\.get\('\/health', livenessCheck\)/);
+  assert.match(launcher, /const fullyReady = readiness\.ready[\s\S]*?serviceStatus\.agentQueueContract[\s\S]*?serviceStatus\.paRuntime/);
+  assert.match(launcher, /const canRun = canMonitorBrains[\s\S]*?serviceStatus\.agentQueueContract[\s\S]*?serviceStatus\.paRuntime/);
+  assert.match(launcher, /status: 'alive'/);
   assert.doesNotMatch(schema, /\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|COLUMN)/i);
   assert.match(audit, /BEGIN READ ONLY/);
   assert.doesNotMatch(audit, /\b(?:CREATE|ALTER|DROP)\s+(?:TABLE|INDEX|COLUMN)/i);
