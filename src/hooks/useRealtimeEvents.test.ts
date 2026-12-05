@@ -20,6 +20,11 @@ describe('useRealtimeEvents cursor protocol', () => {
     expect(cursorKey('tasks.updates')).toBe('ryanai:realtime-cursor:tasks.updates');
     expect(cursorKey('comms.inbox')).not.toBe(cursorKey('tasks.updates'));
   });
+
+  it('isolates durable replay cursors between authenticated accounts', () => {
+    expect(cursorKey('tasks.updates', 'user-a')).toBe('ryanai:realtime-cursor:user-a:tasks.updates');
+    expect(cursorKey('tasks.updates', 'user-b')).not.toBe(cursorKey('tasks.updates', 'user-a'));
+  });
 });
 
 
