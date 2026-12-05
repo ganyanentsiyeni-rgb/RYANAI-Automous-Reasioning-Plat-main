@@ -14,7 +14,7 @@ const fetchOk = async () => new Response(JSON.stringify({
 
 test('MCP exposes provider identities, not provider endpoints or credentials', () => {
   assert.deepEqual(SUPPORTED_REASONING_PROVIDERS, [
-    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama',
+    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
   ]);
 });
 
