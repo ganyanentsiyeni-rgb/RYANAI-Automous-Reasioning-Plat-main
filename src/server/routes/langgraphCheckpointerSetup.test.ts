@@ -82,8 +82,8 @@ describe('owner-triggered LangGraph checkpointer setup', () => {
 
   it('runs setup when checkpoint tables exist but the package migration ledger is empty', async () => {
     vi.mocked(inspectDatabaseSchema)
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: true })
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: true });
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true })
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true });
     vi.mocked(checkpointer.setup).mockResolvedValue(undefined);
     vi.mocked(postgresPool.query)
       .mockResolvedValueOnce({ rows: [{ version: null }] } as never)
@@ -108,8 +108,8 @@ describe('owner-triggered LangGraph checkpointer setup', () => {
 
   it('runs the supported setup method and verifies migration version 5+', async () => {
     vi.mocked(inspectDatabaseSchema)
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: false })
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: true });
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: false, agentQueueContract: true, paRuntime: true })
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true });
     vi.mocked(checkpointer.setup).mockResolvedValue(undefined);
     vi.mocked(postgresPool.query).mockResolvedValue({
       rows: [{ version: 5 }],
@@ -133,8 +133,8 @@ describe('owner-triggered LangGraph checkpointer setup', () => {
 
   it('preserves schema presence when the package migration ledger is still behind', async () => {
     vi.mocked(inspectDatabaseSchema)
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: true })
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: true });
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true })
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: true, agentQueueContract: true, paRuntime: true });
     vi.mocked(checkpointer.setup).mockResolvedValue(undefined);
     vi.mocked(postgresPool.query)
       .mockResolvedValueOnce({ rows: [{ version: 4 }] } as never)
@@ -158,8 +158,8 @@ describe('owner-triggered LangGraph checkpointer setup', () => {
 
   it('returns 503 when setup does not produce the expected schema version', async () => {
     vi.mocked(inspectDatabaseSchema)
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: false })
-      .mockResolvedValueOnce({ communications: true, agentCheckpointer: false });
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: false, agentQueueContract: true, paRuntime: true })
+      .mockResolvedValueOnce({ communications: true, requiredTables: true, agentCheckpointer: false, agentQueueContract: true, paRuntime: true });
     vi.mocked(checkpointer.setup).mockResolvedValue(undefined);
     vi.mocked(postgresPool.query).mockResolvedValue({
       rows: [{ version: 4 }],
