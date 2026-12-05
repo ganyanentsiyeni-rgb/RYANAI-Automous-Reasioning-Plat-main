@@ -85,6 +85,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: true,
       agentQueueContract: false,
       paRuntime: true,
+    approvalThreadBinding: true,
+    studioArtifactIdempotency: true,
+    releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -136,6 +139,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: false,
       agentQueueContract: true,
       paRuntime: true,
+    approvalThreadBinding: true,
+    studioArtifactIdempotency: true,
+    releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -151,6 +157,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: false,
       agentQueueContract: true,
       paRuntime: true,
+    approvalThreadBinding: true,
+    studioArtifactIdempotency: true,
+    releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -166,6 +175,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: false,
       agentQueueContract: true,
       paRuntime: true,
+    approvalThreadBinding: true,
+    studioArtifactIdempotency: true,
+    releaseControlPlane: true,
     });
   });
 
@@ -180,6 +192,9 @@ describe('inspectDatabaseSchema', () => {
       agentCheckpointer: false,
       agentQueueContract: true,
       paRuntime: true,
+    approvalThreadBinding: true,
+    studioArtifactIdempotency: true,
+    releaseControlPlane: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
