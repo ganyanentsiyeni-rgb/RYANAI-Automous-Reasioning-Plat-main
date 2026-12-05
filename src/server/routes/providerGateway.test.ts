@@ -235,4 +235,46 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+
+  it('invokes every remaining OpenAI-compatible provider through its API-owned adapter', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    const cases = [
+      { providerId: 'deepseek', model: 'deepseek-test', key: 'DEEPSEEK_API_KEY', allowlist: 'DEEPSEEK_MODEL_ALLOWLIST' },
+      { providerId: 'openrouter', model: 'openrouter-test', key: 'OPENROUTER_API_KEY', allowlist: 'OPENROUTER_MODEL_ALLOWLIST' },
+      { providerId: 'nvidia', model: 'nvidia-test', key: 'NVIDIA_API_KEY', allowlist: 'NVIDIA_MODEL_ALLOWLIST' },
+      { providerId: 'qwen', model: 'qwen-test', key: 'QWEN_API_KEY', allowlist: 'QWEN_MODEL_ALLOWLIST' },
+      { providerId: 'xai', model: 'grok-test', key: 'GROK_API_KEY', allowlist: 'GROK_MODEL_ALLOWLIST' },
+      { providerId: 'ollama', model: 'ollama-test', key: null, allowlist: 'OLLAMA_MODEL_ALLOWLIST' },
+    ] as const;
+    for (const item of cases) {
+      if (item.key) vi.stubEnv(item.key, 'provider-test-credential');
+      vi.stubEnv(item.allowlist, item.model);
+    }
+    const outbound: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      outbound.push(String(url));
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'provider adapter response' } }],
+        usage: { prompt_tokens: 3, completion_tokens: 5 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    for (const item of cases) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: headers(),
+        payload: { providerId: item.providerId, model: item.model, prompt: 'hello' },
+      });
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toMatchObject({
+        success: true, providerId: item.providerId, model: item.model,
+        response: 'provider adapter response', policyDecision: 'ALLOW',
+      });
+    }
+    expect(outbound).toHaveLength(cases.length);
+    expect(outbound.every((url) => url.endsWith('/chat/completions'))).toBe(true);
+    await app.close();
+  });
+
 });
