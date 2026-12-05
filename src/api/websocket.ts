@@ -18,6 +18,7 @@ interface ConnectionContext {
   auth?: AuthContext;
   subscriptions: Set<string>;
   replayingChannels: Set<string>;
+  activeReplayRequests: Set<string>;
   pendingDurableEvents: Map<string, Array<{ id: string; sequence: bigint; eventType: string; payload: unknown; createdAt: Date }>>;
   messageCount: number;
   connectedAt: number;
@@ -140,6 +141,7 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
         auth,
         subscriptions: new Set(),
         replayingChannels: new Set(),
+        activeReplayRequests: new Set(),
         pendingDurableEvents: new Map(),
         messageCount: 0,
         connectedAt: Date.now(),
@@ -281,41 +283,48 @@ async function handleMessage(context: ConnectionContext, message: WebSocketMessa
           const cursorValue = 'afterSequence' in data ? data.afterSequence : '0';
           const cursorText = typeof cursorValue === 'number' ? String(cursorValue) : cursorValue;
           if (typeof cursorText !== 'string' || !/^(0|[1-9][0-9]*)$/.test(cursorText)) throw new Error('Replay cursor must be a non-negative integer string');
-          // Register before reading history so events published during replay
-          // are buffered and cannot overtake older persisted events.
-          context.replayingChannels.add(key);
-          context.subscriptions.add(data.channel);
-          if (!channels.has(key)) channels.set(key, new Set());
-          channels.get(key)!.add(context.id);
-          let replay: Awaited<ReturnType<typeof replayRealtimeEvents>>;
-          try {
-            replay = await replayRealtimeEvents(prisma, {
-              audience: { type: 'user', id: context.auth.userId },
-              channel: data.channel,
-              afterSequence: BigInt(cursorText),
-              limit: 50,
-            });
-          } catch (error) {
-            context.replayingChannels.delete(key);
-            flushPendingDurableEvents(context, key, data.channel, BigInt(cursorText));
-            throw error;
+          // Serialize replay page reads/sends for this connection and scoped channel.
+          // The lock is released per page, so normal cursor-based pagination remains valid.
+          if (context.activeReplayRequests.has(key)) {
+            throw new Error('A replay request for this channel is already in progress');
           }
-          if (replay.cursorExpired) {
-            context.replayingChannels.delete(key);
-            flushPendingDurableEvents(context, key, data.channel, replay.nextCursor);
-            response.data = { subscribed: data.channel, cursorExpired: true, resyncRequired: true, nextCursor: replay.nextCursor.toString() };
-          } else {
-            for (const event of replay.events) sendDurableEvent(context, data.channel, event);
-            // Keep live events buffered while more history pages remain. The
-            // client requests the next page using nextCursor; only the final
-            // page releases live delivery, preserving sequence order.
-            if (!replay.hasMore) {
+          context.activeReplayRequests.add(key);
+          try {
+            // Register before reading history so events published during replay
+            // are buffered and cannot overtake older persisted events.
+            context.replayingChannels.add(key);
+            context.subscriptions.add(data.channel);
+            if (!channels.has(key)) channels.set(key, new Set());
+            channels.get(key)!.add(context.id);
+            let replay: Awaited<ReturnType<typeof replayRealtimeEvents>>;
+            try {
+              replay = await replayRealtimeEvents(prisma, {
+                audience: { type: 'user', id: context.auth.userId },
+                channel: data.channel,
+                afterSequence: BigInt(cursorText),
+                limit: 50,
+              });
+            } catch (error) {
+              context.replayingChannels.delete(key);
+              flushPendingDurableEvents(context, key, data.channel, BigInt(cursorText));
+              throw error;
+            }
+            if (replay.cursorExpired) {
               context.replayingChannels.delete(key);
               flushPendingDurableEvents(context, key, data.channel, replay.nextCursor);
+              response.data = { subscribed: data.channel, cursorExpired: true, resyncRequired: true, nextCursor: replay.nextCursor.toString() };
+            } else {
+              for (const event of replay.events) sendDurableEvent(context, data.channel, event);
+              // Hold live delivery until the final history page has been sent.
+              if (!replay.hasMore) {
+                context.replayingChannels.delete(key);
+                flushPendingDurableEvents(context, key, data.channel, replay.nextCursor);
+              }
+              response.data = { subscribed: data.channel, replayed: replay.events.length, hasMore: replay.hasMore, nextCursor: replay.nextCursor.toString() };
             }
-            response.data = { subscribed: data.channel, replayed: replay.events.length, hasMore: replay.hasMore, nextCursor: replay.nextCursor.toString() };
+          } finally {
+            context.activeReplayRequests.delete(key);
           }
-
         } else {
           response.error = { code: 'UNKNOWN_CHANNEL', message: 'Unknown channel' };
         }
