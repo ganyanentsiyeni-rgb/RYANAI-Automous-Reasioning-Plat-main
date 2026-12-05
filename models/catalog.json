@@ -134,6 +134,30 @@
       "provider": "Anthropic via OpenRouter",
       "description": "Latest Anthropic Claude Sonnet model through OpenRouter. Used for Logic synthesis only; requires an existing OPENROUTER_API_KEY.",
       "contextWindow": 1000000
+    },
+    {
+      "id": "DeepSeek-V4.1-Flash-1017",
+      "label": "DeepSeek V4.1 Flash",
+      "provider": "DeepSeek",
+      "description": "Explicitly allowlisted DeepSeek model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "label": "Nemotron 3 Ultra",
+      "provider": "NVIDIA NIM",
+      "description": "Explicitly allowlisted NVIDIA NIM model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "Qwen/Qwen3-235B-A22B-Instruct-2507-tput",
+      "label": "Qwen3 235B A22B Instruct",
+      "provider": "Qwen",
+      "description": "Explicitly allowlisted Qwen model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "GigaChat",
+      "label": "GigaChat",
+      "provider": "GigaChat",
+      "description": "Explicitly allowlisted GigaChat model using the provider's OAuth token-exchange authentication. Runtime availability remains unverified."
     }
   ]
 }
