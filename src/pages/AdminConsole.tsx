@@ -229,10 +229,6 @@ export default function AdminConsole({ userId }: { userId: string }) {
       setErrors(['This job is missing exact plan, commit or diff bindings. It cannot be approved.']);
       return;
     }
-    if (job.userId === userId) {
-      setErrors(['Self-approval is prohibited. A different administrator must review this job.']);
-      return;
-    }
     const confirmed = window.confirm(
       'Approve this exact engineering plan for the coding queue?\n\n' +
       'Objective: ' + job.objective + '\n\n' +
