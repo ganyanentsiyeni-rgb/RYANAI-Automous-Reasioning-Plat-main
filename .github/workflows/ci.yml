@@ -792,15 +792,8 @@ jobs:
           }
           // supabase/config.toml enables the experimental stack manager, which
           // deliberately allocates a different loopback port for each run.
+          // The database target was validated above; do not redeclare host/port.
           console.log(`Comms integration database target verified: loopback:${port}/postgres (ephemeral Supabase stack)`);
-          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
-          const port = Number(database.port);
-          if (!['127.0.0.1', 'localhost', '::1'].includes(host)
-              || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
-              || database.pathname !== '/postgres') {
-            throw new Error('Comms integration requires the loopback disposable Supabase database on its dynamically assigned port.');
-          }
-          console.log('Disposable Supabase database target verified without printing credentials.');
           NODE
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
