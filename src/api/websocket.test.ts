@@ -272,8 +272,12 @@ describe('WebSocket session and message boundaries', () => {
     const subscribeRequest = request(socket, 'subscribe', { channel: 'tasks.updates', afterSequence: '6' });
     await Promise.resolve();
 
-    appendRealtimeEvent.mockResolvedValue({
-      id: 'event-8', sequence: 8n, eventType: 'task.created', payload: { taskId: 'task-8' }, createdAt: new Date('2026-01-01T00:00:08Z'),
+    appendRealtimeEventWithStatus.mockResolvedValue({
+      event: {
+        id: 'event-8', sequence: 8n, eventType: 'task.created',
+        payload: { taskId: 'task-8' }, createdAt: new Date('2026-01-01T00:00:08Z'),
+      },
+      created: true,
     });
     await publishRealtimeEvent({ userId: 'verified-admin', channel: 'tasks.updates', eventType: 'task.created', payload: { taskId: 'task-8' } });
     expect(socket.send).not.toHaveBeenCalled();
