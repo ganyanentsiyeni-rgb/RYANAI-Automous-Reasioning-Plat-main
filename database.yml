@@ -53,6 +53,9 @@ environments:
         - agent_handoffs
         - agent_brain_health
         - agent_run_evidence
+        - pa_delegations
+        - pa_identity_nonces
+        - pa_execution_receipts
       required_runtime_tables:
         - coding_tasks
         - communication_conversations
