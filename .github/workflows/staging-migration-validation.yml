@@ -1,3 +1,4 @@
+# Also run when the runtime schema/readiness contract changes, not only when migration SQL changes.
 name: Staging Prisma Fresh-Install Migration Validation
 
 on:
