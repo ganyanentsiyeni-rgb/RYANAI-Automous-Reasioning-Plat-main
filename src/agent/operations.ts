@@ -371,7 +371,17 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000): Pro
     'RETURNING "id", "user_id", "objective", "requested_model", "trace_context", "attempts", "max_attempts", "worker_id", "execution_scope", "approval_status", "steering_notes", "cancel_requested_at", "plan_snapshot", "plan_hash", "base_commit_sha", "proposed_diff_hash", "approved_plan_hash", "approved_commit_sha", "approved_diff_hash", "lease_expires_at", "heartbeat_at"',
     workerId, leaseMs,
   );
-  return rows[0] ?? null;
+  const claimed = rows[0] ?? null;
+  if (claimed) {
+    await publishAgentRunLifecycleEvent({
+      userId: claimed.user_id,
+      taskId: claimed.id,
+      eventType: 'task.running',
+      status: 'running',
+      attempt: claimed.attempts,
+    });
+  }
+  return claimed;
 }
 
 async function processAgentRun(
@@ -967,6 +977,7 @@ export async function dispatchAutonomousTask(
   taskId?: string,
 ) {
   let run: { id: string; userId: string; objective: string; status: string; createdAt: Date };
+  let createdNewRun = false;
   try {
     run = await prisma.$transaction(async (tx) => {
       const created = await tx.agentRun.create({
@@ -987,6 +998,7 @@ export async function dispatchAutonomousTask(
       });
       return created;
     });
+    createdNewRun = true;
   } catch (error) {
     // The primary key is the idempotency boundary: replaying the same task ID
     // cannot create a second execution. A different owner or payload is rejected.
@@ -996,6 +1008,9 @@ export async function dispatchAutonomousTask(
     }) : null;
     if (!existing || existing.userId !== userId || existing.objective !== objective) throw error;
     run = existing;
+  }
+  if (createdNewRun) {
+    await publishAgentRunLifecycleEvent({ userId: run.userId, taskId: run.id, eventType: 'task.queued', status: 'queued' });
   }
   const notified = await publishAgentTaskNotification(run.id, async (id) => {
     await prisma.$queryRaw`SELECT pg_notify('agent_task_queue', ${id})::text`;
