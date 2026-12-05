@@ -198,7 +198,7 @@ def main() -> None:
     if os.getenv("RYANAI_PRODUCTION_RELEASE_APPROVED") != "true":
         raise RuntimeError(
             "Production release is locked. Set RYANAI_PRODUCTION_RELEASE_APPROVED=true "
-            "only from the manually approved production workflow."
+            "only from the explicitly requested production workflow."
         )
 
     if not os.getenv("DATABASE_URL"):

@@ -266,7 +266,8 @@ test('production migration follows single-owner authorization; Render staging is
 
   assert.ok(productionRelease.includes('name: production'));
   assert.ok(productionRelease.includes("inputs.confirm == 'RELEASE'"));
-  assert.ok(productionRelease.includes("inputs.production_migration_approval == 'APPROVE_PRODUCTION_MIGRATIONS'"));
+  assert.ok(!productionRelease.includes('production_migration_approval'));
+  assert.ok(!/reviewer|approver|separate owner approval/i.test(productionRelease));
 
   const migrationRunner = await readFile(new URL('../src/db/migrate.ts', import.meta.url), 'utf8');
   assert.ok(migrationRunner.includes("searchParams.get('sslmode') !== 'verify-full'"));
