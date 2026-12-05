@@ -77,15 +77,10 @@ async function waitUntilBlocked(pid, label) {
 
 async function retireFixtures() {
   if (!fixtures.length) return;
+  // These rows are isolated synthetic fixtures; delete them instead of falsely
+  // recording a successful quarantine purge for clean or unfinished scans.
   await pool.query(
-    `UPDATE public.ryanai_attachment_scans
-     SET status = 'clean', attempts = 5,
-         lease_token = NULL, lease_expires_at = NULL,
-         orphan_cleanup_lease_token = NULL, orphan_cleanup_lease_expires_at = NULL,
-         quarantine_purge_lease_token = NULL, quarantine_purge_lease_expires_at = NULL,
-         orphan_purged_at = COALESCE(orphan_purged_at, clock_timestamp()),
-         purged_at = COALESCE(purged_at, clock_timestamp())
-     WHERE object_name = ANY($1::text[])`,
+    'DELETE FROM public.ryanai_attachment_scans WHERE object_name = ANY($1::text[])',
     [fixtures],
   );
 }

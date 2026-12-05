@@ -23,7 +23,7 @@ test("Push Deploy is an explicit manual action pinned to an exact main SHA", () 
 
 test("one shared exact-SHA CI/security gate precedes all provider jobs", () => {
   assert.ok(deploy.includes("uses: ./.github/workflows/ci-cd.yml"));
-  assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"));
+  assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: [ci_cd, approval]"), "release gate must wait for exact-SHA CI and the single-owner authorization check");
   assert.ok(deploy.includes("Wait for all required exact-SHA CI and security checks"));
   for (const provider of ["render", "railway", "vercel"]) {
     const block = providerBlock(provider);
