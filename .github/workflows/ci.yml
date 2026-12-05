@@ -779,6 +779,7 @@ jobs:
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export RYANAI_DISPOSABLE_DB=1
           export RYANAI_DISPOSABLE_SUPABASE=1
+          node scripts/test-comms-attachment-disposable-guards.mjs
           # The disposable Supabase stack already applies the committed SQL migrations.
           # Prisma migration history is not the authority for this local integration database;
           # do not baseline or mutate it again before the Comms tests.
