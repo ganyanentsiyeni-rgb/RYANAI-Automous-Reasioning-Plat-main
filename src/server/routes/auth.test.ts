@@ -587,6 +587,7 @@ describe('websocket upgrade authentication', () => {
         return value;
       }),
     } as never);
+    installAuthentication(app);
     await app.register(rateLimit, {
       global: false,
       keyGenerator: () => 'test-peer',
@@ -628,7 +629,10 @@ describe('websocket upgrade authentication', () => {
   it('consumes each ticket once and rate-limits ticket issuance', async () => {
     const app = await createSocketApp();
     const ticket = await issueSocketTicket(app);
-    await expect(app.injectWS(`/ws?ticket=${ticket}`)).resolves.toBeDefined();
+    const socket = await app.injectWS(`/ws?ticket=${ticket}`);
+    const closed = once(socket, 'close');
+    socket.close();
+    await closed;
     await expect(app.injectWS(`/ws?ticket=${ticket}`)).rejects.toThrow('Unexpected server response: 401');
     for (let attempt = 1; attempt < 10; attempt++) {
       const response = await app.inject({ method: 'POST', url: '/api/v1/realtime/events-ticket', headers: bearer });
