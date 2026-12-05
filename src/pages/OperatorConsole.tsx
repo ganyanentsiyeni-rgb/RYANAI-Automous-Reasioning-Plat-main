@@ -166,7 +166,7 @@ export default function OperatorConsole({ userId }: { userId: string }) {
   }, [userId]);
 
   const handleRealtimeTaskEvent = useCallback(() => { void refresh(); }, [refresh]);
-  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId && ownerId === userId));
+  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId && ownerId === userId), undefined, userId);
 
   useEffect(() => {
     if (realtime.resyncRequired) void refresh();
