@@ -452,7 +452,7 @@ export default function RyanAICockpit({
     let active = true;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const recover = async () => {
-      const recovered = await refreshAndAcknowledgeResync(refreshOperation, realtime.acknowledgeResync);
+      const recovered = await refreshAndAcknowledgeResync(refreshOperation, realtime.acknowledgeResync, () => active);
       if (!active || recovered) return;
       retryTimer = setTimeout(() => { void recover(); }, 5_000);
     };
