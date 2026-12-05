@@ -574,8 +574,20 @@ describe('websocket upgrade authentication', () => {
   async function createSocketApp() {
     const app = Fastify();
     applications.push(app);
-    // Exercise the route's own guard even if the global hook was not installed.
-    // injectWS uses in-memory streams without a remote IP; model one peer.
+    const tickets = new Map<string, string>();
+    app.decorate('redis', {
+      set: vi.fn(async (key: string, value: string) => {
+        if (tickets.has(key)) return null;
+        tickets.set(key, value);
+        return 'OK';
+      }),
+      getdel: vi.fn(async (key: string) => {
+        const value = tickets.get(key) ?? null;
+        tickets.delete(key);
+        return value;
+      }),
+    } as never);
+    installAuthentication(app);
     await app.register(rateLimit, {
       global: false,
       keyGenerator: () => 'test-peer',
@@ -586,79 +598,60 @@ describe('websocket upgrade authentication', () => {
     return app;
   }
 
-  it('rejects an unauthenticated upgrade', async () => {
+  async function issueSocketTicket(app: FastifyInstance): Promise<string> {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/realtime/events-ticket', headers: bearer });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({ expiresIn: 30 });
+    return response.json().ticket as string;
+  }
+
+  it('rejects a WebSocket upgrade without a single-use ticket', async () => {
     const app = await createSocketApp();
-    await expect(app.injectWS('/ws')).rejects.toThrow(
-      'Unexpected server response: 401',
-    );
+    await expect(app.injectWS('/ws')).rejects.toThrow('Unexpected server response: 401');
   });
 
-  it('rejects a member upgrade even with admin claims in editable user metadata', async () => {
+  it('allows a verified member to receive only their user-scoped socket identity', async () => {
     const app = await createSocketApp();
-    await expect(app.injectWS('/ws', { headers: bearer })).rejects.toThrow(
-      'Unexpected server response: 403',
-    );
-  });
-
-  it('rate-limits failed upgrades before performing more provider verification', async () => {
-    const app = await createSocketApp();
-    for (let attempt = 0; attempt < 10; attempt++) {
-      await expect(app.injectWS('/ws', { headers: bearer })).rejects.toThrow(
-        'Unexpected server response: 403',
-      );
-    }
-    await expect(app.injectWS('/ws', { headers: bearer })).rejects.toThrow(
-      'Unexpected server response: 429',
-    );
-    expect(getUser).toHaveBeenCalledTimes(10);
-  });
-
-  it('closes connections that exceed the message budget', async () => {
-    getUser.mockResolvedValue({
-      data: { user: { ...user, app_metadata: { role: 'admin' } } },
-      error: null,
-    });
-    const app = await createSocketApp();
-    const socket = await app.injectWS('/ws', { headers: bearer });
-    const closed = once(socket, 'close');
-    for (let index = 0; index < 61; index++) {
-      socket.send(
-        JSON.stringify({
-          id: String(index),
-          type: 'request',
-          channel: 'auth.verify',
-        }),
-      );
-    }
-    const [code] = await closed;
-    expect(code).toBe(1008);
-  });
-
-  it('binds an accepted admin socket to the verified identity', async () => {
-    getUser.mockResolvedValue({
-      data: { user: { ...user, app_metadata: { role: 'admin' } } },
-      error: null,
-    });
-    const app = await createSocketApp();
-    const socket = await app.injectWS('/ws', { headers: bearer });
+    const ticket = await issueSocketTicket(app);
+    const socket = await app.injectWS(`/ws?ticket=${ticket}`);
     try {
       const message = once(socket, 'message');
-      socket.send(
-        JSON.stringify({
-          id: 'verify-request',
-          type: 'request',
-          channel: 'auth.verify',
-        }),
-      );
+      socket.send(JSON.stringify({ id: 'verify-request', type: 'request', channel: 'auth.verify' }));
       const [data] = await message;
-      expect(JSON.parse(data.toString()).data).toEqual({
-        authenticated: true,
-        userId: user.id,
-      });
+      expect(JSON.parse(data.toString()).data).toEqual({ authenticated: true, userId: user.id });
     } finally {
       const closed = once(socket, 'close');
       socket.close();
       await closed;
     }
+  });
+
+  it('consumes each ticket once and rate-limits ticket issuance', async () => {
+    const app = await createSocketApp();
+    const ticket = await issueSocketTicket(app);
+    const socket = await app.injectWS(`/ws?ticket=${ticket}`);
+    const closed = once(socket, 'close');
+    socket.close();
+    await closed;
+    await expect(app.injectWS(`/ws?ticket=${ticket}`)).rejects.toThrow('Unexpected server response: 401');
+    for (let attempt = 1; attempt < 10; attempt++) {
+      const response = await app.inject({ method: 'POST', url: '/api/v1/realtime/events-ticket', headers: bearer });
+      expect(response.statusCode).toBe(201);
+    }
+    const limited = await app.inject({ method: 'POST', url: '/api/v1/realtime/events-ticket', headers: bearer });
+    expect(limited.statusCode).toBe(429);
+    expect(getUser).toHaveBeenCalledTimes(10);
+  });
+
+  it('closes ticket-authenticated connections that exceed the message budget', async () => {
+    const app = await createSocketApp();
+    const ticket = await issueSocketTicket(app);
+    const socket = await app.injectWS(`/ws?ticket=${ticket}`);
+    const closed = once(socket, 'close');
+    for (let index = 0; index < 61; index++) {
+      socket.send(JSON.stringify({ id: String(index), type: 'request', channel: 'auth.verify' }));
+    }
+    const [code] = await closed;
+    expect(code).toBe(1008);
   });
 });

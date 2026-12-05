@@ -13,6 +13,32 @@ import { parsePAExecutionScope } from './agentRunExecution.js';
 import { getAgentRunRetryDelayMs, invokeWithCancellationRetry, shouldRetryAgentRun } from './agentRunRetry.js';
 import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRunPersistence.js';
 import { publishAgentTaskNotification } from './queueNotifications.js';
+import { publishRealtimeEvent } from '../api/websocket.js';
+
+export async function publishAgentRunLifecycleEvent(input: {
+  userId: string;
+  taskId: string;
+  eventType: 'task.queued' | 'task.approved' | 'task.revoked' | 'task.rejected' | 'task.completed' | 'task.retry_scheduled' | 'task.failed' | 'task.cancelled';
+  status: string;
+  attempt?: number;
+}): Promise<void> {
+  if (!input.userId || !input.taskId) return;
+  try {
+    await publishRealtimeEvent({
+      userId: input.userId,
+      channel: 'tasks.updates',
+      eventType: input.eventType,
+      payload: {
+        taskId: input.taskId,
+        status: input.status,
+        ...(input.attempt === undefined ? {} : { attempt: input.attempt }),
+      },
+    });
+  } catch (error) {
+    // A notification failure must never rewrite or fail an already-committed AgentRun transition.
+    console.warn('[agent-worker] Durable lifecycle event publication failed:', error instanceof Error ? error.message : String(error));
+  }
+}
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
 import { providerIdentityForAttempt } from './providerIdentity.js';
@@ -791,6 +817,7 @@ async function processAgentRun(
     await prisma.$transaction((tx) => persistAgentRunCompletion(tx, run, rows, plan, executionPlan));
     await recordRegion('execution', 'completed', { status: 'completed' });
     activeRegion = null;
+    await publishAgentRunLifecycleEvent({ userId: run.user_id, taskId: run.id, eventType: 'task.completed', status: 'completed', attempt: run.attempts });
   } catch (error) {
     const message = (error instanceof Error ? error.message : String(error)).slice(0, 2000);
     if (activeRegion) {
@@ -881,7 +908,16 @@ async function processAgentRun(
         }
       }
     });
-    if (transitioned) console.error('[agent-worker] Run ' + run.id + (terminalCancelled ? ' cancelled' : terminalRetry ? ' scheduled for retry' : ' failed permanently') + ': ' + message);
+    if (transitioned) {
+      await publishAgentRunLifecycleEvent({
+        userId: run.user_id,
+        taskId: run.id,
+        eventType: terminalCancelled ? 'task.cancelled' : terminalRetry ? 'task.retry_scheduled' : 'task.failed',
+        status: terminalCancelled ? 'cancelled' : terminalRetry ? 'queued' : 'failed',
+        attempt: run.attempts,
+      });
+      console.error('[agent-worker] Run ' + run.id + (terminalCancelled ? ' cancelled' : terminalRetry ? ' scheduled for retry' : ' failed permanently') + ': ' + message);
+    }
     else console.warn('[agent-worker] Failure transition skipped because this worker no longer owns the active attempt for run ' + run.id);
   } finally {
     const elapsedMs = Math.max(1, Date.now() - runStartedAt);
