@@ -50,11 +50,13 @@ RUN apk add --no-cache ca-certificates postgresql-client age \
     && test -s /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
 COPY --from=api-builder /app/dist/migrate ./dist/migrate
 COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
-RUN test -s dist/migrate/db/migrate.js \
-    && test -s node_modules/prisma/build/index.js \
-    && node --check dist/migrate/db/migrate.js \
-    && node node_modules/prisma/build/index.js --version \
-    && sh -n scripts/verify-node-ca.sh
+RUN set -eux; \
+    find dist/migrate -maxdepth 5 -type f -print; \
+    test -s dist/migrate/db/migrate.js || { echo "Missing compiled migration runner: dist/migrate/db/migrate.js" >&2; exit 1; }; \
+    test -s node_modules/prisma/build/index.js || { echo "Missing pinned Prisma CLI entrypoint: node_modules/prisma/build/index.js" >&2; find node_modules/prisma -maxdepth 3 -type f -name 'index.js' -print 2>/dev/null || true; exit 1; }; \
+    node --check dist/migrate/db/migrate.js; \
+    node node_modules/prisma/build/index.js --version; \
+    sh -n scripts/verify-node-ca.sh
 USER node
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate.js"]
 
