@@ -135,17 +135,6 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (policy.decision !== 'ALLOW') {
       return reply.code(403).send({ error: 'Gen-X denied database health access.', ruleId: policy.ruleId });
     }
-    const bounded = async (operation: () => Promise<unknown>, timeoutMs = 2500): Promise<boolean> => {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          operation(),
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('probe timeout')), timeoutMs); }),
-        ]);
-        return true;
-      } catch { return false; }
-      finally { if (timer) clearTimeout(timer); }
-    };
     // Resolve every store from database.yml so U2EB, staging and production
     // cannot silently drift from the canonical environment contract.
     const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
@@ -204,6 +193,20 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     ]);
     const primaryReachable = primarySchema.reachable;
     const audiobookReachable = audiobookSchema.reachable;
+    // MongoDB is an optional documents store. Probe it with a read-only ping,
+    // using the same database.yml environment resolution as the other stores.
+    // Always close the short-lived client; never create or mutate collections.
+    let mongoReachable = false;
+    const mongoClient = mongoConfigured ? createMongoRuntimeClient(environment) : null;
+    if (mongoClient) {
+      try {
+        mongoReachable = await pingMongoRuntime(mongoClient);
+      } catch {
+        mongoReachable = false;
+      } finally {
+        await mongoClient.close().catch(() => undefined);
+      }
+    }
     const stores = {
       supabase: {
         configured: primaryConfigured, reachable: primaryReachable,
