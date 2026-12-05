@@ -32,7 +32,7 @@ function assertDisposableTargets() {
   required('SUPABASE_SERVICE_ROLE_KEY');
 }
 
-const pool = new Pool({ connectionString: required('DATABASE_URL'), max: 8 });
+let pool;
 const fixtures = [];
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -116,6 +116,10 @@ async function testScannerLeaseReclamationAndTokenFencing() {
     ]),
     'completion after lease expiry must be rejected',
   );
+  await pool.query(
+    'UPDATE public.ryanai_attachment_scans SET attempts = 5, lease_expires_at = clock_timestamp() + interval \'10 minutes\' WHERE id = $1',
+    [row.id],
+  );
 }
 
 async function testScannerFinishWallClockAfterLockWait() {
@@ -143,6 +147,10 @@ async function testScannerFinishWallClockAfterLockWait() {
     const state = await pool.query('SELECT status, lease_token FROM public.ryanai_attachment_scans WHERE id = $1', [row.id]);
     assert.equal(state.rows[0].status, 'scanning');
     assert.equal(state.rows[0].lease_token, claim.lease_token);
+    await pool.query(
+      'UPDATE public.ryanai_attachment_scans SET attempts = 5, lease_expires_at = clock_timestamp() + interval \'10 minutes\' WHERE id = $1',
+      [row.id],
+    );
   } catch (error) {
     await holder.query('ROLLBACK').catch(() => undefined);
     throw error;
@@ -166,6 +174,7 @@ async function testScannerOrphanMutualExclusion() {
     'SELECT public.finish_ryanai_attachment_scan_v2($1,$2,$3,$4,$5)',
     [scannerClaim.bucket_id, scannerClaim.object_name, 'failed', 'fixture complete', scannerClaim.lease_token],
   );
+  await pool.query('UPDATE public.ryanai_attachment_scans SET orphan_purged_at = clock_timestamp() WHERE id = $1', [scannerFirst.id]);
 
   const orphanFirst = await fixture({ age: '2 days' });
   const orphanClaim = (await pool.query(
@@ -175,6 +184,10 @@ async function testScannerOrphanMutualExclusion() {
   const scannerAfterOrphan = await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()');
   assert.ok(!scannerAfterOrphan.rows.some((item) => item.object_name === orphanFirst.object_name),
     'scanner must skip a live orphan-cleanup lease');
+  await pool.query(
+    'SELECT public.finish_ryanai_orphan_attachment_cleanup_v1($1,$2,true,NULL)',
+    [orphanClaim.id, orphanClaim.lease_token],
+  );
 }
 
 async function testOrphanCompetingClaims() {
@@ -249,6 +262,7 @@ async function testBrowserRolesCannotExecuteWorkerRpcs() {
 
 async function main() {
   assertDisposableTargets();
+  pool = new Pool({ connectionString: required('DATABASE_URL'), max: 8 });
   try {
     await pool.query('SELECT 1');
     await testBrowserRolesCannotExecuteWorkerRpcs();
