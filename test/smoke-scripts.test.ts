@@ -165,7 +165,7 @@ describe('live smoke script contracts', () => {
   it('fails closed rather than skipping invalid bearer tokens for reasoning and realtime tickets', async () => {
     const result = await runScript(await fixture(), {
       tokens:
-        'TEST_USER_ACCESS_TOKEN=fixture-invalid\\nTEST_ADMIN_ACCESS_TOKEN=fixture-invalid',
+        'TEST_USER_ACCESS_TOKEN=fixture-invalid\nTEST_ADMIN_ACCESS_TOKEN=fixture-invalid',
     });
     expect(result.code).toBe(1);
     expect(result.stderr).toContain('Expected HTTP 400, received HTTP 401');
