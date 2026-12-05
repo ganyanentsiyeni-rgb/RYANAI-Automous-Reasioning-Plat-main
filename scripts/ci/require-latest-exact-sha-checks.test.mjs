@@ -15,7 +15,7 @@ test("wrong SHA, missing context and untrusted app fail closed", () => {
 });
 
 test("workflow path, run SHA, job SHA, run ID and job name must match", () => {
-  const producer = { [name]: { workflow: ".github/workflows/ci.yml" } };
+  const producer = { [name]: { workflow: ".github/workflows/ci.yml", job_name: name } };
   const valid = run(10, "2026-11-26T11:00:00Z", {
     details_url: "https://github.com/org/repo/actions/runs/100/job/200", workflow_path: ".github/workflows/ci.yml",
     workflow_run_sha: sha, workflow_run_id: 100, job_id: 200, job_name: name, job_run_id: 100, job_head_sha: sha,
@@ -25,10 +25,11 @@ test("workflow path, run SHA, job SHA, run ID and job name must match", () => {
   assert.match(validateChecks([{ ...valid, job_head_sha: "b".repeat(40) }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /SHA mismatch/);
   assert.match(validateChecks([{ ...valid, job_run_id: 101 }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /different workflow run/);
   assert.match(validateChecks([{ ...valid, job_name: "impostor" }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /job name does not match/);
+  assert.match(validateChecks([valid], [name], sha, EXPECTED_CHECK_APP_SLUG, { [name]: { workflow: ".github/workflows/ci.yml", job_name: "unexpected job" } })[0], /trusted job-name mismatch/);
   assert.match(validateChecks([{ ...valid, job_id: 201 }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /identity does not match/);
 });
 
-test("missing workflow provenance fails closed", () => assert.match(validateChecks([run(10, "2026-11-26T11:00:00Z")], [name], sha, EXPECTED_CHECK_APP_SLUG, { [name]: { workflow: ".github/workflows/ci.yml" } })[0], /missing/));
+test("missing workflow provenance fails closed", () => assert.match(validateChecks([run(10, "2026-11-26T11:00:00Z")], [name], sha, EXPECTED_CHECK_APP_SLUG, { [name]: { workflow: ".github/workflows/ci.yml", job_name: name } })[0], /missing/));
 test("equal timestamps use greater check-run ID", () => {
   const checks = [run(10, "2026-11-26T11:00:00Z", { conclusion: "failure" }), run(11, "2026-11-26T11:00:00Z")];
   assert.equal(latestChecksByName(checks).get(name).id, 11);

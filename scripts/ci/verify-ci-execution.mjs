@@ -15,14 +15,15 @@ const producers = new Map();
 for (const item of inventory.contexts) {
   if (!item || typeof item.name !== "string" || !item.name.trim()
       || typeof item.workflow !== "string" || !item.workflow.startsWith(".github/workflows/")
-      || typeof item.job !== "string" || !item.job.trim()) {
+      || typeof item.job !== "string" || !item.job.trim()
+      || typeof item.job_name !== "string" || !item.job_name.trim()) {
     throw new Error("Trusted producer inventory entries require name, workflow path, and job identifier");
   }
   if (producers.has(item.name)) throw new Error("Duplicate trusted producer context: " + item.name);
   producers.set(item.name, item);
 }
 for (const name of required) if (!producers.has(name)) throw new Error("Required check has no trusted workflow producer mapping: " + name);
-const expectedProducers = Object.fromEntries([...producers.entries()].map(([name, item]) => [name, { workflow: item.workflow }]));
+const expectedProducers = Object.fromEntries([...producers.entries()].map(([name, item]) => [name, { workflow: item.workflow, job_name: item.job_name }]));
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
 if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are required");
