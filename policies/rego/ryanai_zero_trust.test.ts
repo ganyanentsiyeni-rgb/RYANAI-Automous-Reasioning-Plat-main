@@ -58,7 +58,7 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
   });
 
   it('requires verified owner approval for each outbound communications action', () => {
-    const actions = policy.match(/^sensitive_actions := \\{([^}]+)\\}/m)?.[1] ?? '';
+    const actions = policy.match(/^sensitive_actions := \{([^}]+)\}/m)?.[1] ?? '';
     for (const action of ['send_whatsapp', 'send_sms', 'send_email']) {
       expect(actions).toContain('"' + action + '"');
     }
