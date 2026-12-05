@@ -163,4 +163,32 @@ describe('API MCP delegation endpoint', () => {
     });
     expect(response.statusCode).toBe(503);
   });
+  
+  it('reports independent database connectivity using the selected database.yml environment', async () => {
+    const issued = issueMcpDelegationToken({
+      subject: 'verified-user-id', role: 'user', actorType: 'human',
+      scopes: ['database_health'], secret: signingSecret,
+    });
+    const response = await app.inject({
+      method: 'GET', url: '/api/internal/mcp/database-health',
+      headers: {
+        'x-ryanai-service-token': serviceToken,
+        authorization: 'Bearer ' + issued.token,
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.json()).toMatchObject({
+      status: 'healthy',
+      environment: 'u2eb',
+      stores: {
+        supabase: { configured: true, reachable: true, schema: 'not_checked' },
+        neonAudiobook: { configured: true, reachable: true, schema: 'not_checked' },
+        mongoAtlas: { configured: false, reachable: false, schema: 'not_checked' },
+        dockerDatabase: { applicable: false, ciContract: 'not_reported' },
+      },
+    });
+    expect(JSON.stringify(response.json())).not.toContain('health-test.invalid');
+  });
+
 });
