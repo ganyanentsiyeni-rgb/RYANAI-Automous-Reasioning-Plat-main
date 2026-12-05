@@ -38,7 +38,7 @@ import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
   taskId: string;
-  eventType: 'task.queued' | 'task.approved' | 'task.revoked' | 'task.rejected' | 'task.completed' | 'task.retry_scheduled' | 'task.failed' | 'task.cancelled';
+  eventType: 'task.queued' | 'task.running' | 'task.approved' | 'task.revoked' | 'task.rejected' | 'task.completed' | 'task.retry_scheduled' | 'task.failed' | 'task.cancelled';
   status: string;
   attempt?: number;
 }): Promise<void> {
