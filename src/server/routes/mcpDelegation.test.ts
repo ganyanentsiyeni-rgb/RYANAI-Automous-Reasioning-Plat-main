@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 
 const { getUser, createContextClient } = vi.hoisted(() => ({ getUser: vi.fn(), createContextClient: vi.fn() }));
+const { createMongoRuntimeClient, pingMongoRuntime } = vi.hoisted(() => ({
+  createMongoRuntimeClient: vi.fn(),
+  pingMongoRuntime: vi.fn(),
+}));
+vi.mock('../mongoRuntime.js', () => ({ createMongoRuntimeClient, pingMongoRuntime }));
 vi.mock('@supabase/server/core', () => ({ createContextClient }));
 
 import { mcpDelegationRoutes } from './mcpDelegation.js';
@@ -199,6 +204,29 @@ describe('API MCP delegation endpoint', () => {
       },
     });
     expect(JSON.stringify(response.json())).not.toContain('health-test.invalid');
+  });
+
+
+  it('pings configured MongoDB Atlas read-only and closes the client', async () => {
+    vi.stubEnv('MONGODB_URI', 'mongodb://health-test.invalid/ryanai');
+    const close = vi.fn().mockResolvedValue(undefined);
+    createMongoRuntimeClient.mockReturnValue({ close } as never);
+    pingMongoRuntime.mockResolvedValue(true);
+    const issued = issueMcpDelegationToken({
+      subject: 'verified-user-id', role: 'user', actorType: 'human',
+      scopes: ['database_health'], secret: signingSecret,
+    });
+    const response = await app.inject({
+      method: 'GET', url: '/api/internal/mcp/database-health',
+      headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer ' + issued.token },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().stores.mongoAtlas).toMatchObject({
+      configured: true, reachable: true, schema: 'not_checked',
+    });
+    expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
+    expect(pingMongoRuntime).toHaveBeenCalledWith(expect.anything(), 1500);
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
 });
