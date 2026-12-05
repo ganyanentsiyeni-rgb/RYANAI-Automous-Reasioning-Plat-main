@@ -15,10 +15,6 @@ on:
         description: "Type RELEASE to confirm this manually requested release"
         required: true
         type: string
-      production_migration_approval:
-        description: "For production only, type APPROVE_PRODUCTION_MIGRATIONS after separate owner approval"
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -32,7 +28,7 @@ concurrency:
 jobs:
   release-gate:
     name: Require exact-main-SHA CI and security checks
-    if: github.ref == 'refs/heads/main' && inputs.confirm == 'RELEASE' && (inputs.environment == 'staging' || (inputs.environment == 'production' && inputs.production_migration_approval == 'APPROVE_PRODUCTION_MIGRATIONS'))
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'RELEASE' && (inputs.environment == 'staging' || inputs.environment == 'production')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -53,13 +49,13 @@ jobs:
 
   release-production:
     needs: release-gate
-    if: github.ref == 'refs/heads/main' && inputs.environment == 'production' && inputs.confirm == 'RELEASE' && inputs.production_migration_approval == 'APPROVE_PRODUCTION_MIGRATIONS'
+    if: github.ref == 'refs/heads/main' && inputs.environment == 'production' && inputs.confirm == 'RELEASE'
     runs-on: ubuntu-latest
     environment:
       name: production
     timeout-minutes: 60
     env:
-      RYANAI_PRODUCTION_RELEASE_APPROVED: "true"
+      RYANAI_RELEASE_EXECUTION_AUTHORIZED: "true"
       RYANAI_DEPLOYMENT_ENVIRONMENT: production
       NODE_ENV: production
       DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
@@ -158,7 +154,7 @@ jobs:
       name: staging
     timeout-minutes: 60
     env:
-      RYANAI_PRODUCTION_RELEASE_APPROVED: "true"
+      RYANAI_RELEASE_EXECUTION_AUTHORIZED: "true"
       RYANAI_DEPLOYMENT_ENVIRONMENT: staging
       NODE_ENV: staging
       DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}

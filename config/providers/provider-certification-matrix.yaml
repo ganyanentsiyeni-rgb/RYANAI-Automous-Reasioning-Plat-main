@@ -1,0 +1,69 @@
+schema_version: "1.0.0"
+platform: "RyanAI Sovereign Autonomous Reasoning Platform"
+tracking_refs: ["#1319", "#1330"]
+fail_closed: true
+secret_policy: "NAMES_ONLY_SECRET_MANAGER_REFERENCES"
+providers:
+  nvidia:
+    display_name: "NVIDIA NIM"
+    status: "CERTIFICATION_PENDING"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "NVIDIA_API_ENDPOINT"
+    credential_env: "NVIDIA_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    probe_contract: {required_fields: ["provider", "model", "endpoint_id", "timestamp_utc", "latency_ms", "result", "sanitized_failure_category"], max_latency_ms: 4000}
+  qwen:
+    display_name: "Qwen Inference"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "QWEN_API_ENDPOINT"
+    credential_env: "QWEN_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    probe_contract: {required_fields: ["provider", "model", "endpoint_id", "timestamp_utc", "latency_ms", "result", "sanitized_failure_category"], max_latency_ms: 4500}
+  ollama:
+    display_name: "Sovereign Local Ollama"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "OLLAMA_BASE_URL"
+    credential_env: "OLLAMA_AUTH_TOKEN"
+    credential_optional_for_loopback: true
+    data_retention_policy: "LOCAL_SOVEREIGN_EPHEMERAL"
+    certification_checks: ["GET /api/tags: reachability and model inventory", "POST /api/generate: live inference challenge"]
+  openai:
+    display_name: "OpenAI API"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "staging", "production"]
+    endpoint_env: "OPENAI_API_ENDPOINT"
+    endpoint_fallback_env: "OPENAI_BASE_URL"
+    credential_env: "OPENAI_API_KEY"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+  gigachat:
+    display_name: "GigaChat"
+    status: "EVALUATION_ONLY"
+    allowed_environments: ["dev", "eval"]
+    blocked_environments: ["staging", "production"]
+    activation_gate_env: "GIGACHAT_EVAL_APPROVED"
+    endpoint_env: "GIGACHAT_API_ENDPOINT"
+    credential_env: "GIGACHAT_AUTH_KEY"
+    restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_eval_header: "X-RyanAI-Eval-Mode: true"}
+brain_routing_matrix:
+  primary: {authoritative_provider: "nvidia", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
+  secondary: {authoritative_provider: "qwen", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
+  logic:
+    authoritative_provider: "LOGIC_REASONING_PROVIDER_CONFIG"
+    supported_explicit_selectors: ["openai", "grok", "xai", "ollama"]
+    allowed_fallbacks: []
+    fallback_mode: "NO_FALLBACK_STRICT"
+    challenge_response_validation: {enabled: true, require_exact_deterministic_match: true, abort_on_provider_substitution: true}
+production_activation_requirements:
+  require_secret_reference_validation: true
+  require_live_inference_certification: true
+  require_model_allowlist: true
+  require_zdr_contract_evidence: true
+  require_exact_sha_ci: true
+  require_runtime_identity_verification: true
+# Owner approval does not itself prove endpoint, credential, model, ZDR or live inference readiness.
+
+# No provider is production-certified by this configuration file; certification requires
+# live endpoint evidence, exact-SHA CI, contract evidence and runtime identity verification.
