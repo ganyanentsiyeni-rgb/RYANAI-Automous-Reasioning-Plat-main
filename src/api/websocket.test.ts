@@ -246,6 +246,40 @@ describe('WebSocket session and message boundaries', () => {
     expect(delivered.filter((message) => message.type === 'response' && !message.error)).toHaveLength(1);
   });
 
+  it('allows sequential replay pages and flushes buffered live events after the final page', async () => {
+    replayRealtimeEvents
+      .mockResolvedValueOnce({
+        events: [{ id: 'event-7', sequence: 7n, eventType: 'task.updated', payload: { taskId: 'task-7' }, createdAt: new Date('2026-01-01T00:00:07Z') }],
+        nextCursor: 7n, hasMore: true, cursorExpired: false, resyncRequired: false,
+      })
+      .mockResolvedValueOnce({
+        events: [{ id: 'event-8', sequence: 8n, eventType: 'task.updated', payload: { taskId: 'task-8' }, createdAt: new Date('2026-01-01T00:00:08Z') }],
+        nextCursor: 8n, hasMore: false, cursorExpired: false, resyncRequired: false,
+      });
+    const socket = await openSocket();
+
+    await request(socket, 'subscribe', { channel: 'tasks.updates', afterSequence: '6' });
+    expect(JSON.parse(socket.send.mock.calls.at(-1)![0])).toMatchObject({
+      type: 'response', data: { subscribed: 'tasks.updates', replayed: 1, hasMore: true, nextCursor: '7' },
+    });
+
+    appendRealtimeEventWithStatus.mockResolvedValue({ event: {
+      id: 'event-9', sequence: 9n, eventType: 'task.updated', payload: { taskId: 'task-9' }, createdAt: new Date('2026-01-01T00:00:09Z'),
+    }, created: true });
+    await publishRealtimeEvent({ userId: 'verified-admin', channel: 'tasks.updates', eventType: 'task.updated', payload: { taskId: 'task-9' } });
+    expect(socket.send.mock.calls.map((call) => JSON.parse(call[0])).filter((message) => message.type === 'event').map((message) => message.data.sequence)).toEqual(['7']);
+
+    await request(socket, 'subscribe', { channel: 'tasks.updates', afterSequence: '7' });
+    expect(replayRealtimeEvents).toHaveBeenCalledTimes(2);
+    expect(replayRealtimeEvents).toHaveBeenLastCalledWith({}, {
+      audience: { type: 'user', id: 'verified-admin' }, channel: 'tasks.updates', afterSequence: 7n, limit: 50,
+    });
+
+    const delivered = socket.send.mock.calls.map((call) => JSON.parse(call[0])).filter((message) => message.type === 'event');
+    expect(delivered.map((message) => message.data.sequence)).toEqual(['7', '8', '9']);
+    expect(socket.send.mock.calls.map((call) => JSON.parse(call[0])).filter((message) => message.type === 'response' && !message.error)).toHaveLength(2);
+  });
+
   it('persists a user event before delivering it to that user subscribers', async () => {
     const socket = await openSocket();
     await request(socket, 'subscribe', { channel: 'tasks.updates' });
