@@ -256,7 +256,7 @@ export function installAuthentication(fastify: FastifyInstance) {
 
     if (
       (request.method === 'POST' &&
-        ['/api/reason', '/api/reasoning/stream', '/api/v1/realtime/voice-ticket'].includes(path)) ||
+        ['/api/reason', '/api/reasoning/stream', '/api/v1/realtime/voice-ticket', '/api/v1/realtime/events-ticket'].includes(path)) ||
       (request.method === 'GET' && path === '/api/auth/verify') ||
       (path.startsWith('/api/quant/') && !(request.method === 'GET' && path === '/api/quant/stream')) ||
       path.startsWith('/api/user/memory')
