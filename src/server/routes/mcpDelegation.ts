@@ -2,6 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
 import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
+import { getDatabaseUrl } from '../../config/databaseConfig.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 interface DelegationBody { scopes: string[]; }
@@ -145,9 +146,11 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
       } catch { return false; }
       finally { if (timer) clearTimeout(timer); }
     };
-    const primaryConfigured = Boolean(process.env.DATABASE_URL?.trim());
-    const audiobookConfigured = Boolean(process.env.AUDIOBOOK_DATABASE_URL?.trim());
-    const mongoConfigured = Boolean(process.env.MONGODB_URI?.trim());
+    // Resolve every store from database.yml so U2EB, staging and production
+    // cannot silently drift from the canonical environment contract.
+    const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
+    const audiobookConfigured = Boolean(getDatabaseUrl(environment, 'audiobook'));
+    const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
     const [primaryReachable, audiobookReachable] = await Promise.all([
       primaryConfigured ? bounded(() => fastify.prisma.$queryRaw`SELECT 1`) : Promise.resolve(false),
       audiobookConfigured && fastify.audiobookPrisma
