@@ -286,6 +286,8 @@ async function handleMessage(context: ConnectionContext, message: WebSocketMessa
           // Only one replay page may be read/sent per connection and scoped
           // channel at a time. Pagination remains valid because the lock is
           // released after each response; overlapping client requests are rejected.
+          // Serialize replay page reads/sends for this connection and scoped channel.
+          // The lock is released per page, so normal cursor-based pagination remains valid.
           if (context.activeReplayRequests.has(key)) {
             throw new Error('A replay request for this channel is already in progress');
           }
@@ -319,6 +321,7 @@ async function handleMessage(context: ConnectionContext, message: WebSocketMessa
               // Keep live events buffered while more history pages remain. The
               // client requests the next page using nextCursor; only the final
               // page releases live delivery, preserving sequence order.
+              // Hold live delivery until the final history page has been sent.
               if (!replay.hasMore) {
                 context.replayingChannels.delete(key);
                 flushPendingDurableEvents(context, key, data.channel, replay.nextCursor);

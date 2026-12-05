@@ -87,9 +87,11 @@ export function useRealtimeEvents(
     onEventRef.current = onEvent;
   }, [onEvent]);
 
-  const setCursorValue = useCallback((value: unknown) => {
+  const setCursorValue = useCallback((value: unknown, allowRegression = false) => {
     const next = canonicalCursor(value);
     if (next === null) return;
+    const current = canonicalCursor(cursorRef.current);
+    if (!allowRegression && current !== null && BigInt(next) < BigInt(current)) return;
     cursorRef.current = next;
     setCursor(next);
     try {
@@ -155,7 +157,8 @@ export function useRealtimeEvents(
           return;
         }
         setConnected(true);
-        setResyncRequired(false);
+        // Reconnecting restores transport only; a pending resync remains
+        // until the consumer refreshes authoritative state and acknowledges it.
         if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
         connectionStableTimerRef.current = setTimeout(() => {
           reconnectAttemptRef.current = 0;
@@ -200,7 +203,9 @@ export function useRealtimeEvents(
           const response = message.data as ReplayResponse;
           if (response.cursorExpired || response.resyncRequired) {
             setResyncRequired(true);
-            setCursorValue(response.nextCursor ?? '0');
+            // Expired-cursor recovery is the one intentional path that may
+            // reset the local cursor to a server-provided resync position.
+            setCursorValue(response.nextCursor ?? '0', true);
             return;
           }
           if (response.nextCursor !== undefined) setCursorValue(response.nextCursor);
