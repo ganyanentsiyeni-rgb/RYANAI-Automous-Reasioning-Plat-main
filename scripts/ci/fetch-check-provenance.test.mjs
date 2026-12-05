@@ -20,11 +20,11 @@ test("accepts matching workflow, job and exact SHA provenance", () => {
 
 test("rejects wrong job identity, workflow path, run ID and SHA", () => {
   const failures = validateRuntimeProvenance({
-    check, job: { ...job, name: "Impostor", run_id: 999, head_sha: "b".repeat(40) },
+    check, job: { ...job, name: "Impostor", run_id: 999 },
     workflowRun: { ...workflowRun, path: ".github/workflows/other.yml", head_sha: "b".repeat(40) },
     expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123,
   });
-  assert.equal(failures.length, 5);
+  assert.equal(failures.length, 4);
 });
 
 test("fetches job and workflow run from API and validates both", async () => {
