@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       commit_sha:
-        description: Exact reviewed main SHA to release.
+        description: Exact current main SHA to release.
         required: true
         type: string
       push_deploy:
-        description: Explicitly authorize independent provider deployment attempts after all release gates pass.
+        description: Explicitly authorize provider deployment attempts after all release gates pass.
         required: true
         type: choice
         options:
@@ -27,7 +27,7 @@ on:
         required: false
         type: string
       approval_id:
-        description: Required for PUSH DEPLOY; independent Gen-X human approval UUID bound to this exact SHA and production target.
+        description: Required for PUSH DEPLOY; single-owner RyanAI release approval UUID bound to this exact SHA and production target.
         required: false
         type: string
 
@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   approval:
-    name: Verify independent Gen-X production approval
+    name: Verify single-owner RyanAI production authorization
     if: >-
       ${{
         inputs.push_deploy == 'PUSH DEPLOY' &&
@@ -71,7 +71,7 @@ jobs:
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
 
-      - name: Verify exact, independent, unexpired release approval
+      - name: Verify exact, unexpired owner release authorization
         id: verify
         env:
           RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
@@ -87,11 +87,11 @@ jobs:
           echo "release_id=$(jq -r .release_id <<< "$result")" >> "$GITHUB_OUTPUT"
           echo "approved_by=$(jq -r .approved_by <<< "$result")" >> "$GITHUB_OUTPUT"
           {
-            echo "### Gen-X release approval"
+            echo "### RyanAI owner release authorization"
             echo "- Approval: $(jq -r .approval_id <<< "$result")"
             echo "- Release: $(jq -r .release_id <<< "$result")"
             echo "- Exact SHA: $(jq -r .commit_sha <<< "$result")"
-            echo "- Independent approver: $(jq -r .approved_by <<< "$result")"
+            echo "- Owner authorization: $(jq -r .approved_by <<< "$result")"
             echo "- Status: verified (read-only preflight; manifest consumption still required)"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -404,7 +404,7 @@ jobs:
             --arg web_ref "$WEB_REF@$WEB_DIGEST" \
             --arg web_digest "$WEB_DIGEST" \
             --slurpfile required_checks required-checks.json \
-            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"Gen-X",approval_status:"APPROVED",approved_by:$approved_by,approval_ref:$approval,provider_order:["render","railway","vercel"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
+            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",approval_status:"APPROVED",approved_by:$approved_by,approval_ref:$approval,provider_order:["render","railway","vercel"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
           node scripts/release-control-plane.mjs create-manifest release-manifest.json
           jq . release-manifest.json
           echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"

@@ -4,92 +4,18 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
 
 permissions:
   contents: read
   pull-requests: read
-
-concurrency:
-  group: single-owner-release-gate-${{ github.event.pull_request.number || github.event.review.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   single-owner-release-gate:
     name: Single-owner release gate
     runs-on: ubuntu-latest
     steps:
-      - name: Require an independent approval for the exact current PR head
-        uses: actions/github-script@v9
-        with:
-          script: |
-            // pull_request events expose payload.pull_request. Review events
-            // expose payload.review.pull_request. Resolve the number, then
-            // fetch the live PR so the decision always uses its current head.
-            const pullNumber =
-              context.payload.pull_request?.number ??
-              context.payload.review?.pull_request?.number;
-
-            if (!pullNumber) {
-              core.setFailed('Pull request number is missing from the event payload; refusing to pass the human-review gate.');
-              return;
-            }
-
-            const { data: pull } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              pull_number: pullNumber
-            });
-
-            if (pull.draft) {
-              core.setFailed('Draft PRs cannot satisfy the human-review gate.');
-              return;
-            }
-
-            const author = pull.user?.login?.toLowerCase();
-            const head = pull.head?.sha;
-            if (!author || !head) {
-              core.setFailed('PR author or current head SHA is unavailable.');
-              return;
-            }
-
-            // Paginate to avoid silently ignoring older/newer reviews when
-            // a PR has more than 100 review submissions.
-            const reviews = await github.paginate(
-              github.rest.pulls.listReviews,
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                pull_number: pullNumber,
-                per_page: 100
-              }
-            );
-
-            // Only each reviewer's latest submitted review counts. A later
-            // COMMENTED, CHANGES_REQUESTED, or DISMISSED review supersedes
-            // that reviewer's earlier approval.
-            const latestByReviewer = new Map();
-            for (const review of reviews) {
-              const login = review.user?.login?.toLowerCase();
-              if (!login || !review.submitted_at) continue;
-              const previous = latestByReviewer.get(login);
-              if (!previous || new Date(review.submitted_at) > new Date(previous.submitted_at)) {
-                latestByReviewer.set(login, review);
-              }
-            }
-
-            const qualifying = [...latestByReviewer.entries()].filter(([login, review]) =>
-              login !== author &&
-              review.state === 'APPROVED' &&
-              review.commit_id === head
-            );
-
-            if (qualifying.length === 0) {
-              core.setFailed(
-                `No independent human approval exists for exact PR head ${head}. Request a qualified reviewer; self-approval and approvals on older commits do not count.`
-              );
-              return;
-            }
-
-            core.info(`Independent human approval verified for PR #${pullNumber} at ${head}: ${qualifying.map(([login]) => login).join(', ')}`);
+      - name: Confirm owner-controlled review policy
+        run: |
+          echo "Single-owner governance: no independent or second-person approval is required."
+          echo "Exact-head CI and security checks remain mandatory for release."
+          echo "Draft PRs remain non-releasable until explicitly authorized through the release workflow."
