@@ -8,7 +8,7 @@ Prisma `PaDelegation` declares two independent nullable one-to-one links:
 - `agent_run_id` for the PA reasoning run
 - `comms_run_id` for the Comms-associated AgentRun
 
-Both links are unique and use `ON DELETE SET NULL`; the Comms relation uses the explicit Prisma relation name `PaCommsRun`. The additive migration `20261205090000_pa_comms_run_link` creates the nullable text column, unique index, and foreign key to `public.agent_runs(id)` with `ON UPDATE CASCADE`.
+Both links are unique and use `ON DELETE SET NULL`; the Comms relation uses the explicit Prisma relation name `PaCommsRun`. The existing migration `20261124180000_pa_delegation_comms_run` already creates the nullable text column, unique index, and foreign key to `public.agent_runs(id)` with `ON UPDATE CASCADE`. The repair must retain and validate this canonical migration; it must not introduce a duplicate migration.
 
 The AgentRun approval default is `pending`. The historical `approved` default is not an acceptable runtime state; the existing fail-closed migration `20261122100000_fail_closed_agent_run_approval` remains part of the canonical migration chain and must be present in the target ledger before the worker is considered ready.
 
@@ -36,6 +36,6 @@ The durable AgentRun queue/lease implementation remains unchanged by this schema
 
 ## Current safety boundary
 
-The prior read-only inspection found the Supabase project has the PA base tables and AgentRun lease columns, but its migration ledger did not contain the fail-closed approval-default migration and `pa_delegations.comms_run_id` was absent. A separate Render-managed PostgreSQL instance was empty; the API's actual `DATABASE_URL` target was not exposed, so that empty instance must not be assumed to be the API's database.
+The prior read-only inspection found the Supabase project has the PA base tables and AgentRun lease columns, but its migration ledger did not contain the fail-closed approval-default migration; `pa_delegations.comms_run_id` was absent from that inspected database. The canonical repository already contains the migration that adds this column, so the immediate discrepancy is migration application/ledger state, not missing migration source. A separate Render-managed PostgreSQL instance was empty; the API's actual `DATABASE_URL` target was not exposed, so that empty instance must not be assumed to be the API's database.
 
 No migration, database write, merge, or deployment is authorized by this document or PR.
