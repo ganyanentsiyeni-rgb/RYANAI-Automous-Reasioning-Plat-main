@@ -72,16 +72,18 @@ try {
   lockOpen = false;
 
   let rejected = false;
+  let finishError = '';
   try {
     await finishAttempt;
   } catch (error) {
-    rejected = /lease was lost or expired/i.test(String(error.message));
+    finishError = String(error?.message ?? error);
+    rejected = /lease was lost or expired/i.test(finishError);
   }
 
   assert.equal(
     rejected,
     true,
-    'A finisher that waited past lease expiry must be rejected; transaction-start now() is not an acceptable expiry fence.',
+    `A finisher that waited past lease expiry must be rejected; transaction-start now() is not an acceptable expiry fence. Observed: ${finishError || 'finish RPC returned successfully'}`,
   );
 
   await staleFinisher.query('ROLLBACK');
