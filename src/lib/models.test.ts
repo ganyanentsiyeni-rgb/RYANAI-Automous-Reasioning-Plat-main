@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { PROVIDER_CATALOG } from './models.js';
 
+import { listProviderRegistry } from '../agent/providerRegistry.js';
+
 describe('model catalogue provider inventory', () => {
   it('covers all nine API-owned providers without claiming runtime availability', () => {
     expect(PROVIDER_CATALOG.map((provider) => provider.id)).toEqual([
@@ -9,6 +11,21 @@ describe('model catalogue provider inventory', () => {
     expect(PROVIDER_CATALOG.every((provider) =>
       provider.status === 'configured_unverified' || provider.status === 'runtime_unverified',
     )).toBe(true);
+  });
+
+  it('keeps the static default inventory in parity with API registry defaults', () => {
+    const registry = listProviderRegistry({});
+    expect(PROVIDER_CATALOG.map((provider) => ({
+      id: provider.id,
+      adapter: provider.adapter,
+      credentialRef: provider.credentialRef,
+      modelIds: provider.modelIds,
+    }))).toEqual(registry.map((provider) => ({
+      id: provider.providerId,
+      adapter: provider.adapter,
+      credentialRef: provider.credentialRef,
+      modelIds: provider.modelAllowlist,
+    })));
   });
 
   it('keeps provider-specific adapters and authentication contracts explicit', () => {
