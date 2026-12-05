@@ -115,6 +115,8 @@ describe('RyanAIClient transport continuity', () => {
   });
 
   it('pages durable replay and resumes reconnects from the last accepted channel sequence', async () => {
+    localStorage.removeItem('ryanai:event-cursor:replay-pagination-test');
+    localStorage.removeItem('ryanai:event-seen:replay-pagination-test');
     const client = new RyanAIClient({
       url: 'ws://example.test/ws',
       reconnectInterval: 250,
