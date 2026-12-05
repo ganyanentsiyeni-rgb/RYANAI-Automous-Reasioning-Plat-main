@@ -4,7 +4,7 @@ import rego.v1
 
 default allow := false
 
-sensitive_actions := {"outbound_external_comms", "production_db_migration", "credential_rotation", "release_promotion"}
+sensitive_actions := {"outbound_external_comms", "send_whatsapp", "send_sms", "send_email", "production_db_migration", "credential_rotation", "release_promotion"}
 allowed_worker_actions := {
   "comms_worker": {"send_whatsapp", "send_sms", "send_email", "record_receipt"},
   "inference_worker": {"invoke_provider", "emit_probe_telemetry"},
