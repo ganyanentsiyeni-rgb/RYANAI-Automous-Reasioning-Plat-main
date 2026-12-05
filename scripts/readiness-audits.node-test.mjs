@@ -238,20 +238,25 @@ test('boolean false secret-presence indicators are treated as missing', () => {
 
 
 
-test('production migration requires an independent reviewer; Render staging is not production', async () => {
+test('production migration follows single-owner authorization; Render staging is not production', async () => {
   const { readFile } = await import('node:fs/promises');
   const migration = await readFile(new URL('../.github/workflows/migrate-production.yml', import.meta.url), 'utf8');
   const stagingDeployment = await readFile(new URL('../.github/workflows/deploy-render.yml', import.meta.url), 'utf8');
   const productionRelease = await readFile(new URL('../.github/workflows/production-release.yml', import.meta.url), 'utf8');
 
-  assert.ok(migration.includes('deployments: read'));
-  assert.ok(migration.includes('repos/${GITHUB_REPOSITORY}/environments/production-migrations'));
-  assert.ok(migration.includes('.type == "required_reviewers"'));
-  assert.ok(migration.includes('.prevent_self_review == true'));
-  assert.ok(migration.includes('((.reviewers // []) | length > 0)'));
+  assert.ok(migration.includes('environment: production-migrations'));
+  assert.ok(migration.includes('checks: read'));
   assert.ok(migration.includes('inputs.confirmation'));
   assert.ok(migration.includes('== "APPLY"'));
+  assert.ok(migration.includes('TARGET_SHA'));
+  assert.ok(migration.includes('require-latest-exact-sha-checks.mjs'));
   assert.ok(migration.includes('PRODUCTION_DATABASE_URL'));
+  assert.ok(migration.includes('SUPABASE_SESSION_POOLER_HOST'));
+  assert.ok(!migration.includes('required_reviewers'));
+  assert.ok(!migration.includes('prevent_self_review'));
+  assert.ok(!migration.includes('independently reviewed'));
+  assert.ok(!/reviewer|approver/i.test(migration));
+  assert.ok(!migration.includes('deployments: read'));
 
   assert.ok(stagingDeployment.includes('name: Deploy API to Render staging'));
   assert.ok(stagingDeployment.includes('environment: staging'));
