@@ -97,3 +97,36 @@ The intended hardening migrations are not reflected in this project:
 - `20261202210000_harden_attachment_worker_lease_fencing` and `20261202220000_use_wall_clock_for_attachment_lease_fences`: v2 expiry-fenced finish functions absent.
 
 This is a live security finding, not merely a migration-ledger naming discrepancy. It must be escalated for controlled remediation. No grants or functions were changed during this inspection. Do not attempt to fix it by applying historical migrations individually: first validate the complete forward-only security migration sequence in a disposable environment, including the intended service-role grant matrix and storage/RLS behavior. Then obtain explicit authorization for the hosted privilege changes through the governed CI migration workflow.
+
+## Exact live attachment ACL and migration-ledger confirmation
+
+A second catalog pass queried the raw `pg_proc.proacl`, function owners, SECURITY DEFINER flags, `search_path`, the full live attachment-scan table columns, and both migration ledgers.
+
+| Live legacy function | Raw ACL (effective grantees) | SECURITY DEFINER |
+|---|---|---:|
+| `claim_ryanai_attachment_scan()` | `postgres`, `service_role`, `anon`, `authenticated` | Yes |
+| `finish_ryanai_attachment_scan(text,text,text,text)` | `postgres`, `service_role`, `anon`, `authenticated` | Yes |
+| `claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)` | `postgres`, `service_role`, `anon`, `authenticated` | Yes |
+
+All three are owned by `postgres` and pin `search_path=pg_catalog, public`. `PUBLIC` is not an ACL grantee, but this does not neutralize the explicit `anon` and `authenticated` grants. The v2 scanner functions and v2 lease-fenced cleanup finalizers were not found.
+
+The live `ryanai_attachment_scans` table has only 15 columns. It lacks:
+- scanner `lease_token` and `lease_expires_at`;
+- orphan-cleanup `orphan_cleanup_lease_token` and `orphan_cleanup_lease_expires_at`;
+- quarantine purge attempt, timestamp, error, lease-token and lease-expiry fields.
+
+The live Supabase migration ledger has 24 entries and ends with `prisma_runtime_schema_bootstrap_20261122`; none of the nine late-November/December attachment hardening migrations inspected for this report are recorded in that ledger. The Prisma migration ledger contains only two attachment/release/approval matches in the targeted query, neither being the seven missing canonical release/approval migrations. These ledger observations align with the catalog drift; they do not prove that no out-of-band SQL was ever run.
+
+### Migration-order nuance
+
+The source SQL demonstrates a sensitive grant sequence:
+1. `20261126100000_secure_attachment_worker_leases` creates token-fenced scanner v2 RPCs and revokes legacy scanner grants, then grants service-role access to v2.
+2. `20261202193000_restrict_attachment_scan_worker_rpcs` revokes browser-role access to legacy RPCs, but grants `service_role` access to those legacy entry points.
+3. `20261202210000_harden_attachment_worker_lease_fencing` subsequently revokes `service_role` access to the legacy scan claim/finish functions and adds expiry-fenced cleanup finalizers.
+4. `20261202220000_use_wall_clock_for_attachment_lease_fences` tightens cleanup completion checks to use `clock_timestamp()`.
+
+The live ACL state is not a clean match for the intended final state. The exact migration files are absent from the live Supabase ledger, and the lease columns/v2 RPCs are absent. Do not infer that running only the later revoke migration is safe: it would remove legacy service-role access but would not create the missing lease columns or v2 scanner functions. Conversely, running the first migration alone leaves the later migration sequence's intended service-role grant state unresolved. The entire chain and its dependencies must be replayed and tested in order in a disposable database before designing the hosted forward-only repair.
+
+### Immediate containment recommendation (not executed)
+
+Treat the current public API role grants on the three SECURITY DEFINER worker RPCs as an urgent containment item. A separately reviewed, narrowly scoped ACL-only containment could revoke `EXECUTE` from `anon` and `authenticated` on the three legacy signatures while preserving current backend service access temporarily. However, this is not a complete repair: the scanner remains on the legacy non-token-fenced contract and the orphan cleanup path has no lease token/expiry columns. Do not apply even this containment to the hosted project without explicit authorization, verification that no browser-client code legitimately depends on these RPCs, and a controlled maintenance/rollback plan.
