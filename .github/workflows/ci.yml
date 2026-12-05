@@ -777,11 +777,14 @@ jobs:
           export DATABASE_URL="$DB_URL"
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          export RYANAI_DISPOSABLE_DB=1
+          export RYANAI_DISPOSABLE_SUPABASE=1
           # The disposable Supabase stack already applies the committed SQL migrations.
           # Prisma migration history is not the authority for this local integration database;
           # do not baseline or mutate it again before the Comms tests.
           npm run test:comms-callback:integration
           npm run test:comms-attachments:integration
+          node scripts/test-comms-attachment-leases.integration.mjs
       - name: Stop isolated Supabase stack
         if: always() && steps.setup_supabase_cli.outcome == 'success'
         run: supabase stop
