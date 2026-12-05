@@ -7,6 +7,7 @@ export const SUPPORTED_REASONING_PROVIDERS = Object.freeze([
   'qwen',
   'xai',
   'ollama',
+  'gigachat',
 ]);
 
 /**
