@@ -195,9 +195,9 @@ def verify_post_deployment_health(
 
 
 def main() -> None:
-    if os.getenv("RYANAI_PRODUCTION_RELEASE_APPROVED") != "true":
+    if os.getenv("RYANAI_RELEASE_EXECUTION_AUTHORIZED") != "true":
         raise RuntimeError(
-            "Production release is locked. Set RYANAI_PRODUCTION_RELEASE_APPROVED=true "
+            "Production release is locked. Set RYANAI_RELEASE_EXECUTION_AUTHORIZED=true "
             "only from the explicitly requested production workflow."
         )
 
