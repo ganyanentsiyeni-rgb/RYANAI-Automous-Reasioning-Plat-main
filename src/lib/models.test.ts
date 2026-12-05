@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_CATALOG } from './models.js';
+import { MODELS, PROVIDER_CATALOG } from './models.js';
 
 import { listProviderRegistry } from '../agent/providerRegistry.js';
 
@@ -51,10 +51,19 @@ describe('model catalogue provider inventory', () => {
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'ollama')?.modelIds).toEqual([]);
   });
 
-  it('does not turn provider inventory entries into selectable model IDs', () => {
-    const allModelIds = new Set(PROVIDER_CATALOG.flatMap((provider) => provider.modelIds));
-    expect(allModelIds.has('gpt-4o')).toBe(true);
-    expect(allModelIds.has('~openai/gpt-latest')).toBe(true);
-    expect(allModelIds.has('claude-sonnet-4-5')).toBe(false);
+  it('provides metadata for every explicitly allowlisted static model ID', () => {
+    for (const provider of PROVIDER_CATALOG) {
+      for (const modelId of provider.modelIds) {
+        expect(MODELS[modelId], `missing model metadata for ${provider.id}:${modelId}`).toBeDefined();
+        expect(MODELS[modelId]?.id).toBe(modelId);
+      }
+    }
+  });
+
+  it('keeps runtime-discovered and non-allowlisted models out of the static catalogue', () => {
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'anthropic')?.modelIds).toEqual([]);
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'xai')?.modelIds).toEqual([]);
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'ollama')?.modelIds).toEqual([]);
+    expect(MODELS['claude-sonnet-4-5']).toBeUndefined();
   });
 });
