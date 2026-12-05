@@ -2033,7 +2033,7 @@ Every canonical MCP tool must have an explicit entry in `governance/agent-govern
 
 ### Main-branch review protection
 
-The reviewed-main ruleset must require at least **one independent approving review** for every pull request targeting `main`, alongside exact-head CI/security status checks, resolved review threads, stale-review dismissal, and no bypass actors. The Single-owner release gate is an additional exact-head approval check; it is not a substitute for the ruleset's required review count. The workflow in `.github/workflows/enforce-main-protection.yml` only applies the live ruleset after its explicit `workflow_dispatch` confirmation and administrator credential are supplied. Editing that workflow does not change the live ruleset.
+The reviewed-main ruleset uses the **owner-controlled release gate** and exact-head CI/security status checks; it does not require an additional independent human approver. Review-thread resolution, stale-review dismissal where reviews exist, and no bypass actors remain part of the intended policy. The workflow in `.github/workflows/enforce-main-protection.yml` is isolated behind the `main-governance` GitHub Environment and a privileged credential; the environment must be restricted to the `main` branch and the `GH_ADMIN_TOKEN` secret must exist only at that environment scope. The routine scheduled audit never receives that credential. Editing the workflow does not change the live ruleset; a separately authorized dispatch and read-back are required.
 
 
 ## Governed provider deployment
