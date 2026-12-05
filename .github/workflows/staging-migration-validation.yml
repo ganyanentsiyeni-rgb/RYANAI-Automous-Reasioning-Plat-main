@@ -150,6 +150,66 @@ jobs:
               assert.ok(result.rows[0].relation, `Missing public.${table}`);
             }
 
+            const paCommsColumn = await client.query(`
+              SELECT data_type, is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'pa_delegations'
+                AND column_name = 'comms_run_id'
+            `);
+            assert.equal(paCommsColumn.rows[0]?.data_type, 'text', 'Missing pa_delegations.comms_run_id TEXT');
+            assert.equal(paCommsColumn.rows[0]?.is_nullable, 'YES', 'pa_delegations.comms_run_id must remain nullable');
+
+            const paCommsIndex = await client.query(`
+              SELECT i.indisunique AS unique, i.indisvalid AS valid,
+                     i.indnkeyatts AS key_columns,
+                     ARRAY(
+                       SELECT a.attname::text
+                       FROM unnest(i.indkey) WITH ORDINALITY AS key(attnum, position)
+                       JOIN pg_catalog.pg_attribute a
+                         ON a.attrelid = i.indrelid AND a.attnum = key.attnum
+                       WHERE key.position <= i.indnkeyatts
+                       ORDER BY key.position
+                     ) AS columns
+              FROM pg_catalog.pg_index i
+              JOIN pg_catalog.pg_class t ON t.oid = i.indrelid
+              JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+              JOIN pg_catalog.pg_class idx ON idx.oid = i.indexrelid
+              WHERE n.nspname = 'public'
+                AND t.relname = 'pa_delegations'
+                AND idx.relname = 'pa_delegations_comms_run_id_key'
+            `);
+            assert.equal(paCommsIndex.rows[0]?.unique, true, 'PA comms_run_id index must be unique');
+            assert.equal(paCommsIndex.rows[0]?.valid, true, 'PA comms_run_id index must be valid');
+            assert.equal(paCommsIndex.rows[0]?.key_columns, 1, 'PA comms_run_id index must have one key column');
+            assert.deepEqual(paCommsIndex.rows[0]?.columns, ['comms_run_id'], 'PA comms_run_id index must cover only comms_run_id');
+
+            const paCommsForeignKey = await client.query(`
+              SELECT c.confdeltype, c.confupdtype,
+                     pg_catalog.pg_get_constraintdef(c.oid) AS definition
+              FROM pg_catalog.pg_constraint c
+              JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+              JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+              WHERE n.nspname = 'public'
+                AND t.relname = 'pa_delegations'
+                AND c.conname = 'pa_delegations_comms_run_id_fkey'
+                AND c.contype = 'f'
+                AND c.confrelid = to_regclass('public.agent_runs')
+            `);
+            assert.equal(paCommsForeignKey.rows[0]?.confdeltype, 'n', 'PA comms_run_id FK must use ON DELETE SET NULL');
+            assert.equal(paCommsForeignKey.rows[0]?.confupdtype, 'c', 'PA comms_run_id FK must use ON UPDATE CASCADE');
+            assert.match(paCommsForeignKey.rows[0]?.definition ?? '', /FOREIGN KEY \(comms_run_id\) REFERENCES .*agent_runs\(id\)/i);
+
+            const approvalDefault = await client.query(`
+              SELECT column_default, is_nullable
+              FROM information_schema.columns
+              WHERE table_schema = 'public'
+                AND table_name = 'agent_runs'
+                AND column_name = 'approval_status'
+            `);
+            assert.equal(approvalDefault.rows[0]?.is_nullable, 'NO', 'agent_runs.approval_status must be NOT NULL');
+            assert.match(approvalDefault.rows[0]?.column_default ?? '', /pending/i, 'agent_runs.approval_status default must fail closed to pending');
+
             const expectedMigrations = (await readdir('prisma/migrations', { withFileTypes: true }))
               .filter((entry) => entry.isDirectory())
               .map((entry) => entry.name)
