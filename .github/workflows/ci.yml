@@ -269,7 +269,7 @@ jobs:
           eval "$(supabase status --env)"
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DB_URL);
-          const host = database.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
           const port = Number(database.port);
           if (!['127.0.0.1', 'localhost', '::1'].includes(host)
               || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
@@ -779,7 +779,7 @@ jobs:
           export DATABASE_URL="$DB_URL"
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DATABASE_URL);
-          const host = database.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+          const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
           const port = Number(database.port);
           if (!['127.0.0.1', 'localhost', '::1'].includes(host)
               || !Number.isInteger(port) || port <= 1024 || port > 65535 || port === 5432
