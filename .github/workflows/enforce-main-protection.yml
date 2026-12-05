@@ -59,7 +59,7 @@ jobs:
           catalog_path = Path("scripts/ci/required-release-checks.json")
           required = json.loads(catalog_path.read_text(encoding="utf-8"))
           if not isinstance(required, list) or not required:
-    raise SystemExit("Expected a non-empty canonical release check inventory")
+              raise SystemExit("Expected a non-empty canonical release check inventory")
           if any(not isinstance(name, str) or not name.strip() for name in required):
               raise SystemExit("Release check contexts must be non-empty strings")
           if len(set(required)) != len(required):
