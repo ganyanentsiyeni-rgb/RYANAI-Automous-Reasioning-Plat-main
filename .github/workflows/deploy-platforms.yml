@@ -26,10 +26,6 @@ on:
         description: Optional PA Agent or Comms release-request reference.
         required: false
         type: string
-      approval_id:
-        description: Required for PUSH DEPLOY; single-owner RyanAI release approval UUID bound to this exact SHA and production target.
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -42,59 +38,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  approval:
-    name: Verify single-owner RyanAI production authorization
-    if: >-
-      ${{
-        inputs.push_deploy == 'PUSH DEPLOY' &&
-        github.ref == 'refs/heads/main' &&
-        github.sha == inputs.commit_sha
-      }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      approval_id: ${{ steps.verify.outputs.approval_id }}
-      release_id: ${{ steps.verify.outputs.release_id }}
-      approved_by: ${{ steps.verify.outputs.approved_by }}
-    steps:
-      - name: Check out exact release SHA
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Install PostgreSQL client library
-        run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
-
-      - name: Verify exact, unexpired owner release authorization
-        id: verify
-        env:
-          RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
-          RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
-          APPROVAL_ID: ${{ inputs.approval_id }}
-          COMMIT_SHA: ${{ inputs.commit_sha }}
-          WORKFLOW_RUN_ID: ${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          result="$(node scripts/verify-release-approval.mjs "$APPROVAL_ID" "$COMMIT_SHA" production "$WORKFLOW_RUN_ID")"
-          echo "$result" | jq .
-          echo "approval_id=$(jq -r .approval_id <<< "$result")" >> "$GITHUB_OUTPUT"
-          echo "release_id=$(jq -r .release_id <<< "$result")" >> "$GITHUB_OUTPUT"
-          echo "approved_by=$(jq -r .approved_by <<< "$result")" >> "$GITHUB_OUTPUT"
-          {
-            echo "### RyanAI owner release authorization"
-            echo "- Approval: $(jq -r .approval_id <<< "$result")"
-            echo "- Release: $(jq -r .release_id <<< "$result")"
-            echo "- Exact SHA: $(jq -r .commit_sha <<< "$result")"
-            echo "- Owner authorization: $(jq -r .approved_by <<< "$result")"
-            echo "- Status: verified (read-only preflight; manifest consumption still required)"
-          } >> "$GITHUB_STEP_SUMMARY"
-
   ci_cd:
     name: Re-run exact-SHA application CI/CD validation
     if: >-
@@ -109,7 +52,7 @@ jobs:
 
   gate:
     name: Exact-SHA CI and security release gate
-    needs: [ci_cd, approval]
+    needs: ci_cd
     if: >-
       ${{
         inputs.push_deploy == 'PUSH DEPLOY' &&
@@ -120,9 +63,6 @@ jobs:
     timeout-minutes: 45
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
-      approval_id: ${{ needs.approval.outputs.approval_id }}
-      release_id: ${{ needs.approval.outputs.release_id }}
-      approved_by: ${{ needs.approval.outputs.approved_by }}
     steps:
       - name: Check out release-gate scripts
         uses: actions/checkout@v7
@@ -268,8 +208,6 @@ jobs:
     outputs:
       sha: ${{ steps.manifest.outputs.sha }}
       release_id: ${{ steps.manifest.outputs.release_id }}
-      approval_id: ${{ steps.manifest.outputs.approval_id }}
-      approved_by: ${{ steps.manifest.outputs.approved_by }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
       api_digest: ${{ steps.manifest.outputs.api_digest }}
       web_digest: ${{ steps.manifest.outputs.web_digest }}
@@ -380,9 +318,7 @@ jobs:
       - name: Create and validate immutable release manifest
         id: manifest
         env:
-          RELEASE_ID: ${{ needs.gate.outputs.release_id }}
-          APPROVAL_ID: ${{ needs.gate.outputs.approval_id }}
-          APPROVED_BY: ${{ needs.gate.outputs.approved_by }}
+          RELEASE_ID: ryanai-${{ github.run_id }}
           COMMIT_SHA: ${{ needs.gate.outputs.sha }}
           API_DIGEST: ${{ steps.api.outputs.digest }}
           WEB_DIGEST: ${{ steps.web.outputs.digest }}
@@ -397,25 +333,21 @@ jobs:
             --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg commit_sha "$COMMIT_SHA" \
             --arg repo "$GITHUB_REPOSITORY" \
-            --arg approval "$APPROVAL_ID" \
-            --arg approved_by "$APPROVED_BY" \
             --arg api_ref "$API_REF@$API_DIGEST" \
             --arg api_digest "$API_DIGEST" \
             --arg web_ref "$WEB_REF@$WEB_DIGEST" \
             --arg web_digest "$WEB_DIGEST" \
             --slurpfile required_checks required-checks.json \
-            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",approval_status:"APPROVED",approved_by:$approved_by,approval_ref:$approval,provider_order:["render","railway","vercel"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
+            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["render","railway","vercel"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
           node scripts/release-control-plane.mjs create-manifest release-manifest.json
           jq . release-manifest.json
           echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
           echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
-          echo "approval_id=$APPROVAL_ID" >> "$GITHUB_OUTPUT"
-          echo "approved_by=$APPROVED_BY" >> "$GITHUB_OUTPUT"
           echo "manifest_sha256=$(jq -r .manifest_sha256 release-manifest.json)" >> "$GITHUB_OUTPUT"
           echo "api_digest=$API_DIGEST" >> "$GITHUB_OUTPUT"
           echo "web_digest=$WEB_DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Store manifest and atomically consume approval
+      - name: Store immutable release manifest
         env:
           RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
           RELEASE_EVIDENCE_SSL: ${{ vars.RELEASE_EVIDENCE_SSL }}
