@@ -11,9 +11,11 @@ export function parseJobDetailsUrl(detailsUrl, repo) {
   return { runId: Number(match[2]), jobId: Number(match[3]) };
 }
 
-export function validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId }) {
+export function validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId, expectedJobId }) {
   const failures = [];
+  if (job.id !== expectedJobId) failures.push("Actions job ID does not match check details URL");
   if (job.run_id !== expectedRunId) failures.push("job run ID does not match check details URL");
+  if (workflowRun.id !== expectedRunId) failures.push("workflow run ID does not match check details URL");
   if (job.name !== check.name) failures.push("Actions job name does not match required check context");
   if (workflowRun.head_sha !== expectedSha) failures.push("workflow run SHA does not match candidate SHA");
   if (workflowRun.path !== expectedWorkflow) failures.push("workflow path does not match trusted producer inventory");
@@ -34,5 +36,5 @@ export async function fetchCheckProvenance({ check, repo, token, expectedWorkflo
   }
   const job = await get("/repos/" + repo + "/actions/jobs/" + jobId);
   const workflowRun = await get("/repos/" + repo + "/actions/runs/" + runId);
-  return validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId: runId });
+  return validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId: runId, expectedJobId: jobId });
 }
