@@ -218,4 +218,21 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+
+  it('blocks GigaChat unless the evaluation gate and explicit request header are both present', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(),
+      payload: { providerId: 'gigachat', model: 'GigaChat', prompt: 'hello' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toContain('evaluation');
+    await app.close();
+  });
+
 });
