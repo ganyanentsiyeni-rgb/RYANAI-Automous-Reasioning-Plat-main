@@ -11,8 +11,9 @@ export function parseJobDetailsUrl(detailsUrl, repo) {
   return { runId: Number(match[2]), jobId: Number(match[3]) };
 }
 
-export function validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId, expectedJobId }) {
+export function validateRuntimeProvenance({ check, job, workflowRun, expectedContext, expectedWorkflow, expectedSha, expectedRunId, expectedJobId }) {
   const failures = [];
+  if (check.name !== expectedContext) failures.push("check context does not match trusted producer inventory");
   if (job.id !== expectedJobId) failures.push("Actions job ID does not match check details URL");
   if (job.run_id !== expectedRunId) failures.push("job run ID does not match check details URL");
   if (workflowRun.id !== expectedRunId) failures.push("workflow run ID does not match check details URL");
@@ -22,7 +23,7 @@ export function validateRuntimeProvenance({ check, job, workflowRun, expectedWor
   return failures;
 }
 
-export async function fetchCheckProvenance({ check, repo, token, expectedWorkflow, expectedSha, fetchImpl = fetch }) {
+export async function fetchCheckProvenance({ check, repo, token, expectedContext, expectedWorkflow, expectedSha, fetchImpl = fetch }) {
   const { runId, jobId } = parseJobDetailsUrl(check.details_url, repo);
   const headers = {
     accept: "application/vnd.github+json",
@@ -36,5 +37,5 @@ export async function fetchCheckProvenance({ check, repo, token, expectedWorkflo
   }
   const job = await get("/repos/" + repo + "/actions/jobs/" + jobId);
   const workflowRun = await get("/repos/" + repo + "/actions/runs/" + runId);
-  return validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow, expectedSha, expectedRunId: runId, expectedJobId: jobId });
+  return validateRuntimeProvenance({ check, job, workflowRun, expectedContext: expectedContext ?? check.name, expectedWorkflow, expectedSha, expectedRunId: runId, expectedJobId: jobId });
 }
