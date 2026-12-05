@@ -103,6 +103,17 @@ class BreakingSchemaGuardTests(unittest.TestCase):
         )
         self.assertEqual(len(guard.find_breaking_statements(sql)), 3)
 
+    def test_allows_only_the_exact_owner_approved_release_constraint_migration(self):
+        path = (
+            "prisma/migrations/"
+            "20261205130000_ryanai_single_owner_release_authorization/migration.sql"
+        )
+        approved = "DROP CONSTRAINT IF EXISTS release_approval_separation_of_duties;"
+        self.assertTrue(guard.is_approved_breaking_migration(path, approved))
+        self.assertFalse(guard.is_approved_breaking_migration(path, "DROP TABLE public.release_approvals;"))
+        self.assertFalse(guard.is_approved_breaking_migration("prisma/migrations/other/migration.sql", approved))
+        self.assertEqual(guard.find_breaking_statements("DROP CONSTRAINT IF EXISTS release_approval_separation_of_duties;"), [approved])
+
     def test_ignores_non_destructive_statements(self):
         sql = (
             "CREATE TABLE public.new_table (id uuid primary key);\n"

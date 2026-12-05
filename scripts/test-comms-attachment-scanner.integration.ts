@@ -117,15 +117,10 @@ function assertDisposableTargets(): void {
       || !Number.isInteger(databasePort)
       || databasePort < 1024
       || databasePort > 65535
+      || databasePort === 5432
       || databaseUrl.pathname !== '/postgres'
       || databaseUrl.username !== 'postgres') {
     throw new Error('DATABASE_URL must target the local disposable Supabase PostgreSQL service on loopback, using its allocated port and postgres database.');
-      || !Number.isInteger(Number(databaseUrl.port))
-      || Number(databaseUrl.port) <= 1024
-      || Number(databaseUrl.port) > 65535
-      || Number(databaseUrl.port) === 5432
-      || databaseUrl.pathname !== '/postgres') {
-    throw new Error('DATABASE_URL must target loopback disposable Supabase PostgreSQL on its dynamically assigned port.');
   }
 
   const supabaseUrl = new URL(required('SUPABASE_URL'));

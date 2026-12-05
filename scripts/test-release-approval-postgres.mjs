@@ -18,7 +18,7 @@ if (!['127.0.0.1', 'localhost', '::1'].includes(databaseUrl.hostname) || databas
 const { Pool } = pg;
 const pool = new Pool({ connectionString, max: 6 });
 const sha = 'a'.repeat(40);
-const reviewer = 'postgres-integration-reviewer';
+const ownerActor = 'ryanai-owner-test-actor';
 
 function hashRequest(releaseId, commitSha = sha, environment = 'staging') {
   return createHash('sha256')
@@ -37,15 +37,15 @@ async function createApproval({ releaseId = 'release-' + randomUUID(), commitSha
     `INSERT INTO public.release_approvals
       (approval_id, release_id, commit_sha, branch, target_environment, provider_order,
        request_hash, requested_by, status, requested_at, expires_at)
-     VALUES ($1,$2,$3,'main','staging',$4,$5,'postgres-integration-requester','pending',$6,$7)`,
-    [id, releaseId, commitSha, [...PROVIDER_ORDER], digest, requestedAt, expiresAt],
+     VALUES ($1,$2,$3,'main','staging',$4,$5,$8,'pending',$6,$7)`,
+    [id, releaseId, commitSha, [...PROVIDER_ORDER], digest, requestedAt, expiresAt, ownerActor],
   );
   await pool.query(
     `UPDATE public.release_approvals
        SET status='approved', decided_by=$2, decided_at=clock_timestamp(),
-           reason='Independent PostgreSQL integration reviewer approved exact candidate.'
+           reason='RyanAI owner authorized exact candidate.'
      WHERE approval_id=$1`,
-    [id, reviewer],
+    [id, ownerActor],
   );
   return { id, releaseId, commitSha, expiresAt };
 }
@@ -65,9 +65,9 @@ function manifestFor(approval, overrides = {}) {
     },
     gate_status: 'PASSED',
     governance: {
-      policy_engine: 'Gen-X',
+      policy_engine: 'RyanAI',
       approval_status: 'APPROVED',
-      approved_by: reviewer,
+      approved_by: ownerActor,
       approval_ref: approval.id,
       provider_order: [...PROVIDER_ORDER],
     },
@@ -110,13 +110,15 @@ test('database trigger consumes an exact approved manifest exactly once', async 
   const approval = await createApproval();
   await insertManifest(approval);
   const result = await pool.query(
-    'SELECT status, consumed_at, commit_sha, request_hash FROM public.release_approvals WHERE approval_id=$1',
+    'SELECT status, consumed_at, commit_sha, request_hash, requested_by, decided_by FROM public.release_approvals WHERE approval_id=$1',
     [approval.id],
   );
   assert.equal(result.rows[0].status, 'approved');
   assert.ok(result.rows[0].consumed_at instanceof Date);
   assert.equal(result.rows[0].commit_sha.trim(), sha);
   assert.equal(result.rows[0].request_hash.trim(), hashRequest(approval.releaseId));
+  assert.equal(result.rows[0].requested_by, ownerActor);
+  assert.equal(result.rows[0].decided_by, ownerActor, 'single owner may request and authorize the release');
   await assert.rejects(() => insertManifest(approval), /valid, unused, exact-candidate human approval/);
 });
 
