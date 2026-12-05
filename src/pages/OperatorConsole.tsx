@@ -177,6 +177,7 @@ export default function OperatorConsole({ userId }: { userId: string }) {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const recover = async () => {
       const recovered = await refreshAndAcknowledgeResync(refresh, realtime.acknowledgeResync, () => active);
+      const recovered = await refreshAndAcknowledgeResync(refresh, realtime.acknowledgeResync);
       if (!active || recovered) return;
       retryTimer = setTimeout(() => { void recover(); }, 5_000);
     };

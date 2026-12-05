@@ -178,6 +178,40 @@ describe('useRealtimeEvents connection lifecycle', () => {
     expect(socket.send).toHaveBeenCalledTimes(2);
   });
 
+  it('does not regress the cursor when a buffered live event precedes the final replay response', async () => {
+    const onEvent = await mount();
+    const socket = MockWebSocket.instances[0];
+    await act(async () => socket.onopen?.(new Event('open')));
+
+    await act(async () => socket.onmessage?.({
+      data: JSON.stringify({
+        id: 'event-9',
+        type: 'event',
+        channel: 'tasks.updates',
+        data: {
+          sequence: '9',
+          eventType: 'task.running',
+          payload: { taskId: 'task-9' },
+          createdAt: '2026-12-05T00:00:00.000Z',
+        },
+      }),
+    } as MessageEvent));
+
+    // The server flushes buffered live events before sending the final
+    // replay-page response, whose page cursor can therefore be older.
+    await act(async () => socket.onmessage?.({
+      data: JSON.stringify({
+        type: 'response',
+        channel: 'subscribe',
+        data: { replayed: 1, hasMore: false, nextCursor: '8' },
+      }),
+    } as MessageEvent));
+
+    expect(onEvent).toHaveBeenCalledOnce();
+    expect(state.cursor).toBe('9');
+    expect(localStorage.getItem('ryanai:realtime-cursor:user-a:tasks.updates')).toBe('9');
+  });
+
   it('surfaces expired-cursor recovery and accepts a later resync after acknowledgement', async () => {
     await mount();
     const socket = MockWebSocket.instances[0];
@@ -201,6 +235,29 @@ describe('useRealtimeEvents connection lifecycle', () => {
     await act(async () => socket.onmessage?.(expired()));
     expect(state.resyncRequired).toBe(true);
     expect(state.cursor).toBe('40');
+  });
+
+  it('preserves a pending resync signal across a successful WebSocket reconnect', async () => {
+    await mount();
+    const first = MockWebSocket.instances[0];
+    await act(async () => first.onopen?.(new Event('open')));
+    await act(async () => first.onmessage?.({
+      data: JSON.stringify({
+        type: 'error',
+        error: { code: 'REPLAY_BACKLOG_EXCEEDED', message: 'Replay backlog exceeded.' },
+      }),
+    } as MessageEvent));
+    expect(state.resyncRequired).toBe(true);
+
+    await act(async () => first.onclose?.(new CloseEvent('close')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await flushPromises();
+    const second = MockWebSocket.instances[1];
+    expect(second).toBeDefined();
+    await act(async () => second.onopen?.(new Event('open')));
+
+    expect(state.connected).toBe(true);
+    expect(state.resyncRequired).toBe(true);
   });
 
   it('surfaces replay backlog exhaustion and clears it only when acknowledged', async () => {

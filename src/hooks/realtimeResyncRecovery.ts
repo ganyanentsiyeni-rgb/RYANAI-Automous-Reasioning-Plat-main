@@ -6,6 +6,10 @@ export async function refreshAndAcknowledgeResync(
   try {
     const refreshed = await refresh();
     if (refreshed && isActive()) acknowledge();
+): Promise<boolean> {
+  try {
+    const refreshed = await refresh();
+    if (refreshed) acknowledge();
     return refreshed;
   } catch {
     return false;
