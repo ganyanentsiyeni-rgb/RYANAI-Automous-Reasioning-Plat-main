@@ -155,7 +155,8 @@ export function useRealtimeEvents(
           return;
         }
         setConnected(true);
-        setResyncRequired(false);
+        // Reconnecting restores transport only; a pending resync remains
+        // until the consumer refreshes authoritative state and acknowledges it.
         if (connectionStableTimerRef.current) clearTimeout(connectionStableTimerRef.current);
         connectionStableTimerRef.current = setTimeout(() => {
           reconnectAttemptRef.current = 0;
