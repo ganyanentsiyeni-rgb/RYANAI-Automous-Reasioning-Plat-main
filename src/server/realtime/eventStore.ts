@@ -13,6 +13,8 @@ export type AppendRealtimeEventInput = {
   eventType: string;
   payload: Record<string, unknown>;
   retentionMs?: number;
+  /** Stable transition identity; retries return the original durable event. */
+  idempotencyKey?: string;
 };
 
 export type ReplayRealtimeEventsInput = {
@@ -64,7 +66,12 @@ export async function appendRealtimeEvent(
     throw new Error('Realtime event retention must be between 1ms and 30 days');
   }
 
-  return prisma.$transaction(async (tx) => {
+  if (input.idempotencyKey !== undefined && (!input.idempotencyKey.trim() || input.idempotencyKey.length > 200)) {
+    throw new Error('Invalid realtime event idempotency key');
+  }
+
+  try {
+    return await prisma.$transaction(async (tx) => {
     const scope = {
       audienceType: input.audience.type,
       audienceId: input.audience.id,
@@ -82,11 +89,28 @@ export async function appendRealtimeEvent(
         ...scope,
         sequence: counter.nextSequence,
         eventType: input.eventType,
+        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
         payload: input.payload as Prisma.InputJsonValue,
         expiresAt: new Date(Date.now() + retentionMs),
       },
     });
-  });
+    });
+  } catch (error) {
+    // The partial unique index arbitrates concurrent retries. A losing
+    // transaction rolls back its sequence allocation before returning the winner.
+    if (input.idempotencyKey && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      const existing = await prisma.realtimeEvent.findFirst({
+        where: {
+          audienceType: input.audience.type,
+          audienceId: input.audience.id,
+          channel: input.channel,
+          idempotencyKey: input.idempotencyKey,
+        },
+      });
+      if (existing) return existing;
+    }
+    throw error;
+  }
 }
 
 /**
