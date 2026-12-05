@@ -1,0 +1,135 @@
+name: Supply Chain Provenance (ART-201)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  supply-chain:
+    name: SBOM, dependency audit and provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Verify lockfile exists
+        shell: bash
+        run: test -s package-lock.json
+
+      - name: Generate CycloneDX SBOM from repository lockfiles
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: ryanai-cyclonedx.sbom.json
+          artifact-name: ryanai-art-201-sbom
+
+      - name: Run npm dependency audit and retain machine-readable result
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          npm audit --package-lock-only --json > npm-audit.json
+          status=$?
+          echo "npm_audit_exit_code=$status" >> "$GITHUB_OUTPUT"
+          test -s npm-audit.json
+
+      - name: Create exact-SHA evidence manifest
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
+          const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+          const audit = JSON.parse(readFileSync('npm-audit.json', 'utf8'));
+          const sbom = JSON.parse(readFileSync('ryanai-cyclonedx.sbom.json', 'utf8'));
+          const evidence = {
+            schema: 'ryanai.supply-chain-evidence/v1',
+            repository: process.env.REPOSITORY,
+            commit: process.env.CANDIDATE_SHA,
+            event: process.env.EVENT_NAME,
+            workflowRun: process.env.RUN_ID,
+            workflowAttempt: process.env.RUN_ATTEMPT,
+            generatedAt: new Date().toISOString(),
+            lockfile: { path: 'package-lock.json', sha256: digest('package-lock.json') },
+            sbom: {
+              path: 'ryanai-cyclonedx.sbom.json',
+              format: sbom.bomFormat || 'CycloneDX',
+              specVersion: sbom.specVersion || null,
+              serialNumber: sbom.serialNumber || null,
+              sha256: digest('ryanai-cyclonedx.sbom.json')
+            },
+            dependencyAudit: {
+              source: 'npm audit --package-lock-only --json',
+              vulnerabilities: audit.metadata?.vulnerabilities || null,
+              errorCode: audit.error?.code || null,
+              errorSummary: audit.error?.summary || null
+            },
+            subjectScope: 'repository lockfile and generated SBOM; not a container image digest'
+          };
+          writeFileSync('ryanai-art-201-evidence.json', JSON.stringify(evidence, null, 2) + '\n');
+          NODE
+
+      - name: Attest SBOM provenance on canonical main pushes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: ryanai-cyclonedx.sbom.json
+
+      - name: Upload SBOM, audit and evidence manifest
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ryanai-art-201-${{ github.sha }}
+          path: |
+            ryanai-cyclonedx.sbom.json
+            npm-audit.json
+            ryanai-art-201-evidence.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Enforce dependency vulnerability threshold
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const report = JSON.parse(readFileSync('npm-audit.json', 'utf8'));
+          if (report.error) {
+            console.error('npm audit did not produce a valid vulnerability assessment:', report.error.code || 'unknown error');
+            process.exit(2);
+          }
+          const counts = report.metadata?.vulnerabilities;
+          if (!counts) {
+            console.error('npm audit report is missing vulnerability totals; refusing to pass.');
+            process.exit(2);
+          }
+          console.log(JSON.stringify(counts));
+          if ((counts.high || 0) > 0 || (counts.critical || 0) > 0) {
+            console.error('High or critical dependency vulnerabilities detected.');
+            process.exit(1);
+          }
+          NODE
