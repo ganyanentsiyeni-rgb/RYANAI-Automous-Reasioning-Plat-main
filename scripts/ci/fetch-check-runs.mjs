@@ -2,9 +2,9 @@ const API_ORIGIN = "https://api.github.com";
 
 function nextPageUrl(linkHeader, expectedUrl) {
   if (!linkHeader) return null;
-  const entries = linkHeader.split(/,(?=\s*<)/);
+  const entries = linkHeader.split(/,(?=\\s*<)/);
   for (const entry of entries) {
-    const match = entry.match(/<([^>]+)>\s*;\s*rel="([^"]+)"/);
+    const match = entry.match(/<([^>]+)>\\s*;\\s*rel="([^"]+)"/);
     if (!match || match[2] !== "next") continue;
     const candidate = new URL(match[1], expectedUrl);
     if (candidate.origin !== API_ORIGIN || candidate.pathname !== new URL(expectedUrl).pathname) {
@@ -15,10 +15,19 @@ function nextPageUrl(linkHeader, expectedUrl) {
   return null;
 }
 
-export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = fetch }) {
-  if (!/^[^/]+\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+export async function fetchAllCheckRuns({
+  repo,
+  expectedSha,
+  token,
+  fetchImpl = fetch,
+  requestTimeoutMs = 15_000,
+}) {
+  if (!/^[^/]+\\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
   if (!/^[0-9a-f]{40}$/.test(expectedSha ?? "")) throw new Error("Invalid expected commit SHA");
   if (!token) throw new Error("GitHub token is required");
+  if (!Number.isInteger(requestTimeoutMs) || requestTimeoutMs < 1 || requestTimeoutMs > 60_000) {
+    throw new Error("GitHub request timeout must be an integer between 1 and 60000 milliseconds");
+  }
 
   const endpoint = new URL(`/repos/${repo}/commits/${expectedSha}/check-runs?per_page=100`, API_ORIGIN);
   const runs = [];
@@ -36,6 +45,7 @@ export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = 
         authorization: `Bearer ${token}`,
         "x-github-api-version": "2022-11-28",
       },
+      signal: AbortSignal.timeout(requestTimeoutMs),
     });
     if (!response.ok) throw new Error(`GitHub check-runs API returned ${response.status}`);
 
