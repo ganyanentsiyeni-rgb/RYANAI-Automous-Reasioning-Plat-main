@@ -29,7 +29,7 @@ export async function fetchAllCheckRuns({
     throw new Error("GitHub request timeout must be an integer between 1 and 60000 milliseconds");
   }
 
-  const endpoint = new URL(\`/repos/\${repo}/commits/\${expectedSha}/check-runs?per_page=100\`, API_ORIGIN);
+  const endpoint = new URL("/repos/" + repo + "/commits/" + expectedSha + "/check-runs?per_page=100", API_ORIGIN);
   const runs = [];
   const visited = new Set();
   let pageUrl = endpoint;
@@ -42,12 +42,12 @@ export async function fetchAllCheckRuns({
     const response = await fetchImpl(url, {
       headers: {
         accept: "application/vnd.github+json",
-        authorization: \`Bearer \${token}\`,
+        authorization: "Bearer " + token,
         "x-github-api-version": "2022-11-28",
       },
       signal: AbortSignal.timeout(requestTimeoutMs),
     });
-    if (!response.ok) throw new Error(\`GitHub check-runs API returned \${response.status}\`);
+    if (!response.ok) throw new Error("GitHub check-runs API returned " + response.status);
 
     const payload = await response.json();
     if (!payload || !Array.isArray(payload.check_runs)) {
