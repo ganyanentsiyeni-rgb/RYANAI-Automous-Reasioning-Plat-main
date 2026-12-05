@@ -15,14 +15,14 @@ test("parses only same-repository Actions job URLs", () => {
 });
 
 test("accepts matching workflow, job and exact SHA provenance", () => {
-  assert.deepEqual(validateRuntimeProvenance({ check, job, workflowRun, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123 }), []);
+  assert.deepEqual(validateRuntimeProvenance({ check, job, workflowRun, expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123 }), []);
 });
 
 test("rejects wrong job identity, workflow path, run ID and SHA", () => {
   const failures = validateRuntimeProvenance({
     check, job: { ...job, name: "Impostor", run_id: 999 },
     workflowRun: { ...workflowRun, path: ".github/workflows/other.yml", head_sha: "b".repeat(40) },
-    expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123,
+    expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123,
   });
   assert.equal(failures.length, 4);
 });
@@ -30,7 +30,7 @@ test("rejects wrong job identity, workflow path, run ID and SHA", () => {
 test("fetches job and workflow run from API and validates both", async () => {
   const calls = [];
   const result = await fetchCheckProvenance({
-    check, repo, token: "test-token", expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha,
+    check, repo, token: "test-token", expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha,
     fetchImpl: async url => {
       calls.push(url);
       return { ok: true, json: async () => url.endsWith("/jobs/456") ? job : workflowRun };
