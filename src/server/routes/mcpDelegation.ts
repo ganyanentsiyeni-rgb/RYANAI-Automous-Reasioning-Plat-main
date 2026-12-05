@@ -151,11 +151,44 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
     const audiobookConfigured = Boolean(getDatabaseUrl(environment, 'audiobook'));
     const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
-    const [primaryReachable, audiobookReachable] = await Promise.all([
-      primaryConfigured ? bounded(() => fastify.prisma.$queryRaw`SELECT 1`) : Promise.resolve(false),
+    const primaryConfig = getDatabaseStore(environment, 'primary');
+    const audiobookConfig = getDatabaseStore(environment, 'audiobook');
+    const primaryRequiredTables = [...new Set([
+      ...(primaryConfig.required_tables ?? []),
+      ...(primaryConfig.required_runtime_tables ?? []),
+    ])];
+    const audiobookRequiredTables = audiobookConfig.required_tables ?? [];
+    const inspectPostgresSchema = async (
+      client: typeof fastify.prisma,
+      schema: string,
+      requiredTables: string[],
+    ): Promise<{ reachable: boolean; missingTables: string[] }> => {
+      try {
+        const rows = await client.$queryRaw<Array<{ table_name: string }>>`
+          SELECT table_name
+          FROM information_schema.tables
+          WHERE table_schema = ${schema}
+            AND table_type = 'BASE TABLE'
+            AND table_name = ANY(${requiredTables})
+        `;
+        const present = new Set(rows.map((row) => row.table_name));
+        return { reachable: true, missingTables: requiredTables.filter((name) => !present.has(name)) };
+      } catch {
+        return { reachable: false, missingTables: [] };
+      }
+    };
+    const [primarySchema, audiobookSchema] = await Promise.all([
+      primaryConfigured
+        ? bounded(() => inspectPostgresSchema(fastify.prisma, primaryConfig.schema ?? 'public', primaryRequiredTables))
+            .then((result) => result ? result : { reachable: false, missingTables: [] })
+        : Promise.resolve({ reachable: false, missingTables: [] }),
       audiobookConfigured && fastify.audiobookPrisma
-        ? bounded(() => fastify.audiobookPrisma!.$queryRaw`SELECT 1`) : Promise.resolve(false),
+        ? bounded(() => inspectPostgresSchema(fastify.audiobookPrisma, audiobookConfig.schema ?? 'public', audiobookRequiredTables))
+            .then((result) => result ? result : { reachable: false, missingTables: [] })
+        : Promise.resolve({ reachable: false, missingTables: [] }),
     ]);
+    const primaryReachable = primarySchema.reachable;
+    const audiobookReachable = audiobookSchema.reachable;
     let mongoReachable = false;
     let mongoClient = null;
     if (mongoConfigured) {
@@ -169,15 +202,23 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
       finally { if (mongoClient) await mongoClient.close().catch(() => undefined); }
     }
     const stores = {
-      supabase: { configured: primaryConfigured, reachable: primaryReachable, schema: 'not_checked' },
-      neonAudiobook: { configured: audiobookConfigured, reachable: audiobookReachable, schema: 'not_checked' },
+      supabase: {
+        configured: primaryConfigured, reachable: primaryReachable,
+        schema: primaryReachable ? (primarySchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
+        missingTables: primarySchema.missingTables,
+      },
+      neonAudiobook: {
+        configured: audiobookConfigured, reachable: audiobookReachable,
+        schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
+        missingTables: audiobookSchema.missingTables,
+      },
       mongoAtlas: { configured: mongoConfigured, reachable: mongoReachable, schema: 'not_checked' },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
-    const requiredStoreFailed = !primaryConfigured || !primaryReachable;
+    const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0;
     reply.header('cache-control', 'no-store');
     return {
-      status: requiredStoreFailed || (audiobookConfigured && !audiobookReachable) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
+      status: requiredStoreFailed || (audiobookConfigured && (!audiobookReachable || audiobookSchema.missingTables.length > 0)) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
       environment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
       note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
     };
