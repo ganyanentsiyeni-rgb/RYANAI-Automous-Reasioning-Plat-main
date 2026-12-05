@@ -328,6 +328,7 @@ describe('Admin Console request ownership', () => {
     await vi.waitFor(() => expect(container.textContent).toContain('Repair provider control plane'));
     const approve = [...container.querySelectorAll('button')].find(button => button.textContent?.includes('Approve exact plan'));
     expect(approve?.hasAttribute('disabled')).toBe(false);
+    expect(container.textContent).not.toContain('Ask a different administrator');
     await click(approve ?? null);
     await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith(
       '/api/engineering/jobs/engineering-job-owner/approve',
