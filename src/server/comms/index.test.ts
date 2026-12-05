@@ -318,6 +318,8 @@ describe('Twilio inbound SMS retry handling', () => {
 
 
   it('keeps an interrupted reply finalization fenced instead of sending again', async () => {
+    // Exercise the dispatch/finalization path rather than the missing-sender guard.
+    vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
