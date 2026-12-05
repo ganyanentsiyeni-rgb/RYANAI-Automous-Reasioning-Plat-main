@@ -1578,6 +1578,7 @@ model RealtimeEvent {
   channel      String   @db.VarChar(120)
   sequence     BigInt
   eventType    String   @map("event_type") @db.VarChar(160)
+  idempotencyKey String? @map("idempotency_key") @db.VarChar(200)
   payload      Json
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
