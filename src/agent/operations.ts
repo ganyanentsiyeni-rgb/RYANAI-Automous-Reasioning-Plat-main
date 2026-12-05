@@ -15,10 +15,30 @@ import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRun
 import { publishAgentTaskNotification } from './queueNotifications.js';
 import { publishRealtimeEvent } from '../api/websocket.js';
 
+import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
+import { summarizeProviderError } from './providerErrors.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
+import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
+import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
+import { enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
+import { dispatchConnectedGitHubPushDeploy } from '../server/routes/githubIntegration.js';
+import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
+import { runRyanAIInspectorAudit } from '../server/engineering/ryanaiSpecialistTaskHandlers.js';
+import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
+import type { ExecutionChange } from './executionPlanner.js';
+import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
+import { withTelemetrySpan } from '../telemetry/core.js';
+import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
+import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
+import { assertObjectiveIntegrity } from './securityControlPlane.js';
+import { collectPADiagnostics } from './diagnostics.js';
+import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
+
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
   taskId: string;
-  eventType: 'task.queued' | 'task.approved' | 'task.revoked' | 'task.rejected' | 'task.completed' | 'task.retry_scheduled' | 'task.failed' | 'task.cancelled';
+  eventType: 'task.queued' | 'task.running' | 'task.approved' | 'task.revoked' | 'task.rejected' | 'task.completed' | 'task.retry_scheduled' | 'task.failed' | 'task.cancelled';
   status: string;
   attempt?: number;
 }): Promise<void> {
@@ -39,25 +59,6 @@ export async function publishAgentRunLifecycleEvent(input: {
     console.warn('[agent-worker] Durable lifecycle event publication failed:', error instanceof Error ? error.message : String(error));
   }
 }
-import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
-import { summarizeProviderError } from './providerErrors.js';
-import { providerIdentityForAttempt } from './providerIdentity.js';
-import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
-import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
-import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
-import { enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
-import { dispatchConnectedGitHubPushDeploy } from '../server/routes/githubIntegration.js';
-import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
-import { runRyanAIInspectorAudit } from '../server/engineering/ryanaiSpecialistTaskHandlers.js';
-import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
-import type { ExecutionChange } from './executionPlanner.js';
-import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
-import { withTelemetrySpan } from '../telemetry/core.js';
-import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
-import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
-import { assertObjectiveIntegrity } from './securityControlPlane.js';
-import { collectPADiagnostics } from './diagnostics.js';
-import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 
 const brains = {
   primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
@@ -371,7 +372,17 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000): Pro
     'RETURNING "id", "user_id", "objective", "requested_model", "trace_context", "attempts", "max_attempts", "worker_id", "execution_scope", "approval_status", "steering_notes", "cancel_requested_at", "plan_snapshot", "plan_hash", "base_commit_sha", "proposed_diff_hash", "approved_plan_hash", "approved_commit_sha", "approved_diff_hash", "lease_expires_at", "heartbeat_at"',
     workerId, leaseMs,
   );
-  return rows[0] ?? null;
+  const claimed = rows[0] ?? null;
+  if (claimed) {
+    await publishAgentRunLifecycleEvent({
+      userId: claimed.user_id,
+      taskId: claimed.id,
+      eventType: 'task.running',
+      status: 'running',
+      attempt: claimed.attempts,
+    });
+  }
+  return claimed;
 }
 
 async function processAgentRun(
@@ -967,6 +978,7 @@ export async function dispatchAutonomousTask(
   taskId?: string,
 ) {
   let run: { id: string; userId: string; objective: string; status: string; createdAt: Date };
+  let createdNewRun = false;
   try {
     run = await prisma.$transaction(async (tx) => {
       const created = await tx.agentRun.create({
@@ -987,6 +999,7 @@ export async function dispatchAutonomousTask(
       });
       return created;
     });
+    createdNewRun = true;
   } catch (error) {
     // The primary key is the idempotency boundary: replaying the same task ID
     // cannot create a second execution. A different owner or payload is rejected.
@@ -996,6 +1009,9 @@ export async function dispatchAutonomousTask(
     }) : null;
     if (!existing || existing.userId !== userId || existing.objective !== objective) throw error;
     run = existing;
+  }
+  if (createdNewRun) {
+    await publishAgentRunLifecycleEvent({ userId: run.userId, taskId: run.id, eventType: 'task.queued', status: 'queued' });
   }
   const notified = await publishAgentTaskNotification(run.id, async (id) => {
     await prisma.$queryRaw`SELECT pg_notify('agent_task_queue', ${id})::text`;

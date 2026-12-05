@@ -443,7 +443,7 @@ export default function RyanAICockpit({
   const handleRealtimeTaskEvent = useCallback(() => {
     void refreshOperation();
   }, [refreshOperation]);
-  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId));
+  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId), undefined, userId);
 
   useEffect(() => {
     if (realtime.resyncRequired) void refreshOperation();
