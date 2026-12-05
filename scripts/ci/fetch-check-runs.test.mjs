@@ -57,3 +57,21 @@ test("rejects pagination loops", async () => {
     fetchImpl: async () => response([], `<${endpoint}>; rel="next"`),
   }), /pagination loop/);
 });
+
+test("aborts a stalled GitHub check-runs request at the configured deadline", async () => {
+  await assert.rejects(fetchAllCheckRuns({
+    repo,
+    expectedSha: sha,
+    token: "test-token",
+    requestTimeoutMs: 5,
+    fetchImpl: async (_url, options) => new Promise((_, reject) => {
+      options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true });
+    }),
+  }), { name: "TimeoutError" });
+});
+
+test("rejects unbounded or invalid request timeouts", async () => {
+  await assert.rejects(fetchAllCheckRuns({
+    repo, expectedSha: sha, token: "test-token", requestTimeoutMs: 0,
+  }), /timeout must be an integer/);
+});
