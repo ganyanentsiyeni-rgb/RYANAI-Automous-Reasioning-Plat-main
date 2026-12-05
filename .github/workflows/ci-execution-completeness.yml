@@ -15,7 +15,9 @@ permissions:
 
 concurrency:
   group: ci-execution-completeness-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer main SHA supersedes the older release audit; do not waste a runner
+  # polling checks for a commit that is no longer the deployment candidate.
+  cancel-in-progress: true
 
 jobs:
   verify:
