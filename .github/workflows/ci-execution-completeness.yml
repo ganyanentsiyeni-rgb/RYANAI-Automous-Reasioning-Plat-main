@@ -1,10 +1,7 @@
 name: CI execution completeness
 
 on:
-  # This is a post-push release audit, not a per-PR polling job. PR validation
-  # is provided by the individual build, test, and security workflows.
-  # Keeping the long-poll audit off pull_request prevents one 30-minute runner
-  # reservation per open PR from exhausting the repository's Actions capacity.
+  # This is a post-push release audit, not a per-PR polling job.
   push:
     branches: [main]
   workflow_dispatch:
@@ -16,8 +13,6 @@ permissions:
 
 concurrency:
   group: ci-execution-completeness-${{ github.ref }}
-  # A newer main SHA supersedes the older release audit; do not waste a runner
-  # polling checks for a commit that is no longer the deployment candidate.
   cancel-in-progress: true
 
 jobs:
@@ -45,8 +40,8 @@ jobs:
         with:
           ref: ${{ steps.candidate.outputs.sha }}
 
-      - name: Test paginated check-run retrieval
-        run: node --test scripts/ci/fetch-check-runs.test.mjs scripts/ci/require-latest-exact-sha-checks.test.mjs
+      - name: Test exact-SHA and workflow provenance validators
+        run: node --test scripts/ci/fetch-check-runs.test.mjs scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/ci/fetch-check-provenance.test.mjs
 
       - name: Verify required CI contexts execute on this exact SHA
         env:
