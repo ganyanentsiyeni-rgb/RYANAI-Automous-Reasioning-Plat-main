@@ -40,7 +40,13 @@ describe('provider authorization security primitives', () => {
     expect(encryptProviderCredential('synthetic-access-token', key, 'plugin-token:google-calendar:user-1')).not.toBe(encrypted);
     expect(decryptProviderCredential(encrypted, key, 'plugin-token:google-calendar:user-1')).toBe('synthetic-access-token');
     expect(() => decryptProviderCredential(encrypted, key, 'plugin-token:google-calendar:user-2')).toThrow();
-    expect(() => decryptProviderCredential(encrypted.slice(0, -2) + 'aa', key, 'plugin-token:google-calendar:user-1')).toThrow();
+
+    const [version, nonce, tag, ciphertextRaw] = encrypted.split('.');
+    const tamperedCiphertext = Buffer.from(ciphertextRaw, 'base64url');
+    tamperedCiphertext[0] ^= 0x01;
+    const tampered = [version, nonce, tag, tamperedCiphertext.toString('base64url')].join('.');
+    expect(() => decryptProviderCredential(tampered, key, 'plugin-token:google-calendar:user-1')).toThrow();
+
     expect(() => encryptProviderCredential('token', Buffer.alloc(16), 'ctx')).toThrow();
   });
 
