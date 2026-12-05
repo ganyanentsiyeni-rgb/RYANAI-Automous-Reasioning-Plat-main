@@ -44,6 +44,9 @@ jobs:
         with:
           ref: ${{ steps.candidate.outputs.sha }}
 
+      - name: Test paginated check-run retrieval
+        run: node --test scripts/ci/fetch-check-runs.test.mjs
+
       - name: Verify required CI contexts execute on this exact SHA
         env:
           GH_TOKEN: ${{ github.token }}
