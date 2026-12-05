@@ -228,9 +228,10 @@ const hasReusableExactShaCiCd =
   && ciCdWorkflow.includes('inputs.commit_sha || github.sha')
   && ciCdWorkflow.includes("github.event_name == 'workflow_dispatch' && inputs.publish_images == true")
   && platformDeployWorkflow.includes('needs.gate.outputs.sha')
-  // Each provider job must depend on the exact-SHA gate, either alone (`needs: gate`) or as one entry
-  // of an ordered list (`needs: [gate, render]`), which the ordered Render -> Railway -> Vercel release uses.
-  && (platformDeployWorkflow.match(/needs:\s*(?:gate\b|\[\s*gate\b)/g) ?? []).length === 3;
+  && platformDeployWorkflow.includes('needs.manifest.outputs.sha')
+  // The immutable manifest is created only after the exact-SHA gate succeeds.
+  // All three providers must consume that manifest rather than bypassing it.
+  && (platformDeployWorkflow.match(/^\s{4}needs:\s*manifest\s*$/gm) ?? []).length === 3;
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
