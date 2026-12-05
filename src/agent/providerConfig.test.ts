@@ -309,3 +309,68 @@ describe('canonical API brain roles and explicit Ollama adapter', () => {
     })).toMatchObject({ role: 'qwen', adapter: 'ollama', model: 'qwen3:8b' });
   });
 });
+
+
+describe('Qwen4 hybrid primary and secondary role selection', () => {
+  it('selects Qwen4 independently for primary and secondary Ollama roles', () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'ollama',
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      PRIMARY_REASONING_MODEL: 'qwen4:35b-a3b',
+      SECONDARY_REASONING_MODEL: 'qwen4:35b-a3b',
+      OLLAMA_BASE_URL: 'http://ollama:11434/v1',
+    };
+
+    expect(resolveBrainProviderConfig('primary', env)).toMatchObject({
+      role: 'nvidia', adapter: 'ollama', model: 'qwen4:35b-a3b',
+      endpoint: 'http://ollama:11434/v1', credential: false,
+    });
+    expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
+      role: 'qwen', adapter: 'ollama', model: 'qwen4:35b-a3b',
+      endpoint: 'http://ollama:11434/v1', credential: false,
+    });
+  });
+
+  it('keeps primary and secondary model overrides independent for different variants', () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'ollama',
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      PRIMARY_REASONING_MODEL: 'qwen4:35b-a3b',
+      SECONDARY_REASONING_MODEL: 'qwen4:14b',
+      OLLAMA_BASE_URL: 'http://ollama:11434/v1',
+    };
+
+    expect(resolveBrainProviderConfig('primary', env).model).toBe('qwen4:35b-a3b');
+    expect(resolveBrainProviderConfig('secondary', env).model).toBe('qwen4:14b');
+  });
+
+  it('preserves the shared OLLAMA_MODEL compatibility override for both roles', () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'ollama',
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      PRIMARY_REASONING_MODEL: 'qwen4:35b-a3b',
+      SECONDARY_REASONING_MODEL: 'qwen4:14b',
+      OLLAMA_MODEL: 'qwen4:35b-a3b',
+    };
+
+    expect(resolveBrainProviderConfig('primary', env).model).toBe('qwen4:35b-a3b');
+    expect(resolveBrainProviderConfig('secondary', env).model).toBe('qwen4:35b-a3b');
+  });
+
+  it('keeps provider probes aligned with each role selected for local inference', () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'ollama',
+      SECONDARY_REASONING_PROVIDER: 'ollama',
+      PRIMARY_REASONING_MODEL: 'qwen4:35b-a3b',
+      SECONDARY_REASONING_MODEL: 'qwen4:14b',
+      OLLAMA_BASE_URL: 'http://ollama:11434/v1',
+    };
+
+    expect(resolveProviderProbeConfig('primary', env)).toMatchObject({
+      model: 'qwen4:35b-a3b', endpoint: 'http://ollama:11434/v1', apiKey: 'ollama',
+    });
+    expect(resolveProviderProbeConfig('secondary', env)).toMatchObject({
+      model: 'qwen4:14b', endpoint: 'http://ollama:11434/v1', apiKey: 'ollama',
+    });
+  });
+});
