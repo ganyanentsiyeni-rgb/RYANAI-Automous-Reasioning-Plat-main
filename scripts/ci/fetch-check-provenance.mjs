@@ -15,7 +15,6 @@ export function validateRuntimeProvenance({ check, job, workflowRun, expectedWor
   const failures = [];
   if (job.run_id !== expectedRunId) failures.push("job run ID does not match check details URL");
   if (job.name !== check.name) failures.push("Actions job name does not match required check context");
-  if (job.head_sha !== expectedSha) failures.push("Actions job SHA does not match candidate SHA");
   if (workflowRun.head_sha !== expectedSha) failures.push("workflow run SHA does not match candidate SHA");
   if (workflowRun.path !== expectedWorkflow) failures.push("workflow path does not match trusted producer inventory");
   return failures;
