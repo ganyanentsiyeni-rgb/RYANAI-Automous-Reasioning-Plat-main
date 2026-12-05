@@ -55,7 +55,7 @@ jobs:
       name: production
     timeout-minutes: 60
     env:
-      RYANAI_PRODUCTION_RELEASE_APPROVED: "true"
+      RYANAI_RELEASE_EXECUTION_AUTHORIZED: "true"
       RYANAI_DEPLOYMENT_ENVIRONMENT: production
       NODE_ENV: production
       DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
@@ -154,7 +154,7 @@ jobs:
       name: staging
     timeout-minutes: 60
     env:
-      RYANAI_PRODUCTION_RELEASE_APPROVED: "true"
+      RYANAI_RELEASE_EXECUTION_AUTHORIZED: "true"
       RYANAI_DEPLOYMENT_ENVIRONMENT: staging
       NODE_ENV: staging
       DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
