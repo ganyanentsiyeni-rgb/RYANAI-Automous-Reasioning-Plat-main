@@ -23,6 +23,9 @@ The result must distinguish an unconfigured optional store from a failed configu
 - The MCP service is a protocol client. Database credentials and drivers remain in the API; MCP must call an authenticated API contract rather than connect directly to databases.
 - `Dockerfile.database` is a local disposable compatibility target. Its CI build or tests do not prove that hosted databases are reachable or schema-synchronized.
 
+## API contract and current implementation
+
+The branch now adds `GET /api/internal/mcp/database-health` behind both:
 ## API contract to implement
 
 Add `GET /api/internal/mcp/database-health` (or an equivalent POST if the implementation's authentication middleware requires it) behind both:
@@ -49,6 +52,7 @@ Suggested response shape:
 }
 ```
 
+The current implementation reports schema as `not_checked` for all three stores. The exact schema validation mechanism must still be integrated with existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
 The exact schema validation mechanism must be selected against the existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
 
 ## Required probe behavior
@@ -78,6 +82,7 @@ The exact schema validation mechanism must be selected against the existing migr
 
 ## MCP registration and authorization
 
+The branch adds a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, audit required, no secret access, and no database mutation. Its delegated scope is added consistently to:
 Add a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, a short timeout, audit required, no secret access, and no database mutation. Add its delegated scope consistently to:
 
 - `MCP_READ_ONLY_SCOPES` and `MCP_DELEGATED_SCOPES`;
@@ -87,6 +92,7 @@ Add a canonical read-only tool named `database_health` with capability `database
 - the MCP runtime tool implementation and explicit operator enablement list;
 - delegation and runtime tests.
 
+The MCP runtime now calls the API with its service token and delegated bearer token. It does not receive database URLs or add database drivers to the MCP package.
 The MCP runtime must call the API with its service token and delegated bearer token. It must not receive database URLs or add database drivers to the MCP package.
 
 ## CI and release gates
@@ -108,6 +114,15 @@ Deployment must remain commit → required CI → approved deployment. Verify U2
 
 This health contract does not run migrations, `prisma db push`, schema repairs, data copies, writes, deletes, index changes, or production database mutations. Those operations require separate, explicit authorization for the specific environment and operation. It also does not merge the PR or deploy any environment.
 
+## Current implementation status
+
+Implemented on this branch: authenticated read-only API route; independent Supabase/primary PostgreSQL, Neon audiobook, and MongoDB Atlas connectivity probes; dedicated delegated scope and Gen-X execution-time check; canonical registry entry; MCP runtime tool; and a delegation-scope unit test.
+
+Not yet proven: API TypeScript compilation, full MCP test suite, provider-isolation integration tests, schema parity, Dockerfile.database CI evidence, or live U2EB/staging/production checks. The database probe uses bounded response waits; provider-side cancellation and end-to-end timeout behavior still require test coverage. MongoDB is optional and reports unavailable only when configured but unreachable. Dockerfile.database CI status remains external to this API response.
+
+## Acceptance evidence
+
+The work is complete only when implementation tests, required CI for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **runtime connectivity probe implemented on branch; schema synchronization and hosted-environment verification remain incomplete**.
 ## Acceptance evidence
 
 The work is complete only when the implementation, tests, required CI run for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **contract documented; runtime synchronization not yet implemented or verified**.

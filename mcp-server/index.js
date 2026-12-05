@@ -59,6 +59,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
     ...(hasGitMetadata ? ['repository_status'] : []),
     ...(hasStackManifest ? ['ryanai_stack_manifest'] : []),
     'platform_health',
+    'database_health',
     'reasoning_route',
     'comms_policy_read',
     'comms_draft_prepare',
@@ -139,6 +140,21 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
           throw new Error(`RyanAI API returned HTTP ${response.status}: ${body.slice(0, 500)}`);
         }
         return textResult(body);
+      }
+
+      if (request.params.name === 'database_health') {
+        const apiBase = new URL(process.env.RYANAI_API_BASE_URL || 'http://127.0.0.1:3000');
+        const response = await fetch(new URL('/api/internal/mcp/database-health', apiBase), {
+          method: 'GET',
+          headers: {
+            authorization: 'Bearer ' + delegatedToken,
+            'x-ryanai-service-token': process.env.RYANAI_MCP_SERVICE_TOKEN || '',
+            accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw new Error('RyanAI API denied or could not complete database health inspection.');
+        return textResult(JSON.stringify(await response.json(), null, 2));
       }
       if (request.params.name === 'reasoning_route') {
         const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
