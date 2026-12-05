@@ -39,6 +39,41 @@ environments:
       url_env: MONGODB_URI
       required: false
 
+  # Dedicated Render PostgreSQL declared by render.u2eb-db.yaml.
+  # This is a separate hosted target; it is never replaced by the local Docker volume.
+  u2eb:
+    primary:
+      adapter: postgresql
+      url_env: DATABASE_URL
+      schema: public
+      required_tables:
+        - users
+        - agent_runs
+        - agent_handoffs
+        - agent_brain_health
+        - agent_run_evidence
+      required_runtime_tables:
+        - coding_tasks
+        - communication_conversations
+        - communication_messages
+        - checkpoints
+        - checkpoint_blobs
+        - checkpoint_writes
+        - checkpoint_migrations
+    cache:
+      adapter: redis
+      url_env: REDIS_URL
+      required: true
+    audiobook:
+      adapter: postgresql
+      url_env: AUDIOBOOK_DATABASE_URL
+      direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
+      required: false
+    documents:
+      adapter: mongodb
+      url_env: MONGODB_URI
+      required: false
+
   production:
     primary:
       adapter: postgresql
