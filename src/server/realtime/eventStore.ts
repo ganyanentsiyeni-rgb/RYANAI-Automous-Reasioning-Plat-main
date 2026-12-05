@@ -72,28 +72,28 @@ export async function appendRealtimeEventWithStatus(
 
   try {
     const event = await prisma.$transaction(async (tx) => {
-    const scope = {
-      audienceType: input.audience.type,
-      audienceId: input.audience.id,
-      channel: input.channel,
-    };
-    const counter = await tx.realtimeChannelSequence.upsert({
-      where: { audienceType_audienceId_channel: scope },
-      create: { ...scope, nextSequence: 1n },
-      update: { nextSequence: { increment: 1n } },
-      select: { nextSequence: true },
-    });
+      const scope = {
+        audienceType: input.audience.type,
+        audienceId: input.audience.id,
+        channel: input.channel,
+      };
+      const counter = await tx.realtimeChannelSequence.upsert({
+        where: { audienceType_audienceId_channel: scope },
+        create: { ...scope, nextSequence: 1n },
+        update: { nextSequence: { increment: 1n } },
+        select: { nextSequence: true },
+      });
 
-    return tx.realtimeEvent.create({
-      data: {
-        ...scope,
-        sequence: counter.nextSequence,
-        eventType: input.eventType,
-        ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
-        payload: input.payload as Prisma.InputJsonValue,
-        expiresAt: new Date(Date.now() + retentionMs),
-      },
-    });
+      return tx.realtimeEvent.create({
+        data: {
+          ...scope,
+          sequence: counter.nextSequence,
+          eventType: input.eventType,
+          ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
+          payload: input.payload as Prisma.InputJsonValue,
+          expiresAt: new Date(Date.now() + retentionMs),
+        },
+      });
     });
     return { event, created: true as const };
   } catch (error) {
