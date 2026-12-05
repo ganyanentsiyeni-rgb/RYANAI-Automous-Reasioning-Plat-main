@@ -323,7 +323,8 @@ describe('RyanAI Comms inbox controls', () => {
     expect(container.textContent).toContain('nvidia');
     expect(container.textContent).toContain('315 ms');
     expect(container.textContent).toContain('AgentRun · completed · approval approved');
-    const refreshReport = Array.from(container.querySelectorAll('button')).find(button => button.textContent?.includes('Refresh'));
+    const reportSection = container.querySelector('section[aria-label="RyanAI provider execution report"]');
+    const refreshReport = Array.from(reportSection?.querySelectorAll('button') ?? []).find(button => button.textContent?.includes('Refresh'));
     await vi.waitFor(() => expect(comms.getCommsProviderReport).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(refreshReport?.disabled).toBe(false));
     await act(async () => refreshReport?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
