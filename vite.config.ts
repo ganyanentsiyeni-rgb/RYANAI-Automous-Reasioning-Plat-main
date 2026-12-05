@@ -213,6 +213,8 @@ export default defineConfig(({ mode }) => {
         'scripts/audit-application-layers.test.mjs',
         'scripts/audit-deployment-readiness.test.mjs',
         'scripts/ci/require-latest-exact-sha-checks.test.mjs',
+        // Uses node:test and is executed by the dedicated exact-SHA CI gate.
+        'scripts/ci/fetch-check-runs.test.mjs',
       ],
       env: {
         RYAN_PATCH_VERIFIER_IMAGE:
