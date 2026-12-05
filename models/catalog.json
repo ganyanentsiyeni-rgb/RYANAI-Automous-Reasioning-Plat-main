@@ -1,5 +1,111 @@
 {
   "defaultModel": "gpt-4o",
+  "providers": [
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "OPENAI_API_KEY",
+      "modelIds": [
+        "gpt-4o-mini",
+        "gpt-4o"
+      ],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "deepseek",
+      "label": "DeepSeek",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "DEEPSEEK_API_KEY",
+      "modelIds": [
+        "DeepSeek-V4.1-Flash-1017"
+      ],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "anthropic",
+      "label": "Anthropic",
+      "adapter": "anthropic-messages",
+      "authentication": "api_key",
+      "credentialRef": "ANTHROPIC_API_KEY",
+      "modelIds": [],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "openrouter",
+      "label": "OpenRouter",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "OPENROUTER_API_KEY",
+      "modelIds": [
+        "~openai/gpt-latest",
+        "~anthropic/claude-sonnet-latest"
+      ],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "nvidia",
+      "label": "NVIDIA NIM",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "NVIDIA_API_KEY",
+      "modelIds": [
+        "nvidia/nemotron-3-ultra-550b-a55b"
+      ],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "qwen",
+      "label": "Qwen",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "QWEN_API_KEY",
+      "modelIds": [
+        "Qwen/Qwen3-235B-A22B-Instruct-2507-tput"
+      ],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "xai",
+      "label": "xAI",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "GROK_API_KEY",
+      "modelIds": [],
+      "discovery": "explicit_allowlist_only",
+      "status": "configured_unverified"
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama",
+      "adapter": "ollama",
+      "authentication": "none_local",
+      "credentialRef": null,
+      "modelIds": [],
+      "discovery": "local_endpoint_allowlist_only",
+      "status": "runtime_unverified"
+    },
+    {
+      "id": "gigachat",
+      "label": "GigaChat",
+      "adapter": "gigachat-oauth",
+      "authentication": "oauth_token_exchange",
+      "credentialRef": "GIGACHAT_AUTH_KEY",
+      "modelIds": [
+        "GigaChat"
+      ],
+      "discovery": "oauth_authenticated_explicit_allowlist_only",
+      "status": "configured_unverified"
+    }
+  ],
   "models": [
     {
       "id": "gpt-4o",
@@ -28,6 +134,30 @@
       "provider": "Anthropic via OpenRouter",
       "description": "Latest Anthropic Claude Sonnet model through OpenRouter. Used for Logic synthesis only; requires an existing OPENROUTER_API_KEY.",
       "contextWindow": 1000000
+    },
+    {
+      "id": "DeepSeek-V4.1-Flash-1017",
+      "label": "DeepSeek V4.1 Flash",
+      "provider": "DeepSeek",
+      "description": "Explicitly allowlisted DeepSeek model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "nvidia/nemotron-3-ultra-550b-a55b",
+      "label": "Nemotron 3 Ultra",
+      "provider": "NVIDIA NIM",
+      "description": "Explicitly allowlisted NVIDIA NIM model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "Qwen/Qwen3-235B-A22B-Instruct-2507-tput",
+      "label": "Qwen3 235B A22B Instruct",
+      "provider": "Qwen",
+      "description": "Explicitly allowlisted Qwen model. Runtime availability and model capabilities remain unverified."
+    },
+    {
+      "id": "GigaChat",
+      "label": "GigaChat",
+      "provider": "GigaChat",
+      "description": "Explicitly allowlisted GigaChat model using the provider's OAuth token-exchange authentication. Runtime availability remains unverified."
     }
   ]
 }

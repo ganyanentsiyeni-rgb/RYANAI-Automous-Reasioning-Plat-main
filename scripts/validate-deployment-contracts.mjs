@@ -241,6 +241,10 @@ const hasReusableExactShaCiCd =
   // Provider jobs intentionally consume the immutable manifest produced after the
   // exact-SHA gate; requiring a direct gate dependency would reject this safe DAG.
   && providerJobsConsumeGatedManifest;
+  && platformDeployWorkflow.includes('needs.manifest.outputs.sha')
+  // The immutable manifest is created only after the exact-SHA gate succeeds.
+  // All three providers must consume that manifest rather than bypassing it.
+  && (platformDeployWorkflow.match(/^\s{4}needs:\s*manifest\s*$/gm) ?? []).length === 3;
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
