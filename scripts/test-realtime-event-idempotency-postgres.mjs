@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { appendRealtimeEvent } from '../src/server/realtime/eventStore.ts';
+import { appendRealtimeEvent, replayRealtimeEvents } from '../src/server/realtime/eventStore.ts';
 
 const prisma = new PrismaClient();
 const audienceId = `realtime-idempotency-ci-${randomUUID()}`;
+const otherAudienceId = `realtime-idempotency-ci-${randomUUID()}`;
 const channel = 'tasks.updates';
+const otherChannel = 'tasks.audit';
 const idempotencyKey = `postgres-race:${randomUUID()}`;
 const scope = { audienceType: 'user', audienceId, channel };
+const otherAudienceScope = { audienceType: 'user', audienceId: otherAudienceId, channel };
+const otherChannelScope = { audienceType: 'user', audienceId, channel: otherChannel };
 
 try {
   const input = {
@@ -50,9 +54,37 @@ try {
     where: { audienceType_audienceId_channel: scope },
   });
   assert.equal(counterAfterDistinct?.nextSequence, 2n);
-  console.log('PASS: concurrent PostgreSQL retries persist one event and roll back the losing sequence allocation.');
+
+  // The same idempotency key is valid in a different audience and channel:
+  // the unique constraint must be scoped, not global.
+  const sameKeyOtherAudience = await appendRealtimeEvent(prisma, {
+    ...input,
+    audience: { type: 'user', id: otherAudienceId },
+    payload: { taskId: otherAudienceId, status: 'running', attempt: 1 },
+  });
+  const sameKeyOtherChannel = await appendRealtimeEvent(prisma, {
+    ...input,
+    channel: otherChannel,
+    payload: { taskId: audienceId, status: 'running', attempt: 1 },
+  });
+
+  assert.notEqual(sameKeyOtherAudience.id, first.id, 'another audience must not collide with the original idempotency key');
+  assert.notEqual(sameKeyOtherChannel.id, first.id, 'another channel must not collide with the original idempotency key');
+  assert.equal(sameKeyOtherAudience.sequence, 1n, 'a separate audience must allocate its own sequence');
+  assert.equal(sameKeyOtherChannel.sequence, 1n, 'a separate channel must allocate its own sequence');
+
+  const [originalReplay, otherAudienceReplay, otherChannelReplay] = await Promise.all([
+    replayRealtimeEvents(prisma, { audience: input.audience, channel, afterSequence: 0n }),
+    replayRealtimeEvents(prisma, { audience: { type: 'user', id: otherAudienceId }, channel, afterSequence: 0n }),
+    replayRealtimeEvents(prisma, { audience: input.audience, channel: otherChannel, afterSequence: 0n }),
+  ]);
+  assert.deepEqual(originalReplay.events.map((event) => event.id), [first.id, distinct.id]);
+  assert.deepEqual(otherAudienceReplay.events.map((event) => event.id), [sameKeyOtherAudience.id]);
+  assert.deepEqual(otherChannelReplay.events.map((event) => event.id), [sameKeyOtherChannel.id]);
+
+  console.log('PASS: concurrent PostgreSQL retries roll back losing sequence allocation; idempotency and replay remain isolated by audience and channel.');
 } finally {
-  await prisma.realtimeEvent.deleteMany({ where: scope });
-  await prisma.realtimeChannelSequence.deleteMany({ where: scope });
+  await prisma.realtimeEvent.deleteMany({ where: { OR: [scope, otherAudienceScope, otherChannelScope] } });
+  await prisma.realtimeChannelSequence.deleteMany({ where: { OR: [scope, otherAudienceScope, otherChannelScope] } });
   await prisma.$disconnect();
 }
