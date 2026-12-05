@@ -37,6 +37,7 @@ function catalogEnum<const T extends readonly string[]>(
 }
 
 export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers.map((provider) => ({
+export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers.map((provider): ProviderCatalogMeta => ({
   ...provider,
   adapter: catalogEnum(provider.adapter, [
     'openai-compatible',
