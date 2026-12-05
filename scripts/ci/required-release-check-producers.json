@@ -53,8 +53,6 @@
         "value": "quoted"
       },
       "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
-      "job": "legacy-pgvector-upgrade[quoted]",
-      "job_name": "Upgrade legacy pgvector database safely (quoted)"
     },
     {
       "name": "Upgrade legacy pgvector database safely (unquoted)",
@@ -66,8 +64,6 @@
         "value": "unquoted"
       },
       "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
-      "job": "legacy-pgvector-upgrade[unquoted]",
-      "job_name": "Upgrade legacy pgvector database safely (unquoted)"
     },
     {
       "name": "Test agent API contracts",
@@ -78,7 +74,7 @@
     {
       "name": "Dependency audit",
       "workflow": ".github/workflows/security.yml",
-      "job": "dependency-audit",
+      "job": "dependencies",
       "job_name": "Dependency audit"
     },
     {
@@ -97,8 +93,6 @@
         "value": "javascript-typescript"
       },
       "name_template": "Analyze (${{ matrix.language }})"
-      "job": "analyze[javascript-typescript]",
-      "job_name": "Analyze (javascript-typescript)"
     },
     {
       "name": "Analyze (python)",
@@ -110,8 +104,6 @@
         "value": "python"
       },
       "name_template": "Analyze (${{ matrix.language }})"
-      "job": "analyze[python]",
-      "job_name": "Analyze (python)"
     },
     {
       "name": "TruffleHog secret audit",
@@ -123,7 +115,6 @@
       "name": "Codacy Security Scan",
       "workflow": ".github/workflows/codacy.yml",
       "job": "codacy-security-scan",
-      "job": "codacy",
       "job_name": "Codacy Security Scan"
     },
     {
@@ -154,7 +145,6 @@
         "value": "standalone-api"
       },
       "name_template": "Scan ${{ matrix.image }} image"
-      "job_name": "Scan standalone-api image"
     },
     {
       "name": "Scan mcp image",
@@ -166,7 +156,6 @@
         "value": "mcp"
       },
       "name_template": "Scan ${{ matrix.image }} image"
-      "job_name": "Scan mcp image"
     },
     {
       "name": "Scan studio-worker image",
@@ -178,7 +167,6 @@
         "value": "studio-worker"
       },
       "name_template": "Scan ${{ matrix.image }} image"
-      "job_name": "Scan studio-worker image"
     },
     {
       "name": "Scan migrate image",
@@ -194,18 +182,20 @@
     {
       "name": "Verify Supabase and Prisma fresh-stack migrations",
       "workflow": ".github/workflows/database.yml",
-      "job": "validate-supabase-prisma-fresh-stack"
+      "job": "validate-supabase-prisma-fresh-stack",
+      "job_name": "Verify Supabase and Prisma fresh-stack migrations"
     },
     {
       "name": "Ephemeral PostgreSQL integration dry-run",
       "workflow": ".github/workflows/database.yml",
-      "job": "validate-ephemeral-postgres-dry-run"
+      "job": "validate-ephemeral-postgres-dry-run",
+      "job_name": "Ephemeral PostgreSQL integration dry-run"
     },
     {
       "name": "Build and verify canonical Dockerfile.database",
       "workflow": ".github/workflows/database.yml",
-      "job": "validate-database-dockerfile"
-      "job_name": "Scan migrate image"
+      "job": "validate-database-dockerfile",
+      "job_name": "Build and verify canonical Dockerfile.database"
     }
   ]
 }
