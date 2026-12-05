@@ -53,8 +53,9 @@ export function canonicalCursor(value: unknown): string | null {
   return value;
 }
 
-export function cursorKey(channel: string): string {
-  return `ryanai:realtime-cursor:${channel}`;
+export function cursorKey(channel: string, scopeId?: string): string {
+  const scope = scopeId ? `${encodeURIComponent(scopeId)}:` : '';
+  return `ryanai:realtime-cursor:${scope}${channel}`;
 }
 
 export interface UseRealtimeEventsResult {
@@ -69,6 +70,7 @@ export function useRealtimeEvents(
   onEvent: (event: DurableRealtimeEvent) => void,
   enabled = true,
   baseUrl?: string,
+  scopeId?: string,
 ): UseRealtimeEventsResult {
   const [connected, setConnected] = useState(false);
   const [resyncRequired, setResyncRequired] = useState(false);
@@ -91,11 +93,11 @@ export function useRealtimeEvents(
     cursorRef.current = next;
     setCursor(next);
     try {
-      localStorage.setItem(cursorKey(channel), next);
+      localStorage.setItem(cursorKey(channel, scopeId), next);
     } catch {
       // Browser storage is optional; durable replay remains authoritative.
     }
-  }, [channel]);
+  }, [channel, scopeId]);
 
   const subscribe = useCallback((socket: WebSocket, afterSequence: string) => {
     socket.send(JSON.stringify({
@@ -112,7 +114,7 @@ export function useRealtimeEvents(
     stoppedRef.current = false;
     let initialCursor: string;
     try {
-      initialCursor = canonicalCursor(localStorage.getItem(cursorKey(channel))) ?? '0';
+      initialCursor = canonicalCursor(localStorage.getItem(cursorKey(channel, scopeId))) ?? '0';
     } catch {
       initialCursor = '0';
     }
