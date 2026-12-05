@@ -296,4 +296,50 @@ describe('Admin Console request ownership', () => {
     expect(container.textContent).not.toContain('Stale lifecycle ledger result');
   });
 
+
+  it('allows the authenticated job owner to approve their own exact hash-bound engineering plan', async () => {
+    const job = {
+      id: 'engineering-job-owner', userId: 'admin-account-a', objective: 'Repair provider control plane',
+      status: 'queued', approvalStatus: 'pending', planHash: 'a'.repeat(64),
+      baseCommitSha: 'b'.repeat(40), proposedDiffHash: 'c'.repeat(64),
+      approvedBy: null, approvedAt: null, createdAt: '2026-12-05T18:00:00.000Z',
+      completedAt: null, _count: { evidence: 0, handoffs: 0 },
+    };
+    apiFetch.mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path === '/api/auth/verify') return response({ authenticated: true, user: {
+        id: 'admin-account-a', email: 'owner@example.test', role: 'admin', isOwner: true,
+      } });
+      if (path === '/api/admin/audit-events?limit=30') return response({ events: [] });
+      if (path.startsWith('/api/admin/users?limit=50&page=1')) return response(userDirectoryResponse);
+      if (path === '/api/admin/metrics') return response({
+        status: 'ok', uptime: 60, timestamp: '2026-12-05T18:00:00.000Z',
+        database: { status: 'ok', driver: 'postgresql' },
+        system: { nodeVersion: 'v24.0.0', rssMemoryMB: 128, heapUsedMB: 64 },
+      });
+      if (path === '/api/actions' && !init?.method) return response({ actions: [] });
+      if (path === '/api/engineering/jobs' && !init?.method) return response({ jobs: [job] });
+      if (path === '/api/engineering/jobs/engineering-job-owner/approve' && init?.method === 'POST') {
+        return response({ success: true, approvalStatus: 'approved', jobId: job.id });
+      }
+      throw new Error('Unexpected Admin Console request: ' + path);
+    });
+    await mount('admin-account-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('Repair provider control plane'));
+    const approve = [...container.querySelectorAll('button')].find(button => button.textContent?.includes('Approve exact plan'));
+    expect(approve?.hasAttribute('disabled')).toBe(false);
+    await click(approve ?? null);
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith(
+      '/api/engineering/jobs/engineering-job-owner/approve',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          planHash: 'a'.repeat(64), baseCommitSha: 'b'.repeat(40), proposedDiffHash: 'c'.repeat(64),
+        }),
+      }),
+      'admin-account-a',
+    ));
+    expect(container.textContent).toContain('Engineering plan approved against its persisted hashes.');
+  });
+
 });
