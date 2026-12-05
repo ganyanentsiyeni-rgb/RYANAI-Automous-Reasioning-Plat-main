@@ -15,14 +15,14 @@ function assertDisposableTargets() {
     throw new Error('Attachment lease tests require both disposable-database safety flags.');
   }
   const databaseUrl = new URL(required('DATABASE_URL'));
-  const databaseHost = databaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  const databaseHost = databaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(databaseHost)
       || databaseUrl.pathname !== '/postgres') {
     throw new Error('DATABASE_URL must target the local disposable Supabase postgres database.');
   }
   const supabaseUrl = new URL(required('SUPABASE_URL'));
-  const apiHost = supabaseUrl.hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+  const apiHost = supabaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['http:', 'https:'].includes(supabaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(apiHost)
       || supabaseUrl.port !== '54321'
