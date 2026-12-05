@@ -6,6 +6,7 @@ export const MCP_READ_ONLY_SCOPES = [
   'repository_status',
   'platform_health',
   'ryanai_stack_manifest',
+  'database_health',
 ] as const;
 
 export const MCP_DELEGATED_SCOPES = [...MCP_READ_ONLY_SCOPES, 'reasoning_request'] as const;
@@ -15,6 +16,7 @@ const MCP_SCOPE_TO_CANONICAL_TOOL: Record<McpDelegatedScope, string> = {
   repository_status: 'repository_status',
   platform_health: 'platform_health',
   ryanai_stack_manifest: 'ryanai_stack_manifest',
+  database_health: 'database_health',
   reasoning_request: 'reasoning_route',
 };
 
@@ -23,6 +25,7 @@ const MCP_SCOPE_TO_CAPABILITY: Record<McpDelegatedScope, string> = {
   repository_status: 'repository.status.read',
   platform_health: 'platform.health.read',
   ryanai_stack_manifest: 'platform.stack.read',
+  database_health: 'database.health.read',
   reasoning_request: 'reasoning.request',
 };
 

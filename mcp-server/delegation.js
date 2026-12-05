@@ -5,6 +5,7 @@ export const MCP_TOOL_SCOPES = Object.freeze({
   repository_status: 'repository_status',
   platform_health: 'platform_health',
   ryanai_stack_manifest: 'ryanai_stack_manifest',
+  database_health: 'database_health',
   reasoning_route: 'reasoning_request',
 });
 
