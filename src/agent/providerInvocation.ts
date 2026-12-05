@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { resolveProviderRuntime, type ProviderId } from './providerRegistry.js';
 
 export interface ProviderInvocationRequest {
@@ -36,7 +36,7 @@ async function resolveGigaChatAccessToken(
   rejectedToken?: string,
 ): Promise<string> {
   const scope = process.env.GIGACHAT_SCOPE?.trim() || 'GIGACHAT_API_PERS';
-  const cacheKey = authKey + '\u0000' + scope;
+  const cacheKey = createHash('sha256').update(authKey).update('\u0000').update(scope).digest('hex');
   if (rejectedToken && gigaChatTokenCache?.cacheKey === cacheKey) {
     if (gigaChatTokenCache.accessToken !== rejectedToken &&
         gigaChatTokenCache.expiresAt - Date.now() > GIGACHAT_TOKEN_REFRESH_SKEW_MS) {
