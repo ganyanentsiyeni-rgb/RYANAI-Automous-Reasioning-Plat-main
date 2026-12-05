@@ -10,6 +10,11 @@ on:
       - "prisma/schema.prisma"
       - ".github/workflows/staging-migration-validation.yml"
       - "scripts/prepare-disposable-supabase-auth-fixture.sql"
+      - "src/server/databaseSchema.ts"
+      - "database.yml"
+      - "package.json"
+      - "scripts/audit-pa-runtime-schema.mjs"
+      - "scripts/pa-runtime-schema-contract.node-test.mjs"
   workflow_dispatch:
 
 permissions:
