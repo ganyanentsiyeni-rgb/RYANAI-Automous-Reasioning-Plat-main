@@ -85,4 +85,27 @@ test('rejects a response whose provider/model does not match the request', async
       success: true, providerId: 'deepseek', model: 'other', response: 'unexpected',
     }), { status: 200 }),
   }), /invalid response/);
+
+test('each of the nine provider selections is forwarded unchanged to the API gateway', async () => {
+  for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
+    let request;
+    const result = await routeReasoning('provider parity challenge', providerId, 'allowlisted-test-model', {
+      env,
+      delegatedToken,
+      fetch: async (url, init) => {
+        request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+        return new Response(JSON.stringify({
+          success: true, providerId, model: 'allowlisted-test-model',
+          response: 'verified response',
+        }), { status: 200 });
+      },
+    });
+    assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
+    assert.equal(request.body.providerId, providerId);
+    assert.equal(request.headers.authorization, 'Bearer ' + delegatedToken);
+    assert.equal(result.provider, providerId);
+    assert.equal(result.response, 'verified response');
+  }
+});
+
 });
