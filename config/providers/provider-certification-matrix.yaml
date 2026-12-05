@@ -47,11 +47,11 @@ providers:
     credential_env: "GIGACHAT_AUTH_KEY"
     restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_eval_header: "X-RyanAI-Eval-Mode: true"}
 brain_routing_matrix:
-  primary: {authoritative_provider: "nvidia", allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
-  secondary: {authoritative_provider: "qwen", allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
+  primary: {authoritative_provider: "nvidia", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
+  secondary: {authoritative_provider: "qwen", explicit_adapter_overrides: ["ollama"], allowed_fallbacks: [], fallback_mode: "NO_AUTOMATIC_PROVIDER_FALLBACK"}
   logic:
-    authoritative_provider: "logic"
-    backing_provider: "logic"
+    authoritative_provider: "LOGIC_REASONING_PROVIDER_CONFIG"
+    supported_explicit_selectors: ["openai", "grok", "xai", "ollama"]
     allowed_fallbacks: []
     fallback_mode: "NO_FALLBACK_STRICT"
     challenge_response_validation: {enabled: true, require_exact_deterministic_match: true, abort_on_provider_substitution: true}
