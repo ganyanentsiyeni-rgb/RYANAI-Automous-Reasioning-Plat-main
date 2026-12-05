@@ -20,27 +20,73 @@ function safeProviderError(status: number): string {
   return 'Provider rejected the request.';
 }
 
-async function resolveGigaChatAccessToken(authKey: string, signal: AbortSignal): Promise<string> {
-  const response = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
-    method: 'POST',
-    headers: {
-      authorization: 'Basic ' + authKey,
-      'content-type': 'application/x-www-form-urlencoded',
-      accept: 'application/json',
-      'RqUID': randomUUID(),
-    },
-    body: new URLSearchParams({ scope: process.env.GIGACHAT_SCOPE?.trim() || 'GIGACHAT_API_PERS' }),
-    signal,
-  });
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403) throw new Error('GigaChat authorization was rejected.');
-    throw new Error('GigaChat access token could not be obtained.');
+interface GigaChatTokenCacheEntry {
+  cacheKey: string;
+  accessToken: string;
+  expiresAt: number;
+}
+
+let gigaChatTokenCache: GigaChatTokenCacheEntry | null = null;
+let gigaChatTokenRequest: { cacheKey: string; promise: Promise<string> } | null = null;
+const GIGACHAT_TOKEN_REFRESH_SKEW_MS = 120_000;
+
+async function resolveGigaChatAccessToken(
+  authKey: string,
+  signal: AbortSignal,
+  rejectedToken?: string,
+): Promise<string> {
+  const scope = process.env.GIGACHAT_SCOPE?.trim() || 'GIGACHAT_API_PERS';
+  const cacheKey = authKey + '\u0000' + scope;
+  if (rejectedToken && gigaChatTokenCache?.cacheKey === cacheKey) {
+    if (gigaChatTokenCache.accessToken !== rejectedToken &&
+        gigaChatTokenCache.expiresAt - Date.now() > GIGACHAT_TOKEN_REFRESH_SKEW_MS) {
+      return gigaChatTokenCache.accessToken;
+    }
+    if (gigaChatTokenCache.accessToken === rejectedToken) gigaChatTokenCache = null;
   }
-  const payload = await response.json() as { access_token?: unknown };
-  if (typeof payload.access_token !== 'string' || !payload.access_token.trim()) {
-    throw new Error('GigaChat returned an invalid access token response.');
+  if (!rejectedToken && gigaChatTokenCache?.cacheKey === cacheKey &&
+      gigaChatTokenCache.expiresAt - Date.now() > GIGACHAT_TOKEN_REFRESH_SKEW_MS) {
+    return gigaChatTokenCache.accessToken;
   }
-  return payload.access_token;
+  if (gigaChatTokenRequest?.cacheKey === cacheKey) return gigaChatTokenRequest.promise;
+
+  const promise = (async () => {
+    const response = await fetch('https://ngw.devices.sberbank.ru:9443/api/v2/oauth', {
+      method: 'POST',
+      headers: {
+        authorization: 'Basic ' + authKey,
+        'content-type': 'application/x-www-form-urlencoded',
+        accept: 'application/json',
+        RqUID: randomUUID(),
+      },
+      body: new URLSearchParams({ scope }),
+      signal,
+    });
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) throw new Error('GigaChat authorization was rejected.');
+      throw new Error('GigaChat access token could not be obtained.');
+    }
+    const payload = await response.json() as {
+      access_token?: unknown;
+      expires_at?: unknown;
+      expires_in?: unknown;
+    };
+    if (typeof payload.access_token !== 'string' || !payload.access_token.trim()) {
+      throw new Error('GigaChat returned an invalid access token response.');
+    }
+    const expiresAtValue = Number(payload.expires_at);
+    const expiresAt = Number.isFinite(expiresAtValue) && expiresAtValue > 0
+      ? (expiresAtValue < 1_000_000_000_000 ? expiresAtValue * 1000 : expiresAtValue)
+      : Date.now() + Math.max(60, Number(payload.expires_in) || 1800) * 1000;
+    gigaChatTokenCache = { cacheKey, accessToken: payload.access_token, expiresAt };
+    return payload.access_token;
+  })();
+  gigaChatTokenRequest = { cacheKey, promise };
+  try {
+    return await promise;
+  } finally {
+    if (gigaChatTokenRequest?.promise === promise) gigaChatTokenRequest = null;
+  }
 }
 
 /**
@@ -56,11 +102,12 @@ export async function invokeConfiguredProvider(
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   let url: URL;
   let payload: Record<string, unknown>;
+  let gigaChatAccessToken: string | null = null;
 
   if (runtime.adapter === 'gigachat-oauth') {
     if (!runtime.credential) throw new Error('GigaChat is unconfigured; no provider request was made.');
-    const accessToken = await resolveGigaChatAccessToken(runtime.credential, signal);
-    headers.authorization = 'Bearer ' + accessToken;
+    gigaChatAccessToken = await resolveGigaChatAccessToken(runtime.credential, signal);
+    headers.authorization = 'Bearer ' + gigaChatAccessToken;
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     payload = {
       model: runtime.model,
@@ -89,12 +136,24 @@ export async function invokeConfiguredProvider(
     };
   }
 
-  const response = await fetch(url, {
+  let response = await fetch(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
     signal,
   });
+  if (response.status === 401 && runtime.adapter === 'gigachat-oauth' &&
+      runtime.credential && gigaChatAccessToken) {
+    // Refresh exactly once. A second 401/403 is terminal and never falls through.
+    gigaChatAccessToken = await resolveGigaChatAccessToken(runtime.credential, signal, gigaChatAccessToken);
+    headers.authorization = 'Bearer ' + gigaChatAccessToken;
+    response = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal,
+    });
+  }
   if (!response.ok) throw new Error(safeProviderError(response.status));
 
   const result = await response.json() as {
