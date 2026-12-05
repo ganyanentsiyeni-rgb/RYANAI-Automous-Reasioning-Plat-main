@@ -9,6 +9,7 @@ import {
   type OfflineTaskRecord,
 } from '@/lib/offlineTaskOutbox';
 import { replayOfflineTaskBatch } from '@/lib/offlineTaskSyncClient';
+import { useRealtimeEvents } from '@/hooks/useRealtimeEvents';
 import OperationalAwarenessPanel from '@/components/OperationalAwarenessPanel';
 import { AgentReadyTaskFilter, type AgentReadyTaskFilterValue } from '@/components/agent-ui/AgentReadyTaskFilter';
 import { AgentUiApprovalController } from '@/components/agent-ui/AgentUiApprovalController';
@@ -164,6 +165,13 @@ export default function OperatorConsole({ userId }: { userId: string }) {
     }
   }, [userId]);
 
+  const handleRealtimeTaskEvent = useCallback(() => { void refresh(); }, [refresh]);
+  const realtime = useRealtimeEvents('tasks.updates', handleRealtimeTaskEvent, Boolean(userId && ownerId === userId));
+
+  useEffect(() => {
+    if (realtime.resyncRequired) void refresh();
+  }, [realtime.resyncRequired, refresh]);
+
   const refreshOutbox = useCallback(async () => {
     const requestedOwnerId = ownerId;
     const requestId = ++outboxRequestId.current;
@@ -258,13 +266,14 @@ export default function OperatorConsole({ userId }: { userId: string }) {
     let active = true;
     const load = async () => { await refresh(); if (!active) return; };
     void load();
+    // Live events are primary; periodic refresh remains a recovery fallback.
     const timer = window.setInterval(() => {
       if (active && document.visibilityState === 'visible') void refresh();
-    }, 15000);
+    }, realtime.connected ? 60_000 : 15_000);
     const focus = () => { if (active) { void refresh(); void refreshOutbox(); } };
     window.addEventListener('focus', focus);
     return () => { active = false; refreshRequestId.current += 1; window.clearInterval(timer); window.removeEventListener('focus', focus); };
-  }, [refresh, refreshOutbox]);
+  }, [refresh, refreshOutbox, realtime.connected]);
 
   useEffect(() => {
     if (!ownerId) return;
