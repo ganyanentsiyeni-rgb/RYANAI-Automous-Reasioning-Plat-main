@@ -1,5 +1,5 @@
 // src/lib/models.ts
-// LLM model definitions and metadata
+// LLM model and provider inventory metadata. Runtime authorization remains API-owned.
 
 import type { ModelId } from './types.js';
 import modelCatalog from '../../models/catalog.json';
@@ -12,7 +12,19 @@ export interface ModelMeta {
   description: string;
 }
 
+export interface ProviderCatalogMeta {
+  id: string;
+  label: string;
+  adapter: 'openai-compatible' | 'anthropic-messages' | 'ollama' | 'gigachat-oauth';
+  authentication: 'api_key' | 'none_local' | 'oauth_token_exchange';
+  credentialRef: string | null;
+  modelIds: string[];
+  discovery: 'explicit_allowlist_only' | 'local_endpoint_allowlist_only' | 'oauth_authenticated_explicit_allowlist_only';
+  status: 'configured_unverified' | 'runtime_unverified';
+}
+
 export const DEFAULT_MODEL: ModelId = modelCatalog.defaultModel;
+export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers;
 export const MODELS = Object.fromEntries(
   modelCatalog.models.map((model) => [model.id, model]),
 ) as Record<ModelId, ModelMeta>;
