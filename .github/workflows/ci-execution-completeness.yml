@@ -30,7 +30,7 @@ jobs:
           WORKFLOW_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          candidate_sha="\${PR_HEAD_SHA:-$WORKFLOW_SHA}"
+          candidate_sha="${PR_HEAD_SHA:-$WORKFLOW_SHA}"
           if [[ ! "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Invalid candidate SHA: $candidate_sha"
             exit 2
