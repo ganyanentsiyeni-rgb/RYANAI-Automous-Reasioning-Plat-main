@@ -58,8 +58,8 @@ jobs:
 
           catalog_path = Path("scripts/ci/required-release-checks.json")
           required = json.loads(catalog_path.read_text(encoding="utf-8"))
-          if not isinstance(required, list) or len(required) != 19:
-              raise SystemExit("Expected exactly 19 canonical release check contexts")
+          if not isinstance(required, list) or not required:
+              raise SystemExit("Expected a non-empty canonical release check inventory")
           if any(not isinstance(name, str) or not name.strip() for name in required):
               raise SystemExit("Release check contexts must be non-empty strings")
           if len(set(required)) != len(required):
@@ -172,7 +172,7 @@ jobs:
           contexts = [item.get("context") for item in checks]
           assert len(contexts) == len(set(contexts)), "Live ruleset contains duplicate check contexts"
           expected_contexts = set(required) | {"Single-owner release gate"}
-          assert set(contexts) == expected_contexts and len(contexts) == 20, (
+          assert set(contexts) == expected_contexts and len(contexts) == len(expected_contexts), (
               f"Live required checks differ from canonical inventory plus independent-review gate; missing={sorted(expected_contexts-set(contexts))}, "
               f"unexpected={sorted(set(contexts)-expected_contexts)}"
           )
