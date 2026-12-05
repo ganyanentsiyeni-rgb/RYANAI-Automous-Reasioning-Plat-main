@@ -384,3 +384,71 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
     });
   });
 });
+
+describe('canonical three-brain routing contract and explicit no-fallback behavior', () => {
+  it('keeps the primary, secondary and logic roles independently selectable', () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'nvidia-test-key',
+      NVIDIA_MODEL: 'nvidia-test-model',
+      SECONDARY_REASONING_PROVIDER: 'qwen',
+      QWEN_API_KEY: 'qwen-test-key',
+      QWEN_MODEL: 'qwen-test-model',
+      LOGIC_REASONING_PROVIDER: 'openai',
+      OPENAI_API_KEY: 'openai-test-key',
+      OPENAI_MODEL: 'gpt-4o-mini',
+    };
+
+    expect(resolveBrainProviderConfig('primary', env)).toMatchObject({
+      role: 'nvidia', adapter: 'openai-compatible', model: 'nvidia-test-model', credential: true,
+    });
+    expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
+      role: 'qwen', adapter: 'openai-compatible', model: 'qwen-test-model', credential: true,
+    });
+    expect(resolveBrainProviderConfig('logic', env)).toMatchObject({
+      role: 'logic', adapter: 'openai-compatible', model: 'gpt-4o-mini', credential: true,
+    });
+  });
+
+  it('keeps Logic on explicitly selected Ollama and does not fall back to an available OpenAI key', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'ollama',
+      LOGIC_REASONING_MODEL: 'logic-local-model',
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      OPENAI_API_KEY: 'must-not-be-used',
+    };
+    const config = resolveBrainProviderConfig('logic', env);
+
+    expect(config).toMatchObject({
+      role: 'logic',
+      adapter: 'ollama',
+      model: 'logic-local-model',
+      endpoint: 'http://127.0.0.1:11434/v1',
+      credential: false,
+    });
+    expect(resolveBrainApiKey('logic', config, env)).toBe('ollama');
+  });
+
+  it('does not fall back to OpenAI when xAI is explicitly selected but unconfigured', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'xai',
+      OPENAI_API_KEY: 'openai-only-key',
+      LOGIC_API_KEY: 'logic-only-key',
+    };
+    const config = resolveBrainProviderConfig('logic', env);
+
+    expect(config).toMatchObject({
+      role: 'logic',
+      endpoint: 'https://api.x.ai/v1',
+      credential: false,
+    });
+    expect(resolveBrainApiKey('logic', config, env)).toBe('');
+  });
+
+  it('rejects a provider outside the selected brain role allowlist instead of silently switching providers', () => {
+    expect(() => resolveBrainProviderConfig('logic', {
+      LOGIC_REASONING_PROVIDER: 'deepseek',
+      OPENAI_API_KEY: 'openai-only-key',
+    })).toThrow(/Unsupported provider selection/);
+  });
+});
