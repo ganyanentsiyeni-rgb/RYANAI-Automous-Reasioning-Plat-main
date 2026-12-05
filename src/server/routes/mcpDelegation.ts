@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
 import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
-import { getDatabaseUrl } from '../../config/databaseConfig.js';
+import { getDatabaseStore, getDatabaseUrl } from '../../config/databaseConfig.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 interface DelegationBody { scopes: string[]; }
