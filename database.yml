@@ -141,9 +141,6 @@ pa_runtime:
       column: id
       on_delete: set_null
       on_update: cascade
-agent_queue:
-  approval_status_default: pending
-
 runtime:
   database:
     client: prisma
