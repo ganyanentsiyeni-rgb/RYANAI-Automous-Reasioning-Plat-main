@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
+import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 interface DelegationBody { scopes: string[]; }
@@ -11,6 +12,7 @@ const scopeToolNames: Record<string, string> = {
   repository_status: 'mcp_repository_status',
   platform_health: 'mcp_platform_health',
   ryanai_stack_manifest: 'mcp_stack_manifest',
+  database_health: 'mcp_database_health',
   reasoning_request: 'api_reasoning_request',
 };
 
@@ -64,8 +66,9 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const principal = request.authUser;
     if (!principal?.id) return reply.code(401).send({ error: 'Verified user identity is required.' });
 
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
+      || (process.env.NODE_ENV === 'production' ? 'production'
+        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
     for (const scope of request.body.scopes) {
       const policy = evaluateGenXSecurityEvent({
         agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
@@ -106,7 +109,77 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     }
   });
 
-  // MCP must present both its service identity and the short-lived user
+  
+  // Independent, bounded, read-only probes. Schema parity is deliberately
+  // reported as not_checked until a migration-backed structural validator is wired.
+  fastify.get('/api/internal/mcp/database-health', {
+    preHandler: requireMcpService,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    const bearer = /^Bearer ([^\s]+)$/i.exec(request.headers.authorization || '')?.[1];
+    if (!bearer) return reply.code(401).send({ error: 'Delegated user identity is required.' });
+    const secret = process.env.RYANAI_MCP_DELEGATION_SECRET?.trim() ?? '';
+    let claims;
+    try { claims = verifyMcpDelegationToken(bearer, secret); }
+    catch { return reply.code(401).send({ error: 'Delegated user identity is invalid or expired.' }); }
+    if (!claims.scope.includes('database_health')) {
+      return reply.code(403).send({ error: 'Delegated identity does not grant database health.' });
+    }
+    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
+      || (process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+    const policy = evaluateGenXSecurityEvent({
+      agentId: 'mcp-gateway', principal: claims.sub, toolName: scopeToolNames.database_health,
+      action: 'READ', target: 'mcp:database_health', environment,
+    });
+    if (policy.decision !== 'ALLOW') {
+      return reply.code(403).send({ error: 'Gen-X denied database health access.', ruleId: policy.ruleId });
+    }
+    const bounded = async (operation: () => Promise<unknown>, timeoutMs = 2500): Promise<boolean> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          operation(),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('probe timeout')), timeoutMs); }),
+        ]);
+        return true;
+      } catch { return false; }
+      finally { if (timer) clearTimeout(timer); }
+    };
+    const primaryConfigured = Boolean(process.env.DATABASE_URL?.trim());
+    const audiobookConfigured = Boolean(process.env.AUDIOBOOK_DATABASE_URL?.trim());
+    const mongoConfigured = Boolean(process.env.MONGODB_URI?.trim());
+    const [primaryReachable, audiobookReachable] = await Promise.all([
+      primaryConfigured ? bounded(() => fastify.prisma.$queryRaw`SELECT 1`) : Promise.resolve(false),
+      audiobookConfigured && fastify.audiobookPrisma
+        ? bounded(() => fastify.audiobookPrisma!.$queryRaw`SELECT 1`) : Promise.resolve(false),
+    ]);
+    let mongoReachable = false;
+    let mongoClient = null;
+    if (mongoConfigured) {
+      try {
+        mongoClient = createMongoRuntimeClient(environment);
+        if (mongoClient) {
+          const connected = await bounded(() => mongoClient!.connect());
+          mongoReachable = connected && await pingMongoRuntime(mongoClient, 1500);
+        }
+      } catch { mongoReachable = false; }
+      finally { if (mongoClient) await mongoClient.close().catch(() => undefined); }
+    }
+    const stores = {
+      supabase: { configured: primaryConfigured, reachable: primaryReachable, schema: 'not_checked' },
+      neonAudiobook: { configured: audiobookConfigured, reachable: audiobookReachable, schema: 'not_checked' },
+      mongoAtlas: { configured: mongoConfigured, reachable: mongoReachable, schema: 'not_checked' },
+      dockerDatabase: { applicable: false, ciContract: 'not_reported' },
+    };
+    const requiredStoreFailed = !primaryConfigured || !primaryReachable;
+    reply.header('cache-control', 'no-store');
+    return {
+      status: requiredStoreFailed || (audiobookConfigured && !audiobookReachable) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
+      environment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
+      note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
+    };
+  });
+\n  // MCP must present both its service identity and the short-lived user
   // delegation on every tool call. This is an execution-time Gen-X check,
   // not a cached decision made only when the delegation token was issued.
   fastify.post<{ Body: AuthorizeBody }>('/api/internal/mcp/authorize', {
@@ -134,8 +207,9 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes(scope as (typeof MCP_DELEGATED_SCOPES)[number])) {
       return reply.code(403).send({ error: 'Delegated identity does not grant this MCP capability.' });
     }
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
+      || (process.env.NODE_ENV === 'production' ? 'production'
+        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
     const policy = evaluateGenXSecurityEvent({
       agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
       principal: claims.sub,

@@ -12,7 +12,7 @@ const validManifest = () => ({
   release_id: "rel-test-001",
   created_at: "2026-12-02T12:00:00.000Z",
   source: { repository: "ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main", commit_sha: commit, branch: "main", target_environment: "staging" },
-  governance: { policy_engine: "RyanAI", approval_status: "APPROVED", approved_by: "gen-x-operator", approval_ref: "apr-test-001", provider_order: [...PROVIDER_ORDER] },
+  governance: { policy_engine: "RyanAI", authorization_mode: "operator_dispatch", provider_order: [...PROVIDER_ORDER] },
   gate_status: "PASSED",
   required_checks: [{ name: "CI", commit_sha: commit, conclusion: "success" }],
   artifacts: { images: { api: { ref: `ghcr.io/example/api@sha256:${digest}`, digest: `sha256:${digest}` } } },
@@ -30,9 +30,12 @@ test("canonical JSON rejects undefined, non-finite numbers, cycles and class ins
   assert.throws(() => canonicalizeJson(new Map()), /plain objects/);
 });
 
-test("manifest accepts only exact-SHA passed checks, explicit approval and digest-pinned images", () => {
+test("manifest accepts only exact-SHA passed checks and digest-pinned images", () => {
   const manifest = validManifest();
   assert.deepEqual(validateReleaseManifest(manifest), []);
+  assert.equal(manifest.governance.authorization_mode, "operator_dispatch");
+  assert.equal(Object.hasOwn(manifest.governance, "approval_ref"), false);
+  assert.equal(Object.hasOwn(manifest.governance, "approved_by"), false);
   manifest.required_checks[0].commit_sha = "c".repeat(40);
   assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("exact source SHA")));
   manifest.required_checks[0].commit_sha = commit;
@@ -94,13 +97,13 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   );
 });
 
-test("manifest rejects missing RyanAI owner authorization, noncanonical provider order and invalid timestamp", () => {
+test("manifest rejects missing operator dispatch mode, noncanonical provider order and invalid timestamp", () => {
   const manifest = validManifest();
-  manifest.governance.approval_status = "PENDING";
+  manifest.governance.authorization_mode = "approval_required";
   manifest.governance.provider_order = ["railway", "render", "vercel"];
   manifest.created_at = "not-a-date";
   const errors = validateReleaseManifest(manifest);
-  assert.ok(errors.some((error) => error.includes("RyanAI owner authorization")));
+  assert.ok(errors.some((error) => error.includes("authorization_mode")));
   assert.ok(errors.some((error) => error.includes("provider_order")));
   assert.ok(errors.some((error) => error.includes("created_at")));
 });

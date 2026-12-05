@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { validateProducerInventory } from "./validate-release-check-producers.mjs";
 const wf=(jobs)=>`name: Fixture\non:\n  pull_request:\n    branches: [main]\njobs:\n${jobs}`;
 const base=(overrides={})=>({version:1,contexts:[{name:"Codacy Security Scan",workflow:"codacy.yml",job:"codacy-security-scan",job_name:"Codacy Security Scan",...overrides}]});
+const base=(overrides={})=>({version:1,contexts:[{name:"Codacy Security Scan",workflow:"codacy.yml",job:"codacy-security-scan",...overrides}]});
 const run=(inventory,source,catalog=inventory.contexts.map(x=>x.name))=>validateProducerInventory({inventory,catalog,readWorkflow:()=>source});
 test("accepts exact job ID and emitted name",()=>assert.deepEqual(run(base(),wf("  codacy-security-scan:\n    name: Codacy Security Scan\n")),[]));
 test("rejects workflow-name false positive when job ID is absent",()=>assert.ok(run(base({job:"codacy"}),wf("  codacy-security-scan:\n    name: Codacy Security Scan\n")).some(x=>x.includes('does not exist'))));
