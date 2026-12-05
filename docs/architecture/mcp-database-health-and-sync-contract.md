@@ -26,6 +26,9 @@ The result must distinguish an unconfigured optional store from a failed configu
 ## API contract and current implementation
 
 The branch now adds `GET /api/internal/mcp/database-health` behind both:
+## API contract to implement
+
+Add `GET /api/internal/mcp/database-health` (or an equivalent POST if the implementation's authentication middleware requires it) behind both:
 
 - the existing MCP service-token authentication; and
 - a short-lived delegated user identity with a dedicated `database_health` scope, checked again at execution time through Gen-X policy.
@@ -50,6 +53,7 @@ Suggested response shape:
 ```
 
 The current implementation reports schema as `not_checked` for all three stores. The exact schema validation mechanism must still be integrated with existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
+The exact schema validation mechanism must be selected against the existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
 
 ## Required probe behavior
 
@@ -79,6 +83,7 @@ The current implementation reports schema as `not_checked` for all three stores.
 ## MCP registration and authorization
 
 The branch adds a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, audit required, no secret access, and no database mutation. Its delegated scope is added consistently to:
+Add a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, a short timeout, audit required, no secret access, and no database mutation. Add its delegated scope consistently to:
 
 - `MCP_READ_ONLY_SCOPES` and `MCP_DELEGATED_SCOPES`;
 - canonical scope-to-tool and scope-to-capability maps;
@@ -88,6 +93,7 @@ The branch adds a canonical read-only tool named `database_health` with capabili
 - delegation and runtime tests.
 
 The MCP runtime now calls the API with its service token and delegated bearer token. It does not receive database URLs or add database drivers to the MCP package.
+The MCP runtime must call the API with its service token and delegated bearer token. It must not receive database URLs or add database drivers to the MCP package.
 
 ## CI and release gates
 
@@ -117,3 +123,6 @@ Not yet proven: API TypeScript compilation, full MCP test suite, provider-isolat
 ## Acceptance evidence
 
 The work is complete only when implementation tests, required CI for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **runtime connectivity probe implemented on branch; schema synchronization and hosted-environment verification remain incomplete**.
+## Acceptance evidence
+
+The work is complete only when the implementation, tests, required CI run for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **contract documented; runtime synchronization not yet implemented or verified**.
