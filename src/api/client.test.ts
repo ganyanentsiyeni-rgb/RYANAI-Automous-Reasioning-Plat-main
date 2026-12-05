@@ -114,6 +114,81 @@ describe('RyanAIClient transport continuity', () => {
     client.destroy();
   });
 
+  it('pages durable replay and resumes reconnects from the last accepted channel sequence', async () => {
+    localStorage.removeItem('ryanai:event-cursor:replay-pagination-test');
+    localStorage.removeItem('ryanai:event-seen:replay-pagination-test');
+    const client = new RyanAIClient({
+      url: 'ws://example.test/ws',
+      reconnectInterval: 250,
+      maxReconnectAttempts: 2,
+      maxReconnectDelay: 250,
+      eventCursorNamespace: 'replay-pagination-test',
+    });
+    clients.push(client);
+    const handler = vi.fn();
+    client.on('tasks.updates', handler);
+
+    const connection = client.connect();
+    const first = MockWebSocket.instances[0];
+    first.open();
+    await connection;
+
+    const firstRequest = JSON.parse(String(first.send.mock.calls[0][0]));
+    expect(firstRequest).toMatchObject({
+      channel: 'subscribe',
+      data: { channel: 'tasks.updates', afterSequence: '0' },
+    });
+    first.receive({
+      id: 'durable-event-10',
+      type: 'event',
+      channel: 'tasks.updates',
+      data: { sequence: '10', eventType: 'task.updated', payload: { taskId: 'task-10' } },
+      timestamp: Date.now(),
+    });
+    first.receive({
+      id: firstRequest.id,
+      type: 'response',
+      channel: 'subscribe',
+      data: { subscribed: 'tasks.updates', replayed: 1, hasMore: true, nextCursor: '50' },
+      timestamp: Date.now(),
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const secondRequest = JSON.parse(String(first.send.mock.calls[1][0]));
+    expect(secondRequest).toMatchObject({
+      channel: 'subscribe',
+      data: { channel: 'tasks.updates', afterSequence: '50' },
+    });
+    first.receive({
+      id: 'durable-event-51',
+      type: 'event',
+      channel: 'tasks.updates',
+      data: { sequence: '51', eventType: 'task.updated', payload: { taskId: 'task-51' } },
+      timestamp: Date.now(),
+    });
+    first.receive({
+      id: secondRequest.id,
+      type: 'response',
+      channel: 'subscribe',
+      data: { subscribed: 'tasks.updates', replayed: 1, hasMore: false, nextCursor: '51' },
+      timestamp: Date.now(),
+    });
+    await Promise.resolve();
+
+    expect(handler).toHaveBeenCalledTimes(2);
+    first.close();
+    await vi.advanceTimersByTimeAsync(250);
+    const second = MockWebSocket.instances[1];
+    second.open();
+    const resumed = JSON.parse(String(second.send.mock.calls[0][0]));
+    expect(resumed).toMatchObject({
+      channel: 'subscribe',
+      data: { channel: 'tasks.updates', afterSequence: '51' },
+    });
+    client.destroy();
+  });
+
   it('moves to offline state and waits for browser connectivity before reconnecting', async () => {
     const client = new RyanAIClient({
       url: 'ws://example.test/ws',
