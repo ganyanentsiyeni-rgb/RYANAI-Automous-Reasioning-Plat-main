@@ -18,6 +18,7 @@ const lockHolder = new Client({ connectionString });
 const staleFinisher = new Client({ connectionString });
 
 let rowId;
+let claimRowId;
 let lockOpen = false;
 let finisherOpen = false;
 
@@ -93,12 +94,77 @@ try {
   assert.equal(finalState.rows[0].status, 'scanning', 'A stale finisher must not mark the attachment clean.');
   assert.equal(finalState.rows[0].lease_token, token, 'A rejected stale finisher must not clear or replace the active token.');
 
-  console.log('PASS: scanner completion is fenced by wall-clock lease expiry after row-lock wait.');
+  // Remove the finisher fixture so the claimant test has exactly one eligible
+  // queue row. An EXCLUSIVE table lock blocks the claimant before its candidate
+  // scan despite FOR UPDATE SKIP LOCKED; the transaction starts before expiry
+  // and resumes only after the lease has expired.
+  await setup.query('DELETE FROM public.ryanai_attachment_scans WHERE id = $1', [rowId]);
+  rowId = undefined;
+  const claimObjectName = `${owner}/${conversation}/${objectId}-claim`;
+  const claimToken = '50000000-0000-4000-8000-0000000000a1';
+  const claimInserted = await setup.query(
+    `INSERT INTO public.ryanai_attachment_scans
+       (bucket_id, object_name, user_id, status, attempts, lease_token, lease_expires_at)
+     VALUES ($1, $2, $3, 'scanning', 1, $4::uuid, clock_timestamp() + interval '1200 milliseconds')
+     RETURNING id`,
+    [bucket, claimObjectName, owner, claimToken],
+  );
+  claimRowId = claimInserted.rows[0].id;
+
+  await lockHolder.query('BEGIN');
+  lockOpen = true;
+  await lockHolder.query('LOCK TABLE public.ryanai_attachment_scans IN EXCLUSIVE MODE');
+
+  await staleFinisher.query('BEGIN');
+  finisherOpen = true;
+  const claimAttempt = staleFinisher.query(
+    'SELECT * FROM public.claim_ryanai_attachment_scan_v2()',
+  );
+
+  let claimBlocked = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const activity = await setup.query(`
+      SELECT EXISTS (
+        SELECT 1 FROM pg_stat_activity
+        WHERE wait_event_type = 'Lock'
+          AND query ILIKE '%claim_ryanai_attachment_scan_v2%'
+      ) AS blocked
+    `);
+    if (activity.rows[0].blocked) {
+      claimBlocked = true;
+      break;
+    }
+    await delay(100);
+  }
+  assert.equal(claimBlocked, true, 'The claimant must be observed waiting on the table lock.');
+  await delay(1300);
+  await lockHolder.query('COMMIT');
+  lockOpen = false;
+
+  const claimed = await claimAttempt;
+  assert.equal(claimed.rows.length, 1, 'A claimant resuming after expiry must reclaim the eligible row.');
+  assert.equal(claimed.rows[0].object_name, claimObjectName);
+  assert.equal(claimed.rows[0].attempt, 2);
+  assert.notEqual(claimed.rows[0].lease_token, claimToken, 'A reclaimed scan must rotate its lease token.');
+
+  await staleFinisher.query('COMMIT');
+  finisherOpen = false;
+  const claimedState = await setup.query(
+    'SELECT status, attempts, lease_token FROM public.ryanai_attachment_scans WHERE id = $1',
+    [claimRowId],
+  );
+  assert.equal(claimedState.rows[0].status, 'scanning');
+  assert.equal(claimedState.rows[0].attempts, 2);
+  assert.notEqual(claimedState.rows[0].lease_token, claimToken);
+
+  console.log('PASS: scanner finish and claim paths enforce wall-clock lease expiry after lock waits.');
 } finally {
   if (lockOpen) await lockHolder.query('ROLLBACK').catch(() => {});
   if (finisherOpen) await staleFinisher.query('ROLLBACK').catch(() => {});
-  if (rowId !== undefined) {
-    await setup.query('DELETE FROM public.ryanai_attachment_scans WHERE id = $1', [rowId]).catch(() => {});
+  for (const id of [rowId, claimRowId]) {
+    if (id !== undefined) {
+      await setup.query('DELETE FROM public.ryanai_attachment_scans WHERE id = $1', [id]).catch(() => {});
+    }
   }
   await Promise.all([setup.end(), lockHolder.end(), staleFinisher.end()]);
 }
