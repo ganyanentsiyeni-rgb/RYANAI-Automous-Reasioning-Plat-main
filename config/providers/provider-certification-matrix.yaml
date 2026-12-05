@@ -7,6 +7,7 @@ providers:
   nvidia:
     display_name: "NVIDIA NIM"
     status: "CERTIFICATION_PENDING"
+    status: "PENDING_CERTIFICATION"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "NVIDIA_API_ENDPOINT"
     credential_env: "NVIDIA_API_KEY"
@@ -14,7 +15,7 @@ providers:
     probe_contract: {required_fields: ["provider", "model", "endpoint_id", "timestamp_utc", "latency_ms", "result", "sanitized_failure_category"], max_latency_ms: 4000}
   qwen:
     display_name: "Qwen Inference"
-    status: "PRODUCTION_APPROVED"
+    status: "PENDING_CERTIFICATION"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "QWEN_API_ENDPOINT"
     credential_env: "QWEN_API_KEY"
@@ -22,7 +23,7 @@ providers:
     probe_contract: {required_fields: ["provider", "model", "endpoint_id", "timestamp_utc", "latency_ms", "result", "sanitized_failure_category"], max_latency_ms: 4500}
   ollama:
     display_name: "Sovereign Local Ollama"
-    status: "PRODUCTION_APPROVED"
+    status: "PENDING_CERTIFICATION"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "OLLAMA_BASE_URL"
     credential_env: "OLLAMA_AUTH_TOKEN"
@@ -31,7 +32,7 @@ providers:
     certification_checks: ["GET /api/tags: reachability and model inventory", "POST /api/generate: live inference challenge"]
   openai:
     display_name: "OpenAI API"
-    status: "PRODUCTION_APPROVED"
+    status: "PENDING_CERTIFICATION"
     allowed_environments: ["dev", "staging", "production"]
     endpoint_env: "OPENAI_API_ENDPOINT"
     endpoint_fallback_env: "OPENAI_BASE_URL"
