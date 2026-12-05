@@ -283,6 +283,9 @@ async function handleMessage(context: ConnectionContext, message: WebSocketMessa
           const cursorValue = 'afterSequence' in data ? data.afterSequence : '0';
           const cursorText = typeof cursorValue === 'number' ? String(cursorValue) : cursorValue;
           if (typeof cursorText !== 'string' || !/^(0|[1-9][0-9]*)$/.test(cursorText)) throw new Error('Replay cursor must be a non-negative integer string');
+          // Only one replay page may be read/sent per connection and scoped
+          // channel at a time. Pagination remains valid because the lock is
+          // released after each response; overlapping client requests are rejected.
           // Serialize replay page reads/sends for this connection and scoped channel.
           // The lock is released per page, so normal cursor-based pagination remains valid.
           if (context.activeReplayRequests.has(key)) {
@@ -315,6 +318,9 @@ async function handleMessage(context: ConnectionContext, message: WebSocketMessa
               response.data = { subscribed: data.channel, cursorExpired: true, resyncRequired: true, nextCursor: replay.nextCursor.toString() };
             } else {
               for (const event of replay.events) sendDurableEvent(context, data.channel, event);
+              // Keep live events buffered while more history pages remain. The
+              // client requests the next page using nextCursor; only the final
+              // page releases live delivery, preserving sequence order.
               // Hold live delivery until the final history page has been sent.
               if (!replay.hasMore) {
                 context.replayingChannels.delete(key);
