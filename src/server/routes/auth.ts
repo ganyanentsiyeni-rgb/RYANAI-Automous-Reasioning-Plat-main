@@ -256,7 +256,7 @@ export function installAuthentication(fastify: FastifyInstance) {
 
     if (
       (request.method === 'POST' &&
-        ['/api/reason', '/api/reasoning/stream', '/api/v1/realtime/voice-ticket'].includes(path)) ||
+        ['/api/reason', '/api/reasoning/stream', '/api/v1/realtime/voice-ticket', '/api/v1/realtime/events-ticket'].includes(path)) ||
       (request.method === 'GET' && path === '/api/auth/verify') ||
       (path.startsWith('/api/quant/') && !(request.method === 'GET' && path === '/api/quant/stream')) ||
       path.startsWith('/api/user/memory')
@@ -268,7 +268,7 @@ export function installAuthentication(fastify: FastifyInstance) {
     // The route-specific preValidation hook consumes each ticket exactly once.
     if (
       request.method === 'GET' &&
-      ['/api/v1/realtime/voice', '/api/quant/stream'].includes(path)
+      ['/api/v1/realtime/voice', '/api/quant/stream', '/ws'].includes(path)
     ) return;
 
     return requireAdmin(request, reply);

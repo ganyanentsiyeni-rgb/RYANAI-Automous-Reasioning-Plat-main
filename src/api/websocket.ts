@@ -2,9 +2,11 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { WebSocket } from 'ws';
 import { v4 as uuid } from 'uuid';
+import { randomBytes } from 'node:crypto';
 import { WebSocketMessage, AuthContext, ReasoningRequest } from '../shared/types.js';
 import { createLogger } from '../shared/logger.js';
-import { requireAdmin } from '../server/routes/auth.js';
+import { requireUser } from '../server/routes/auth.js';
+import { parseCorsOrigins } from '../server/corsOrigins.js';
 import { prisma } from '../lib/prisma.js';
 import { appendRealtimeEvent, replayRealtimeEvents } from '../server/realtime/eventStore.js';
 
@@ -30,6 +32,24 @@ const connections = new Map<string, ConnectionContext>();
 const channels = new Map<string, Set<string>>();
 const MAX_PENDING_DURABLE_EVENTS_PER_CONNECTION = 500;
 
+const REALTIME_TICKET_TTL_SECONDS = 30;
+interface RealtimeTicketIdentity {
+  userId: string;
+  email: string;
+  role: string;
+}
+interface RealtimeTicketRedis {
+  set(key: string, value: string, expiry: 'EX', seconds: number, mode: 'NX'): Promise<string | null>;
+  getdel(key: string): Promise<string | null>;
+}
+function isAllowedRealtimeOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // Native clients are protected by the one-time ticket.
+  const developmentOrigins = process.env.NODE_ENV !== 'production'
+    ? ['http://localhost:1420', 'http://127.0.0.1:1420', 'http://localhost:9090', 'http://127.0.0.1:9090']
+    : [];
+  return parseCorsOrigins(process.env.CORS_ORIGINS, ...developmentOrigins).has(origin);
+}
+
 function scopedChannelKey(userId: string, channel: string): string {
   return `user:${userId}:${channel}`;
 }
@@ -47,16 +67,72 @@ function sendDurableEvent(context: ConnectionContext, channel: string, event: { 
 export async function registerWebSocketRoutes(fastify: FastifyInstance) {
   logger.info('Registering WebSocket routes');
 
+  const ticketRedis = fastify.redis as unknown as RealtimeTicketRedis;
+  fastify.post('/api/v1/realtime/events-ticket', {
+    preHandler: requireUser,
+    config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+  }, async (request, reply) => {
+    if (!request.authUser?.id) return reply.code(401).send({ error: 'Sign in to open a live event connection.' });
+    const ticket = randomBytes(32).toString('base64url');
+    const identity: RealtimeTicketIdentity = {
+      userId: request.authUser.id,
+      email: request.authUser.email ?? '',
+      role: request.authUser.role,
+    };
+    try {
+      const stored = await ticketRedis.set(`ryanai:realtime-events:${ticket}`, JSON.stringify(identity), 'EX', REALTIME_TICKET_TTL_SECONDS, 'NX');
+      if (stored !== 'OK') return reply.code(503).send({ error: 'Could not create a live event connection. Please retry.' });
+    } catch {
+      return reply.code(503).send({ error: 'Live event authentication is temporarily unavailable.' });
+    }
+    return reply.code(201).send({ ticket, expiresIn: REALTIME_TICKET_TTL_SECONDS });
+  });
+
+  type RealtimeSocketRequest = FastifyRequest<{ Querystring: { ticket?: string } }> & {
+    realtimeIdentity?: RealtimeTicketIdentity;
+  };
+
   fastify.get(
     '/ws',
     {
       websocket: true,
-      preValidation: requireAdmin,
+      preValidation: async (request, reply) => {
+        if (!isAllowedRealtimeOrigin(request.headers.origin)) {
+          return reply.code(403).send({ error: 'Origin is not allowed.' });
+        }
+        const ticket = (request as RealtimeSocketRequest).query.ticket;
+        if (!ticket || ticket.length > 128) return reply.code(401).send({ error: 'A valid live event ticket is required.' });
+        let serialized: string | null;
+        try {
+          serialized = await ticketRedis.getdel(`ryanai:realtime-events:${ticket}`);
+        } catch {
+          return reply.code(503).send({ error: 'Live event authentication is temporarily unavailable.' });
+        }
+        if (!serialized) return reply.code(401).send({ error: 'Live event ticket is invalid, expired, or already used.' });
+        try {
+          const identity = JSON.parse(serialized) as RealtimeTicketIdentity;
+          if (!identity || typeof identity.userId !== 'string' || !identity.userId || typeof identity.email !== 'string' || typeof identity.role !== 'string') {
+            return reply.code(401).send({ error: 'Invalid live event session.' });
+          }
+          (request as RealtimeSocketRequest).realtimeIdentity = identity;
+        } catch {
+          return reply.code(401).send({ error: 'Invalid live event session.' });
+        }
+      },
       config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
     },
     async (socket, request: FastifyRequest) => {
       const connId = uuid();
-      const auth = extractAuth(request);
+      const identity = (request as RealtimeSocketRequest).realtimeIdentity;
+      const auth: AuthContext | undefined = identity ? {
+        userId: identity.userId,
+        email: identity.email,
+        name: identity.email || identity.userId,
+        roles: [identity.role],
+        sessionId: uuid(),
+        issuedAt: Date.now(),
+        expiresAt: Date.now() + 300_000,
+      } : undefined;
 
       const context: ConnectionContext = {
         id: connId,
