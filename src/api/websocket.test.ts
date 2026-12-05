@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { broadcast, publishRealtimeEvent, registerWebSocketRoutes } from './websocket';
 
 vi.mock('../server/routes/auth.js', () => ({ requireUser: vi.fn() }));
-const { appendRealtimeEvent, replayRealtimeEvents } = vi.hoisted(() => ({ appendRealtimeEvent: vi.fn(), replayRealtimeEvents: vi.fn() }));
+const { appendRealtimeEventWithStatus, replayRealtimeEvents } = vi.hoisted(() => ({ appendRealtimeEventWithStatus: vi.fn(), replayRealtimeEvents: vi.fn() }));
 vi.mock('../lib/prisma.js', () => ({ prisma: {} }));
 vi.mock('../server/realtime/eventStore.js', () => ({
-  appendRealtimeEvent: (...args: unknown[]) => appendRealtimeEvent(...args),
+  appendRealtimeEventWithStatus: (...args: unknown[]) => appendRealtimeEventWithStatus(...args),
   replayRealtimeEvents: (...args: unknown[]) => replayRealtimeEvents(...args),
 }));
 vi.mock('../shared/logger.js', () => ({
@@ -32,7 +32,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
   sockets = [];
-  appendRealtimeEvent.mockReset();
+  appendRealtimeEventWithStatus.mockReset();
   replayRealtimeEvents.mockReset();
   replayRealtimeEvents.mockResolvedValue({ events: [], nextCursor: 0n, hasMore: false, cursorExpired: false, resyncRequired: false });
   const app = {
@@ -222,15 +222,39 @@ describe('WebSocket session and message boundaries', () => {
     const socket = await openSocket();
     await request(socket, 'subscribe', { channel: 'tasks.updates' });
     socket.send.mockClear();
-    appendRealtimeEvent.mockResolvedValue({
+    appendRealtimeEventWithStatus.mockResolvedValue({ event: {
       id: 'event-2', sequence: 1n, eventType: 'task.created', payload: { taskId: 'task-2' }, createdAt: new Date('2026-01-01T00:00:01Z'),
-    });
+    }, created: true });
     const result = await publishRealtimeEvent({ userId: 'verified-admin', channel: 'tasks.updates', eventType: 'task.created', payload: { taskId: 'task-2' } });
-    expect(appendRealtimeEvent).toHaveBeenCalledWith({}, {
+    expect(appendRealtimeEventWithStatus).toHaveBeenCalledWith({}, {
       audience: { type: 'user', id: 'verified-admin' }, channel: 'tasks.updates', eventType: 'task.created', payload: { taskId: 'task-2' },
     });
     expect(result).toEqual({ id: 'event-2', sequence: '1' });
     expect(JSON.parse(socket.send.mock.calls[0][0])).toMatchObject({ type: 'event', data: { sequence: '1', eventType: 'task.created' } });
+  });
+
+  it('does not redeliver an existing durable event when an idempotent retry wins', async () => {
+    const socket = await openSocket();
+    await request(socket, 'subscribe', { channel: 'tasks.updates' });
+    socket.send.mockClear();
+    appendRealtimeEventWithStatus.mockResolvedValue({
+      event: {
+        id: 'event-original', sequence: 4n, eventType: 'task.running',
+        payload: { taskId: 'task-4' }, createdAt: new Date('2026-01-01T00:00:04Z'),
+      },
+      created: false,
+    });
+
+    const result = await publishRealtimeEvent({
+      userId: 'verified-admin',
+      channel: 'tasks.updates',
+      eventType: 'task.running',
+      idempotencyKey: 'agent-run:task-4:task.running:1',
+      payload: { taskId: 'task-4' },
+    });
+
+    expect(result).toEqual({ id: 'event-original', sequence: '4' });
+    expect(socket.send).not.toHaveBeenCalled();
   });
 
   it('requests full resynchronization when the replay cursor has expired', async () => {
