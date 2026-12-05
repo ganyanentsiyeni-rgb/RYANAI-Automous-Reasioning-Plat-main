@@ -49,7 +49,7 @@ try {
     approval_id: approval.approval_id,
     release_id: approval.release_id,
     commit_sha: String(approval.commit_sha).trim(),
-    approved_by: approval.decided_by,
+    approved_by: approval.decided_by,\n    requested_by: approval.requested_by,\n    decision_model: "single-owner",
     target_environment: approval.target_environment,
     workflow_run_id: workflowRunId,
     single_use_consumption: "NOT_PERFORMED — manifest insertion must consume approval",
