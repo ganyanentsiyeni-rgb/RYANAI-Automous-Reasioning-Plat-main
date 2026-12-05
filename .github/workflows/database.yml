@@ -716,3 +716,61 @@ jobs:
         env:
           POSTGRES_TEST_IMAGE: pgvector/pgvector:pg15
         run: npm run test:docker:postgres
+
+
+  validate-database-dockerfile:
+    name: Build and verify canonical Dockerfile.database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout exact PR SHA
+        uses: actions/checkout@v7
+
+      - name: Build the repository database image
+        run: docker build --pull --file Dockerfile.database --tag ryanai-database:ci .
+
+      - name: Start isolated database image
+        run: |
+          docker run --detach --name ryanai-database-ci \
+            --env POSTGRES_PASSWORD=ci-only-password \
+            --publish 127.0.0.1:55432:5432 \
+            ryanai-database:ci
+
+      - name: Verify Auth bootstrap, roles, and JWT identity helper
+        run: |
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec ryanai-database-ci pg_isready -U postgres -d postgres >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          test "$ready" = "1"
+          docker exec ryanai-database-ci psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('auth.users') IS NULL THEN RAISE EXCEPTION 'auth.users missing'; END IF;
+            IF to_regprocedure('auth.uid()') IS NULL THEN RAISE EXCEPTION 'auth.uid() missing'; END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon' AND NOT rolcanlogin) THEN
+              RAISE EXCEPTION 'anon role missing or unexpectedly login-enabled';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated' AND NOT rolcanlogin) THEN
+              RAISE EXCEPTION 'authenticated role missing or unexpectedly login-enabled';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role' AND NOT rolcanlogin AND rolbypassrls) THEN
+              RAISE EXCEPTION 'service_role missing or does not have expected BYPASSRLS attribute';
+            END IF;
+          END $$;
+          SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
+          DO $$
+          BEGIN
+            IF auth.uid() IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid THEN
+              RAISE EXCEPTION 'auth.uid() did not resolve the JWT subject claim';
+            END IF;
+          END $$;
+          SQL
+
+      - name: Remove isolated database container
+        if: always()
+        run: docker rm --force ryanai-database-ci || true
