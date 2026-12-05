@@ -79,8 +79,12 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
       email: request.authUser.email ?? '',
       role: request.authUser.role,
     };
-    const stored = await ticketRedis.set(`ryanai:realtime-events:${ticket}`, JSON.stringify(identity), 'EX', REALTIME_TICKET_TTL_SECONDS, 'NX');
-    if (stored !== 'OK') return reply.code(503).send({ error: 'Could not create a live event connection. Please retry.' });
+    try {
+      const stored = await ticketRedis.set(`ryanai:realtime-events:${ticket}`, JSON.stringify(identity), 'EX', REALTIME_TICKET_TTL_SECONDS, 'NX');
+      if (stored !== 'OK') return reply.code(503).send({ error: 'Could not create a live event connection. Please retry.' });
+    } catch {
+      return reply.code(503).send({ error: 'Live event authentication is temporarily unavailable.' });
+    }
     return reply.code(201).send({ ticket, expiresIn: REALTIME_TICKET_TTL_SECONDS });
   });
 
@@ -98,7 +102,12 @@ export async function registerWebSocketRoutes(fastify: FastifyInstance) {
         }
         const ticket = (request as RealtimeSocketRequest).query.ticket;
         if (!ticket || ticket.length > 128) return reply.code(401).send({ error: 'A valid live event ticket is required.' });
-        const serialized = await ticketRedis.getdel(`ryanai:realtime-events:${ticket}`);
+        let serialized: string | null;
+        try {
+          serialized = await ticketRedis.getdel(`ryanai:realtime-events:${ticket}`);
+        } catch {
+          return reply.code(503).send({ error: 'Live event authentication is temporarily unavailable.' });
+        }
         if (!serialized) return reply.code(401).send({ error: 'Live event ticket is invalid, expired, or already used.' });
         try {
           const identity = JSON.parse(serialized) as RealtimeTicketIdentity;
