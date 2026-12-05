@@ -18,8 +18,9 @@ function assertDisposableTargets() {
   const databaseHost = databaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
   if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
       || !['127.0.0.1', 'localhost', '::1'].includes(databaseHost)
+      || databaseUrl.port !== '54322'
       || databaseUrl.pathname !== '/postgres') {
-    throw new Error('DATABASE_URL must target the local disposable Supabase postgres database.');
+    throw new Error('DATABASE_URL must target local disposable Supabase PostgreSQL on port 54322.');
   }
   const supabaseUrl = new URL(required('SUPABASE_URL'));
   const apiHost = supabaseUrl.hostname.replace('[', '').replace(']', '').toLowerCase();
@@ -262,9 +263,10 @@ async function testQuarantineCompetingClaims() {
 
 async function testExhaustedFinalizerDoesNotOverrideRenewedLease() {
   const row = await fixture({ status: 'scanning', attempts: 5 });
+  const renewalToken = randomUUID();
   await pool.query(
-    'UPDATE public.ryanai_attachment_scans SET lease_expires_at = clock_timestamp() - interval \'1 second\' WHERE id = $1',
-    [row.id],
+    'UPDATE public.ryanai_attachment_scans SET lease_token = $2, lease_expires_at = clock_timestamp() - interval \'1 second\' WHERE id = $1',
+    [row.id, renewalToken],
   );
   const holder = await pool.connect();
   const waiter = await pool.connect();
@@ -275,14 +277,15 @@ async function testExhaustedFinalizerDoesNotOverrideRenewedLease() {
     const finalizer = waiter.query('SELECT public.finalize_ryanai_attachment_scan_exhausted_v1() AS finalized');
     await waitUntilBlocked(pid, 'exhausted scanner finalizer');
     await holder.query(
-      'UPDATE public.ryanai_attachment_scans SET lease_expires_at = clock_timestamp() + interval \'10 minutes\' WHERE id = $1',
+      'UPDATE public.ryanai_attachment_scans SET lease_expires_at = clock_timestamp() + interval \'10 minutes\', updated_at = clock_timestamp() WHERE id = $1',
       [row.id],
     );
     await holder.query('COMMIT');
     const result = await finalizer;
     assert.equal(Number(result.rows[0].finalized), 0, 'a renewed lease must not be marked exhausted after a lock wait');
-    const state = await pool.query('SELECT status, lease_expires_at FROM public.ryanai_attachment_scans WHERE id = $1', [row.id]);
+    const state = await pool.query('SELECT status, lease_token, lease_expires_at FROM public.ryanai_attachment_scans WHERE id = $1', [row.id]);
     assert.equal(state.rows[0].status, 'scanning');
+    assert.equal(state.rows[0].lease_token, renewalToken, 'recovery must preserve the active lease fencing token');
     assert.ok(new Date(state.rows[0].lease_expires_at) > new Date());
   } catch (error) {
     await holder.query('ROLLBACK').catch(() => undefined);
