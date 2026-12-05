@@ -46,12 +46,26 @@
     {
       "name": "Upgrade legacy pgvector database safely (quoted)",
       "workflow": ".github/workflows/prisma-pgvector-upgrade.yml",
+      "job": "legacy-pgvector-upgrade",
+      "job_name": "Upgrade legacy pgvector database safely (quoted)",
+      "matrix": {
+        "key": "legacy_session_column",
+        "value": "quoted"
+      },
+      "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
       "job": "legacy-pgvector-upgrade[quoted]",
       "job_name": "Upgrade legacy pgvector database safely (quoted)"
     },
     {
       "name": "Upgrade legacy pgvector database safely (unquoted)",
       "workflow": ".github/workflows/prisma-pgvector-upgrade.yml",
+      "job": "legacy-pgvector-upgrade",
+      "job_name": "Upgrade legacy pgvector database safely (unquoted)",
+      "matrix": {
+        "key": "legacy_session_column",
+        "value": "unquoted"
+      },
+      "name_template": "Upgrade legacy pgvector database safely (${{ matrix.legacy_session_column }})"
       "job": "legacy-pgvector-upgrade[unquoted]",
       "job_name": "Upgrade legacy pgvector database safely (unquoted)"
     },
@@ -76,12 +90,26 @@
     {
       "name": "Analyze (javascript-typescript)",
       "workflow": ".github/workflows/codeql.yml",
+      "job": "analyze",
+      "job_name": "Analyze (javascript-typescript)",
+      "matrix": {
+        "key": "language",
+        "value": "javascript-typescript"
+      },
+      "name_template": "Analyze (${{ matrix.language }})"
       "job": "analyze[javascript-typescript]",
       "job_name": "Analyze (javascript-typescript)"
     },
     {
       "name": "Analyze (python)",
       "workflow": ".github/workflows/codeql.yml",
+      "job": "analyze",
+      "job_name": "Analyze (python)",
+      "matrix": {
+        "key": "language",
+        "value": "python"
+      },
+      "name_template": "Analyze (${{ matrix.language }})"
       "job": "analyze[python]",
       "job_name": "Analyze (python)"
     },
@@ -94,6 +122,7 @@
     {
       "name": "Codacy Security Scan",
       "workflow": ".github/workflows/codacy.yml",
+      "job": "codacy-security-scan",
       "job": "codacy",
       "job_name": "Codacy Security Scan"
     },
@@ -119,24 +148,63 @@
       "name": "Scan standalone-api image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
+      "job_name": "Scan standalone-api image",
+      "matrix": {
+        "key": "image",
+        "value": "standalone-api"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
       "job_name": "Scan standalone-api image"
     },
     {
       "name": "Scan mcp image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
+      "job_name": "Scan mcp image",
+      "matrix": {
+        "key": "image",
+        "value": "mcp"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
       "job_name": "Scan mcp image"
     },
     {
       "name": "Scan studio-worker image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
+      "job_name": "Scan studio-worker image",
+      "matrix": {
+        "key": "image",
+        "value": "studio-worker"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
       "job_name": "Scan studio-worker image"
     },
     {
       "name": "Scan migrate image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
+      "job_name": "Scan migrate image",
+      "matrix": {
+        "key": "image",
+        "value": "migrate"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Verify Supabase and Prisma fresh-stack migrations",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-supabase-prisma-fresh-stack"
+    },
+    {
+      "name": "Ephemeral PostgreSQL integration dry-run",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-ephemeral-postgres-dry-run"
+    },
+    {
+      "name": "Build and verify canonical Dockerfile.database",
+      "workflow": ".github/workflows/database.yml",
+      "job": "validate-database-dockerfile"
       "job_name": "Scan migrate image"
     }
   ]

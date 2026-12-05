@@ -59,12 +59,17 @@ jobs:
 
           catalog_path = Path("scripts/ci/required-release-checks.json")
           required = json.loads(catalog_path.read_text(encoding="utf-8"))
+          required_statuses = json.loads(Path("scripts/ci/required-release-status-contexts.json").read_text(encoding="utf-8"))
           if not isinstance(required, list) or not required:
               raise SystemExit("Expected a non-empty canonical release check inventory")
           if any(not isinstance(name, str) or not name.strip() for name in required):
               raise SystemExit("Release check contexts must be non-empty strings")
           if len(set(required)) != len(required):
               raise SystemExit("Canonical release check inventory contains duplicates")
+          if not isinstance(required_statuses, list) or not required_statuses or any(not isinstance(name, str) or not name.strip() for name in required_statuses):
+              raise SystemExit("Expected a non-empty Vercel commit-status context inventory")
+          if len(set(required_statuses)) != len(required_statuses):
+              raise SystemExit("Vercel commit-status context inventory contains duplicates")
 
           existing = json.loads(Path("ruleset-existing.json").read_text(encoding="utf-8"))
           managed_types = {
@@ -109,7 +114,7 @@ jobs:
                       "parameters": {
                           "strict_required_status_checks_policy": True,
                           "do_not_enforce_on_create": False,
-                          "required_status_checks": [{"context": "Single-owner release gate"}] + [{"context": name} for name in required]
+                          "required_status_checks": [{"context": "Single-owner release gate"}] + [{"context": name} for name in required] + [{"context": name} for name in required_statuses]
                       }
                   }
               ]
@@ -148,6 +153,7 @@ jobs:
 
           data = json.loads(Path("ruleset-final.json").read_text(encoding="utf-8"))
           required = json.loads(Path("scripts/ci/required-release-checks.json").read_text(encoding="utf-8"))
+          required_statuses = json.loads(Path("scripts/ci/required-release-status-contexts.json").read_text(encoding="utf-8"))
           assert data.get("id") == 27357206, "Unexpected ruleset ID"
           assert data.get("name") == "main-protection", "Unexpected ruleset name"
           assert data.get("enforcement") == "active", "Ruleset is not active"
@@ -172,7 +178,7 @@ jobs:
           checks = rules["required_status_checks"].get("required_status_checks", [])
           contexts = [item.get("context") for item in checks]
           assert len(contexts) == len(set(contexts)), "Live ruleset contains duplicate check contexts"
-          expected_contexts = set(required) | {"Single-owner release gate"}
+          expected_contexts = set(required) | set(required_statuses) | {"Single-owner release gate"}
           assert set(contexts) == expected_contexts and len(contexts) == len(expected_contexts), (
               f"Live required checks differ from canonical inventory plus owner-controlled release gate; missing={sorted(expected_contexts-set(contexts))}, "
               f"unexpected={sorted(set(contexts)-expected_contexts)}"
