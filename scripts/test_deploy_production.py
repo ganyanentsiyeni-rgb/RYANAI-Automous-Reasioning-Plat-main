@@ -142,7 +142,7 @@ class DeploymentHealthTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "PRODUCTION_ROLLOUT_COMMAND"):
                 deploy.run_rollout()
 
-    def test_release_requires_explicit_approval_flag(self) -> None:
+    def test_release_requires_operator_execution_authorization(self) -> None:
         with patch.dict(os.environ, {"RYANAI_RELEASE_EXECUTION_AUTHORIZED": "false"}, clear=False):
             with self.assertRaisesRegex(RuntimeError, "Production release is locked"):
                 deploy.main()
