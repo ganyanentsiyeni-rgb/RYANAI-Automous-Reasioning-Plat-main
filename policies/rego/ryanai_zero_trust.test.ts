@@ -51,7 +51,7 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
   });
 
   it('requires an active identity and denies revoked or unknown identities', () => {
-    expect(policy).toContain('input.identity_status != "active"');
+    expect(policy).toContain('not input.identity_status == "active"');
     expect(policy).toContain('input.identity_status == "active"');
     expect(policy).toContain('IDENTITY_VIOLATION: workload identity is not registered.');
     expect(policy).toContain('IDENTITY_VIOLATION: workload identity is not active.');
