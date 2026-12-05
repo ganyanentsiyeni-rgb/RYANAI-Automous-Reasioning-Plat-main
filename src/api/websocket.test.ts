@@ -218,6 +218,34 @@ describe('WebSocket session and message boundaries', () => {
     expect(replayed.at(-1)).toMatchObject({ type: 'response', data: { subscribed: 'tasks.updates', replayed: 1, nextCursor: '7' } });
   });
 
+  it('rejects overlapping replay requests for the same scoped channel without disrupting the active replay', async () => {
+    let resolveReplay!: (value: unknown) => void;
+    replayRealtimeEvents.mockImplementationOnce(() => new Promise((resolve) => { resolveReplay = resolve; }));
+    const socket = await openSocket();
+
+    const firstRequest = request(socket, 'subscribe', { channel: 'tasks.updates', afterSequence: '6' });
+    await Promise.resolve();
+    expect(replayRealtimeEvents).toHaveBeenCalledOnce();
+
+    await request(socket, 'subscribe', { channel: 'tasks.updates', afterSequence: '6' });
+    const rejected = socket.send.mock.calls.map((call) => JSON.parse(call[0])).find((message) => message.type === 'response' && message.error);
+    expect(rejected).toMatchObject({
+      type: 'response',
+      error: { code: 'HANDLER_ERROR', message: 'A replay request for this channel is already in progress' },
+    });
+    expect(replayRealtimeEvents).toHaveBeenCalledOnce();
+
+    resolveReplay({
+      events: [{ id: 'event-7', sequence: 7n, eventType: 'task.updated', payload: { taskId: 'task-7' }, createdAt: new Date('2026-01-01T00:00:07Z') }],
+      nextCursor: 7n, hasMore: false, cursorExpired: false, resyncRequired: false,
+    });
+    await firstRequest;
+
+    const delivered = socket.send.mock.calls.map((call) => JSON.parse(call[0]));
+    expect(delivered.filter((message) => message.type === 'event').map((message) => message.data.sequence)).toEqual(['7']);
+    expect(delivered.filter((message) => message.type === 'response' && !message.error)).toHaveLength(1);
+  });
+
   it('persists a user event before delivering it to that user subscribers', async () => {
     const socket = await openSocket();
     await request(socket, 'subscribe', { channel: 'tasks.updates' });
