@@ -28,8 +28,18 @@ describe('API MCP delegation endpoint', () => {
       error: null,
     });
     app = Fastify();
-    app.decorate('prisma', { $queryRaw: vi.fn().mockResolvedValue(1) });
-    app.decorate('audiobookPrisma', { $queryRaw: vi.fn().mockResolvedValue(1) });
+    app.decorate('prisma', { $queryRaw: vi.fn().mockResolvedValue([
+      { table_name: 'users' }, { table_name: 'agent_runs' }, { table_name: 'agent_handoffs' },
+      { table_name: 'agent_brain_health' }, { table_name: 'agent_run_evidence' },
+      { table_name: 'coding_tasks' }, { table_name: 'communication_conversations' },
+      { table_name: 'communication_messages' }, { table_name: 'checkpoints' },
+      { table_name: 'checkpoint_blobs' }, { table_name: 'checkpoint_writes' },
+      { table_name: 'checkpoint_migrations' },
+    ]) });
+    app.decorate('audiobookPrisma', { $queryRaw: vi.fn().mockResolvedValue([
+      { table_name: 'supabase_identities' }, { table_name: 'audiobook_projects' },
+      { table_name: 'audiobook_chapters' }, { table_name: 'audiobook_render_jobs' },
+    ]) });
     installAuthentication(app);
     await app.register(mcpDelegationRoutes);
     await app.ready();
@@ -182,8 +192,8 @@ describe('API MCP delegation endpoint', () => {
       status: 'healthy',
       environment: 'u2eb',
       stores: {
-        supabase: { configured: true, reachable: true, schema: 'not_checked' },
-        neonAudiobook: { configured: true, reachable: true, schema: 'not_checked' },
+        supabase: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
+        neonAudiobook: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
         mongoAtlas: { configured: false, reachable: false, schema: 'not_checked' },
         dockerDatabase: { applicable: false, ciContract: 'not_reported' },
       },
