@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { fetchAllCheckRuns } from "./fetch-check-runs.mjs";
+import fs from "node:fs";
+import { fetchAllCheckRuns, fetchCheckRunProvenance } from "./fetch-check-runs.mjs";
 import { EXPECTED_CHECK_APP_SLUG, loadRequiredChecks, validateChecks } from "./require-latest-exact-sha-checks.mjs";
 
 const [catalogPath, expectedSha, maxWaitSeconds = "1800"] = process.argv.slice(2);
@@ -9,6 +10,9 @@ if (!catalogPath || !/^[0-9a-f]{40}$/.test(expectedSha ?? "")) {
 }
 
 const required = loadRequiredChecks(catalogPath);
+const producerPath = new URL("./required-release-check-producers.json", import.meta.url);
+const producerInventory = JSON.parse(fs.readFileSync(producerPath, "utf8"));
+const expectedProducers = Object.fromEntries(producerInventory.contexts.map(({ name, workflow }) => [name, { workflow }]));
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GH_TOKEN;
 if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are required");
@@ -20,11 +24,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 let lastReport = "";
 while (true) {
-  const runs = await fetchAllCheckRuns({ repo, expectedSha, token });
-  const failures = validateChecks(runs, required, expectedSha, EXPECTED_CHECK_APP_SLUG);
+  const observedRuns = await fetchAllCheckRuns({ repo, expectedSha, token });
+  const runs = await fetchCheckRunProvenance({ repo, checks: observedRuns, token });
+  const failures = validateChecks(runs, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
   const report = JSON.stringify({
     expectedSha,
     expectedProducerApp: EXPECTED_CHECK_APP_SLUG,
+    workflowProvenanceRequired: true,
     totalObserved: runs.length,
     required: required.length,
     failures,
