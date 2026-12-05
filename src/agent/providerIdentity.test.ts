@@ -3,6 +3,7 @@ import { providerIdentityForAttempt } from './providerIdentity.js';
 
 describe('providerIdentityForAttempt', () => {
   it('preserves a normalized explicit provider override', () => {
+  it('normalizes and preserves an explicit provider override', () => {
     expect(providerIdentityForAttempt('primary', 'https://api.openai.com/v1', 'openai', ' Custom-Provider ')).toBe('custom-provider');
   });
 
@@ -28,6 +29,11 @@ describe('providerIdentityForAttempt', () => {
 
   it('distinguishes Together from Qwen only on the configured secondary route', () => {
     expect(providerIdentityForAttempt('secondary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('qwen');
+    expect(providerIdentityForAttempt('logic', 'https://gateway.openrouter.ai/v1', 'openai-compatible')).toBe('openrouter');
+  });
+
+  it('does not infer provider identity from the brain role', () => {
+    expect(providerIdentityForAttempt('secondary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('together');
     expect(providerIdentityForAttempt('primary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('together');
   });
 

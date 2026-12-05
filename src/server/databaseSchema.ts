@@ -2,6 +2,8 @@ export interface DatabaseSchemaStatus {
   communications: boolean;
   requiredTables: boolean;
   agentCheckpointer: boolean;
+  agentQueueContract: boolean;
+  paRuntime: boolean;
 }
 
 export interface DatabaseSchemaQueryResult {
@@ -15,6 +17,8 @@ export type DatabaseSchemaQuery = (
 /**
  * Read-only schema verification for the API startup path.
  * All DDL belongs in versioned Prisma migrations, never in this function.
+ * PA/queue schema is reported separately so an incomplete feature contract
+ * degrades readiness and disables workers without preventing API liveness.
  */
 export async function inspectDatabaseSchema(
   query: DatabaseSchemaQuery,
@@ -29,6 +33,9 @@ export async function inspectDatabaseSchema(
       to_regclass('public.coding_tasks') IS NOT NULL AS coding_tasks,
       to_regclass('public.communication_conversations') IS NOT NULL AS communication_conversations,
       to_regclass('public.communication_messages') IS NOT NULL AS communication_messages,
+      to_regclass('public.pa_delegations') IS NOT NULL AS pa_delegations,
+      to_regclass('public.pa_identity_nonces') IS NOT NULL AS pa_identity_nonces,
+      to_regclass('public.pa_execution_receipts') IS NOT NULL AS pa_execution_receipts,
       to_regclass('public.checkpoints') IS NOT NULL AS checkpoints,
       to_regclass('public.checkpoint_blobs') IS NOT NULL AS checkpoint_blobs,
       to_regclass('public.checkpoint_writes') IS NOT NULL AS checkpoint_writes,
@@ -55,7 +62,46 @@ export async function inspectDatabaseSchema(
             'locked_at', 'lease_expires_at', 'heartbeat_at', 'next_attempt_at',
             'created_at', 'updated_at', 'completed_at', 'queue_type'
           )
-      ) AS agent_runs_contract
+      ) AS agent_runs_contract,
+      (
+        SELECT column_default IN ('''pending''::text', '''pending''')
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'agent_runs'
+          AND column_name = 'approval_status'
+          AND is_nullable = 'NO'
+      ) AS agent_runs_pending_approval_default,
+      (
+        EXISTS (
+          SELECT 1
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = 'pa_delegations'
+            AND column_name = 'comms_run_id'
+            AND data_type = 'text'
+            AND is_nullable = 'YES'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_catalog.pg_indexes
+          WHERE schemaname = 'public'
+            AND tablename = 'pa_delegations'
+            AND indexdef ILIKE 'CREATE UNIQUE INDEX% (comms_run_id)'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM pg_catalog.pg_constraint c
+          JOIN pg_catalog.pg_class t ON t.oid = c.conrelid
+          JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+          WHERE n.nspname = 'public'
+            AND t.relname = 'pa_delegations'
+            AND c.contype = 'f'
+            AND c.confrelid = to_regclass('public.agent_runs')
+            AND c.confdeltype = 'n'
+            AND c.confupdtype = 'c'
+            AND pg_catalog.pg_get_constraintdef(c.oid) ILIKE 'FOREIGN KEY (comms_run_id)%'
+        )
+      ) AS pa_comms_run_contract
   `);
 
   const row = tables.rows[0];
@@ -82,13 +128,24 @@ export async function inspectDatabaseSchema(
     row.communication_conversations === true &&
     row.communication_messages === true;
 
-  // A present agent_runs table is not sufficient: the worker lease/queue SQL
-  // depends on the complete contract declared in database.yml. Treat a partial
-  // or stale table as schema-unready before the worker can claim any run.
   const agentRunsContract = row.agent_runs_contract === true;
+  const agentQueueContract =
+    agentRunsContract &&
+    row.agent_runs_pending_approval_default === true;
+  const paRuntime =
+    row.pa_delegations === true &&
+    row.pa_identity_nonces === true &&
+    row.pa_execution_receipts === true &&
+    row.pa_comms_run_contract === true;
 
   if (!requiredTables || !agentRunsContract) {
-    return { communications, requiredTables: false, agentCheckpointer: false };
+    return {
+      communications,
+      requiredTables: false,
+      agentCheckpointer: false,
+      agentQueueContract,
+      paRuntime,
+    };
   }
 
   const checkpointTablesPresent =
@@ -99,7 +156,13 @@ export async function inspectDatabaseSchema(
     row.checkpoint_task_path === true;
 
   if (!checkpointTablesPresent) {
-    return { communications, requiredTables, agentCheckpointer: false };
+    return {
+      communications,
+      requiredTables,
+      agentCheckpointer: false,
+      agentQueueContract,
+      paRuntime,
+    };
   }
 
   const migration = await query(
@@ -113,5 +176,7 @@ export async function inspectDatabaseSchema(
     // @langchain/langgraph-checkpoint-postgres 1.1.2 has six ordered
     // migrations (0..5); v=5 adds checkpoint_writes.task_path.
     agentCheckpointer: Number.isInteger(version) && version >= 5,
+    agentQueueContract,
+    paRuntime,
   };
 }
