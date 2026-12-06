@@ -5,8 +5,8 @@ const MAX_RETRY_DELAY_MS = 30000;
 
 function nextPageUrl(linkHeader, expectedUrl) {
   if (!linkHeader) return null;
-  for (const entry of linkHeader.split(/,(?=\\s*<)/)) {
-    const match = entry.match(/<([^>]+)>\\s*;\\s*rel="([^"]+)"/);
+  for (const entry of linkHeader.split(/,(?=\s*<)/)) {
+    const match = entry.match(/<([^>]+)>\s*;\s*rel="([^"]+)"/);
     if (!match || match[2] !== "next") continue;
     const candidate = new URL(match[1], expectedUrl);
     if (candidate.origin !== API_ORIGIN || candidate.pathname !== new URL(expectedUrl).pathname) {
@@ -18,7 +18,7 @@ function nextPageUrl(linkHeader, expectedUrl) {
 }
 
 function validateRequestOptions(repo, token, timeout) {
-  if (!/^[^/]+\\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
+  if (!/^[^/]+\/[^/]+$/.test(repo ?? "")) throw new Error("Invalid GITHUB_REPOSITORY");
   if (!token) throw new Error("GitHub token is required");
   if (!Number.isInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new Error("GitHub request timeout must be an integer between 1 and 60000 milliseconds");
@@ -30,8 +30,8 @@ function parseDetailsUrl(detailsUrl, repo) {
   try { url = new URL(detailsUrl ?? ""); } catch { throw new Error("missing or invalid Actions job URL"); }
   if (url.origin !== "https://github.com") throw new Error("Actions job URL has an untrusted origin");
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length !== 7 || parts[2] !== "actions" || parts[3] !== "runs" || !/^\\d+$/.test(parts[4])
-      || parts[5] !== "job" || !/^\\d+$/.test(parts[6])) {
+  if (parts.length !== 7 || parts[2] !== "actions" || parts[3] !== "runs" || !/^\d+$/.test(parts[4])
+      || parts[5] !== "job" || !/^\d+$/.test(parts[6])) {
     throw new Error("missing or invalid Actions job URL: it does not identify a job");
   }
   if ((parts[0] + "/" + parts[1]).toLowerCase() !== repo.toLowerCase()) {
