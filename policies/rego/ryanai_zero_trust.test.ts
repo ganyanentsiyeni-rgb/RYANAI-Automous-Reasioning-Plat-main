@@ -32,7 +32,7 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
       expect(line).toContain('allowed_fallbacks: []');
       expect(line).toContain('NO_AUTOMATIC_PROVIDER_FALLBACK');
     }
-    const logic = matrix.match(/^  logic:\\n([\\s\\S]*)$/m)?.[1] ?? '';
+    const logic = matrix.split('  logic:\n')[1]?.split('\nproduction_activation_requirements:')[0] ?? '';
     expect(logic).toContain('allowed_fallbacks: []');
     expect(logic).toContain('NO_FALLBACK_STRICT');
   });
