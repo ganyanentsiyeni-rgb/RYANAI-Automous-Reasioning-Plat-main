@@ -139,9 +139,10 @@ jobs:
         run: |
           python - <<'PY'
           import json, os, urllib.request
+          data = json.dumps({"text": os.environ["MESSAGE"]}).encode()
           req = urllib.request.Request(
               os.environ["SLACK_WEBHOOK_URL"],
-              data=json.dumps({"text": os.environ["MESSAGE"]}).encode(),
+              data=data,
               headers={"Content-Type": "application/json"},
               method="POST",
           )
