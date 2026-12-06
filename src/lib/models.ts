@@ -36,7 +36,6 @@ function catalogEnum<const T extends readonly string[]>(
   return value as T[number];
 }
 
-export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers.map((provider) => ({
 export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers.map((provider): ProviderCatalogMeta => ({
   ...provider,
   adapter: catalogEnum(provider.adapter, [
