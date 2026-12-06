@@ -14,6 +14,40 @@ test("returns check runs from one page", async () => {
   assert.deepEqual(calls, [endpoint]);
 });
 
+test("retries GitHub secondary rate limits and succeeds when the API recovers", async () => {
+  let calls = 0;
+  const runs = await fetchAllCheckRuns({
+    repo, expectedSha: sha, token: "test-token",
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return {
+        ok: false, status: 403,
+        headers: { get: name => name.toLowerCase() === "retry-after" ? "0.001" : null },
+        text: async () => "You have exceeded a secondary rate limit.",
+      };
+      return response([{ id: 99 }]);
+    },
+  });
+  assert.deepEqual(runs, [{ id: 99 }]);
+  assert.equal(calls, 2);
+});
+
+test("does not retry a GitHub permission-denied 403", async () => {
+  let calls = 0;
+  await assert.rejects(fetchAllCheckRuns({
+    repo, expectedSha: sha, token: "test-token",
+    fetchImpl: async () => {
+      calls += 1;
+      return {
+        ok: false, status: 403,
+        headers: { get: () => null },
+        text: async () => "Resource not accessible by integration",
+      };
+    },
+  }), /403: Resource not accessible by integration/);
+  assert.equal(calls, 1);
+});
+
 test("follows pagination and rejects untrusted pagination links", async () => {
   const second = endpoint + "&page=2";
   const calls = [];
