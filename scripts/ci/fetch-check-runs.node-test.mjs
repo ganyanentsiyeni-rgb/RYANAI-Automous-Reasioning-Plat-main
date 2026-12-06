@@ -54,16 +54,20 @@ test("provenance request retries HTTP-date Retry-After and x-ratelimit-reset res
   } finally { globalThis.setTimeout = original; }
 });
 
-test("provenance retries transient server errors and fails after bounded attempts", async () => {
+test("provenance retries transient server errors with a bounded attempt count per endpoint", async () => {
   const original = globalThis.setTimeout;
   globalThis.setTimeout = (fn) => { fn(); return 0; };
   try {
-    let calls = 0;
+    const callsByUrl = new Map();
     const result = await fetchCheckRunProvenance({
       repo, checks: [check(1, 123)], token: "test", maxRetries: 2,
-      fetchImpl: async () => { calls++; return response({ status: 503, body: "temporarily unavailable" }); },
+      fetchImpl: async url => {
+        callsByUrl.set(url, (callsByUrl.get(url) ?? 0) + 1);
+        return response({ status: 503, body: "temporarily unavailable" });
+      },
     });
-    assert.equal(calls, 3);
+    assert.equal(callsByUrl.size, 2, "workflow-run and jobs endpoints are fetched independently");
+    assert.ok([...callsByUrl.values()].every(calls => calls === 3), "each endpoint gets one initial attempt and two retries");
     assert.match(result[0].provenance_error, /503/);
   } finally { globalThis.setTimeout = original; }
 });
@@ -112,12 +116,16 @@ test("provenance caches workflow-run and jobs requests for checks sharing a run"
 });
 
 test("non-rate-limited client errors are not retried", async () => {
-  let calls = 0;
+  const callsByUrl = new Map();
   const result = await fetchCheckRunProvenance({
     repo, checks: [check(1, 123)], token: "test",
-    fetchImpl: async () => { calls++; return response({ status: 404, body: "not found" }); },
+    fetchImpl: async url => {
+      callsByUrl.set(url, (callsByUrl.get(url) ?? 0) + 1);
+      return response({ status: 404, body: "not found" });
+    },
   });
-  assert.equal(calls, 1);
+  assert.equal(callsByUrl.size, 2, "both provenance endpoints are requested");
+  assert.ok([...callsByUrl.values()].every(calls => calls === 1), "ordinary 404 responses are not retried");
   assert.match(result[0].provenance_error, /404/);
 });
 
