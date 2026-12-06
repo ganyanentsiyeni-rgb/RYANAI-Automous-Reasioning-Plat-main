@@ -48,11 +48,34 @@ export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = 
     const url = pageUrl.toString();
     if (visited.has(url)) throw new Error("GitHub check-runs pagination loop detected");
     visited.add(url);
-    const response = await fetchImpl(url, {
-      headers: { accept: "application/vnd.github+json", authorization: "Bearer " + token, "x-github-api-version": "2022-11-28" },
-      signal: AbortSignal.timeout(requestTimeoutMs),
-    });
-    if (!response.ok) throw new Error("GitHub check-runs API returned " + response.status);
+    let response;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      response = await fetchImpl(url, {
+        headers: { accept: "application/vnd.github+json", authorization: "Bearer " + token, "x-github-api-version": "2022-11-28" },
+        signal: AbortSignal.timeout(requestTimeoutMs),
+      });
+      if (response.ok) break;
+      const status = response.status;
+      const remaining = response.headers?.get("x-ratelimit-remaining");
+      const retryAfter = response.headers?.get("retry-after");
+      let detail = "";
+      if (typeof response.text === "function") {
+        try { detail = await response.text(); } catch {}
+      }
+      const rateLimited = status === 429 || (status === 403 && (
+        remaining === "0" || retryAfter !== null && retryAfter !== undefined
+        || /secondary rate limit|rate limit exceeded|abuse detection/i.test(detail)
+      ));
+      if (!rateLimited || attempt === 3) {
+        throw new Error("GitHub check-runs API returned " + status + (detail ? ": " + detail.slice(0, 500) : ""));
+      }
+      const retrySeconds = Number(retryAfter);
+      const delayMs = Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? Math.min(retrySeconds * 1000, 30000)
+        : Math.min(1000 * (2 ** attempt), 8000);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+    if (!response?.ok) throw new Error("GitHub check-runs API request failed after retry");
     const payload = await response.json();
     if (!payload || !Array.isArray(payload.check_runs)) throw new Error("GitHub check-runs API returned an invalid response");
     runs.push(...payload.check_runs);

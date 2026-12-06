@@ -17,6 +17,12 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent({ ...base, target: 'pa:ai-inspector-audit-report', actorType: 'agent' }))
       .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
   });
+  it('allows the explicitly scoped MCP database-health read', () => {
+    expect(evaluateGenXSecurityEvent({
+      agentId: 'mcp-gateway', principal: 'verified-user-id',
+      toolName: 'mcp_database_health', action: 'READ', target: 'mcp:database_health',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
+  });
   it('requires a revalidated approved AgentRun for agent diagnostics', () => {
     const agentDiagnostics = { ...base, actorType: 'agent' as const, target: 'pa:runtime-diagnostics' };
     expect(evaluateGenXSecurityEvent(agentDiagnostics))

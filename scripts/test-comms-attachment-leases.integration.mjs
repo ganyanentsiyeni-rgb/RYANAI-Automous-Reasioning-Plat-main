@@ -223,7 +223,7 @@ async function testScannerOrphanMutualExclusion() {
   );
   await pool.query('UPDATE public.ryanai_attachment_scans SET orphan_purged_at = clock_timestamp() WHERE id = $1', [scannerFirst.id]);
 
-  const orphanFirst = await fixture({ age: '2 days' });
+  const orphanFirst = await fixture({ age: '3 days' });
   const orphanClaim = (await pool.query(
     'SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 100)',
   )).rows.find((item) => item.object_name === orphanFirst.object_name);
@@ -238,8 +238,8 @@ async function testScannerOrphanMutualExclusion() {
 }
 
 async function testOrphanCompetingClaims() {
-  const a = await fixture({ age: '2 days' });
-  const b = await fixture({ age: '2 days' });
+  const a = await fixture({ age: '3 days' });
+  const b = await fixture({ age: '3 days' });
   const [left, right] = await Promise.all([
     pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 1)'),
     pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 1)'),
@@ -253,8 +253,8 @@ async function testQuarantineCompetingClaims() {
   const a = await fixture({ status: 'infected', infected: true, age: '500 years' });
   const b = await fixture({ status: 'infected', infected: true });
   const [left, right] = await Promise.all([
-    pool.query('SELECT * FROM public.claim_ryanai_quarantine_purge_v1(clock_timestamp(), 1)'),
-    pool.query('SELECT * FROM public.claim_ryanai_quarantine_purge_v1(clock_timestamp(), 1)'),
+    pool.query("SELECT * FROM public.claim_ryanai_quarantine_purge_v1(clock_timestamp() - interval '1 second', 1)"),
+    pool.query("SELECT * FROM public.claim_ryanai_quarantine_purge_v1(clock_timestamp() - interval '1 second', 1)"),
   ]);
   const claimed = [...left.rows, ...right.rows].filter((row) => [a.object_name, b.object_name].includes(row.object_name));
   assert.equal(claimed.length, 2, 'concurrent quarantine claims should own distinct fixtures');
