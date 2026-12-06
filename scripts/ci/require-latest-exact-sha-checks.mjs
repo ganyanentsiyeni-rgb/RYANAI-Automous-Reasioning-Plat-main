@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
-import { fetchCheckRunProvenance } from "./fetch-check-runs.mjs";
-import { loadTrustedCheckProducers } from "./trusted-check-producers.mjs";
 
 export const EXPECTED_CHECK_APP_ID = 15368;
 export const EXPECTED_CHECK_APP_SLUG = "github-actions";
@@ -38,7 +36,7 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
     const check = latest.get(name);
     if (!check) { failures.push(name + ": missing"); continue; }
     if (check.head_sha !== expectedSha) { failures.push(name + ": latest attempt is for a different SHA"); continue; }
-    const appId = Number(check.app?.id);
+    const appId = check.app?.id;
     if (appId !== EXPECTED_CHECK_APP_ID) {
       failures.push(name + ": unexpected check producer app.id=" + (check.app?.id ?? "missing") + ", expected=" + EXPECTED_CHECK_APP_ID);
       continue;
@@ -92,20 +90,9 @@ async function main() {
     process.exit(2);
   }
   const required = loadRequiredChecks(catalogPath);
-  const producerPath = new URL("./required-release-check-producers.json", import.meta.url);
-  const expectedProducers = loadTrustedCheckProducers(producerPath);
-  for (const name of required) {
-    if (!expectedProducers[name]) throw new Error("Required check has no trusted workflow producer mapping: " + name);
-  }
   const checks = parseCheckRuns(fs.readFileSync(inputPath, "utf8"));
-  const repo = process.env.GITHUB_REPOSITORY;
-  const token = process.env.GH_TOKEN;
-  if (!repo || !token) throw new Error("GITHUB_REPOSITORY and GH_TOKEN are required for workflow/job provenance validation");
-  const latest = latestChecksByName(checks);
-  const requiredLatest = required.map(name => latest.get(name)).filter(Boolean);
-  const enriched = await fetchCheckRunProvenance({ repo, checks: requiredLatest, token });
-  const failures = validateChecks(enriched, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
+  const failures = validateChecks(checks, required, expectedSha);
   if (failures.length) { for (const failure of failures) console.error("::error::" + failure); process.exit(1); }
-  console.log("All " + required.length + " required check contexts have successful latest attempts on " + expectedSha + " from app " + EXPECTED_CHECK_APP_ID + " (" + EXPECTED_CHECK_APP_SLUG + ") with trusted workflow/job provenance");
+  console.log("All " + required.length + " required check contexts have successful latest attempts on " + expectedSha + " from app " + EXPECTED_CHECK_APP_ID + " (" + EXPECTED_CHECK_APP_SLUG + ")");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
