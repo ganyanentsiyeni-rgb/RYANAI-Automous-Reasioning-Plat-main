@@ -277,7 +277,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           node --input-type=module <<'NODE'
@@ -611,7 +611,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
@@ -706,7 +706,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           export SUPABASE_URL="$API_URL"
@@ -727,7 +727,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           # This fixture changes only the disposable CI database.
@@ -821,7 +821,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           # The Comms callback integration runs against the disposable Supabase
@@ -851,7 +851,7 @@ jobs:
             }
             for (const [name, value] of Object.entries(values)) {
               if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
-              process.stdout.write(name + "\\0" + value + "\\0");
+              process.stdout.write(name + "\0" + value + "\0");
             }
           ')
           export DATABASE_URL="$DB_URL"
