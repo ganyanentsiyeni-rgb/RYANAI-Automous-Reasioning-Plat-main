@@ -137,12 +137,12 @@ test("non-rate-limited client errors are not retried", async () => {
   assert.equal(callsByUrl.size, 2, "both provenance endpoints are requested");
   assert.ok([...callsByUrl.values()].every(calls => calls === 1), "ordinary 404 responses are not retried");
   let calls = 0;
-  const result = await fetchCheckRunProvenance({
+  const singleResult = await fetchCheckRunProvenance({
     repo, checks: [check(1, 123)], token: "test",
     fetchImpl: async () => { calls++; return response({ status: 404, body: "not found" }); },
   });
   assert.equal(calls, 1);
-  assert.match(result[0].provenance_error, /404/);
+  assert.match(singleResult[0].provenance_error, /404/);
 });
 
 test("rejects invalid concurrency and preserves pagination origin/path checks", async () => {
