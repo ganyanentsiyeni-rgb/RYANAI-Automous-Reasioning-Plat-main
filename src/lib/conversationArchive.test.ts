@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTarArchive, readTarArchive } from './conversationArchive';
 
 describe('conversation TAR archives', () => {
@@ -41,5 +41,158 @@ describe('conversation TAR archives', () => {
     bytes[154] = 0;
     bytes[155] = 0x20;
     await expect(readTarArchive(new Blob([bytes.buffer]))).rejects.toThrow(/regular files only/i);
+  });
+});
+
+
+describe('conversation TAR import security boundaries', () => {
+  const block = 512;
+  const maxBytes = 250 * 1024 * 1024;
+  const encoder = new TextEncoder();
+
+  function putText(target: Uint8Array, offset: number, length: number, value: string) {
+    target.set(encoder.encode(value).subarray(0, length), offset);
+  }
+
+  function putOctal(target: Uint8Array, offset: number, length: number, value: number) {
+    const text = value.toString(8).padStart(length - 1, '0');
+    putText(target, offset, length - 1, text);
+    target[offset + length - 1] = 0;
+  }
+
+  function makeHeader(
+    path: string,
+    size: number,
+    type = '0',
+    checksum: 'valid' | 'zero' | 'bad' | 'non-octal' = 'valid',
+  ) {
+    const header = new Uint8Array(block);
+    putText(header, 0, 100, path);
+    putOctal(header, 100, 8, 0o644);
+    putOctal(header, 108, 8, 0);
+    putOctal(header, 116, 8, 0);
+    putOctal(header, 124, 12, size);
+    putOctal(header, 136, 12, 1700000000);
+    header.fill(0x20, 148, 156);
+    header[156] = type.charCodeAt(0);
+    putText(header, 257, 6, 'ustar');
+    putText(header, 263, 2, '00');
+    let sum = header.reduce((total, byte) => total + byte, 0);
+    if (checksum === 'bad') sum += 13;
+    if (checksum === 'zero') {
+      header.fill(0, 148, 156);
+    } else if (checksum === 'non-octal') {
+      putText(header, 148, 8, '888888  ');
+    } else {
+      putText(header, 148, 6, sum.toString(8).padStart(6, '0'));
+      header[154] = 0;
+      header[155] = 0x20;
+    }
+    return header;
+  }
+
+  function makeArchive(
+    entries: Array<{ path: string; data?: Uint8Array; size?: number; type?: string; checksum?: 'valid' | 'zero' | 'bad' | 'non-octal' }>,
+    end = true,
+  ) {
+    const chunks: Uint8Array[] = [];
+    for (const entry of entries) {
+      const data = entry.data ?? new Uint8Array();
+      const size = entry.size ?? data.byteLength;
+      chunks.push(makeHeader(entry.path, size, entry.type ?? '0', entry.checksum ?? 'valid'));
+      chunks.push(data);
+      const padding = (block - (data.byteLength % block)) % block;
+      if (padding) chunks.push(new Uint8Array(padding));
+    }
+    if (end) chunks.push(new Uint8Array(block * 2));
+    const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new Blob([bytes]);
+  }
+
+  it('accepts zero-byte regular files and a correctly padded payload', async () => {
+    const archive = makeArchive([
+      { path: 'empty.json', data: new Uint8Array() },
+      { path: 'notes.txt', data: encoder.encode('hello') },
+    ]);
+    const result = await readTarArchive(archive);
+    expect(result.map((entry) => [entry.path, entry.data.byteLength])).toEqual([
+      ['empty.json', 0],
+      ['notes.txt', 5],
+    ]);
+  });
+
+  it.each([
+    '../escape.json',
+    'folder/../../escape.json',
+    'folder\\\\escape.json',
+    '/absolute.json',
+    './relative.json',
+    'folder//empty-segment.json',
+  ])('rejects unsafe path %j', async (path) => {
+    await expect(readTarArchive(makeArchive([{ path, data: encoder.encode('x') }]))).rejects.toThrow(/unsafe path/i);
+  });
+
+  it('rejects hidden non-zero bytes after a NUL path terminator', async () => {
+    const header = makeHeader('safe.json', 0);
+    header.set(encoder.encode('hidden'), 20);
+    header.fill(0x20, 148, 156);
+    const sum = header.reduce((total, byte) => total + byte, 0);
+    putText(header, 148, 6, sum.toString(8).padStart(6, '0'));
+    header[154] = 0;
+    header[155] = 0x20;
+    await expect(readTarArchive(new Blob([header, new Uint8Array(block * 2)]))).rejects.toThrow(/after its terminator/i);
+  });
+
+  it.each(['zero', 'bad', 'non-octal'] as const)('rejects %s checksum fields', async (checksum) => {
+    await expect(
+      readTarArchive(makeArchive([{ path: 'entry.txt', data: encoder.encode('x'), checksum }])),
+    ).rejects.toThrow();
+  });
+
+  it.each(['1', '2', '3', '4', '5', '6', '9'] as const)('rejects non-regular typeflag %s', async (type) => {
+    await expect(readTarArchive(makeArchive([{ path: 'entry.txt', type }]))).rejects.toThrow(/regular files only/i);
+  });
+
+  it('rejects a declared payload that extends beyond the available bytes', async () => {
+    await expect(
+      readTarArchive(makeArchive([{ path: 'truncated.bin', size: 1024, data: new Uint8Array(64) }], false)),
+    ).rejects.toThrow(/truncated content/i);
+  });
+
+  it('rejects missing payload block padding', async () => {
+    const header = makeHeader('unpadded.bin', 1);
+    const bytes = new Uint8Array(block + 1);
+    bytes.set(header);
+    bytes[block] = 0x41;
+    await expect(readTarArchive(new Blob([bytes]))).rejects.toThrow(/truncated content/i);
+  });
+
+  it('rejects a truncated header and non-zero trailing bytes after the end marker', async () => {
+    await expect(readTarArchive(new Blob([new Uint8Array(100).fill(1)]))).rejects.toThrow();
+    const archive = makeArchive([{ path: 'entry.txt', data: encoder.encode('x') }]);
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    bytes[bytes.length - 1] = 1;
+    await expect(readTarArchive(new Blob([bytes]))).rejects.toThrow(/after its end marker/i);
+  });
+
+  it('rejects archives over 250 MB before reading or allocating their contents', async () => {
+    const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
+    const oversized = { size: maxBytes + 1, arrayBuffer } as unknown as Blob;
+    await expect(readTarArchive(oversized)).rejects.toThrow(/250 MB/i);
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+
+  it('does not return partially parsed entries when a later entry is invalid', async () => {
+    const archive = makeArchive([
+      { path: 'first.json', data: encoder.encode('first') },
+      { path: 'second.json', data: encoder.encode('second'), checksum: 'bad' },
+    ]);
+    await expect(readTarArchive(archive)).rejects.toThrow(/checksum/i);
   });
 });
