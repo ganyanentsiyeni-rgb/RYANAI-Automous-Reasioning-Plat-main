@@ -148,6 +148,9 @@ export async function readTarArchive(blob: Blob): Promise<ArchiveEntry[]> {
     entries.push({ path, data: source.slice(dataStart, dataEnd) });
     offset = paddedDataEnd;
   }
+  if (offset < source.length && source.subarray(offset).some((byte) => byte !== 0)) {
+    throw new Error('TAR archive contains trailing data outside a complete block.');
+  }
   if (!entries.length) throw new Error('The archive contains no files.');
   return entries;
 }
