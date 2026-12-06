@@ -266,7 +266,20 @@ jobs:
           set -euo pipefail
           supabase db reset --local
           # Capture status output privately: it includes local service keys.
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DB_URL);
           const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
@@ -587,7 +600,20 @@ jobs:
             20261107150000 20261108020000 99999999999999; do
             grep -F "$version" /tmp/fresh-migration-list.txt
           done
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -669,7 +695,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           export SUPABASE_URL="$API_URL"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           export SUPABASE_ANON_KEY="$ANON_KEY"
@@ -677,7 +716,20 @@ jobs:
       - name: Simulate recorded far-future legacy migration and apply corrective migration
         run: |
           set -euo pipefail
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           # This fixture changes only the disposable CI database.
           psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
@@ -758,7 +810,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           # The Comms callback integration runs against the disposable Supabase
           # stack. The outbound dispatch schema is owned by Prisma migrations,
           # not by supabase db reset. Create only the referenced AgentRun key
@@ -775,7 +840,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          eval "$(supabase status --env)"
+          SUPABASE_STATUS_JSON="$(supabase status --env --output-format json)"
+          while IFS= read -r -d '' name && IFS= read -r -d '' value; do
+            export "$name=$value"
+          done < <(SUPABASE_STATUS_JSON="$SUPABASE_STATUS_JSON" node --input-type=module -e '
+            const payload = JSON.parse(process.env.SUPABASE_STATUS_JSON);
+            const values = payload.env;
+            if (!values || typeof values !== "object" || Array.isArray(values)) {
+              throw new Error("Supabase status JSON did not contain an env object");
+            }
+            for (const [name, value] of Object.entries(values)) {
+              if (!/^[A-Z][A-Z0-9_]*$/.test(name) || typeof value !== "string") continue;
+              process.stdout.write(name + "\0" + value + "\0");
+            }
+          ')
           export DATABASE_URL="$DB_URL"
           node --input-type=module <<'NODE'
           const database = new URL(process.env.DATABASE_URL);

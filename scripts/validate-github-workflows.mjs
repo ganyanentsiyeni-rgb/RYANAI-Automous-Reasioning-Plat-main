@@ -184,8 +184,8 @@ assertPermissionsWorkflow('docker-publish.yml', (filePath, text, document) => {
     fail(filePath, 'manual publish job must scope packages: write locally');
   }
   const condition = String(document.jobs?.publish?.if ?? '');
-  if (!condition.includes("refs/heads/main") || !condition.includes("refs/heads/master")) {
-    fail(filePath, 'manual image publishing must be restricted to main/master');
+  if (!condition.includes("refs/heads/main") || condition.includes("refs/heads/master")) {
+    fail(filePath, 'manual image publishing must be restricted to main only');
   }
 });
 

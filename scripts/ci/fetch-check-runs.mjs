@@ -78,6 +78,9 @@ async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries
     try {
       response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(requestTimeoutMs) });
     } catch (error) {
+      // A caller-configured timeout is a terminal failure, not a transient
+      // network condition. Preserve the native TimeoutError for callers/tests.
+      if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
       lastError = error;
       if (attempt === maxRetries) break;
       await new Promise(resolve => setTimeout(resolve, Math.min(1000 * (2 ** attempt), 8000)));
