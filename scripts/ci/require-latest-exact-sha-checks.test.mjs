@@ -44,6 +44,8 @@ test("workflow path, run SHA, job SHA and job identity must match inventory", ()
   assert.match(validateChecks([{ ...valid, job_head_sha: "b".repeat(40) }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /SHA mismatch/);
   assert.match(validateChecks([{ ...valid, job_run_id: 101 }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /different workflow run/);
   assert.match(validateChecks([{ ...valid, job_name: "unrelated job" }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /job name does not match/);
+  assert.match(validateChecks([valid], [name], sha, EXPECTED_CHECK_APP_SLUG, { [name]: { workflow: ".github/workflows/ci.yml", job_name: "unexpected job" } })[0], /trusted job-name mismatch/);
+  assert.match(validateChecks([{ ...valid, job_id: 201 }], [name], sha, EXPECTED_CHECK_APP_SLUG, producer)[0], /identity does not match/);
 });
 test("missing workflow provenance fails closed", () => {
   const producer = { [name]: { workflow: ".github/workflows/ci.yml" } };
