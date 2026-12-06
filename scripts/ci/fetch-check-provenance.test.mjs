@@ -15,14 +15,14 @@ test("parses only same-repository Actions job URLs", () => {
 });
 
 test("accepts matching workflow, job and exact SHA provenance", () => {
-  assert.deepEqual(validateRuntimeProvenance({ check, job, workflowRun, expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123 }), []);
+  assert.deepEqual(validateRuntimeProvenance({ check, job, workflowRun, expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123, expectedJobId: 456 }), []);
 });
 
 test("rejects wrong job identity, workflow path, run ID and SHA", () => {
   const failures = validateRuntimeProvenance({
     check, job: { ...job, name: "Impostor", run_id: 999 },
     workflowRun: { ...workflowRun, path: ".github/workflows/other.yml", head_sha: "b".repeat(40) },
-    expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123,
+    expectedContext: check.name, expectedWorkflow: ".github/workflows/ci.yml", expectedSha: sha, expectedRunId: 123, expectedJobId: 456,
   });
   assert.equal(failures.length, 4);
 });
