@@ -112,7 +112,7 @@ describe('conversation TAR import security boundaries', () => {
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    return new Blob([bytes]);
+    return new Blob([bytes.buffer as ArrayBuffer]);
   }
 
   it('accepts zero-byte regular files and a correctly padded payload', async () => {
@@ -146,7 +146,7 @@ describe('conversation TAR import security boundaries', () => {
     putText(header, 148, 6, sum.toString(8).padStart(6, '0'));
     header[154] = 0;
     header[155] = 0x20;
-    await expect(readTarArchive(new Blob([header, new Uint8Array(block * 2)]))).rejects.toThrow(/after its terminator/i);
+    await expect(readTarArchive(new Blob([header.buffer as ArrayBuffer, new Uint8Array(block * 2).buffer as ArrayBuffer]))).rejects.toThrow(/after its terminator/i);
   });
 
   it.each(['zero', 'bad', 'non-octal'] as const)('rejects %s checksum fields', async (checksum) => {
@@ -170,15 +170,24 @@ describe('conversation TAR import security boundaries', () => {
     const bytes = new Uint8Array(block + 1);
     bytes.set(header);
     bytes[block] = 0x41;
-    await expect(readTarArchive(new Blob([bytes]))).rejects.toThrow(/truncated content/i);
+    await expect(readTarArchive(new Blob([bytes.buffer as ArrayBuffer]))).rejects.toThrow(/truncated content/i);
   });
 
   it('rejects a truncated header and non-zero trailing bytes after the end marker', async () => {
-    await expect(readTarArchive(new Blob([new Uint8Array(100).fill(1)]))).rejects.toThrow();
+    await expect(readTarArchive(new Blob([new Uint8Array(100).fill(1).buffer as ArrayBuffer]))).rejects.toThrow();
     const archive = makeArchive([{ path: 'entry.txt', data: encoder.encode('x') }]);
     const bytes = new Uint8Array(await archive.arrayBuffer());
     bytes[bytes.length - 1] = 1;
     await expect(readTarArchive(new Blob([bytes]))).rejects.toThrow(/after its end marker/i);
+  });
+
+  it('rejects non-zero partial trailing data when no full header block remains', async () => {
+    const archive = makeArchive([{ path: 'entry.txt', data: encoder.encode('x') }], false);
+    const bytes = new Uint8Array(await archive.arrayBuffer());
+    const withTrailingByte = new Uint8Array(bytes.length + 1);
+    withTrailingByte.set(bytes);
+    withTrailingByte[withTrailingByte.length - 1] = 0x41;
+    await expect(readTarArchive(new Blob([withTrailingByte.buffer as ArrayBuffer]))).rejects.toThrow(/trailing data/i);
   });
 
   it('rejects archives over 250 MB before reading or allocating their contents', async () => {
