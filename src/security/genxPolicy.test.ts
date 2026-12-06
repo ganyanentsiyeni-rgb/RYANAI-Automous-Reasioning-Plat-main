@@ -22,7 +22,8 @@ describe('Gen-X deterministic security enforcement', () => {
       agentId: 'mcp-gateway', principal: 'verified-user-id',
       toolName: 'mcp_database_health', action: 'READ', target: 'mcp:database_health',
     })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
-  });\n  it('requires a revalidated approved AgentRun for agent diagnostics', () => {
+  });
+  it('requires a revalidated approved AgentRun for agent diagnostics', () => {
     const agentDiagnostics = { ...base, actorType: 'agent' as const, target: 'pa:runtime-diagnostics' };
     expect(evaluateGenXSecurityEvent(agentDiagnostics))
       .toMatchObject({ decision: 'DENY', ruleId: 'GX-APPROVED-DIAGNOSTICS-001' });
