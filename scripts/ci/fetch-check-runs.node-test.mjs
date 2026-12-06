@@ -80,7 +80,7 @@ test("provenance concurrency is bounded across distinct workflow runs", async ()
       await new Promise(resolve => setTimeout(resolve, 5));
       active--;
       const parsed = new URL(url);
-      const runId = Number(parsed.pathname.match(/runs\\/(\\d+)/)?.[1]);
+      const runId = Number(parsed.pathname.match(/runs\/(\d+)/)?.[1]);
       if (parsed.pathname.endsWith("/jobs")) {
         return response({ payload: { jobs: [{ id: 200 + (runId - 900), run_id: runId, name: "Check " + (runId - 900), head_sha: sha }] } });
       }
