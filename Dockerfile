@@ -47,7 +47,9 @@ COPY prisma ./prisma
 # Install the pinned Prisma CLI in a clean temporary npm prefix. The root package marks
 # Prisma as a devDependency, so adding it to the production install in /app would omit it.
 # Copy only that isolated CLI dependency tree into the runtime image, then remove npm.
-RUN npm install --prefix /tmp/prisma-cli --no-save --package-lock=false --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache prisma@6.19.3 \
+RUN mkdir -p /tmp/prisma-cli \
+    && printf '%s\\n' '{"private":true,"overrides":{"@prisma/config":{"deepmerge-ts":"8.0.2"},"effect":"3.22.1"}}' > /tmp/prisma-cli/package.json \
+    && npm install --prefix /tmp/prisma-cli --no-save --package-lock=false --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache prisma@6.19.3 \
     && mkdir -p /app/node_modules \
     && cp -a /tmp/prisma-cli/node_modules/. /app/node_modules/ \
     && rm -rf /tmp/prisma-cli /tmp/npm-cache /root/.npm \
