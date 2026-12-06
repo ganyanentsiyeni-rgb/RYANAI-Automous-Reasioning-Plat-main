@@ -109,6 +109,12 @@
       "approval": "none",
       "network_scope": "configured_health_endpoint_only"
     },
+    "database_health": {
+      "capability": "database.health.read",
+      "decision": "ALLOW_IF_OPERATOR_ALLOWLISTED_AND_DELEGATED",
+      "approval": "none",
+      "network_scope": "configured_ryanai_api_database_health_only"
+    },
     "reasoning_route": {
       "capability": "reasoning.request",
       "decision": "ALLOW_IF_OPERATOR_ALLOWLISTED_IN_TRUSTED_LOCAL_RUNTIME",
