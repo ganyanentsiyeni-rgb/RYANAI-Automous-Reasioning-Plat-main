@@ -1,5 +1,5 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
-import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
+import { evaluateGenXSecurityEvent, type GenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
 import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
 import { getDatabaseStore, getDatabaseUrl } from '../../config/databaseConfig.js';
@@ -16,6 +16,28 @@ const scopeToolNames: Record<string, string> = {
   database_health: 'mcp_database_health',
   reasoning_request: 'api_reasoning_request',
 };
+
+/**
+ * Database environment names come from database.yml (u2eb, staging, production).
+ * Gen-X accepts only development, staging or production, so the two are resolved
+ * separately: the database name selects stores, and the policy name feeds Gen-X.
+ */
+function resolveDatabaseEnvironment(): string {
+  return process.env.RYANAI_DATABASE_ENVIRONMENT
+    || (process.env.NODE_ENV === 'production' ? 'production'
+      : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+}
+
+/**
+ * Map a database environment onto the Gen-X policy environment. Any other name is
+ * left unset. Every environment-specific Gen-X rule compares with strict equality,
+ * so an unset value and an unrecognised one never match a rule: decisions are unchanged.
+ */
+function toPolicyEnvironment(databaseEnvironment: string): GenXSecurityEvent['environment'] {
+  return databaseEnvironment === 'development' || databaseEnvironment === 'staging' || databaseEnvironment === 'production'
+    ? databaseEnvironment
+    : undefined;
+}
 
 async function requireMcpService(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const expected = process.env.RYANAI_MCP_SERVICE_TOKEN?.trim() ?? '';
@@ -67,9 +89,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const principal = request.authUser;
     if (!principal?.id) return reply.code(401).send({ error: 'Verified user identity is required.' });
 
-    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
-      || (process.env.NODE_ENV === 'production' ? 'production'
-        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+    const environment = toPolicyEnvironment(resolveDatabaseEnvironment());
     for (const scope of request.body.scopes) {
       const policy = evaluateGenXSecurityEvent({
         agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
@@ -126,8 +146,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes('database_health')) {
       return reply.code(403).send({ error: 'Delegated identity does not grant database health.' });
     }
-    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
-      || (process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+    const databaseEnvironment = resolveDatabaseEnvironment();
+    const environment = toPolicyEnvironment(databaseEnvironment);
     const policy = evaluateGenXSecurityEvent({
       agentId: 'mcp-gateway', principal: claims.sub, toolName: scopeToolNames.database_health,
       action: 'READ', target: 'mcp:database_health', environment,
@@ -137,28 +157,11 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     }
     // Resolve every store from database.yml so U2EB, staging and production
     // cannot silently drift from the canonical environment contract.
-    const primaryConfigured = Boolean(getDatabaseUrl(environment, 'primary'));
-    const audiobookConfigured = Boolean(getDatabaseUrl(environment, 'audiobook'));
-    const mongoConfigured = Boolean(getDatabaseUrl(environment, 'documents'));
-    const primaryConfig = getDatabaseStore(environment, 'primary');
-    const audiobookConfig = getDatabaseStore(environment, 'audiobook');
-    // MongoDB Atlas is an independent optional store. Use the shared URI resolver,
-    // issue only the bounded admin ping, and always close this short-lived client.
-    let mongoReachable = false;
-    if (mongoConfigured) {
-      try {
-        const mongoClient = createMongoRuntimeClient(environment);
-        if (mongoClient) {
-          try {
-            mongoReachable = await pingMongoRuntime(mongoClient, 1500);
-          } finally {
-            await mongoClient.close().catch(() => undefined);
-          }
-        }
-      } catch {
-        mongoReachable = false;
-      }
-    }
+    const primaryConfigured = Boolean(getDatabaseUrl(databaseEnvironment, 'primary'));
+    const audiobookConfigured = Boolean(getDatabaseUrl(databaseEnvironment, 'audiobook'));
+    const mongoConfigured = Boolean(getDatabaseUrl(databaseEnvironment, 'documents'));
+    const primaryConfig = getDatabaseStore(databaseEnvironment, 'primary');
+    const audiobookConfig = getDatabaseStore(databaseEnvironment, 'audiobook');
     const primaryRequiredTables = [...new Set([
       ...(primaryConfig.required_tables ?? []),
       ...(primaryConfig.required_runtime_tables ?? []),
@@ -216,7 +219,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     let mongoReachable = false;
     let mongoClient: ReturnType<typeof createMongoRuntimeClient> = null;
     try {
-      mongoClient = mongoConfigured ? createMongoRuntimeClient(environment) : null;
+      mongoClient = mongoConfigured ? createMongoRuntimeClient(databaseEnvironment) : null;
       if (mongoClient) mongoReachable = await pingMongoRuntime(mongoClient);
     } catch {
       mongoReachable = false;
@@ -241,7 +244,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     reply.header('cache-control', 'no-store');
     return {
       status: requiredStoreFailed || (audiobookConfigured && (!audiobookReachable || audiobookSchema.missingTables.length > 0)) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
-      environment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
+      environment: databaseEnvironment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
       note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
     };
   });
@@ -273,9 +276,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes(scope as (typeof MCP_DELEGATED_SCOPES)[number])) {
       return reply.code(403).send({ error: 'Delegated identity does not grant this MCP capability.' });
     }
-    const environment = process.env.RYANAI_DATABASE_ENVIRONMENT
-      || (process.env.NODE_ENV === 'production' ? 'production'
-        : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+    const environment = toPolicyEnvironment(resolveDatabaseEnvironment());
     const policy = evaluateGenXSecurityEvent({
       agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
       principal: claims.sub,

@@ -27,7 +27,7 @@ test("one shared exact-SHA CI/security gate precedes all provider jobs", () => {
   assert.ok(!deploy.includes("approval_id"));
   assert.ok(!deploy.includes("verify-release-approval.mjs"));
   assert.ok(!deploy.includes("needs: [ci_cd, approval]"));
-  assert.ok(deploy.includes("authorization_mode:\\"operator_dispatch\\"") || deploy.includes("authorization_mode:\"operator_dispatch\""));
+  assert.ok(deploy.includes('authorization_mode:"operator_dispatch"'));
   assert.ok(deploy.includes("Wait for all required exact-SHA CI and security checks"));
   for (const provider of ["render", "railway", "vercel"]) {
     const block = providerBlock(provider);

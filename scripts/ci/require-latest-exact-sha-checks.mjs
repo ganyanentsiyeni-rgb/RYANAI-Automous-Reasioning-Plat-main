@@ -23,6 +23,11 @@ export function parseCheckRuns(ndjson) {
   });
 }
 
+/**
+ * Fail-closed validation of the latest attempt for each required context.
+ * Without `expectedProducers` only the SHA, producer app and completion status are checked.
+ * With it, each latest attempt must also prove its workflow, run, job and job name.
+ */
 export function validateChecks(checks, required, expectedSha, expectedAppSlug = EXPECTED_CHECK_APP_SLUG, expectedProducers = null) {
   const latest = latestChecksByName(checks);
   const failures = [];
@@ -32,35 +37,37 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
     if (check.head_sha !== expectedSha) { failures.push(name + ": latest attempt is for a different SHA"); continue; }
     if (check.app?.slug !== expectedAppSlug) {
       failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + expectedAppSlug);
-    } else if (expectedProducers) {
       continue;
     }
-    if (expectedProducers) {
-      const producer = expectedProducers[name];
-      if (!producer) failures.push(name + ": no canonical workflow producer mapping");
-      else if (check.provenance_error) failures.push(name + ": " + check.provenance_error);
-      else if (check.workflow_path !== producer.workflow) failures.push(name + ": workflow path mismatch (observed=" + (check.workflow_path ?? "missing") + ", expected=" + producer.workflow + ")");
-      else if (check.workflow_run_sha !== expectedSha || check.job_head_sha !== expectedSha) failures.push(name + ": workflow run or job SHA mismatch");
-      else if (String(check.workflow_run_id) !== String(check.job_run_id)) failures.push(name + ": job belongs to a different workflow run");
-      else if (String(check.job_id) !== new URL(check.details_url).pathname.split("/").pop()) failures.push(name + ": job ID does not match check details URL");
-      else if (check.job_name !== check.name) failures.push(name + ": workflow job name does not match check context");
-      else if (check.status !== "completed" || check.conclusion !== "success") failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
-    } else if (check.status !== "completed" || check.conclusion !== "success") {
+    const provenanceFailure = expectedProducers ? workflowProvenanceFailure(check, expectedSha, expectedProducers[name]) : null;
+    if (provenanceFailure) failures.push(name + ": " + provenanceFailure);
+    else if (check.status !== "completed" || check.conclusion !== "success") {
       failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
-      else if (check.job_name !== producer.job_name) failures.push(name + ": trusted job-name mismatch (observed=" + (check.job_name ?? "missing") + ", expected=" + producer.job_name + ")");
-      else if (check.workflow_run_sha !== expectedSha || check.job_head_sha !== expectedSha) failures.push(name + ": workflow run or job SHA mismatch");
-      else if (String(check.workflow_run_id) !== String(check.job_run_id)) failures.push(name + ": job belongs to a different workflow run");
-      else {
-        let path = "";
-        try { path = new URL(check.details_url).pathname; } catch {}
-        const parts = path.split("/").filter(Boolean);
-        if (parts.length !== 7 || String(check.job_id) !== parts[6] || String(check.workflow_run_id) !== parts[4]) failures.push(name + ": job/run identity does not match check details URL");
-        else if (check.job_name !== check.name) failures.push(name + ": workflow job name does not match check context");
-      }
     }
-    if (check.status !== "completed" || check.conclusion !== "success") failures.push(name + ": latest attempt status=" + check.status + ", conclusion=" + (check.conclusion ?? "none"));
   }
   return failures;
+}
+
+function workflowProvenanceFailure(check, expectedSha, producer) {
+  if (!producer) return "no canonical workflow producer mapping";
+  if (check.provenance_error || !check.workflow_path) return check.provenance_error ?? "missing or invalid Actions job URL";
+  if (check.workflow_path !== producer.workflow) return "workflow path mismatch (observed=" + check.workflow_path + ", expected=" + producer.workflow + ")";
+  if (check.workflow_run_sha !== expectedSha || check.job_head_sha !== expectedSha) return "workflow run or job SHA mismatch";
+  if (String(check.workflow_run_id) !== String(check.job_run_id)) return "job belongs to a different workflow run";
+  if (check.job_name !== check.name) return "workflow job name does not match check context";
+  if (producer.job_name !== undefined && check.job_name !== producer.job_name) {
+    return "trusted job-name mismatch (observed=" + (check.job_name ?? "missing") + ", expected=" + producer.job_name + ")";
+  }
+  if (!jobIdentityMatchesDetailsUrl(check)) return "job/run identity does not match check details URL";
+  return null;
+}
+
+function jobIdentityMatchesDetailsUrl(check) {
+  let path = "";
+  try { path = new URL(check.details_url).pathname; } catch {}
+  const parts = path.split("/").filter(Boolean);
+  return parts.length === 7 && parts[2] === "actions" && parts[3] === "runs" && parts[5] === "job"
+    && String(check.workflow_run_id) === parts[4] && String(check.job_id) === parts[6];
 }
 
 export function loadRequiredChecks(catalogPath) {

@@ -20,7 +20,7 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
   it('keeps one canonical certification status per provider', () => {
     for (const provider of ['nvidia', 'qwen', 'ollama', 'openai', 'gigachat']) {
       const block = providers.match(new RegExp('^  ' + provider + ':\\n([\\s\\S]*?)(?=^  [a-z]+:|^brain_routing_matrix:)', 'm'))?.[1] ?? '';
-      expect(block.match(/^    status:/gm) ?? [], provider + ' status keys').toHaveLength(1);
+      expect(block.match(/^ {4}status:/gm) ?? [], provider + ' status keys').toHaveLength(1);
     }
   });
 

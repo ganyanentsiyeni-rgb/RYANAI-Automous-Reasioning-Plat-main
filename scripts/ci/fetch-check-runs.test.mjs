@@ -33,7 +33,13 @@ test("rejects malformed payloads, loops and invalid timeouts", async () => {
 });
 
 test("aborts stalled check-run requests", async () => {
-  await assert.rejects(fetchAllCheckRuns({ repo, expectedSha: sha, token: "test-token", requestTimeoutMs: 5, fetchImpl: async (_url, options) => new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true })) }), { name: "TimeoutError" });
+  // AbortSignal.timeout does not keep the event loop alive, so hold a referenced timer for the test's duration.
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    await assert.rejects(fetchAllCheckRuns({ repo, expectedSha: sha, token: "test-token", requestTimeoutMs: 5, fetchImpl: async (_url, options) => new Promise((_, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason), { once: true })) }), { name: "TimeoutError" });
+  } finally {
+    clearTimeout(keepAlive);
+  }
 });
 
 test("loads the workflow job matching the trusted check details URL", async () => {
