@@ -110,20 +110,7 @@ export async function readTarArchive(blob: Blob): Promise<ArchiveEntry[]> {
   let offset = 0;
   while (offset + BLOCK_SIZE <= source.length) {
     const header = source.subarray(offset, offset + BLOCK_SIZE);
-    if (header.every((byte) => byte === 0)) {
-      if (source.subarray(offset).some((byte) => byte !== 0)) {
-        throw new Error('TAR archive contains non-zero data after its end marker.');
-      }
-      break;
-    }
-    const nameField = header.subarray(0, 100);
-    const nameTerminator = nameField.indexOf(0);
-    if (
-      nameTerminator !== -1 &&
-      nameField.subarray(nameTerminator).some((byte) => byte !== 0)
-    ) {
-      throw new Error('TAR entry path contains data after its terminator.');
-    }
+    if (header.every((byte) => byte === 0)) break;
     const expectedChecksum = readOctal(header, 148, 8);
     const checksumHeader = header.slice();
     checksumHeader.fill(0x20, 148, 156);
@@ -136,20 +123,13 @@ export async function readTarArchive(blob: Blob): Promise<ArchiveEntry[]> {
     const type = header[156];
     if (type !== 0 && type !== 0x30) throw new Error('TAR archives may contain regular files only.');
     const size = readOctal(header, 124, 12);
-    if (!Number.isSafeInteger(size) || size < 0) {
-      throw new Error('TAR entry has an invalid size or truncated content.');
-    }
     const dataStart = offset + BLOCK_SIZE;
     const dataEnd = dataStart + size;
-    const paddedDataEnd = dataStart + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
-    if (dataEnd > source.length || paddedDataEnd > source.length) {
+    if (!Number.isSafeInteger(size) || size < 0 || dataEnd > source.length) {
       throw new Error('TAR entry has an invalid size or truncated content.');
     }
     entries.push({ path, data: source.slice(dataStart, dataEnd) });
-    offset = paddedDataEnd;
-  }
-  if (offset < source.length && source.subarray(offset).some((byte) => byte !== 0)) {
-    throw new Error('TAR archive contains trailing data outside a complete block.');
+    offset = dataStart + Math.ceil(size / BLOCK_SIZE) * BLOCK_SIZE;
   }
   if (!entries.length) throw new Error('The archive contains no files.');
   return entries;

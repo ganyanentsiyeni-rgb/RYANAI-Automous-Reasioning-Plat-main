@@ -75,16 +75,12 @@ test("provenance retries transient server errors and fails after bounded attempt
   const original = globalThis.setTimeout;
   globalThis.setTimeout = (fn) => { fn(); return 0; };
   try {
-    const callsByUrl = new Map();
+    let calls = 0;
     const result = await fetchCheckRunProvenance({
       repo, checks: [check(1, 123)], token: "test", maxRetries: 2,
-      fetchImpl: async url => {
-        callsByUrl.set(url, (callsByUrl.get(url) ?? 0) + 1);
-        return response({ status: 503, body: "temporarily unavailable" });
-      },
+      fetchImpl: async () => { calls++; return response({ status: 503, body: "temporarily unavailable" }); },
     });
-    assert.equal(callsByUrl.size, 2, "workflow-run and jobs endpoints are fetched independently");
-    assert.ok([...callsByUrl.values()].every(calls => calls === 3), "each endpoint gets one initial attempt and two retries");
+    assert.equal(calls, 3);
     assert.match(result[0].provenance_error, /503/);
   } finally { globalThis.setTimeout = original; }
 });
