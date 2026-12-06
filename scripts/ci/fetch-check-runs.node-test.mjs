@@ -68,6 +68,16 @@ test("provenance retries transient server errors with a bounded attempt count pe
     });
     assert.equal(callsByUrl.size, 2, "workflow-run and jobs endpoints are fetched independently");
     assert.ok([...callsByUrl.values()].every(calls => calls === 3), "each endpoint gets one initial attempt and two retries");
+test("provenance retries transient server errors and fails after bounded attempts", async () => {
+  const original = globalThis.setTimeout;
+  globalThis.setTimeout = (fn) => { fn(); return 0; };
+  try {
+    let calls = 0;
+    const result = await fetchCheckRunProvenance({
+      repo, checks: [check(1, 123)], token: "test", maxRetries: 2,
+      fetchImpl: async () => { calls++; return response({ status: 503, body: "temporarily unavailable" }); },
+    });
+    assert.equal(calls, 3);
     assert.match(result[0].provenance_error, /503/);
   } finally { globalThis.setTimeout = original; }
 });
@@ -126,6 +136,12 @@ test("non-rate-limited client errors are not retried", async () => {
   });
   assert.equal(callsByUrl.size, 2, "both provenance endpoints are requested");
   assert.ok([...callsByUrl.values()].every(calls => calls === 1), "ordinary 404 responses are not retried");
+  let calls = 0;
+  const result = await fetchCheckRunProvenance({
+    repo, checks: [check(1, 123)], token: "test",
+    fetchImpl: async () => { calls++; return response({ status: 404, body: "not found" }); },
+  });
+  assert.equal(calls, 1);
   assert.match(result[0].provenance_error, /404/);
 });
 
