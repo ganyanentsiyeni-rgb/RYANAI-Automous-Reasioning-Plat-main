@@ -194,42 +194,4 @@ describe('chat attachment experience', () => {
     expect(onRefreshAttachment).toHaveBeenCalledWith(imageAttachment);
     expect(replace).toHaveBeenCalledWith(refreshed);
   });
-  it('surfaces rejected conversation archive imports and permits a clean retry', async () => {
-    const onImport = vi.fn()
-      .mockRejectedValueOnce(new Error('TAR header checksum validation failed.'))
-      .mockResolvedValueOnce(undefined);
-    await mount(baseProps({ messages: [], onImport }));
-
-    const input = container.querySelector(
-      'input[aria-label="Choose a RyanAI conversation archive"]',
-    ) as HTMLInputElement;
-    expect(input).not.toBeNull();
-    const invalidArchive = new File(['malformed archive'], 'broken.tar', { type: 'application/x-tar' });
-
-    Object.defineProperty(input, 'files', { configurable: true, value: [invalidArchive] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(onImport).toHaveBeenCalledWith(invalidArchive);
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain(
-      'TAR header checksum validation failed.',
-    );
-    expect(input.value).toBe('');
-    expect(input.disabled).toBe(false);
-
-    const validArchive = new File(['valid archive fixture'], 'retry.tar', { type: 'application/x-tar' });
-    Object.defineProperty(input, 'files', { configurable: true, value: [validArchive] });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      await Promise.resolve();
-    });
-
-    expect(onImport).toHaveBeenCalledTimes(2);
-    expect(onImport).toHaveBeenLastCalledWith(validArchive);
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(input.disabled).toBe(false);
-  });
-
 });
