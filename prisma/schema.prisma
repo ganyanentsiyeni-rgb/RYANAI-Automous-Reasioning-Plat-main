@@ -1603,6 +1603,8 @@ model ReleaseManifest {
   manifestPayload   Json              @map("manifest_payload")
   canonicalPayload  String            @map("canonical_payload") @db.Text
   createdAt         DateTime          @map("created_at") @db.Timestamptz(6)
+  approvedBy        String?           @map("approved_by")
+  approvalRef       String?           @map("approval_ref")
   evidence          ReleaseEvidence[]
 
   @@unique([releaseId, manifestSha256], map: "release_manifests_release_hash_key")
