@@ -20,6 +20,10 @@ test("same-name check with spoofed numeric app ID is rejected", () => {
   const checks = [run(10, "2026-11-26T11:00:00Z", { app: { id: 424242, slug: EXPECTED_CHECK_APP_SLUG } })];
   assert.match(validateChecks(checks, [name], sha)[0], /app.id=424242/);
 });
+test("string-valued app ID is rejected rather than coerced", () => {
+  const checks = [run(10, "2026-11-26T11:00:00Z", { app: { id: String(EXPECTED_CHECK_APP_ID), slug: EXPECTED_CHECK_APP_SLUG } })];
+  assert.match(validateChecks(checks, [name], sha)[0], /app.id=15368/);
+});
 test("missing numeric app ID is rejected", () => {
   const checks = [run(10, "2026-11-26T11:00:00Z", { app: { slug: EXPECTED_CHECK_APP_SLUG } })];
   assert.match(validateChecks(checks, [name], sha)[0], /app.id=missing/);
