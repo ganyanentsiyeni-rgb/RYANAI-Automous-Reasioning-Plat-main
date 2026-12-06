@@ -45,6 +45,7 @@ describe('registered provider health probes', () => {
       QWEN_API_KEY: 'qwen-test', QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+      GIGACHAT_EVAL_APPROVED: 'true',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
       ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
     }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
