@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { pathToFileURL } from "node:url";
 
+export const EXPECTED_CHECK_APP_ID = 15368;
 export const EXPECTED_CHECK_APP_SLUG = "github-actions";
 
 export function latestChecksByName(checks) {
@@ -25,8 +26,8 @@ export function parseCheckRuns(ndjson) {
 
 /**
  * Fail-closed validation of the latest attempt for each required context.
- * Without `expectedProducers` only the SHA, producer app and completion status are checked.
- * With it, each latest attempt must also prove its workflow, run, job and job name.
+ * Producer app identity is always enforced. Supplying expectedProducers also
+ * requires exact workflow, run, job and job-name provenance.
  */
 export function validateChecks(checks, required, expectedSha, expectedAppSlug = EXPECTED_CHECK_APP_SLUG, expectedProducers = null) {
   const latest = latestChecksByName(checks);
@@ -35,8 +36,13 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
     const check = latest.get(name);
     if (!check) { failures.push(name + ": missing"); continue; }
     if (check.head_sha !== expectedSha) { failures.push(name + ": latest attempt is for a different SHA"); continue; }
-    if (check.app?.slug !== expectedAppSlug) {
-      failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + expectedAppSlug);
+    const appId = check.app?.id;
+    if (appId !== EXPECTED_CHECK_APP_ID) {
+      failures.push(name + ": unexpected check producer app.id=" + (check.app?.id ?? "missing") + ", expected=" + EXPECTED_CHECK_APP_ID);
+      continue;
+    }
+    if (expectedAppSlug !== EXPECTED_CHECK_APP_SLUG || check.app?.slug !== EXPECTED_CHECK_APP_SLUG) {
+      failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + EXPECTED_CHECK_APP_SLUG);
       continue;
     }
     const provenanceFailure = expectedProducers ? workflowProvenanceFailure(check, expectedSha, expectedProducers[name]) : null;
@@ -87,6 +93,6 @@ async function main() {
   const checks = parseCheckRuns(fs.readFileSync(inputPath, "utf8"));
   const failures = validateChecks(checks, required, expectedSha);
   if (failures.length) { for (const failure of failures) console.error("::error::" + failure); process.exit(1); }
-  console.log("All " + required.length + " required check contexts have a successful latest attempt on " + expectedSha + " from " + EXPECTED_CHECK_APP_SLUG);
+  console.log("All " + required.length + " required check contexts have successful latest attempts on " + expectedSha + " from app " + EXPECTED_CHECK_APP_ID + " (" + EXPECTED_CHECK_APP_SLUG + ")");
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

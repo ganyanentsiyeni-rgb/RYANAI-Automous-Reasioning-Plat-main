@@ -32,7 +32,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Validate current main SHA and required check evidence
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Validate current main SHA and trusted check provenance
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ github.sha }}
@@ -41,11 +49,9 @@ jobs:
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Release SHA is not a full commit SHA"; exit 1; }
           main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           [[ "$TARGET_SHA" == "$main_sha" ]] || { echo "::error::Release SHA is no longer current main"; exit 1; }
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          node scripts/ci/validate-release-check-producers.mjs
           node --test scripts/ci/require-latest-exact-sha-checks.test.mjs
-          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
-
-
+          node scripts/ci/verify-ci-execution.mjs scripts/ci/required-release-checks.json "$TARGET_SHA" 0
 
   release-production:
     needs: release-gate
