@@ -68,6 +68,9 @@ test("provenance retries transient server errors with a bounded attempt count pe
     });
     assert.equal(callsByUrl.size, 2, "workflow-run and jobs endpoints are fetched independently");
     assert.ok([...callsByUrl.values()].every(calls => calls === 3), "each endpoint gets one initial attempt and two retries");
+  } finally { globalThis.setTimeout = original; }
+});
+
 test("provenance retries transient server errors and fails after bounded attempts", async () => {
   const original = globalThis.setTimeout;
   globalThis.setTimeout = (fn) => { fn(); return 0; };
