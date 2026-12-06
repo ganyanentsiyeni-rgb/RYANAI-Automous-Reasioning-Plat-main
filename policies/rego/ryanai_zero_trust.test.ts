@@ -25,9 +25,9 @@ describe('RyanAI provider certification and zero-trust policy contracts', () => 
   });
 
   it('declares all three brain roles with no automatic provider fallback', () => {
-    const matrix = providers.split('brain_routing_matrix:\\n')[1]?.split('production_activation_requirements:')[0] ?? '';
+    const matrix = providers.split('brain_routing_matrix:\n')[1]?.split('production_activation_requirements:')[0] ?? '';
     for (const [role, authoritative] of [['primary', 'nvidia'], ['secondary', 'qwen']] as const) {
-      const line = matrix.split('\\n').find((entry) => entry.trimStart().startsWith(role + ':')) ?? '';
+      const line = matrix.split('\n').find((entry) => entry.trimStart().startsWith(role + ':')) ?? '';
       expect(line).toContain('authoritative_provider: "' + authoritative + '"');
       expect(line).toContain('allowed_fallbacks: []');
       expect(line).toContain('NO_AUTOMATIC_PROVIDER_FALLBACK');
