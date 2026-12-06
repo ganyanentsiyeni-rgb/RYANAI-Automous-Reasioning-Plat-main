@@ -213,7 +213,7 @@ async function testScannerOrphanMutualExclusion() {
     .find((item) => item.object_name === scannerFirst.object_name);
   assert.ok(scannerClaim, 'scanner should claim the orphan candidate first');
   const orphanAfterScanner = await pool.query(
-    'SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'1 day\', 100)',
+    'SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 100)',
   );
   assert.ok(!orphanAfterScanner.rows.some((item) => item.object_name === scannerFirst.object_name),
     'orphan cleanup must skip a live scanner lease');
@@ -225,7 +225,7 @@ async function testScannerOrphanMutualExclusion() {
 
   const orphanFirst = await fixture({ age: '2 days' });
   const orphanClaim = (await pool.query(
-    'SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'1 day\', 100)',
+    'SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 100)',
   )).rows.find((item) => item.object_name === orphanFirst.object_name);
   assert.ok(orphanClaim, 'orphan cleanup should claim the isolated candidate');
   const scannerAfterOrphan = await pool.query('SELECT * FROM public.claim_ryanai_attachment_scan_v2()');
@@ -241,8 +241,8 @@ async function testOrphanCompetingClaims() {
   const a = await fixture({ age: '2 days' });
   const b = await fixture({ age: '2 days' });
   const [left, right] = await Promise.all([
-    pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'1 day\', 1)'),
-    pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'1 day\', 1)'),
+    pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 1)'),
+    pool.query('SELECT * FROM public.claim_ryanai_orphan_attachment_cleanup(clock_timestamp() - interval \'2 days\', 1)'),
   ]);
   const claimed = [...left.rows, ...right.rows].filter((row) => [a.object_name, b.object_name].includes(row.object_name));
   assert.equal(claimed.length, 2, 'concurrent orphan claims should own distinct fixtures');
