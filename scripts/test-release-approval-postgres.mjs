@@ -52,7 +52,7 @@ function manifestFor(overrides = {}) {
     required_checks: [{
       name: 'postgres-release-manifest-integration',
       conclusion: 'success',
-      commit_sha,
+      commit_sha: commitSha,
     }],
     ...overrides,
   };
