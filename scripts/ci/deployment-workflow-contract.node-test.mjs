@@ -6,10 +6,10 @@ const deploy = readFileSync(".github/workflows/deploy-platforms.yml", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 
 function jobBlock(job) {
-  const start = deploy.indexOf("\\n  " + job + ":");
+  const start = deploy.indexOf("\n  " + job + ":");
   assert.notEqual(start, -1, "missing job: " + job);
   const remainder = deploy.slice(start + 1);
-  const nextTopLevelJob = remainder.match(/\\n(?=  [A-Za-z0-9_-]+:\\s*$)/m);
+  const nextTopLevelJob = remainder.match(/\n(?=  [A-Za-z0-9_-]+:\s*$)/m);
   return nextTopLevelJob ? remainder.slice(0, nextTopLevelJob.index) : remainder;
 }
 
@@ -23,7 +23,7 @@ test("Push Deploy is an explicit manual action pinned to an exact main SHA", () 
 
 test("one shared exact-SHA CI/security gate precedes manifest and provider jobs", () => {
   assert.ok(deploy.includes("uses: ./.github/workflows/ci-cd.yml"));
-  assert.ok(deploy.includes("gate:\\n    name: Exact-SHA CI and security release gate\\n    needs: ci_cd"), "release gate must depend only on exact-SHA CI");
+  assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"), "release gate must depend only on exact-SHA CI");
   const manifest = jobBlock("manifest");
   assert.ok(manifest.includes("needs: gate"), "manifest and immutable artifacts must follow the shared gate");
   assert.ok(manifest.includes("needs.gate.result == 'success'"));
@@ -46,7 +46,7 @@ test("provider jobs are independent and cannot gate one another", () => {
   for (const provider of ["render", "railway", "vercel"]) {
     const block = jobBlock(provider);
     assert.ok(block.includes("needs: manifest"));
-    assert.ok(!/needs:\\s*.*(render|railway|vercel)/.test(block));
+    assert.ok(!/needs:\s*.*(render|railway|vercel)/.test(block));
   }
 });
 
