@@ -349,7 +349,6 @@ describe('RyanAI Comms inbox controls', () => {
     comms.getCommsStatus.mockResolvedValueOnce({
       status: 'configuration_snapshot',
       enabled: true,
-status: 'configuration_snapshot',
       channels: { whatsapp: true, sms: false, voice: false, email: true, attachments: false },
       note: 'Configuration only.',
     });
