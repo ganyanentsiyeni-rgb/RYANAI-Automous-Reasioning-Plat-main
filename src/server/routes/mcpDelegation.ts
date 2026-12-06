@@ -245,7 +245,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
       note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
     };
   });
-\n  // MCP must present both its service identity and the short-lived user
+  // MCP must present both its service identity and the short-lived user
   // delegation on every tool call. This is an execution-time Gen-X check,
   // not a cached decision made only when the delegation token was issued.
   fastify.post<{ Body: AuthorizeBody }>('/api/internal/mcp/authorize', {
