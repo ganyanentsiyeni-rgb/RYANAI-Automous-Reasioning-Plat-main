@@ -68,23 +68,20 @@ test("provenance retries transient server errors and fails after bounded attempt
   } finally { globalThis.setTimeout = original; }
 });
 
-test("provenance concurrency is bounded and shared workflow-run requests are cached", async () => {
+test("provenance concurrency is bounded across distinct workflow runs", async () => {
   let active = 0;
   let maximum = 0;
-  const callsByRun = new Map();
   const checks = Array.from({ length: 12 }, (_, index) => check(index, 900 + index));
   const result = await fetchCheckRunProvenance({
     repo, checks, token: "test", concurrency: 2,
     fetchImpl: async url => {
       active++;
       maximum = Math.max(maximum, active);
-      await Promise.resolve();
+      await new Promise(resolve => setTimeout(resolve, 5));
       active--;
       const parsed = new URL(url);
-      const runId = Number(parsed.pathname.match(/runs\/(\d+)/)?.[1]);
-      callsByRun.set(runId, (callsByRun.get(runId) ?? 0) + 1);
+      const runId = Number(parsed.pathname.match(/runs\\/(\\d+)/)?.[1]);
       if (parsed.pathname.endsWith("/jobs")) {
-        const jobId = Number(parsed.searchParams.get("job") ?? 0);
         return response({ payload: { jobs: [{ id: 200 + (runId - 900), run_id: runId, name: "Check " + (runId - 900), head_sha: sha }] } });
       }
       return response({ payload: { id: runId, path: ".github/workflows/ci.yml", head_sha: sha } });
@@ -92,6 +89,25 @@ test("provenance concurrency is bounded and shared workflow-run requests are cac
   });
   assert.equal(result.length, 12);
   assert.ok(maximum <= 4, "two checks at a time may each request a run and jobs endpoint");
+  assert.ok(maximum > 1, "test must observe overlapping requests");
+  assert.ok(result.every(item => item.provenance_error === undefined));
+});
+
+test("provenance caches workflow-run and jobs requests for checks sharing a run", async () => {
+  let calls = 0;
+  const shared = check(1, 123);
+  const result = await fetchCheckRunProvenance({
+    repo, checks: Array.from({ length: 8 }, () => shared), token: "test",
+    fetchImpl: async url => {
+      calls++;
+      if (url.endsWith("/actions/runs/123")) {
+        return response({ payload: { id: 123, path: ".github/workflows/ci.yml", head_sha: sha } });
+      }
+      return response({ payload: { jobs: [{ id: 201, run_id: 123, name: "Check 1", head_sha: sha }] } });
+    },
+  });
+  assert.equal(calls, 2, "one workflow-run request and one jobs request should serve all checks");
+  assert.equal(result.length, 8);
   assert.ok(result.every(item => item.provenance_error === undefined));
 });
 
