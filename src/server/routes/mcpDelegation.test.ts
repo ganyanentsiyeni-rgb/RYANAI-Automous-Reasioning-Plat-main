@@ -79,7 +79,7 @@ describe('API MCP delegation endpoint', () => {
       headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer supabase-access-token' },
       payload: { scopes: ['tool_registry', 'platform_health'] },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     const body = response.json();
     const claims = verifyMcpDelegationToken(body.token, signingSecret);
     expect(claims.sub).toBe('verified-user-id');
@@ -95,7 +95,7 @@ describe('API MCP delegation endpoint', () => {
       headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer supabase-access-token' },
       payload: { scopes: ['reasoning_request'] },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(verifyMcpDelegationToken(response.json().token, signingSecret).scope).toEqual(['reasoning_request']);
   });
 
@@ -135,7 +135,7 @@ describe('API MCP delegation endpoint', () => {
       headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer ' + issued.json().token },
       payload: { scope: 'platform_health' },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(response.json()).toMatchObject({
       allowed: true, scope: 'platform_health', principalId: 'verified-user-id', decision: 'ALLOW',
     });
@@ -192,7 +192,7 @@ describe('API MCP delegation endpoint', () => {
         authorization: 'Bearer ' + issued.token,
       },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toMatchObject({
       status: 'healthy',
@@ -223,7 +223,7 @@ describe('API MCP delegation endpoint', () => {
         authorization: 'Bearer ' + issued.token,
       },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
     expect(pingMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
@@ -248,7 +248,7 @@ describe('API MCP delegation endpoint', () => {
         authorization: 'Bearer ' + issued.token,
       },
     });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
     expect(pingMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
