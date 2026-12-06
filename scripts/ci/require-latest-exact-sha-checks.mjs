@@ -41,8 +41,8 @@ export function validateChecks(checks, required, expectedSha, expectedAppSlug = 
       failures.push(name + ": unexpected check producer app.id=" + (check.app?.id ?? "missing") + ", expected=" + EXPECTED_CHECK_APP_ID);
       continue;
     }
-    if (check.app?.slug !== expectedAppSlug) {
-      failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + expectedAppSlug);
+    if (expectedAppSlug !== EXPECTED_CHECK_APP_SLUG || check.app?.slug !== EXPECTED_CHECK_APP_SLUG) {
+      failures.push(name + ": unexpected check producer app=" + (check.app?.slug ?? "missing") + ", expected=" + EXPECTED_CHECK_APP_SLUG);
       continue;
     }
     const provenanceFailure = expectedProducers ? workflowProvenanceFailure(check, expectedSha, expectedProducers[name]) : null;
