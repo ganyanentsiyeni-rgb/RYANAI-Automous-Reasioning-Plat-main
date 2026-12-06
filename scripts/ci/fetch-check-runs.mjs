@@ -63,7 +63,7 @@ function isRetryableResponse(response, body = "") {
     || /secondary rate limit|rate limit exceeded|abuse detection/i.test(body);
 }
 
-async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries = DEFAULT_MAX_RETRIES }) {
+async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries = DEFAULT_MAX_RETRIES }) {\n  if (!Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > 5) {\n    throw new Error("GitHub request maxRetries must be an integer between 0 and 5");\n  }
   const headers = {
     accept: "application/vnd.github+json",
     authorization: "Bearer " + token,
