@@ -146,3 +146,4 @@ test("rejects invalid concurrency and preserves pagination origin/path checks", 
       link: '<https://attacker.example/repos/x/y/commits/a/check-runs?page=2>; rel="next"',
     } }),
   }), /unexpected origin or path/);
+});
