@@ -38,17 +38,40 @@ export async function recordCommunication(
   });
 
   if (input.providerMessageId) {
-    await prisma.communicationMessage.upsert({
+    const existing = await prisma.communicationMessage.findUnique({
       where: { providerMessageId: input.providerMessageId },
-      create: {
+      select: {
+        id: true,
+        direction: true,
+        body: true,
+        conversation: { select: { id: true, channel: true, externalAddress: true, ownerUserId: true } },
+      },
+    });
+    if (existing) {
+      const sameIdentity = existing.direction === input.direction
+        && existing.body === input.body
+        && existing.conversation.id === conversation.id
+        && existing.conversation.channel === input.channel
+        && existing.conversation.externalAddress === input.externalAddress
+        && (existing.conversation.ownerUserId ?? null) === (input.ownerUserId ?? null);
+      if (!sameIdentity) {
+        throw new OutboundIdempotencyConflictError();
+      }
+      await prisma.communicationMessage.update({
+        where: { id: existing.id },
+        data: {
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+      return;
+    }
+    await prisma.communicationMessage.create({
+      data: {
         conversationId: conversation.id,
         direction: input.direction,
         body: input.body,
         providerMessageId: input.providerMessageId,
-        status: input.status ?? 'accepted',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
-      },
-      update: {
         status: input.status ?? 'accepted',
         ...(input.metadata ? { metadata: input.metadata } : {}),
       },
