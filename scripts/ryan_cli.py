@@ -4,9 +4,9 @@
 import json
 import os
 import sys
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+
+import requests
 
 
 def _validate_http_url(value: str) -> None:
@@ -22,23 +22,23 @@ def ask(prompt: str) -> str:
     model = os.environ.get("OPENAI_MODEL")
     if model:
         payload["model"] = model
-    request = Request(
-        f"{base_url}/api/reason",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     try:
-        with urlopen(request, timeout=float(os.environ.get("API_TIMEOUT", "30"))) as response:  # noqa: S310 - base_url is validated as HTTP(S) before the request is built.
-            payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError as error:
+        response = requests.post(
+            f"{base_url}/api/reason",
+            json=payload,
+            timeout=float(os.environ.get("API_TIMEOUT", "30")),
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        payload = response.json()
+    except requests.HTTPError as error:
         try:
-            details = json.loads(error.read().decode("utf-8"))
+            details = error.response.json() if error.response is not None else {}
             message = details.get("error", str(error))
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except ValueError:
             message = str(error)
         raise RuntimeError(message) from error
-    except (URLError, TimeoutError) as error:
+    except (requests.RequestException, ValueError) as error:
         raise RuntimeError(f"Could not connect to RyanAI at {base_url}: {error}") from error
 
     output = payload.get("output") or payload.get("response")
