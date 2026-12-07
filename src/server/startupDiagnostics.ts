@@ -13,11 +13,11 @@ export function safeDatabaseTargetSummary(databaseUrl: string, supabaseUrl?: str
   try {
     const database = new URL(databaseUrl);
     const project = supabaseUrl ? new URL(supabaseUrl) : null;
-    const projectRef = project?.hostname.toLowerCase().match(/^([a-z0-9]{20})\\.supabase\\.co$/)?.[1] ?? null;
+    const projectRef = project?.hostname.toLowerCase().match(/^([a-z0-9]{20})\.supabase\.co$/)?.[1] ?? null;
     return {
       databaseHost: database.hostname,
       databasePort: database.port || '5432',
-      databaseName: decodeURIComponent(database.pathname.replace(/^\\/+/, '')) || 'postgres',
+      databaseName: decodeURIComponent(database.pathname.replace(/^\/+/, '')) || 'postgres',
       supabaseProjectRef: projectRef,
     };
   } catch {
