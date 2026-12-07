@@ -84,7 +84,6 @@ jobs:
         run: npx --yes npm@10.9.2 --prefix native-toolchain audit --audit-level=high
       - name: Upload audit evidence
         if: always()
-        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: native-toolchain-isolation-audit
