@@ -497,6 +497,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         error: 'The dispatch became stale before provider confirmation. It will not be resent automatically.',
       });
     }
+    if (dispatchClaim.replayed && dispatchClaim.state === 'dispatching') {
+      return reply.code(202).send({
+        success: true,
+        channel,
+        status: 'dispatching',
+        dispatchId: dispatch.id,
+        replayed: true,
+      });
+    }
     if (dispatchClaim.replayed && dispatchClaim.state !== 'dispatching') {
       return reply.code(202).send({
         success: true,
