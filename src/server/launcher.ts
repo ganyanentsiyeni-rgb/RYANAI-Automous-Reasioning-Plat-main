@@ -85,6 +85,7 @@ import { eventIngestionRoutes } from './routes/eventIngestionRoutes.js';
 import { adminEventQueueRoutes } from './routes/adminEventQueue.js';
 import { aerialRoutes } from './aerial/routes.js';
 import { intelligenceEventHandlers } from '../events/eventHandlers.js';
+import { resolveRyanAIRuntimeRole } from './runtimeRole.js';
 import { startIntelligenceEventWorker } from '../events/eventWorker.js';
 
 const { Pool } = pg;
@@ -94,6 +95,7 @@ console.log('==================================\n');
 
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
+const runtimeRole = resolveRyanAIRuntimeRole(process.env.RYANAI_SERVICE_ROLE);
 const connectionUrls = resolveConnectionUrls(
   nodeEnv,
   process.env.DATABASE_URL,
@@ -952,11 +954,23 @@ async function registerPlugins() {
     );
   }
 
-  // 2. Register WebSocket routes after rate-limiting and redis are fully decorated
-  await registerWebSocketRoutes(fastify);
-
-  // 3. Register Application & Webhook Routes
+  // 2. Register the shared authentication layer before any protected routes.
   await fastify.register(authPlugin);
+
+  // A dedicated Comms process serves the existing RyanAI Comms plugins only.
+  // AgentRun execution, PA observation, schedulers and background workers remain
+  // owned by the API runtime; Comms persists/enqueues work through shared storage.
+  if (runtimeRole === 'comms') {
+    await fastify.register(commsPlugin);
+    await fastify.register(twilioStatusCallbackPlugin);
+    await fastify.register(commsAuthorizationRoutes);
+    await fastify.register(slackInteractionsPlugin);
+    await fastify.register(twilioWebhookPlugin);
+    return;
+  }
+
+  // 3. Register API WebSocket and application routes.
+  await registerWebSocketRoutes(fastify);
   await fastify.register(authSigninRoute);
   await fastify.register(githubIntegrationRoutes);
   await fastify.register(pluginRegistryRoutes);
@@ -1048,6 +1062,7 @@ async function start() {
     fastify.log.info(startupSummary(serviceStatus));
     fastify.log.info({ startupSummary: startupSummary(serviceStatus) }, 'RyanAI startup dependency summary');
 
+    if (runtimeRole === 'api') {
     const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
@@ -1211,6 +1226,9 @@ async function start() {
     // a clear error, so a typo never leaves you without alerts.
     if (process.env.ALERTS_ENABLED === 'true') {
       stopAlerts = startAlerts();
+    }
+    } else {
+      fastify.log.info('Dedicated Comms runtime active; API-owned AgentRun workers, PA observer, scanners, scheduler and alerts remain on the API service.');
     }
   } catch (err) {
     fastify.log.fatal(err);
