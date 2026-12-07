@@ -137,10 +137,6 @@ jobs:
     name: MCPJungle Enterprise runtime authentication
     runs-on: ubuntu-latest
     timeout-minutes: 35
-    env:
-      MCP_AUTH_TOKEN: ci_only_mcp_server_token_1234567890_abcdefgh
-      MCPJUNGLE_ALLOWED_CLIENT_TOKEN: ci_only_allowed_client_token_1234567890_abcdefgh
-      MCPJUNGLE_RESTRICTED_CLIENT_TOKEN: ci_only_restricted_client_token_1234567890_abcdefgh
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -211,20 +207,21 @@ jobs:
             rm -f .env
           }
           trap cleanup EXIT
-          cat > .env <<'EOF'
-          DB_PASSWORD=ci_db_password_1234567890
-          AUDIOBOOK_DB_PASSWORD=ci_audiobook_db_password_1234567890
+          for name in MCPJUNGLE_ALLOWED_CLIENT_TOKEN MCPJUNGLE_RESTRICTED_CLIENT_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+          done
+          : > .env
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET MCPJUNGLE_DB_PASSWORD MCP_PROXY_DELEGATION_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            printf '%s=%s\\n' "$name" "$value" >> .env
+          done
+          cat >> .env <<'EOF'
           MONGODB_ROOT_USERNAME=ci_mongodb
-          MONGODB_ROOT_PASSWORD=ci_mongodb_root_password_1234567890
-          REDIS_PASSWORD=ci_redis_password_1234567890
-          JWT_SECRET=ci_only_jwt_secret_1234567890_abcdefgh
-          MCP_AUTH_TOKEN=ci_only_mcp_server_token_1234567890_abcdefgh
-          RYANAI_MCP_SERVICE_TOKEN=ci_only_mcp_service_token_1234567890_abcdefgh
-          RYANAI_MCP_DELEGATION_SECRET=ci_only_mcp_delegation_secret_1234567890_abcdefgh
           MCP_ALLOWED_HOSTS=localhost,127.0.0.1,[::1],mcp-server
           RYANAI_MCP_ENABLED_TOOLS=platform_health
-          MCPJUNGLE_DB_PASSWORD=ci_only_mcpjungle_db_password_1234567890
-          MCP_PROXY_DELEGATION_TOKEN=ci_only_bootstrap_placeholder
           MCPJUNGLE_IMAGE_TAG=0.4.7
           EOF
           # Docker Compose reads .env itself, but the shell does not. The MCPJungle
@@ -234,8 +231,6 @@ jobs:
           . ./.env
           set +a
           : "${MCP_AUTH_TOKEN:?CI MCP_AUTH_TOKEN was not loaded from .env}"
-          export RYANAI_MCP_DELEGATION_SECRET=ci_only_mcp_delegation_secret_1234567890_abcdefgh
-          export RYANAI_MCP_SERVICE_TOKEN=ci_only_mcp_service_token_1234567890_abcdefgh
           # Compose provisions only the disposable Auth compatibility objects; it does
           # not run the Supabase migration chain that seeds the Prisma ledger. Record the
           # no-op baseline explicitly on this fresh CI database before the migration image.
