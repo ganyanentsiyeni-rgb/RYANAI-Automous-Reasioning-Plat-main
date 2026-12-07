@@ -74,6 +74,7 @@ projects:
                 value: "false"
               - key: ATTACHMENT_ORPHAN_CLEANUP_ENABLED
                 value: "false"
+          # Free-tier validation only: Render spins down after 15 idle minutes and can take about a minute to wake.
           - type: web
             name: ryanai-comms-u2eb
             runtime: docker
