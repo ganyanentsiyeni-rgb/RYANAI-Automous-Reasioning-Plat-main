@@ -48,6 +48,13 @@ export function validateFrontendEnvironment(
   const configuredApiUrl = String(
     values.VITE_API_BASE_URL || values.VITE_API_URL || '',
   ).trim();
+  const configuredEnvironment = String(values.VITE_APP_ENV ?? '').trim().toLowerCase();
+  const appEnvironment = configuredEnvironment === 'staging' || mode === 'staging'
+    ? 'staging'
+    : configuredEnvironment === 'production' || mode === 'production'
+      ? 'production'
+      : 'development';
+
   const configuredCommsUrl = String(values.VITE_COMMS_BASE_URL || '').trim();
   let commsBaseUrl: string | undefined;
   if (configuredCommsUrl) {
@@ -69,12 +76,6 @@ export function validateFrontendEnvironment(
     commsBaseUrl = configuredCommsUrl.replace(/\\/+$/, '');
   }
 
-  const configuredEnvironment = String(values.VITE_APP_ENV ?? '').trim().toLowerCase();
-  const appEnvironment = configuredEnvironment === 'staging' || mode === 'staging'
-    ? 'staging'
-    : configuredEnvironment === 'production' || mode === 'production'
-      ? 'production'
-      : 'development';
 
   const hostedDeployment = configuredEnvironment === 'staging'
     || configuredEnvironment === 'production'
