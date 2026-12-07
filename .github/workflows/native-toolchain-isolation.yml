@@ -34,14 +34,17 @@ jobs:
         run: npx --yes npm@10.9.2 ci --legacy-peer-deps
       - name: Install isolated native build dependencies
         run: npx --yes npm@10.9.2 --prefix native-toolchain ci --ignore-scripts
-      - name: Diagnose remaining application node-gyp dependency paths
+      - name: Diagnose native-toolchain tar compatibility
         run: |
-          npm ls node-gyp --all || true
-          npm explain node-gyp || true
-          npm ls tar --all || true
-          npm explain tar || true
-          npm --prefix native-toolchain ls tar --all || true
-          npm --prefix native-toolchain explain tar || true
+          {
+            echo '=== native toolchain node-gyp manifest ==='
+            node -p "JSON.stringify(require('./native-toolchain/node_modules/node-gyp/package.json').dependencies, null, 2)"
+            echo '=== isolated tar dependency tree ==='
+            npm --prefix native-toolchain ls tar --all || true
+            npm --prefix native-toolchain explain tar || true
+            echo '=== isolated audit fix dry-run (no files changed) ==='
+            npm --prefix native-toolchain audit fix --dry-run --json || true
+          } | tee "$RUNNER_TEMP/native-toolchain-tar-diagnostic.txt"
       - name: Assert node-gyp is absent from application dependency tree
         run: |
           node --input-type=module <<'NODE'
@@ -78,6 +81,7 @@ jobs:
           path: |
             ${{ runner.temp }}/root-audit.json
             ${{ runner.temp }}/native-toolchain-audit.json
+            ${{ runner.temp }}/native-toolchain-tar-diagnostic.txt
           if-no-files-found: error
           retention-days: 14
       - name: Check patch whitespace
