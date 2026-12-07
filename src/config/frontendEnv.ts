@@ -1,5 +1,6 @@
 export interface FrontendEnvironment {
   apiBaseUrl: string;
+  commsBaseUrl?: string;
   appEnvironment: 'development' | 'staging' | 'production';
 }
 
@@ -47,6 +48,26 @@ export function validateFrontendEnvironment(
   const configuredApiUrl = String(
     values.VITE_API_BASE_URL || values.VITE_API_URL || '',
   ).trim();
+  const configuredCommsUrl = String(values.VITE_COMMS_BASE_URL || '').trim();
+  let commsBaseUrl: string | undefined;
+  if (configuredCommsUrl) {
+    let commsUrl: URL;
+    try {
+      commsUrl = new URL(configuredCommsUrl);
+    } catch {
+      throw new Error('[CONFIG ERROR] VITE_COMMS_BASE_URL must be an absolute HTTP(S) URL.');
+    }
+    if (!['http:', 'https:'].includes(commsUrl.protocol)) {
+      throw new Error('[CONFIG ERROR] VITE_COMMS_BASE_URL must use HTTP or HTTPS.');
+    }
+    if (commsUrl.username || commsUrl.password) {
+      throw new Error('[SECURITY GATE FAILURE] Comms URLs must not contain embedded credentials.');
+    }
+    if (appEnvironment !== 'development' && (isLoopbackHostname(commsUrl.hostname) || commsUrl.protocol !== 'https:')) {
+      throw new Error('[SECURITY GATE FAILURE] Staging/production Comms URLs must use HTTPS and must not target loopback.');
+    }
+    commsBaseUrl = configuredCommsUrl.replace(/\\/+$/, '');
+  }
 
   const configuredEnvironment = String(values.VITE_APP_ENV ?? '').trim().toLowerCase();
   const appEnvironment = configuredEnvironment === 'staging' || mode === 'staging'
@@ -66,7 +87,7 @@ export function validateFrontendEnvironment(
         '[CONFIG ERROR] VITE_API_BASE_URL is required for staging/production builds.',
       );
     }
-    return { apiBaseUrl: '', appEnvironment };
+    return { apiBaseUrl: '', commsBaseUrl, appEnvironment };
   }
 
   let apiUrl: URL;
