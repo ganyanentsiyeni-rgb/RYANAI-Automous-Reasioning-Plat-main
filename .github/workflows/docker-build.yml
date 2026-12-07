@@ -74,7 +74,7 @@ jobs:
       matrix:
         include:
           - image: api
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: api
           - image: api-standalone
             file: Dockerfile.api
@@ -83,7 +83,7 @@ jobs:
             file: Dockerfile.api
             target: mcp-server
           - image: studio-worker
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: studio-worker
           - image: web
             file: Dockerfile
@@ -107,7 +107,7 @@ jobs:
             file: Dockerfile.database
             target: mcpjungle-db
           - image: mcp-server
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: mcp-server
     steps:
       - name: Checkout
