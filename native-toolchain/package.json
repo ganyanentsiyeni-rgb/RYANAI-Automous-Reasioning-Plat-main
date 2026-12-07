@@ -1,0 +1,13 @@
+{
+  "name": "ryanai-native-toolchain",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Isolated optional native-addon build toolchain for RyanAI",
+  "scripts": {
+    "build": "node-gyp rebuild --directory ..",
+    "node-gyp:version": "node-gyp --version"
+  },
+  "devDependencies": {
+    "node-gyp": "13.1.0"
+  }
+}
