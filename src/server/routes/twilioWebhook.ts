@@ -73,14 +73,55 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
         const previousReply = claim.existing?.metadata && typeof claim.existing.metadata === 'object'
           && !Array.isArray(claim.existing.metadata) ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         if (typeof previousReply === 'string' && previousReply.length) {
-          // The original request already persisted its reply. A provider replay
-          // must be acknowledged without emitting a second TwiML <Message>.
+          // Reconcile the outbound history row from the already-persisted reply.
+          // recordCommunication is idempotent on this deterministic provider ID;
+          // it never contacts Twilio or emits a second TwiML <Message>.
+          await recordCommunication(fastify.prisma, {
+            channel: 'whatsapp',
+            externalAddress: senderPhone,
+            direction: 'outbound',
+            body: previousReply,
+            providerMessageId: `whatsapp-reply:${body.MessageSid}`,
+            status: 'response_generated',
+            metadata: { inReplyTo: body.MessageSid },
+            ownerUserId,
+          });
           reply.type('text/xml');
           return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
 
         const existingMessageId = claim.existing?.messageId;
         let existingRunId = claim.existing?.agentRunId ?? null;
+
+        // A process can die after atomically claiming "replying" but before
+        // persisting the generated answer. Recover only from the already-linked
+        // durable AgentRun; persist the answer/history, but never emit TwiML
+        // again because delivery of the original response is unknowable.
+        if (claim.existing?.status === 'replying' && existingMessageId && existingRunId) {
+          const recovered = await waitForInboundCommunicationRun(existingRunId, ownerUserId);
+          if (!recovered.completed) {
+            return reply.code(503).send({
+              error: 'The durable RyanAI run is still processing; reply finalization will be reconciled on retry.',
+            });
+          }
+          const recoveredAnswer = addressOwnerResponse(recovered.answer || 'I could not prepare a response.');
+          const finalized = await fastify.prisma.communicationMessage.updateMany({
+            where: { id: existingMessageId, direction: 'inbound', status: 'replying' },
+            data: {
+              status: 'replied',
+              metadata: { reply: recoveredAnswer, mediaCount: media.length, agentRunId: existingRunId },
+            },
+          });
+          if (finalized.count === 1) {
+            await recordCommunication(fastify.prisma, {
+              channel: 'whatsapp', externalAddress: senderPhone, direction: 'outbound',
+              body: recoveredAnswer, providerMessageId: `whatsapp-reply:${body.MessageSid}`,
+              status: 'response_generated', metadata: { inReplyTo: body.MessageSid }, ownerUserId,
+            });
+          }
+          reply.type('text/xml');
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+        }
 
         // Recover the narrow crash window where the inbound row committed but
         // the durable AgentRun was not linked. enqueueInboundCommunicationRun
