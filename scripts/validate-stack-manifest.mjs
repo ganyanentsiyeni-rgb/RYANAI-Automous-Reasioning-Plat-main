@@ -85,7 +85,7 @@ if (manifest !== undefined) {
       }
     }
 
-    for (const name of ['api', 'web', 'mcp-server', 'postgres', 'redis']) {
+    for (const name of ['api', 'comms', 'web', 'mcp-server', 'postgres', 'redis']) {
       if (!names.includes(name)) fail('Missing required stack service: ' + name);
     }
 
