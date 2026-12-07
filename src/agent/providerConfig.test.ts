@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
+import { isLocalInferenceEndpoint, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveProviderProbeConfig } from './providerProbeConfig.js';
 
 describe('independent brain provider credentials', () => {
@@ -450,5 +450,24 @@ describe('canonical three-brain routing contract and explicit no-fallback behavi
       LOGIC_REASONING_PROVIDER: 'deepseek',
       OPENAI_API_KEY: 'openai-only-key',
     })).toThrow(/Unsupported provider selection/);
+  });
+});
+
+
+describe('strict local inference endpoint classification', () => {
+  it('accepts loopback HTTP endpoints and the explicitly approved Ollama Docker host', () => {
+    expect(isLocalInferenceEndpoint('http://localhost:1234/v1')).toBe(true);
+    expect(isLocalInferenceEndpoint('http://127.0.0.1:11434/v1')).toBe(true);
+    expect(isLocalInferenceEndpoint('http://[::1]:1234/v1')).toBe(true);
+    expect(isLocalInferenceEndpoint('http://host.docker.internal:11434/v1')).toBe(true);
+    expect(isLocalInferenceEndpoint('http://ollama:11434/v1')).toBe(true);
+  });
+
+  it('rejects remote lookalike hostnames, insecure ports and malformed URLs', () => {
+    expect(isLocalInferenceEndpoint('https://localhost.example.attacker.test/v1')).toBe(false);
+    expect(isLocalInferenceEndpoint('http://notlocalhost.example/v1')).toBe(false);
+    expect(isLocalInferenceEndpoint('http://host.docker.internal:11435/v1')).toBe(false);
+    expect(isLocalInferenceEndpoint('http://ollama:8080/v1')).toBe(false);
+    expect(isLocalInferenceEndpoint('not a URL')).toBe(false);
   });
 });
