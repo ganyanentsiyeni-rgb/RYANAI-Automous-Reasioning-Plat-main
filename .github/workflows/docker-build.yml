@@ -78,17 +78,29 @@ jobs:
       matrix:
         include:
           - image: api
-            file: Dockerfile
+            file: Dockerfile.database
             target: api
           - image: api-standalone
             file: Dockerfile.api
             target: ''
+          - image: studio-worker
+            file: Dockerfile.database
+            target: studio-worker
           - image: web
             file: Dockerfile
             target: web
+          - image: postgres
+            file: Dockerfile.database
+            target: postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: audiobook
+          - image: documents
+            file: Dockerfile.database
+            target: documents
           - image: mcp-server
-            file: mcp-server/Dockerfile
-            target: ''
+            file: Dockerfile.database
+            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@v7
