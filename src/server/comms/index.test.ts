@@ -281,6 +281,86 @@ describe('httpSMS accepted inbound reply recovery', () => {
     // create a second message or perform a second status write.
     expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1);
   });
+  it('preserves an already delivered outbound reservation during replay', async () => {
+    const signingKey = 'test-http-sms-recovery-signing-key';
+    vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', signingKey);
+    vi.stubEnv('HTTPSMS_PHONE_NUMBER', '+15555550999');
+    vi.stubEnv('RYANAI_OWNER_PHONE', '+15555550123');
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
+    const signature = createHmac('sha256', signingKey).update(`${header}.${claims}`).digest('base64url');
+    const authorization = `Bearer ${header}.${claims}.${signature}`;
+    const inboundId = 'HTTP-INBOUND-DELIVERED-REPLAY-1';
+    const runId = 'httpSms-run-delivered-replay-1';
+    const outboundId = 'HTTP-OUTBOUND-DELIVERED-1';
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique
+      .mockResolvedValueOnce({
+        id: 'inbound-message-delivered-1',
+        status: 'processing',
+        metadata: { httpSmsEventId: 'event-delivered-replay' },
+        agentRunId: runId,
+        body: 'Please confirm delivery',
+        conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      })
+      .mockResolvedValueOnce({ id: 'outbound-message-delivered-1', body: 'RyanAI confirms the delivery.', providerMessageId: outboundId, status: 'delivered' })
+      .mockResolvedValueOnce(null);
+    prismaMock.communicationConversation.upsert.mockResolvedValue({
+      id: 'conversation-1',
+      ownerUserId: '11111111-1111-4111-8111-111111111111',
+    });
+    prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue({
+      id: 'dispatch-accepted-1',
+      state: 'delivered',
+      providerMessageId: outboundId,
+      communicationMessageId: 'outbound-message-delivered-1',
+    });
+
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/httpsms',
+      payload: {
+        id: 'event-delivered-replay',
+        type: 'message.phone.received',
+        data: {
+          message_id: inboundId,
+          contact: '+15555550123',
+          owner: '+15555550999',
+          content: 'Please confirm delivery',
+        },
+      },
+      headers: { 'content-type': 'application/json', authorization, 'x-event-type': 'message.phone.received' },
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ received: true, duplicate: true, replied: true, providerMessageId: outboundId, dispatchState: 'delivered' });
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledWith(runId, '11111111-1111-4111-8111-111111111111');
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'inbound-message-delivered-1' },
+      data: expect.objectContaining({
+        status: 'replied',
+        metadata: expect.objectContaining({ responseProviderMessageId: outboundId }),
+      }),
+    }));
+    expect(prismaMock.communicationMessage.updateMany).not.toHaveBeenCalled();
+    // Replay updates only the inbound row; the delivered outbound row is untouched.
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledTimes(1);
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'inbound-message-delivered-1' },
+      data: expect.objectContaining({ status: 'replied' }),
+    }));
+    // Existing delivered history is authoritative; replay must not rewrite it.
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('Twilio inbound SMS retry handling', () => {
