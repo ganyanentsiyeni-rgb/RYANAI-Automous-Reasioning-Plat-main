@@ -12,7 +12,7 @@ const { invoke, enqueueInboundCommunicationRun, waitForInboundCommunicationRun, 
   waitForInboundCommunicationRun: vi.fn(),
   prismaMock: {
     communicationConversation: {
-      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     communicationMessage: {
@@ -179,6 +179,14 @@ describe('Twilio webhook provider authentication', () => {
     expect(response.headers['content-type']).toContain('text/xml');
     expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(response.body).not.toContain('<Message>');
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        direction: 'outbound',
+        body: 'Certainly, Sir G. This was already handled.',
+        providerMessageId: 'whatsapp-reply:SM123',
+        status: 'response_generated',
+      }),
+    }));
     expect(invoke).not.toHaveBeenCalled();
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
@@ -338,8 +346,8 @@ describe('Twilio webhook provider authentication', () => {
       '<?xml version="1.0" encoding="UTF-8"?><Response><Message>Certainly, Sir G. Approved &lt;reply&gt; &amp; ready</Message></Response>',
     );
     expect(prismaMock.communicationMessage.create).toHaveBeenCalled();
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'whatsapp-reply:SM123' },
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ providerMessageId: 'whatsapp-reply:SM123', direction: 'outbound' }),
     }));
     expect(enqueueInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith({
       messageId: 'message-1',
@@ -456,6 +464,54 @@ describe('Twilio webhook provider authentication', () => {
       where: { id: 'message-1' },
       data: { status: 'received', metadata: { mediaCount: 0, replySuppressed: true, agentRunId: 'run-1' } },
     });
+  });
+
+  it('reconciles an interrupted replying state from its linked AgentRun without emitting another TwiML message', async () => {
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'message-1',
+      status: 'replying',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      metadata: null,
+      createdAt: new Date(),
+      agentRunId: 'run-1',
+    });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({
+      completed: true,
+      answer: 'Recovered answer from the durable run',
+    });
+    const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
+
+    const response = await sendWebhook(signature);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(response.body).not.toContain('<Message>');
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'run-1',
+      '11111111-1111-4111-8111-111111111111',
+    );
+    expect(prismaMock.communicationMessage.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'message-1', direction: 'inbound', status: 'replying' },
+      data: {
+        status: 'replied',
+        metadata: {
+          reply: 'Certainly, Sir G. Recovered answer from the durable run',
+          mediaCount: 0,
+          agentRunId: 'run-1',
+        },
+      },
+    });
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        direction: 'outbound',
+        body: 'Certainly, Sir G. Recovered answer from the durable run',
+        providerMessageId: 'whatsapp-reply:SM123',
+        status: 'response_generated',
+      }),
+    }));
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
   it('does not send a duplicate TwiML reply when another request owns reply finalization', async () => {

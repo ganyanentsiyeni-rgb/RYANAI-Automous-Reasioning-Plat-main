@@ -319,45 +319,128 @@ describe('outbound communication idempotency', () => {
 });
 
 
-describe('recordCommunication idempotent reply history', () => {
-  it('preserves the first persisted body when concurrent finalizers upsert the same provider identity', async () => {
-    const conversationUpsert = vi.fn().mockResolvedValue({ id: 'conversation-in-app' });
-    const messageUpsert = vi.fn().mockResolvedValue({ id: 'reply-existing' });
+describe('recordCommunication provider identity integrity', () => {
+  const replyInput = {
+    channel: 'in_app' as const,
+    externalAddress: 'owner:owner-1',
+    ownerUserId: 'owner-1',
+    direction: 'outbound' as const,
+    body: 'First finalized answer',
+    providerMessageId: 'inapp-reply:message-1',
+    status: 'response_generated',
+    metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+  };
+
+  function recordPrisma(existing: unknown = null) {
+    const findUnique = vi.fn().mockResolvedValue(existing);
+    const create = vi.fn().mockResolvedValue({ id: 'reply-created' });
+    const update = vi.fn().mockResolvedValue({ id: 'reply-existing' });
+    const conversationUpsert = vi.fn().mockResolvedValue({ id: 'conversation-in-app', ownerUserId: 'owner-1' });
     const prisma = {
       communicationConversation: { upsert: conversationUpsert },
-      communicationMessage: { upsert: messageUpsert },
+      communicationMessage: { findUnique, create, update },
     } as unknown as PrismaClient;
+    return { prisma, findUnique, create, update, conversationUpsert };
+  }
 
-    await recordCommunication(prisma, {
-      channel: 'in_app',
-      externalAddress: 'owner:owner-1',
-      ownerUserId: 'owner-1',
+  it('refuses to write into a conversation assigned to another owner', async () => {
+    const mocks = recordPrisma();
+    vi.mocked(mocks.conversationUpsert).mockResolvedValueOnce({
+      id: 'conversation-in-app',
+      ownerUserId: 'owner-2',
+    } as never);
+    await expect(recordCommunication(mocks.prisma, replyInput))
+      .rejects.toBeInstanceOf(OutboundIdempotencyConflictError);
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('creates the outbound history row when the deterministic provider ID is unused', async () => {
+    const mocks = recordPrisma();
+    await recordCommunication(mocks.prisma, replyInput);
+    expect(mocks.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'inapp-reply:message-1' },
+    }));
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        conversationId: 'conversation-in-app',
+        direction: 'outbound',
+        body: 'First finalized answer',
+        providerMessageId: 'inapp-reply:message-1',
+      }),
+    }));
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it('updates status/metadata only when the existing provider identity fully matches', async () => {
+    const mocks = recordPrisma({
+      id: 'reply-existing',
       direction: 'outbound',
       body: 'First finalized answer',
-      providerMessageId: 'inapp-reply:message-1',
-      status: 'response_generated',
-      metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+      conversation: {
+        id: 'conversation-in-app',
+        channel: 'in_app',
+        externalAddress: 'owner:owner-1',
+        ownerUserId: 'owner-1',
+      },
     });
-    await recordCommunication(prisma, {
-      channel: 'in_app',
-      externalAddress: 'owner:owner-1',
-      ownerUserId: 'owner-1',
-      direction: 'outbound',
-      body: 'A concurrent alternate answer',
-      providerMessageId: 'inapp-reply:message-1',
-      status: 'response_generated',
-      metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+    await recordCommunication(mocks.prisma, replyInput);
+    expect(mocks.update).toHaveBeenCalledWith({
+      where: { id: 'reply-existing' },
+      data: {
+        status: 'response_generated',
+        metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+      },
     });
+  });
 
-    expect(messageUpsert).toHaveBeenCalledTimes(2);
-    expect(messageUpsert).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      create: expect.objectContaining({ body: 'First finalized answer' }),
-    }));
-    expect(messageUpsert).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      where: { providerMessageId: 'inapp-reply:message-1' },
-      update: expect.not.objectContaining({ body: expect.anything() }),
-    }));
-    expect(messageUpsert.mock.calls[1][0].update).not.toHaveProperty('body');
+  it('validates the winner after a concurrent unique-provider-ID insert', async () => {
+    const winner = {
+      id: 'reply-concurrent',
+      direction: 'outbound',
+      body: 'First finalized answer',
+      conversation: {
+        id: 'conversation-in-app',
+        channel: 'in_app',
+        externalAddress: 'owner:owner-1',
+        ownerUserId: 'owner-1',
+      },
+    };
+    const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const update = vi.fn().mockResolvedValue({});
+    const prisma = {
+      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-in-app', ownerUserId: 'owner-1' }) },
+      communicationMessage: { findUnique, create, update },
+    } as unknown as PrismaClient;
+
+    await expect(recordCommunication(prisma, replyInput)).resolves.toBeUndefined();
+    expect(findUnique).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'reply-concurrent' },
+      data: {
+        status: 'response_generated',
+        metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+      },
+    });
+  });
+
+  it('fails closed instead of overwriting a provider ID owned by another message or owner', async () => {
+    const mocks = recordPrisma({
+      id: 'foreign-message',
+      direction: 'outbound',
+      body: 'First finalized answer',
+      conversation: {
+        id: 'conversation-in-app',
+        channel: 'in_app',
+        externalAddress: 'owner:owner-1',
+        ownerUserId: 'owner-2',
+      },
+    });
+    await expect(recordCommunication(mocks.prisma, replyInput))
+      .rejects.toBeInstanceOf(OutboundIdempotencyConflictError);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });
 

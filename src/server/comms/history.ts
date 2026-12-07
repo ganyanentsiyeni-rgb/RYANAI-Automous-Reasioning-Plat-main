@@ -34,25 +34,87 @@ export async function recordCommunication(
     // Never transfer an existing channel/address conversation to a new owner
     // as a side effect of an inbound webhook.
     update: { updatedAt: new Date() },
-    select: { id: true },
+    select: { id: true, ownerUserId: true },
   });
 
+  // This helper records events; it must not claim or transfer conversation
+  // ownership. Inbound claiming owns that transition and fences other owners.
+  if (input.ownerUserId && conversation.ownerUserId !== input.ownerUserId) {
+    throw new OutboundIdempotencyConflictError();
+  }
+
   if (input.providerMessageId) {
-    await prisma.communicationMessage.upsert({
+    const existing = await prisma.communicationMessage.findUnique({
       where: { providerMessageId: input.providerMessageId },
-      create: {
-        conversationId: conversation.id,
-        direction: input.direction,
-        body: input.body,
-        providerMessageId: input.providerMessageId,
-        status: input.status ?? 'accepted',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
-      },
-      update: {
-        status: input.status ?? 'accepted',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
+      select: {
+        id: true,
+        direction: true,
+        body: true,
+        conversation: { select: { id: true, channel: true, externalAddress: true, ownerUserId: true } },
       },
     });
+    if (existing) {
+      const sameIdentity = existing.direction === input.direction
+        && existing.body === input.body
+        && existing.conversation.id === conversation.id
+        && existing.conversation.channel === input.channel
+        && existing.conversation.externalAddress === input.externalAddress
+        && (existing.conversation.ownerUserId ?? null) === (input.ownerUserId ?? null);
+      if (!sameIdentity) {
+        throw new OutboundIdempotencyConflictError();
+      }
+      await prisma.communicationMessage.update({
+        where: { id: existing.id },
+        data: {
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+      return;
+    }
+    try {
+      await prisma.communicationMessage.create({
+        data: {
+          conversationId: conversation.id,
+          direction: input.direction,
+          body: input.body,
+          providerMessageId: input.providerMessageId,
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+    } catch (error) {
+      // A concurrent finalizer may win the unique provider-ID insert. Re-read
+      // and validate its immutable identity before treating that race as replay.
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') {
+        throw error;
+      }
+      const raced = await prisma.communicationMessage.findUnique({
+        where: { providerMessageId: input.providerMessageId },
+        select: {
+          id: true,
+          direction: true,
+          body: true,
+          conversation: { select: { id: true, channel: true, externalAddress: true, ownerUserId: true } },
+        },
+      });
+      if (!raced
+        || raced.direction !== input.direction
+        || raced.body !== input.body
+        || raced.conversation.id !== conversation.id
+        || raced.conversation.channel !== input.channel
+        || raced.conversation.externalAddress !== input.externalAddress
+        || (raced.conversation.ownerUserId ?? null) !== (input.ownerUserId ?? null)) {
+        throw new OutboundIdempotencyConflictError();
+      }
+      await prisma.communicationMessage.update({
+        where: { id: raced.id },
+        data: {
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+    }
     return;
   }
 
