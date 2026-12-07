@@ -56,7 +56,7 @@ test("CI runs the deployment workflow contract regression test", () => {
 });
 
 test("manual CI/CD image publishing uses the exact commit validated by the first job", () => {
-  const publish = ciCd.slice(ciCd.indexOf("\\n  publish:"));
+  const publish = ciCd.slice(ciCd.indexOf("\n  publish:"));
   assert.ok(publish.includes("ref: ${{ inputs.commit_sha || github.sha }}"), "publish job must checkout the validated source SHA");
   assert.ok(publish.includes('git rev-parse HEAD'), "publish job must verify its checkout");
   assert.ok(publish.includes("type=raw,value=sha-${{ inputs.commit_sha || github.sha }}"), "image tag must encode the validated full source SHA");
