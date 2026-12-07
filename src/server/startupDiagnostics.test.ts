@@ -3,6 +3,7 @@ import { createServer } from 'node:net';
 import pg from 'pg';
 import {
   databaseFailureDiagnostic,
+  safeDatabaseTargetSummary,
   startupSummary,
 } from './startupDiagnostics.js';
 
