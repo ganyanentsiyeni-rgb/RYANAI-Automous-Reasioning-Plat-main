@@ -114,6 +114,21 @@ The Supabase `public.agent_brain_health` rows currently report:
 
 This is database health-state evidence, not a successful live provider probe. No provider credentials were read or exposed, and no provider API calls were made.
 
+
+## Provider runtime credential deployment gap
+
+The live Supabase `agent_brain_health` rows were read with diagnostics:
+
+- `primary` / NVIDIA: `UNCONFIGURED`; diagnostic says credential missing and no network request was made.
+- `secondary` / Qwen: `UNCONFIGURED`; diagnostic says credential missing and no network request was made.
+- `logic` / GPT-4o-mini: `UNCONFIGURED`; diagnostic says credential missing and no network request was made.
+
+The Render U2EB API service environment-key inventory was inspected without reading values. It has Supabase and database connection key names, but no provider credential keys for NVIDIA, Qwen/Together/OpenRouter/DashScope/SiliconFlow, or Logic/OpenAI/Grok. The separate `RyanAI_API_Repair` service also has no provider credential key names. MCP services do not host the reasoning provider credentials.
+
+The repository's manual `provider-verification.yml` workflow correctly maps each brain to its canonical secret names and deliberately performs real provider calls only after a manual `workflow_dispatch`. The available GitHub integration in this execution can inspect workflow runs and repository content but does not expose a workflow-dispatch operation or secret-existence inspection. Therefore no real provider request was initiated from this session, and Actions environment secret presence remains unverified.
+
+**Operational blocker:** add the actual provider credentials to the Render U2EB API service's secret environment and the GitHub Actions environment `ryanai-provider-verification` (using the exact names already referenced in the workflow). Do not paste values into chat, commit them, or substitute the Supabase service-role/publishable keys for model-provider credentials. Then manually run `Isolated Provider Verification` with provider `all`; require all three challenge responses and database readbacks to pass before marking the brains healthy. After adding the Render secrets, redeploy through the approved CI-gated deployment process and verify live runtime calls.
+
 ## Release decision
 
 The previous `.github/workflows/migrate-u2eb.yml` workflow attempted to apply exactly one Prisma migration through the scoped runner. That runner correctly refuses to proceed if more than the single approved migration is pending. The live database has multiple outstanding migration-history differences and several known schema gaps. The workflow therefore cannot safely repair the current state and has been removed in this PR.
