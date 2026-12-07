@@ -1,9 +1,9 @@
 {
   "name": "RyanAI",
-  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:24-bookworm",
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {}
   },
   "forwardPorts": [1420, 3001, 8765, 9090],
-  "postCreateCommand": "npm ci --legacy-peer-deps"
+  "postCreateCommand": "node -e \"if (process.versions.node.split('.')[0] !== '24') process.exit(1)\" && node --version && npx --yes npm@10.9.2 --version && npx --yes npm@10.9.2 ci --legacy-peer-deps"
 }
