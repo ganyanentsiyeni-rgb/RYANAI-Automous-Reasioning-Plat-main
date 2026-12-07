@@ -218,15 +218,15 @@ const hasThreePlatformPushDeployContract =
   && !platformDeployWorkflow.includes('needs: [gate, railway]')
   && platformDeployWorkflow.includes('RENDER_HEALTH_URLS')
   && platformDeployWorkflow.includes('RAILWAY_HEALTH_URL')
-  && platformDeployWorkflow.includes('VERCEL_HEALTH_URL')
+  && platformDeployWorkflow.includes('NETLIFY_HEALTH_URL')
   && requiredReleaseCheckInventory.includes('TruffleHog secret audit')
   && requiredReleaseCheckInventory.includes('Analyze (javascript-typescript)')
   && requiredReleaseCheckInventory.includes('Trivy filesystem scan')
   && platformDeployWorkflow.includes('ref: ${{ needs.gate.outputs.sha }}')
-  && ['railway:', 'render:', 'vercel:'].every((job) =>
+  && ['railway:', 'render:', 'netlify:'].every((job) =>
     platformDeployWorkflow.includes(job)
   );
-const providerJobsConsumeGatedManifest = ['render', 'railway', 'vercel'].every((jobName) => {
+const providerJobsConsumeGatedManifest = ['render', 'railway', 'netlify'].every((jobName) => {
   const start = platformDeployWorkflow.indexOf(`  ${jobName}:\n`);
   if (start < 0) return false;
   const nextJobMatch = /\n  [a-zA-Z0-9_-]+:\n/g;
@@ -251,10 +251,10 @@ const hasReusableExactShaCiCd =
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
-  ['Vercel installs root dependencies, builds only the web target, and publishes dist', hasVercelBuildContract],
+  ['Vercel build contract remains available as a non-release fallback', hasVercelBuildContract],
   ['Netlify builds the Vite web app as a free static artifact with SPA fallback', netlifyConfig.includes('command = "npm ci --legacy-peer-deps && npm run build:web"') && netlifyConfig.includes('publish = "dist"') && netlifyConfig.includes('NODE_VERSION = "24"') && netlifyConfig.includes('VITE_APP_ENV = "production"') && netlifyConfig.includes('VITE_API_BASE_URL, VITE_COMMS_BASE_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY') && netlifyConfig.includes('from = "/*"') && netlifyConfig.includes('to = "/index.html"')],
   ['Comms browser requests use a separate HTTPS origin with the same authenticated session and strict origin allowlisting', frontendEnvContract.includes('VITE_COMMS_BASE_URL') && frontendEnvContract.includes('Comms URLs must not contain embedded credentials') && commsApiClient.includes('authenticatedCommsFetch') && authenticatedFetchClient.includes('COMMS_API_BASE_URL') && authenticatedFetchClient.includes('target.origin !== api.origin')],
-  ['Push Deploy requires exact-SHA CI, security, and reusable CI/CD validation before all three providers', hasThreePlatformPushDeployContract && hasReusableExactShaCiCd],
+  ['Netlify is the canonical priority-3 static web release target, builds the exact gated SHA, and requires explicit HTTPS health verification', platformDeployWorkflow.includes('  netlify:') && platformDeployWorkflow.includes('NETLIFY_AUTH_TOKEN') && platformDeployWorkflow.includes('NETLIFY_SITE_ID') && platformDeployWorkflow.includes('NETLIFY_CLI_VERSION') && platformDeployWorkflow.includes('netlify deploy --prod --no-build --dir dist') && platformDeployWorkflow.includes('NETLIFY_HEALTH_URL') && platformDeployWorkflow.includes('provider_order:[\"render\",\"railway\",\"netlify\"]') && !platformDeployWorkflow.includes('  vercel:\\n')],\n  ['Push Deploy requires exact-SHA CI, security, and reusable CI/CD validation before Render, Railway, and Netlify', hasThreePlatformPushDeployContract && hasReusableExactShaCiCd],
   ['Render Blueprint declares services through a supported top-level or project-environment list', Array.isArray(renderConfig.services) || renderProjects.some((project) => (project.environments ?? []).some((environment) => Array.isArray(environment.services)))],
   ['Render Blueprint declares exactly the expected API, web, Redis, and MCP resources', renderServices.length === expectedRenderServiceNames.length && expectedRenderServiceNames.every((name) => renderServiceNames.includes(name)) && new Set(renderServiceNames).size === expectedRenderServiceNames.length],
   ['U2EB MCP host allowlist contains only the canonical Render hostname', envVar(u2ebMcp, 'MCP_ALLOWED_HOSTS', renderConfig)?.value === 'ryanai-mcp-u2eb-u2eb.onrender.com'],
