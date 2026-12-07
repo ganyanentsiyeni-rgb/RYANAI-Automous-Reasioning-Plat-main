@@ -1227,21 +1227,29 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                 // repairs history after a crash; it never calls the provider.
                 const reservation = await fastify.prisma.communicationMessage.findUnique({
                   where: { id: existingReply.communicationMessageId },
-                  select: { id: true, body: true },
+                  select: { id: true, body: true, providerMessageId: true, status: true },
                 });
                 if (!reservation) throw new Error('Accepted httpSMS dispatch has no communication reservation.');
-                await completeOutboundCommunication(fastify.prisma, {
-                  id: reservation.id,
-                  providerMessageId: existingReply.providerMessageId,
-                  status: existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider',
-                });
+                if (reservation.providerMessageId && reservation.providerMessageId !== existingReply.providerMessageId) {
+                  throw new Error('Accepted httpSMS dispatch conflicts with its communication reservation provider ID.');
+                }
+                const recoveredStatus = reservation.providerMessageId
+                  ? reservation.status
+                  : existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider';
+                if (!reservation.providerMessageId) {
+                  await completeOutboundCommunication(fastify.prisma, {
+                    id: reservation.id,
+                    providerMessageId: existingReply.providerMessageId,
+                    status: recoveredStatus,
+                  });
+                }
                 await recordCommunication(fastify.prisma, {
                   channel: 'sms',
                   externalAddress: contact,
                   direction: 'outbound',
                   body: reservation.body,
                   providerMessageId: existingReply.providerMessageId,
-                  status: existingReply.state === 'delivered' ? 'delivered' : 'response_generated',
+                  status: recoveredStatus,
                   metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: claim.existing.agentRunId },
                   ownerUserId,
                 });
