@@ -588,14 +588,31 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
-      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
       NODE_ENV: test
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Configure disposable PostgreSQL 19 URLs
+        shell: bash
+        env:
+          POSTGRES_USER: ryanai
+          POSTGRES_PASSWORD: ci_password
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          node --input-type=module <<'NODE' >> "$GITHUB_ENV"
+          const makeUrl = (database, schema) => {
+            const url = new URL(`postgresql://127.0.0.1:5432/${database}`);
+            url.username = process.env.POSTGRES_USER;
+            url.password = process.env.POSTGRES_PASSWORD;
+            if (schema) url.searchParams.set("schema", schema);
+            return url.toString();
+          };
+          process.stdout.write(`DATABASE_URL=${makeUrl("ryanai_pg19")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL=${makeUrl("ryanai_pg19")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL_UNPOOLED=${makeUrl("ryanai_pg19")}\n`);
+          NODE
       - name: Generate ephemeral regression JWT secret
         shell: bash
         run: |
