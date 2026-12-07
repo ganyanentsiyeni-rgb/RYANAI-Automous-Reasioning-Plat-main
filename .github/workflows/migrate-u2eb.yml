@@ -62,6 +62,15 @@ jobs:
           gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/$TARGET_SHA/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
           node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
 
+      - name: Set up Node.js 24 for the canonical Supabase URL resolver
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies for target validation
+        run: npm ci --include=dev --legacy-peer-deps
+
       - name: Validate U2EB target identity without exposing credentials
         env:
           DATABASE_URL: ${{ secrets.U2EB_DATABASE_URL }}
