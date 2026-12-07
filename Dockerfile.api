@@ -120,6 +120,15 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh sh -c 'node scripts/backup-on-startup.mjs; exec node dist/server/server/launcher.js'"]
 
+# Dedicated Comms process target. It uses the existing Fastify Comms plugins and
+# durable shared database/queue state; no parallel webhook implementation is created.
+FROM api-runtime AS comms
+LABEL org.opencontainers.image.title="RyanAI Comms runtime"
+ENV RYANAI_SERVICE_ROLE=comms
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/server/server/launcher.js"]
+
 # Independently runnable MCP HTTP target from this same unified API image.
 # Comms remains integrated into the Fastify API process and shares its durable state.
 FROM api-runtime AS mcp-server
