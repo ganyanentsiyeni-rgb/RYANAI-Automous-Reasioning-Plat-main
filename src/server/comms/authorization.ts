@@ -191,15 +191,15 @@ export async function finishCommsAction(
              ) = 'failed' THEN 'failed'
              ELSE $2
            END,
-           provider_message_id = $3,
+           provider_message_id = COALESCE($3, provider_message_id),
            provider_status = COALESCE((
              SELECT provider_status FROM public.comms_delivery_receipts
-              WHERE provider_message_id = $3
+              WHERE provider_message_id = COALESCE($3, provider_message_id)
               ORDER BY occurred_at DESC, created_at DESC
               LIMIT 1
-           ), $4),
+           ), $4, provider_status),
            updated_at = NOW()
-     WHERE id = $1::uuid AND status = 'dispatching'`,
+     WHERE id = $1::uuid AND status IN ('dispatching', 'unknown')`,
     approvalId, outcome.status, outcome.providerMessageId ?? null, outcome.providerStatus ?? null,
   );
 }
