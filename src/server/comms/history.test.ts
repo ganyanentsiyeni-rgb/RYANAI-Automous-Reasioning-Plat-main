@@ -382,6 +382,37 @@ describe('recordCommunication provider identity integrity', () => {
     });
   });
 
+  it('validates the winner after a concurrent unique-provider-ID insert', async () => {
+    const winner = {
+      id: 'reply-concurrent',
+      direction: 'outbound',
+      body: 'First finalized answer',
+      conversation: {
+        id: 'conversation-in-app',
+        channel: 'in_app',
+        externalAddress: 'owner:owner-1',
+        ownerUserId: 'owner-1',
+      },
+    };
+    const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const update = vi.fn().mockResolvedValue({});
+    const prisma = {
+      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-in-app' }) },
+      communicationMessage: { findUnique, create, update },
+    } as unknown as PrismaClient;
+
+    await expect(recordCommunication(prisma, replyInput)).resolves.toBeUndefined();
+    expect(findUnique).toHaveBeenCalledTimes(2);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'reply-concurrent' },
+      data: {
+        status: 'response_generated',
+        metadata: { inReplyTo: 'message-1', agentRunId: 'run-1' },
+      },
+    });
+  });
+
   it('fails closed instead of overwriting a provider ID owned by another message or owner', async () => {
     const mocks = recordPrisma({
       id: 'foreign-message',
