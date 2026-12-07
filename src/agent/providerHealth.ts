@@ -1,9 +1,9 @@
 import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
+import { resolveProviderHealthTimeoutMs } from './providerHealthTimeout.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
 export const RYANAI_PROVIDER_PROBE_IDS = ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const satisfies readonly ProviderId[];
-const PROVIDER_TIMEOUT_MS = 20_000;
 
 export type ProviderHealthStatus = 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
 
@@ -51,6 +51,7 @@ export async function probeConfiguredProviders(
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
   providerIds?: readonly ProviderId[],
 ): Promise<ProviderHealthResult[]> {
+  const timeoutMs = resolveProviderHealthTimeoutMs(env);
   const registry = listProviderRegistry(env).filter((provider) => !providerIds || providerIds.includes(provider.providerId));
   const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
@@ -87,7 +88,7 @@ export async function probeConfiguredProviders(
         const error = new Error('Provider inference timed out.');
         controller.abort(error);
         reject(error);
-      }, PROVIDER_TIMEOUT_MS);
+      }, timeoutMs);
     });
     let endpointReachable: boolean | undefined;
     let modelCount: number | undefined;

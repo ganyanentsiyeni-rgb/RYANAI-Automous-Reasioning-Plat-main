@@ -16,6 +16,7 @@ import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
+import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { prisma } from '../lib/prisma.js';
@@ -122,7 +123,10 @@ console.log(
   `    - Database: ${process.env.DATABASE_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)`,
 );
 console.log(
-  `    - Redis: ${process.env.REDIS_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)\n`,
+  `    - Redis: ${process.env.REDIS_URL ? 'URL supplied' : 'Local development/test default'} (connection not yet checked)`,
+);
+console.log(
+  `    - ${describeRedisCredentialConsistency(assessRedisCredentialConsistency(config.redis.url, process.env.REDIS_PASSWORD))}\n`,
 );
 
 // Pretty logging is reserved for local development. Staging and production
