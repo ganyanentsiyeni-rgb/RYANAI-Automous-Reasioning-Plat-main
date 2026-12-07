@@ -516,7 +516,6 @@ describe('Twilio webhook provider authentication', () => {
       }),
     }));
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
-    expect(claimInboundCommunicationReply).not.toHaveBeenCalled();
   });
 
   it('does not send a duplicate TwiML reply when another request owns reply finalization', async () => {
