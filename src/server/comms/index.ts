@@ -1227,24 +1227,44 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                 // repairs history after a crash; it never calls the provider.
                 const reservation = await fastify.prisma.communicationMessage.findUnique({
                   where: { id: existingReply.communicationMessageId },
-                  select: { id: true, body: true },
+                  select: { id: true, body: true, providerMessageId: true, status: true },
                 });
                 if (!reservation) throw new Error('Accepted httpSMS dispatch has no communication reservation.');
-                await completeOutboundCommunication(fastify.prisma, {
-                  id: reservation.id,
-                  providerMessageId: existingReply.providerMessageId,
-                  status: existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider',
-                });
-                await recordCommunication(fastify.prisma, {
-                  channel: 'sms',
-                  externalAddress: contact,
-                  direction: 'outbound',
-                  body: reservation.body,
-                  providerMessageId: existingReply.providerMessageId,
-                  status: existingReply.state === 'delivered' ? 'delivered' : 'response_generated',
-                  metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: claim.existing.agentRunId },
-                  ownerUserId,
-                });
+                if (reservation.providerMessageId && reservation.providerMessageId !== existingReply.providerMessageId) {
+                  throw new Error('Accepted httpSMS dispatch conflicts with its communication reservation provider ID.');
+                }
+                const reservationStatusNeedsRecovery = ['dispatching', 'dispatch_unknown', 'reserved'].includes(reservation.status);
+                const recoveredStatus = reservation.providerMessageId && !reservationStatusNeedsRecovery
+                  ? reservation.status
+                  : existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider';
+                if (!reservation.providerMessageId || reservationStatusNeedsRecovery) {
+                  const repaired = await fastify.prisma.communicationMessage.updateMany({
+                    where: {
+                      id: reservation.id,
+                      providerMessageId: reservation.providerMessageId,
+                      status: reservation.status,
+                    },
+                    data: {
+                      providerMessageId: existingReply.providerMessageId,
+                      status: recoveredStatus,
+                    },
+                  });
+                  if (repaired.count !== 1) {
+                    // A delivery callback may have updated the row after our
+                    // read. Re-read rather than overwriting its newer status.
+                    const latest = await fastify.prisma.communicationMessage.findUnique({
+                      where: { id: reservation.id },
+                      select: { id: true, body: true, providerMessageId: true, status: true },
+                    });
+                    if (!latest || latest.providerMessageId !== existingReply.providerMessageId) {
+                      throw new Error('Accepted httpSMS reservation changed during replay reconciliation.');
+                    }
+                  }
+                }
+                // The dispatch already points to this outbound reservation.
+                // Do not call recordCommunication here: it would perform a
+                // second unconditional status write and could regress a
+                // delivery callback that races with replay reconciliation.
                 const previousMetadata = claim.existing.metadata && typeof claim.existing.metadata === 'object'
                   && !Array.isArray(claim.existing.metadata)
                   ? claim.existing.metadata as Record<string, unknown>

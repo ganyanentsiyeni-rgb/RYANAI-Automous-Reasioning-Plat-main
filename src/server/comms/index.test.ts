@@ -127,6 +127,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
@@ -225,7 +226,7 @@ describe('httpSMS accepted inbound reply recovery', () => {
         body: 'Please check the system',
         conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       })
-      .mockResolvedValueOnce({ id: 'outbound-message-1', body: 'RyanAI confirms the system is operational.' })
+      .mockResolvedValueOnce({ id: 'outbound-message-1', body: 'RyanAI confirms the system is operational.', providerMessageId: null, status: 'dispatching' })
       .mockResolvedValueOnce(null);
     prismaMock.communicationConversation.upsert.mockResolvedValue({
       id: 'conversation-1',
@@ -243,6 +244,7 @@ describe('httpSMS accepted inbound reply recovery', () => {
     installAuthentication(app);
     app.decorate('prisma', prismaMock as never);
     await app.register(commsPlugin);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const response = await app.inject({
       method: 'POST',
       url: '/api/webhooks/httpsms',
@@ -263,6 +265,7 @@ describe('httpSMS accepted inbound reply recovery', () => {
     expect(response.json()).toMatchObject({ received: true, duplicate: true, replied: true, providerMessageId: outboundId });
     expect(waitForInboundCommunicationRun).toHaveBeenCalledWith(runId, '11111111-1111-4111-8111-111111111111');
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'inbound-message-1' },
       data: expect.objectContaining({
@@ -270,9 +273,13 @@ describe('httpSMS accepted inbound reply recovery', () => {
         metadata: expect.objectContaining({ responseProviderMessageId: outboundId }),
       }),
     }));
-    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ providerMessageId: outboundId, direction: 'outbound' }),
+    expect(prismaMock.communicationMessage.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'outbound-message-1', providerMessageId: null, status: 'dispatching' },
+      data: { providerMessageId: outboundId, status: 'accepted_by_provider' },
     }));
+    // The existing reservation is the outbound history row; replay must not
+    // create a second message or perform a second status write.
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1);
   });
 });
 
