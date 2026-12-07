@@ -60,6 +60,15 @@ jobs:
           - image: documents
             file: Dockerfile.database
             target: documents
+          - image: mcpjungle
+            file: Dockerfile.database
+            target: mcpjungle
+          - image: mcp-proxy
+            file: Dockerfile.database
+            target: mcp-proxy
+          - image: mcpjungle-db
+            file: Dockerfile.database
+            target: mcpjungle-db
           - image: local-studio-worker
             file: Dockerfile.database
             target: studio-worker
