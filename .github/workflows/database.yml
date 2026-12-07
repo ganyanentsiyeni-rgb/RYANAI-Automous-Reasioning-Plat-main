@@ -771,27 +771,40 @@ jobs:
       - name: Checkout exact PR SHA
         uses: actions/checkout@v7
 
-      - name: Build the repository database image
-        run: docker build --pull --file Dockerfile.database --tag ryanai-database:ci .
+      - name: Build the PostgreSQL target from the canonical database Dockerfile
+        run: docker build --pull --file Dockerfile.database --target postgres --tag ryanai-database:ci .
 
-      - name: Start isolated database image
+      - name: Start isolated PostgreSQL target
         run: |
           docker run --detach --name ryanai-database-ci \
+            --env POSTGRES_USER=postgres \
             --env POSTGRES_PASSWORD=ci-only-password \
+            --env POSTGRES_DB=postgres \
             --publish 127.0.0.1:55432:5432 \
             ryanai-database:ci
 
       - name: Verify Auth bootstrap, roles, and JWT identity helper
+        shell: bash
         run: |
+          set -euo pipefail
           ready=0
           for attempt in $(seq 1 30); do
             if docker exec ryanai-database-ci pg_isready -U postgres -d postgres >/dev/null 2>&1; then
               ready=1
               break
             fi
+            if [[ "$(docker inspect --format '{{.State.Running}}' ryanai-database-ci 2>/dev/null || true)" != "true" ]]; then
+              echo "::error::The PostgreSQL target exited before becoming ready. Container logs:"
+              docker logs ryanai-database-ci || true
+              exit 1
+            fi
             sleep 2
           done
-          test "$ready" = "1"
+          if [[ "$ready" != "1" ]]; then
+            echo "::error::The PostgreSQL target did not become ready within 60 seconds. Container logs:"
+            docker logs ryanai-database-ci || true
+            exit 1
+          fi
           docker exec ryanai-database-ci psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
