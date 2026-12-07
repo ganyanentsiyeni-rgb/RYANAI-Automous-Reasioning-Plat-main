@@ -54,6 +54,15 @@ jobs:
           - image: database
             file: Dockerfile.database
             target: postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: audiobook
+          - image: documents
+            file: Dockerfile.database
+            target: documents
+          - image: local-studio-worker
+            file: Dockerfile.database
+            target: studio-worker
     steps:
       - name: Checkout
         uses: actions/checkout@v7
