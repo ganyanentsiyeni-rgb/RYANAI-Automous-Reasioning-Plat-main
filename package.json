@@ -318,7 +318,19 @@
     "concurrently": {
       "shell-quote": "1.12.0"
     },
-    "effect": "3.22.1"
+    "effect": "3.22.1",
+    "@react-native/dev-middleware@0.88.1": {
+      "ws": "7.5.14"
+    },
+    "metro@0.87.2": {
+      "ws": "7.5.14"
+    },
+    "react-devtools-core@6.1.5": {
+      "ws": "7.5.14"
+    },
+    "react-native@0.88.1": {
+      "ws": "7.5.14"
+    }
   },
   "allowScripts": {
     "@prisma/client@6.19.3": true,
