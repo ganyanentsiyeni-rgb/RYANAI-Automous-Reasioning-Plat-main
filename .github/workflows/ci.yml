@@ -339,6 +339,122 @@ jobs:
           END $assert$;
           SQL
 
+      - name: Verify Shared Rooms and attachment security contracts against disposable Supabase
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $assert$
+          DECLARE
+            v_room_policy_count integer;
+          BEGIN
+            -- Shared Rooms: all three tables must be RLS-protected by the expected policies.
+            IF to_regprocedure('private.is_room_member(uuid)') IS NULL
+              OR to_regprocedure('private.is_room_creator(uuid)') IS NULL
+              OR to_regprocedure('private.add_room_creator_membership()') IS NULL
+              OR to_regprocedure('private.protect_room_identity()') IS NULL THEN
+              RAISE EXCEPTION 'Shared Rooms private authorization/trigger helpers are incomplete';
+            END IF;
+            SELECT count(*) INTO v_room_policy_count
+            FROM pg_policies
+            WHERE schemaname = 'public'
+              AND ((tablename = 'rooms' AND policyname IN (
+                    'rooms_select_creator_or_member',
+                    'rooms_insert_authenticated_creator',
+                    'rooms_update_creator_only'))
+                OR (tablename = 'room_members' AND policyname IN (
+                    'room_members_select_self_or_room_member',
+                    'room_members_insert_creator_only'))
+                OR (tablename = 'room_messages' AND policyname IN (
+                    'room_messages_select_room_member',
+                    'room_messages_insert_member_as_sender')));
+            IF v_room_policy_count <> 7 THEN
+              RAISE EXCEPTION 'Expected seven Shared Rooms RLS policies, found %', v_room_policy_count;
+            END IF;
+            IF EXISTS (
+              SELECT 1
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('rooms', 'room_members', 'room_messages')
+                AND NOT c.relrowsecurity
+            ) OR (
+              SELECT count(*)
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('rooms', 'room_members', 'room_messages')
+                AND c.relrowsecurity
+            ) <> 3 THEN
+              RAISE EXCEPTION 'Shared Rooms tables must all have row-level security enabled';
+            END IF;
+            IF has_schema_privilege('anon', 'private', 'USAGE')
+              OR NOT has_schema_privilege('authenticated', 'private', 'USAGE') THEN
+              RAISE EXCEPTION 'Shared Rooms private helper schema grants violate the intended access boundary';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_rooms_add_creator_membership' AND NOT tgisinternal)
+              OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_rooms_protect_identity' AND NOT tgisinternal) THEN
+              RAISE EXCEPTION 'Shared Rooms creator-membership or immutable-identity trigger is missing';
+            END IF;
+
+            -- Attachment scan and cleanup leases must be token-fenced and expiry-fenced.
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='ryanai_attachment_scans' AND column_name='lease_token')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='ryanai_attachment_scans' AND column_name='lease_expires_at')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='ryanai_attachment_scans' AND column_name='orphan_cleanup_lease_token')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='ryanai_attachment_scans' AND column_name='quarantine_purge_lease_token') THEN
+              RAISE EXCEPTION 'Attachment scanner/orphan/quarantine lease columns are incomplete';
+            END IF;
+            IF to_regprocedure('public.claim_ryanai_attachment_scan_v2()') IS NULL
+              OR to_regprocedure('public.finish_ryanai_attachment_scan_v2(text,text,text,text,uuid)') IS NULL
+              OR to_regprocedure('public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)') IS NULL
+              OR to_regprocedure('public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)') IS NULL
+              OR to_regprocedure('public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)') IS NULL
+              OR to_regprocedure('public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)') IS NULL THEN
+              RAISE EXCEPTION 'Attachment scanner/orphan/quarantine lease RPCs are incomplete';
+            END IF;
+
+            -- Browser roles must not execute worker RPCs; only service_role may.
+            IF has_function_privilege('anon', 'public.claim_ryanai_attachment_scan_v2()', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.claim_ryanai_attachment_scan_v2()', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_attachment_scan_v2()', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.finish_ryanai_attachment_scan_v2(text,text,text,text,uuid)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.finish_ryanai_attachment_scan_v2(text,text,text,text,uuid)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.finish_ryanai_attachment_scan_v2(text,text,text,text,uuid)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'Attachment worker RPC execute privileges violate service_role-only contract';
+            END IF;
+            IF has_function_privilege('anon', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'Attachment cleanup/purge RPC execute privileges violate service_role-only contract';
+            END IF;
+            IF has_function_privilege('service_role', 'public.claim_ryanai_attachment_scan()', 'EXECUTE')
+              OR has_function_privilege('service_role', 'public.finish_ryanai_attachment_scan(text,text,text,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'Legacy unfenced attachment scanner RPCs must remain revoked from service_role';
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ryanai_attachment_object_generation_guard' AND NOT tgisinternal)
+              OR to_regprocedure('public.guard_ryanai_attachment_object_generation()') IS NULL THEN
+              RAISE EXCEPTION 'Immutable attachment object-generation guard is missing';
+            END IF;
+
+            -- Trigger functions must use a deterministic catalog-only search path.
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_proc p
+              WHERE p.oid = to_regprocedure('public.reject_jarvis_audit_event_mutation()')
+                AND p.proconfig @> ARRAY['search_path=pg_catalog']
+            ) THEN
+              RAISE EXCEPTION 'Jarvis audit mutation guard search_path is not pinned to pg_catalog';
+            END IF;
+          END $assert$;
+          SQL
+
       - name: Verify agent lease migration rollback on disposable Supabase
         env:
           RYANAI_DISPOSABLE_DB: '1'
