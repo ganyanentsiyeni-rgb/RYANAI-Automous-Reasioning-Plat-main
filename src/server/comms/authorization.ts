@@ -137,7 +137,7 @@ export async function assertCommsActionAuthorized(
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string; status: string }>>(
     `SELECT id, status FROM public.comms_send_approvals
      WHERE id = $1::uuid AND owner_user_id = $2 AND payload_hash = $3
-       AND expires_at > NOW()
+       AND (status <> 'approved' OR expires_at > NOW())
        AND status IN ('approved', 'dispatching', 'accepted', 'unknown')
      LIMIT 1`,
     approvalId, ownerUserId, payloadHash,
