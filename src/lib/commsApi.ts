@@ -1,4 +1,4 @@
-import { authenticatedCommsFetch } from './authenticatedFetch';
+import { authenticatedCommsFetch, authenticatedFetch } from './authenticatedFetch';
 import { supabase } from './supabase';
 
 
