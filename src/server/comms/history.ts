@@ -66,16 +66,50 @@ export async function recordCommunication(
       });
       return;
     }
-    await prisma.communicationMessage.create({
-      data: {
-        conversationId: conversation.id,
-        direction: input.direction,
-        body: input.body,
-        providerMessageId: input.providerMessageId,
-        status: input.status ?? 'accepted',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
-      },
-    });
+    try {
+      await prisma.communicationMessage.create({
+        data: {
+          conversationId: conversation.id,
+          direction: input.direction,
+          body: input.body,
+          providerMessageId: input.providerMessageId,
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+    } catch (error) {
+      // A concurrent finalizer may win the unique provider-ID insert. Re-read
+      // and validate its immutable identity before treating that race as replay.
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') {
+        throw error;
+      }
+      const raced = await prisma.communicationMessage.findUnique({
+        where: { providerMessageId: input.providerMessageId },
+        select: {
+          id: true,
+          direction: true,
+          body: true,
+          conversation: { select: { id: true, channel: true, externalAddress: true, ownerUserId: true } },
+        },
+      });
+      const sameIdentity = raced
+        && raced.direction === input.direction
+        && raced.body === input.body
+        && raced.conversation.id === conversation.id
+        && raced.conversation.channel === input.channel
+        && raced.conversation.externalAddress === input.externalAddress
+        && (raced.conversation.ownerUserId ?? null) === (input.ownerUserId ?? null);
+      if (!sameIdentity) {
+        throw new OutboundIdempotencyConflictError();
+      }
+      await prisma.communicationMessage.update({
+        where: { id: raced.id },
+        data: {
+          status: input.status ?? 'accepted',
+          ...(input.metadata ? { metadata: input.metadata } : {}),
+        },
+      });
+    }
     return;
   }
 
