@@ -118,6 +118,7 @@ export function validateFrontendEnvironment(
 
   return {
     apiBaseUrl: configuredApiUrl.replace(/\/+$/, ''),
+    commsBaseUrl,
     appEnvironment,
   };
 }
