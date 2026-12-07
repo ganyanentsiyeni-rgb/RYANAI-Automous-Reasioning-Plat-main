@@ -21,6 +21,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     outboundCommsDispatch: {
       create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
       findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
+      findFirst: vi.fn().mockResolvedValue(null),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     agentRunEvidence: { findMany: vi.fn().mockResolvedValue([]) },
@@ -115,6 +116,7 @@ beforeEach(() => {
   prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([]);
   prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
   prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
+  prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue(null);
   prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
   enqueueInboundCommunicationRun.mockResolvedValue({ runId: 'voice-run-1', status: 'queued', replayed: false, notified: true });
   waitForInboundCommunicationRun.mockResolvedValue({ completed: true, answer: 'RyanAI says hello & welcome' });
@@ -196,6 +198,81 @@ describe('httpSMS heartbeat webhook handling', () => {
     });
     expect(prismaMock.communicationMessage.create).not.toHaveBeenCalled();
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+});
+
+describe('httpSMS accepted inbound reply recovery', () => {
+  it('repairs outbound and inbound history from an accepted dispatch without resending', async () => {
+    const signingKey = 'test-http-sms-recovery-signing-key';
+    vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', signingKey);
+    vi.stubEnv('HTTPSMS_PHONE_NUMBER', '+15555550999');
+    vi.stubEnv('RYANAI_OWNER_PHONE', '+15555550123');
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const now = Math.floor(Date.now() / 1000);
+    const claims = Buffer.from(JSON.stringify({ nbf: now - 5, exp: now + 300 })).toString('base64url');
+    const signature = createHmac('sha256', signingKey).update(`${header}.${claims}`).digest('base64url');
+    const authorization = `Bearer ${header}.${claims}.${signature}`;
+    const inboundId = 'HTTP-INBOUND-RECOVERY-1';
+    const runId = 'httpSms-run-recovery-1';
+    const outboundId = 'HTTP-OUTBOUND-ACCEPTED-1';
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique
+      .mockResolvedValueOnce({
+        id: 'inbound-message-1',
+        status: 'processing',
+        metadata: { httpSmsEventId: 'event-replay' },
+        agentRunId: runId,
+        body: 'Please check the system',
+        conversation: { channel: 'sms', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      })
+      .mockResolvedValueOnce({ id: 'outbound-message-1', body: 'RyanAI confirms the system is operational.' })
+      .mockResolvedValueOnce(null);
+    prismaMock.communicationConversation.upsert.mockResolvedValue({
+      id: 'conversation-1',
+      ownerUserId: '11111111-1111-4111-8111-111111111111',
+    });
+    prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue({
+      id: 'dispatch-accepted-1',
+      state: 'accepted',
+      providerMessageId: outboundId,
+      communicationMessageId: 'outbound-message-1',
+    });
+
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/httpsms',
+      payload: {
+        id: 'event-replay',
+        type: 'message.phone.received',
+        data: {
+          message_id: inboundId,
+          contact: '+15555550123',
+          owner: '+15555550999',
+          content: 'Please check the system',
+        },
+      },
+      headers: { 'content-type': 'application/json', authorization, 'x-event-type': 'message.phone.received' },
+    });
+
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ received: true, duplicate: true, replied: true, providerMessageId: outboundId });
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledWith(runId, '11111111-1111-4111-8111-111111111111');
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'inbound-message-1' },
+      data: expect.objectContaining({
+        status: 'replied',
+        metadata: expect.objectContaining({ responseProviderMessageId: outboundId }),
+      }),
+    }));
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ providerMessageId: outboundId, direction: 'outbound' }),
+    }));
   });
 });
 
