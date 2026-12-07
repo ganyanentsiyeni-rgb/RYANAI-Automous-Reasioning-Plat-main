@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Validate Azure deployment configuration
         env:
@@ -51,7 +51,7 @@ jobs:
           fi
 
       - name: Azure login
-        uses: azure/login@v3
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -73,22 +73,22 @@ jobs:
     environment: production
     needs: [buildImage]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Azure login
-        uses: azure/login@v3
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Set up kubelogin
-        uses: azure/use-kubelogin@v1
+        uses: azure/use-kubelogin@76597ae0fcbaace21b05e13a2cbf8daee2c6e820
         with:
           kubelogin-version: "v0.0.25"
 
       - name: Get AKS context
-        uses: azure/aks-set-context@v5
+        uses: azure/aks-set-context@883bdc8d8d1d0fd87e66cc4ba6f0b618f9eb5281
         with:
           resource-group: ${{ env.RESOURCE_GROUP }}
           cluster-name: ${{ env.CLUSTER_NAME }}
@@ -97,14 +97,14 @@ jobs:
 
       - name: Bake deployment
         id: bake
-        uses: azure/k8s-bake@v4
+        uses: azure/k8s-bake@bf8bfd33b007edea820fe80983239bca24012239
         with:
           renderEngine: kustomize
           kustomizationPath: ${{ env.KUSTOMIZE_PATH }}
           kubectl-version: latest
 
       - name: Deploy application
-        uses: Azure/k8s-deploy@v7
+        uses: Azure/k8s-deploy@bf1ec05e1d736ac4ac70bae889d3ec48c79e2213
         with:
           action: deploy
           manifests: ${{ steps.bake.outputs.manifestsBundle }}
