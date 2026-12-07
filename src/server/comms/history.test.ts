@@ -335,13 +335,25 @@ describe('recordCommunication provider identity integrity', () => {
     const findUnique = vi.fn().mockResolvedValue(existing);
     const create = vi.fn().mockResolvedValue({ id: 'reply-created' });
     const update = vi.fn().mockResolvedValue({ id: 'reply-existing' });
-    const conversationUpsert = vi.fn().mockResolvedValue({ id: 'conversation-in-app' });
+    const conversationUpsert = vi.fn().mockResolvedValue({ id: 'conversation-in-app', ownerUserId: 'owner-1' });
     const prisma = {
       communicationConversation: { upsert: conversationUpsert },
       communicationMessage: { findUnique, create, update },
     } as unknown as PrismaClient;
     return { prisma, findUnique, create, update, conversationUpsert };
   }
+
+  it('refuses to write into a conversation assigned to another owner', async () => {
+    const mocks = recordPrisma();
+    vi.mocked(mocks.conversationUpsert).mockResolvedValueOnce({
+      id: 'conversation-in-app',
+      ownerUserId: 'owner-2',
+    } as never);
+    await expect(recordCommunication(mocks.prisma, replyInput))
+      .rejects.toBeInstanceOf(OutboundIdempotencyConflictError);
+    expect(mocks.findUnique).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
 
   it('creates the outbound history row when the deterministic provider ID is unused', async () => {
     const mocks = recordPrisma();
@@ -398,7 +410,7 @@ describe('recordCommunication provider identity integrity', () => {
     const create = vi.fn().mockRejectedValue({ code: 'P2002' });
     const update = vi.fn().mockResolvedValue({});
     const prisma = {
-      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-in-app' }) },
+      communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-in-app', ownerUserId: 'owner-1' }) },
       communicationMessage: { findUnique, create, update },
     } as unknown as PrismaClient;
 
