@@ -49,7 +49,6 @@ function retryDelayMs(response, attempt, now = Date.now(), body = "") {
   }
   const reset = Number(response?.headers?.get?.("x-ratelimit-reset"));
   if (Number.isFinite(reset) && reset > 0) return Math.max(0, reset * 1000 - now);
-  if (response?.status === 403 && /secondary rate limit|abuse detection/i.test(response?.body ?? "")) return 60000;
   if (response?.status === 403 && /secondary rate limit|abuse detection/i.test(body)) return Math.max(60000, 1000 * (2 ** attempt));
   return Math.min(1000 * (2 ** attempt), 8000);
 }
