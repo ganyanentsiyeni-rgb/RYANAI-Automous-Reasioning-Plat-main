@@ -279,6 +279,7 @@ describe('httpSMS accepted inbound reply recovery', () => {
     expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ providerMessageId: outboundId, direction: 'outbound' }),
     }));
+    fetchSpy.mockRestore();
   });
 });
 
