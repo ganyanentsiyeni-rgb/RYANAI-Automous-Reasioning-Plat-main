@@ -54,14 +54,14 @@ jobs:
       # Match the runtime resolver's canonical credential names. Each matrix
       # job receives only credentials for its selected brain; no generic alias
       # is injected because the runtime never reads PROVIDER_API_KEY.
-      NVIDIA_API_KEY: ${{ matrix.provider == 'primary' && (secrets.NVIDIA_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
-      QWEN_API_KEY: ${{ matrix.provider == 'secondary' && (secrets.QWEN_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
+      NVIDIA_API_KEY: ${{ matrix.provider == 'primary' && (secrets.NVIDIA_API_KEY || ((vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL) && secrets.LM_STUDIO_API_KEY)) || '' }}
+      QWEN_API_KEY: ${{ matrix.provider == 'secondary' && (secrets.QWEN_API_KEY || ((vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL) && secrets.LM_STUDIO_API_KEY)) || '' }}
       TOGETHER_API_KEY: ${{ matrix.provider == 'secondary' && secrets.TOGETHER_API_KEY || '' }}
       OPENROUTER_API_KEY: ${{ matrix.provider == 'secondary' && secrets.OPENROUTER_API_KEY || '' }}
       DASHSCOPE_API_KEY: ${{ matrix.provider == 'secondary' && secrets.DASHSCOPE_API_KEY || '' }}
       SILICONFLOW_API_KEY: ${{ matrix.provider == 'secondary' && secrets.SILICONFLOW_API_KEY || '' }}
       # Prefer the dedicated Logic key, falling back to the OpenAI-compatible Logic credential.
-      LOGIC_API_KEY: ${{ matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
+      LOGIC_API_KEY: ${{ matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY || ((vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL) && secrets.LM_STUDIO_API_KEY)) || '' }}
       OPENAI_API_KEY: ${{ matrix.provider == 'logic' && secrets.OPENAI_API_KEY || '' }}
       GROK_API_KEY: ${{ matrix.provider == 'logic' && (secrets.GROK_API_KEY || secrets.XAI_API_KEY) || '' }}
       XAI_API_KEY: ${{ matrix.provider == 'logic' && secrets.XAI_API_KEY || '' }}
