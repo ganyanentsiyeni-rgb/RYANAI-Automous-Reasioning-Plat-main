@@ -218,15 +218,15 @@ const hasThreePlatformPushDeployContract =
   && !platformDeployWorkflow.includes('needs: [gate, railway]')
   && platformDeployWorkflow.includes('RENDER_HEALTH_URLS')
   && platformDeployWorkflow.includes('RAILWAY_HEALTH_URL')
-  && platformDeployWorkflow.includes('VERCEL_HEALTH_URL')
+  && platformDeployWorkflow.includes('NETLIFY_HEALTH_URL')
   && requiredReleaseCheckInventory.includes('TruffleHog secret audit')
   && requiredReleaseCheckInventory.includes('Analyze (javascript-typescript)')
   && requiredReleaseCheckInventory.includes('Trivy filesystem scan')
   && platformDeployWorkflow.includes('ref: ${{ needs.gate.outputs.sha }}')
-  && ['railway:', 'render:', 'vercel:'].every((job) =>
+  && ['railway:', 'render:', 'netlify:'].every((job) =>
     platformDeployWorkflow.includes(job)
   );
-const providerJobsConsumeGatedManifest = ['render', 'railway', 'vercel'].every((jobName) => {
+const providerJobsConsumeGatedManifest = ['render', 'railway', 'netlify'].every((jobName) => {
   const start = platformDeployWorkflow.indexOf(`  ${jobName}:\n`);
   if (start < 0) return false;
   const nextJobMatch = /\n  [a-zA-Z0-9_-]+:\n/g;
@@ -251,10 +251,11 @@ const hasReusableExactShaCiCd =
 
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
-  ['Vercel installs root dependencies, builds only the web target, and publishes dist', hasVercelBuildContract],
+  ['Vercel build contract remains available as a non-release fallback', hasVercelBuildContract],
   ['Netlify builds the Vite web app as a free static artifact with SPA fallback', netlifyConfig.includes('command = "npm ci --legacy-peer-deps && npm run build:web"') && netlifyConfig.includes('publish = "dist"') && netlifyConfig.includes('NODE_VERSION = "24"') && netlifyConfig.includes('VITE_APP_ENV = "production"') && netlifyConfig.includes('VITE_API_BASE_URL, VITE_COMMS_BASE_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY') && netlifyConfig.includes('from = "/*"') && netlifyConfig.includes('to = "/index.html"')],
   ['Comms browser requests use a separate HTTPS origin with the same authenticated session and strict origin allowlisting', frontendEnvContract.includes('VITE_COMMS_BASE_URL') && frontendEnvContract.includes('Comms URLs must not contain embedded credentials') && commsApiClient.includes('authenticatedCommsFetch') && authenticatedFetchClient.includes('COMMS_API_BASE_URL') && authenticatedFetchClient.includes('target.origin !== api.origin')],
-  ['Push Deploy requires exact-SHA CI, security, and reusable CI/CD validation before all three providers', hasThreePlatformPushDeployContract && hasReusableExactShaCiCd],
+  ['Netlify is the canonical priority-3 static web release target, builds the exact gated SHA, and requires explicit HTTPS health verification', platformDeployWorkflow.includes('  netlify:') && platformDeployWorkflow.includes('NETLIFY_AUTH_TOKEN') && platformDeployWorkflow.includes('NETLIFY_SITE_ID') && platformDeployWorkflow.includes('NETLIFY_CLI_VERSION') && platformDeployWorkflow.includes('netlify deploy --prod --no-build --dir dist') && platformDeployWorkflow.includes('NETLIFY_HEALTH_URL') && platformDeployWorkflow.includes('provider_order:["render","railway","netlify"]') && !platformDeployWorkflow.includes('  vercel:')],
+  ['Push Deploy requires exact-SHA CI, security, and reusable CI/CD validation before Render, Railway, and Netlify', hasThreePlatformPushDeployContract && hasReusableExactShaCiCd],
   ['Render Blueprint declares services through a supported top-level or project-environment list', Array.isArray(renderConfig.services) || renderProjects.some((project) => (project.environments ?? []).some((environment) => Array.isArray(environment.services)))],
   ['Render Blueprint declares exactly the expected API, web, Redis, and MCP resources', renderServices.length === expectedRenderServiceNames.length && expectedRenderServiceNames.every((name) => renderServiceNames.includes(name)) && new Set(renderServiceNames).size === expectedRenderServiceNames.length],
   ['U2EB MCP host allowlist contains only the canonical Render hostname', envVar(u2ebMcp, 'MCP_ALLOWED_HOSTS', renderConfig)?.value === 'ryanai-mcp-u2eb-u2eb.onrender.com'],
@@ -329,7 +330,7 @@ checks.push(
   ['U2EB environment overlay matches the verified Supabase project and EU Central Session Pooler', u2ebEnvVars.SUPABASE_URL === 'https://omqavyppdoniehseokvx.supabase.co' && u2ebEnvVars.VITE_SUPABASE_URL === u2ebEnvVars.SUPABASE_URL && u2ebEnvVars.SUPABASE_SESSION_POOLER_HOST === 'aws-1-eu-central-1.pooler.supabase.com' && u2ebEnvVars.DATABASE_URL === '' && u2ebEnvVars.VITE_API_BASE_URL === 'https://ryanai-api-u2eb.onrender.com' && u2ebEnvVars.CORS_ORIGINS === 'https://ryanai-web-u2eb.onrender.com'],
   ['U2EB environment overlay keeps scheduler, alerts, communications, and attachment automation disabled', ['SCHEDULER_ENABLED', 'ALERTS_ENABLED', 'COMMUNICATIONS_ENABLED', 'COMMUNICATION_ATTACHMENTS_ENABLED', 'ATTACHMENT_SCANNER_ENABLED', 'ATTACHMENT_ORPHAN_CLEANUP_ENABLED'].every((key) => u2ebEnvVars[key] === 'false')],
   ['U2EB API is staging-classified and keeps schedulers, alerts, and outbound communications disabled', envVar(u2ebApi, 'NODE_ENV', renderConfig)?.value === 'staging' && ['SCHEDULER_ENABLED', 'ALERTS_ENABLED', 'COMMUNICATIONS_ENABLED', 'COMMUNICATION_ATTACHMENTS_ENABLED', 'ATTACHMENT_SCANNER_ENABLED', 'ATTACHMENT_ORPHAN_CLEANUP_ENABLED'].every((key) => envVar(u2ebApi, key, renderConfig)?.value === 'false')],
-  ['U2EB web uses the existing static site, CI-gated deployment, and dynamic U2EB API hostname', u2ebWeb?.runtime === 'static' && u2ebWeb?.buildCommand === 'npm ci --legacy-peer-deps && npm run build:web' && u2ebWeb?.staticPublishPath === './dist' && u2ebWeb?.autoDeployTrigger === 'checksPass' && envVar(u2ebWeb, 'VITE_API_BASE_URL', renderConfig)?.fromService?.name === 'ryanai-api-u2eb' && envVar(u2ebWeb, 'VITE_API_BASE_URL', renderConfig)?.fromService?.envVarKey === 'RENDER_EXTERNAL_HOSTNAME'],
+  ['U2EB web uses the existing static site, CI-gated deployment, and dynamic U2EB API hostname', u2ebWeb?.runtime === 'static' && u2ebWeb?.buildCommand === 'npm ci --legacy-peer-deps && npm run build:web' && u2ebWeb?.staticPublishPath === './dist' && u2ebWeb?.autoDeployTrigger === 'off' && envVar(u2ebWeb, 'VITE_API_BASE_URL', renderConfig)?.fromService?.name === 'ryanai-api-u2eb' && envVar(u2ebWeb, 'VITE_API_BASE_URL', renderConfig)?.fromService?.envVarKey === 'RENDER_EXTERNAL_HOSTNAME'],
   ['U2EB web receives the authorised Supabase project URL and requires an explicitly supplied browser key', envVar(u2ebWeb, 'VITE_SUPABASE_URL', renderConfig)?.sync === false && (isSyncFalse(u2ebWeb, 'VITE_SUPABASE_PUBLISHABLE_KEY', renderConfig) || isSyncFalse(u2ebWeb, 'VITE_SUPABASE_ANON_KEY', renderConfig))],
   ['U2EB Redis retains its existing name and Oregon region without changing database plan or credentials', u2ebRedis?.type === 'keyvalue' && u2ebRedis?.region === 'oregon' && Array.isArray(u2ebRedis?.ipAllowList) && u2ebRedis.ipAllowList.length === 0 && !u2ebDatabase],
   ['U2EB resource names do not overlap Production or the isolated staging Blueprint', !u2ebServices.some((service) => productionServiceNames.includes(service.name) || stagingServiceNames.includes(service.name)) && !stagingServiceNames.includes('ryanai-redis-u2eb')],
