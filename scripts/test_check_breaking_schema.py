@@ -6,7 +6,8 @@ from pathlib import Path
 
 MODULE_PATH = Path(__file__).with_name("check_breaking_schema.py")
 SPEC = importlib.util.spec_from_file_location("check_breaking_schema", MODULE_PATH)
-assert SPEC and SPEC.loader
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Unable to load breaking-schema guard module: {MODULE_PATH}")
 guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
 
