@@ -1,0 +1,94 @@
+name: Dependency Hardening Compatibility Experiment
+on:
+  push:
+    branches:
+      - 'experiment/dependency-hardening-*'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-hardening-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  dependency-hardening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pin repository npm version
+        run: |
+          npm install --global npm@10.9.2
+          node --version
+          npm --version
+      - name: Generate candidate lockfile in runner workspace
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.overrides = {
+            ...(pkg.overrides ?? {}),
+            "@react-native/dev-middleware@0.88.1": { ws: '7.5.14' },
+            "metro@0.87.2": { ws: '7.5.14' },
+            "react-devtools-core@6.1.5": { ws: '7.5.14' },
+            "react-native@0.88.1": { ws: '7.5.14' }
+          };
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
+      - name: Install the exact candidate dependency tree
+        run: npm ci --legacy-peer-deps
+      - name: Assert all high-severity dependency paths are patched
+        run: |
+          npm ls tar ws --all
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const expected = [
+            'node_modules/@react-native/dev-middleware/node_modules/ws',
+            'node_modules/metro/node_modules/ws',
+            'node_modules/react-devtools-core/node_modules/ws',
+            'node_modules/react-native/node_modules/ws'
+          ];
+          const nested = Object.fromEntries(expected.map(path => [path, lock.packages?.[path]?.version]));
+          for (const [path, version] of Object.entries(nested)) {
+            if (version !== '7.5.14') throw new Error(`Expected ${path} to resolve ws@7.5.14, got ${version}`);
+          }
+          const tar = lock.packages?.['node_modules/tar']?.version;
+          const rootWs = lock.packages?.['node_modules/ws']?.version;
+          if (tar !== '7.5.22') throw new Error(`Expected baseline tar@7.5.22 to remain unchanged, got ${tar}`);
+          if (rootWs !== '8.23.0') throw new Error(`Root ws must remain 8.23.0, got ${rootWs}`);
+          console.log(JSON.stringify({ tar, rootWs, nestedWs: nested }, null, 2));
+          NODE
+      - name: Run application build and typecheck
+        run: |
+          npm run build:server
+          npm run typecheck
+      - name: Capture audit and enforce high/critical threshold
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file = process.env.RUNNER_TEMP + '/npm-audit.json';
+          if (!fs.existsSync(file)) throw new Error('npm audit evidence missing');
+          const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const counts = audit.metadata?.vulnerabilities ?? {};
+          console.log(JSON.stringify(counts, null, 2));
+          const high = Object.entries(audit.vulnerabilities ?? {}).filter(([, v]) => v.severity === 'high').map(([name]) => name);
+          if ((counts.critical ?? 0) > 0 || high.some(name => name !== 'tar') || high.length > 1) {
+            throw new Error(`Unexpected high/critical advisories; only the known unresolved tar advisory is temporarily allowed. High: ${high.join(', ')}`);
+          }
+          console.log('Known residual high-severity package: tar (unchanged baseline); ws remediation evaluated independently.');
+          NODE
+      - name: Upload generated lockfile and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-hardening-candidate
+          path: |
+            package-lock.json
+            ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
