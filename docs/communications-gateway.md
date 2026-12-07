@@ -189,5 +189,8 @@ webhook URLs only in the host's secret environment settings. Do not enable
 test. Attachments remain disabled until malware scanning is configured.
 
 The U2EB Render Blueprint declares a separate free-plan Comms web service,
-deploying only after CI checks pass. This is a configuration target, not proof
-that Render has applied the Blueprint or that provider callbacks are live.
+deploying only after CI checks pass. Set Netlify's public `VITE_COMMS_BASE_URL`
+to that service's HTTPS origin, and set the Comms service's `CORS_ORIGINS` to
+the exact Netlify site origin. Keep the API's `CORS_ORIGINS` aligned too for
+Phone Link and other API-only browser requests. This is a configuration target,
+not proof that Render has applied the Blueprint or that provider callbacks are live.
