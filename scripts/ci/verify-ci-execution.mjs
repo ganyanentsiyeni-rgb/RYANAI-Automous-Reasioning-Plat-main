@@ -22,13 +22,14 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let lastReport = "";
 let apiFailureCount = 0;
 const provenanceCache = new Map();
+const responseCache = new Map();
 while (true) {
   let failures;
   try {
-    const checkRuns = await fetchAllCheckRuns({ repo, expectedSha, token, deadlineAt: deadline });
+    const checkRuns = await fetchAllCheckRuns({ repo, expectedSha, token, deadlineAt: deadline, responseCache });
     const latest = latestChecksByName(checkRuns);
     const requiredLatest = required.map(name => latest.get(name)).filter(Boolean);
-    const enriched = await fetchCheckRunProvenance({ repo, checks: requiredLatest, token, provenanceCache, deadlineAt: deadline });
+    const enriched = await fetchCheckRunProvenance({ repo, checks: requiredLatest, token, provenanceCache, responseCache, deadlineAt: deadline });
     failures = validateChecks(enriched, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
     apiFailureCount = 0;
     const report = JSON.stringify({ expectedSha, expectedProducerAppId: EXPECTED_CHECK_APP_ID, expectedProducerApp: EXPECTED_CHECK_APP_SLUG, workflowProvenanceRequired: true, totalObserved: checkRuns.length, required: required.length, cachedTerminalWorkflowRuns: provenanceCache.size, failures });
