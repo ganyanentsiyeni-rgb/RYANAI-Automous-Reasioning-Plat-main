@@ -33,6 +33,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Generate ephemeral regression JWT secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          value="$(openssl rand -hex 32)"
+          echo "::add-mask::$value"
+          printf 'JWT_SECRET=%s\n' "$value" >> "$GITHUB_ENV"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -47,21 +55,17 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Validate Docker Compose configuration
-        env:
-          DB_PASSWORD: ci-only-db-password
-          AUDIOBOOK_DB_PASSWORD: ci-only-audiobook-db-password
-          MONGODB_ROOT_USERNAME: ci-only-mongodb
-          MONGODB_ROOT_PASSWORD: ci-only-mongodb-root-password
-          REDIS_PASSWORD: ci-only-redis-password
-          JWT_SECRET: ci_only_secret_at_least_32_characters_long
-          MCP_AUTH_TOKEN: ci-only-mcp-token
-          RYANAI_MCP_SERVICE_TOKEN: ci_only_mcp_service_token_1234567890_abcdefgh
-          RYANAI_MCP_DELEGATION_SECRET: ci_only_mcp_delegation_secret_1234567890_abcdefgh
-          MCP_PROXY_DELEGATION_TOKEN: ci-only-delegation-placeholder
-          MCPJUNGLE_DB_PASSWORD: ci-only-mcpjungle-db-password
-          CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-placeholder
-        run: docker compose --file docker-compose.yml config --quiet
+      - name: Validate Docker Compose configuration with ephemeral credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MONGODB_ROOT_USERNAME=ci-only-mongodb
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+          done
+          docker compose --file docker-compose.yml config --quiet
 
       - name: Test read-only Prisma migration ledger audit
         run: node --test scripts/audit-prisma-migration-readiness.node-test.mjs
@@ -232,7 +236,6 @@ jobs:
       HOST: 127.0.0.1
       PORT: '3000'
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci_only_secret_at_least_32_characters_long
       OPENAI_API_KEY: ''
       API_BASE_URL: http://127.0.0.1:3000
       WEB_BASE_URL: http://127.0.0.1:9090
