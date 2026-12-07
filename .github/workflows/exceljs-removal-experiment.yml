@@ -4,7 +4,7 @@ on:
     branches:
       - 'experiment/exceljs-removal-*'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: exceljs-removal-${{ github.ref }}
   cancel-in-progress: false
@@ -72,3 +72,16 @@ jobs:
             ${{ runner.temp }}/npm-audit.json
           if-no-files-found: error
           retention-days: 14
+
+      - name: Commit regenerated lockfile after successful verification
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Generated lockfile is already current."
+            exit 0
+          fi
+          git commit -m "chore(deps): sync lockfile after ExcelJS removal"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
