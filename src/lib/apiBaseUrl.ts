@@ -71,3 +71,9 @@ export const API_BASE_URL = resolveApiBaseUrl(
   import.meta.env.DEV,
   typeof window === 'undefined' ? undefined : window.location.origin,
 );
+
+export const COMMS_API_BASE_URL = resolveApiBaseUrl(
+  frontendEnvironment.commsBaseUrl || configuredApiBaseUrl,
+  import.meta.env.DEV,
+  typeof window === 'undefined' ? undefined : window.location.origin,
+);
