@@ -4,7 +4,7 @@ import { HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { primaryBrain, secondaryBrain, logicBrain } from '../config/brains.js';
 import { prisma } from '../lib/prisma.js';
 import { executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
-import { resolveBrainProviderConfig } from './providerConfig.js';
+import { isLocalInferenceEndpoint, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
 import { invokeConfiguredProvider } from './providerInvocation.js';
 import { buildBrainKnowledgeContext } from './knowledgeAgent.js';
