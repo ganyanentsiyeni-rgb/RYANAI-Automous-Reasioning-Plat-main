@@ -45,7 +45,7 @@ export function encryptGitHubSecret(value: string, key: Buffer): string {
   if (key.length !== 32) throw new Error('GitHub token encryption key must contain exactly 32 bytes.');
   if (!value) throw new Error('Cannot encrypt an empty GitHub credential.');
   const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
   return ['v1', nonce.toString('base64url'), tag.toString('base64url'), ciphertext.toString('base64url')].join('.');
@@ -63,7 +63,7 @@ export function decryptGitHubSecret(value: string, key: Buffer): string {
   if (nonce.length !== 12 || tag.length !== 16 || ciphertext.length === 0) {
     throw new Error('Stored GitHub credential is malformed.');
   }
-  const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+  const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
 }
