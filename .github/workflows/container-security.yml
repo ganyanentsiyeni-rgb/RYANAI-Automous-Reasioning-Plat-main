@@ -43,13 +43,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
 
       - name: Build image for scanning
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: ${{ matrix.file }}
@@ -59,7 +59,7 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
 
       - name: Enforce high and critical vulnerability gate
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: ryanai-${{ matrix.image }}:scan
           format: table
@@ -70,7 +70,7 @@ jobs:
       - name: Generate SARIF report (non-blocking)
         if: always()
         continue-on-error: true
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           image-ref: ryanai-${{ matrix.image }}:scan
           format: sarif
@@ -110,7 +110,7 @@ jobs:
 
       - name: Preserve Trivy SARIF artifact
         if: always() && hashFiles(format('trivy-{0}.sarif', matrix.image)) != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: trivy-${{ matrix.image }}-sarif
           path: trivy-${{ matrix.image }}.sarif
@@ -138,7 +138,7 @@ jobs:
       - name: Download SARIF artifact
         id: download_sarif
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: trivy-${{ matrix.image }}-sarif
           path: sarif
