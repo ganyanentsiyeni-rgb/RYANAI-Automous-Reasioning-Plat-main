@@ -13,6 +13,8 @@ describe('providerIdentityForAttempt', () => {
   it('identifies configured provider endpoints', () => {
     expect(providerIdentityForAttempt('primary', 'https://integrate.api.nvidia.com/v1', 'openai-compatible')).toBe('nvidia');
     expect(providerIdentityForAttempt('secondary', 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'openai-compatible')).toBe('qwen');
+    expect(providerIdentityForAttempt('secondary', 'https://api.siliconflow.com/v1', 'openai-compatible')).toBe('qwen');
+    expect(providerIdentityForAttempt('secondary', 'https://api.siliconflow.cn/v1', 'openai-compatible')).toBe('qwen');
     expect(providerIdentityForAttempt('logic', 'https://gigachat.devices.sberbank.ru/api/v1', 'openai-compatible')).toBe('gigachat');
     expect(providerIdentityForAttempt('logic', 'https://api.openai.com/v1', 'openai-compatible')).toBe('openai');
     expect(providerIdentityForAttempt('logic', 'https://api.giga.chat/v1', 'gigachat-oauth')).toBe('gigachat');
