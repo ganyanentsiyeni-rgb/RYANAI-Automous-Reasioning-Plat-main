@@ -4,7 +4,7 @@
   "name": "ryanai",
   "version": "0.1.0",
   "repository": "ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main",
-  "description": "RyanAI autonomous reasoning stack: API, web client, MCP manager, PostgreSQL/pgvector, and Redis.",
+  "description": "RyanAI autonomous reasoning stack: API, dedicated Comms service, web client, MCP manager, PostgreSQL/pgvector, and Redis.",
   "services": [
     {
       "name": "api",
@@ -40,6 +40,19 @@
         "api"
       ],
       "transport": "streamable-http"
+    },
+    {
+      "name": "comms",
+      "runtime": "docker",
+      "dockerfile": "Dockerfile.api",
+      "target": "comms",
+      "port": 3000,
+      "healthPath": "/health",
+      "dependsOn": [
+        "api",
+        "postgres",
+        "redis"
+      ]
     },
     {
       "name": "postgres",
