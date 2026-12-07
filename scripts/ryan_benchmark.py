@@ -39,7 +39,7 @@ def main() -> int:
     try:
         for _ in range(args.iterations):
             start = time.perf_counter()
-            with urlopen(args.url, timeout=timeout) as response:
+            with urlopen(args.url, timeout=timeout) as response:  # noqa: S310 - _validate_http_url restricts the scheme to HTTP(S) and rejects embedded credentials.
                 health = json.loads(response.read().decode("utf-8"))
                 if response.status >= 400 or health.get("status") != "online":
                     raise RuntimeError("The API health endpoint did not report online.")
