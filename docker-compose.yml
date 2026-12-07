@@ -240,7 +240,7 @@ services:
     profiles: [workers]
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.database
       target: studio-worker
     container_name: ryanai-studio-worker
     env_file:
