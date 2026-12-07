@@ -272,8 +272,8 @@ describe('httpSMS accepted inbound reply recovery', () => {
         metadata: expect.objectContaining({ responseProviderMessageId: outboundId }),
       }),
     }));
-    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 'outbound-message-1' },
+    expect(prismaMock.communicationMessage.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'outbound-message-1', providerMessageId: null, status: 'dispatching' },
       data: { providerMessageId: outboundId, status: 'accepted_by_provider' },
     }));
     expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
