@@ -53,6 +53,15 @@ CMD ["node", "http.js"]
 
 
 
+# Optional MCPJungle gateway, private Caddy auth proxy and gateway metadata DB.
+# These remain profile-controlled local services; no hosted deployment is implied.
+FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle
+
+FROM caddy:2-alpine AS mcp-proxy
+COPY Caddyfile /etc/caddy/Caddyfile
+
+FROM postgres:17-alpine AS mcpjungle-db
+
 FROM node:24-alpine AS api-deps
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
