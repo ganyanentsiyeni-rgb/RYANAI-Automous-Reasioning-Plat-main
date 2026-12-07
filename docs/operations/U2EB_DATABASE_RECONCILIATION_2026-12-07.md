@@ -45,6 +45,37 @@ The core PA tables, communication tables and LangGraph checkpoint tables exist. 
 - Fourteen repository Supabase migrations are absent by exact filename from the Supabase ledger; the bootstrap alias `prisma_runtime_schema_bootstrap_20261122` is a known historical alias and must not be treated as a missing bootstrap effect.
 - A separate exact-name difference is not proof of absent DDL. Each migration requires SQL/checksum/catalog comparison before any decision to apply or reconcile history.
 
+
+## Seven Prisma migrations absent from the live ledger
+
+Read-only SQL found no completed Prisma ledger rows for these exact migration names. The live table inventory and migration source were compared as follows:
+
+| Migration | Expected effect | Current evidence | Data-impact observation |
+|---|---|---|---|
+| `20261122100000_fail_closed_agent_run_approval` | Set the AgentRun approval default to `pending`; demote unapproved queued reasoning runs | Default is still `approved`; `agent_runs` exists | `agent_runs` currently has 0 rows, so the migration's UPDATE matched 0 rows at inspection |
+| `20261122200000_durable_approval_thread_binding` | Add and require `pending_actions.thread_id` with lookup index | Column absent | `pending_actions` currently has 0 rows; the backfill matched 0 rows at inspection |
+| `20261124170000_studio_artifact_idempotency` | Add nullable idempotency key and unique index | Column/index absent | `studio_artifacts` currently has 0 rows |
+| `20261124180000_pa_delegation_comms_run` | Add nullable `pa_delegations.comms_run_id`, unique index and FK to `agent_runs` | Column/index/FK absent | `pa_delegations` currently has 0 rows |
+| `20261202150000_release_control_plane` | Create immutable release manifests and append-only release evidence with integrity triggers | Both tables absent | New empty tables and extension/functions/triggers; no existing rows to migrate |
+| `20261202170000_release_approvals` | Create release approval records and approval-consumption guards; add manifest FK | Table absent; depends on release manifests from the prior migration | New empty table; dependency requires the control-plane migration first |
+| `20261204100000_release_evidence_schema_alignment` | Drop redundant single-column FK while retaining composite manifest FK | Release evidence table absent | Depends on release-control-plane table and composite FK; must be last in this chain |
+
+The observed row counts are a snapshot, not a promise that they remain zero at execution time. Any approved migration runner must recheck row counts, ledger state, and schema immediately before applying DDL.
+
+## Required migration dependency order
+
+The source SQL establishes this safe dependency order:
+
+1. `20261122100000_fail_closed_agent_run_approval`
+2. `20261122200000_durable_approval_thread_binding`
+3. `20261124170000_studio_artifact_idempotency`
+4. `20261124180000_pa_delegation_comms_run`
+5. `20261202150000_release_control_plane`
+6. `20261202170000_release_approvals`
+7. `20261204100000_release_evidence_schema_alignment`
+
+This is a proposed order from source dependencies, not authorization to apply the migrations. The release migrations must remain grouped in dependency order. Before any hosted execution, reconcile every migration against both ledgers, validate checksums, and verify that the exact live target is the Supabase U2EB project.
+
 ## Separate legacy Render PostgreSQL resource
 
 The Render workspace contains a PostgreSQL resource:
