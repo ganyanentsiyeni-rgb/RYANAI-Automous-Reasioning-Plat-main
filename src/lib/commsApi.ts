@@ -97,7 +97,7 @@ export async function getCommsConversations(userId: string, limit = 50): Promise
 }
 
 export async function getCommsProviderReport(userId: string, conversationId: string): Promise<CommsProviderReport> {
-  const response = await authenticatedFetch(
+  const response = await commsFetch(
     `/api/comms/conversations/${encodeURIComponent(conversationId)}/provider-report`,
     undefined,
     userId,
@@ -117,7 +117,7 @@ export async function sendInAppCommsMessage(input: {
   message: string;
   idempotencyKey: string;
 }, userId: string): Promise<InAppCommsReply> {
-  const response = await authenticatedFetch('/api/comms/chat', {
+  const response = await commsFetch('/api/comms/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -126,7 +126,7 @@ export async function sendInAppCommsMessage(input: {
 }
 
 export async function getInAppCommsReply(messageId: string, userId: string): Promise<InAppCommsReply> {
-  const response = await authenticatedFetch('/api/comms/chat/' + encodeURIComponent(messageId), undefined, userId);
+  const response = await commsFetch('/api/comms/chat/' + encodeURIComponent(messageId), undefined, userId);
   return readJson<InAppCommsReply>(response);
 }
 
@@ -138,7 +138,7 @@ export async function prepareCommsAttachments(input: {
   idempotencyKey: string;
   files: Array<{ name: string; mimeType: string; size: number }>;
 }, userId: string): Promise<{ success: boolean; messageId: string; replayed: boolean; attachments: CommsAttachmentUploadIntent[] }> {
-  const response = await authenticatedFetch('/api/comms/attachments/prepare', {
+  const response = await commsFetch('/api/comms/attachments/prepare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -162,13 +162,13 @@ export async function uploadCommsAttachment(intent: CommsAttachmentUploadIntent,
 export async function getCommsAttachmentStatuses(ids: readonly string[], userId: string): Promise<CommsAttachment[]> {
   if (!ids.length) return [];
   const query = new URLSearchParams({ ids: ids.join(',') });
-  const response = await authenticatedFetch('/api/comms/attachments/status?' + query.toString(), undefined, userId);
+  const response = await commsFetch('/api/comms/attachments/status?' + query.toString(), undefined, userId);
   const body = await readJson<{ attachments: CommsAttachment[] }>(response);
   return Array.isArray(body.attachments) ? body.attachments : [];
 }
 
 export async function getCommsAttachmentDownloadUrl(id: string, userId: string): Promise<string> {
-  const response = await authenticatedFetch('/api/comms/attachments/' + encodeURIComponent(id) + '/download', undefined, userId);
+  const response = await commsFetch('/api/comms/attachments/' + encodeURIComponent(id) + '/download', undefined, userId);
   const body = await readJson<{ url?: string }>(response);
   if (typeof body.url !== 'string' || !body.url.startsWith('https://')) throw new Error('The clean attachment download URL was not returned.');
   return body.url;
@@ -188,7 +188,7 @@ export async function assistCommsConversation(input: {
   language?: string;
   instruction?: string;
 }, userId: string): Promise<CommsAssistResult> {
-  const response = await authenticatedFetch('/api/comms/assist', {
+  const response = await commsFetch('/api/comms/assist', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...input, idempotencyKey: crypto.randomUUID() }),
@@ -211,7 +211,7 @@ export async function requestCommsApproval(input: {
   idempotencyKey: string;
   attachmentIds?: string[];
 }, userId: string): Promise<CommsApprovalRequest> {
-  const response = await authenticatedFetch('/api/comms/approvals', {
+  const response = await commsFetch('/api/comms/approvals', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -226,7 +226,7 @@ export async function getCommsApprovalStatus(approvalId: string, userId: string)
   recipient: string;
   expiresAt: string;
 }> {
-  const response = await authenticatedFetch(`/api/comms/approvals/${encodeURIComponent(approvalId)}`, {}, userId);
+  const response = await commsFetch(`/api/comms/approvals/${encodeURIComponent(approvalId)}`, {}, userId);
   return readJson(response);
 }
 
@@ -239,7 +239,7 @@ export async function sendCommsMessage(input: {
   attachmentIds?: string[];
   approvalId: string;
 }, userId: string): Promise<{ success: boolean; channel: CommsChannel; providerId: string | null; status: string; replayed?: boolean }> {
-  const response = await authenticatedFetch('/api/comms/send', {
+  const response = await commsFetch('/api/comms/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
