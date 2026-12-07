@@ -14,6 +14,14 @@ import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.j
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
 
+import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, releaseOutboundCommsDispatchClaim, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
+import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
+import { HttpSmsProvider } from './httpSmsProvider.js';
+import { TwilioSmsProvider } from './twilioSmsProvider.js';
+import type { SmsProvider } from './smsProvider.js';
+import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
+import { getSupabaseAdminKey } from '../supabaseAdmin.js';
+
 async function reconcileReplayApproval(
   prisma: Parameters<typeof finishCommsAction>[0],
   approvalId: string,
@@ -27,13 +35,6 @@ async function reconcileReplayApproval(
       : 'unknown';
   await finishCommsAction(prisma, approvalId, { status, providerMessageId });
 }
-import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, releaseOutboundCommsDispatchClaim, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
-import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
-import { HttpSmsProvider } from './httpSmsProvider.js';
-import { TwilioSmsProvider } from './twilioSmsProvider.js';
-import type { SmsProvider } from './smsProvider.js';
-import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
-import { getSupabaseAdminKey } from '../supabaseAdmin.js';
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
 type CommsBody = { channel?: Channel; recipient?: string; message?: string; subject?: string; contentSid?: string; contentVariables?: string; idempotencyKey?: string; attachmentIds?: string[]; approvalId?: string; agentRunId?: string };
