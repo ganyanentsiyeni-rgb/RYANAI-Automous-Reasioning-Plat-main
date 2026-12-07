@@ -150,3 +150,54 @@ test("rejects invalid concurrency and preserves pagination origin/path checks", 
     } }),
   }), /unexpected origin or path/);
 });
+
+
+test("ETag revalidation reuses a cached check-runs response on HTTP 304", async () => {
+  const responseCache = new Map();
+  let calls = 0;
+  let conditionalHeader;
+  const fetchImpl = async (_url, options) => {
+    calls++;
+    conditionalHeader = options.headers["if-none-match"];
+    if (calls === 1) return response({ payload: { check_runs: [{ id: 7 }] }, headerValues: { etag: "\"checks-v1\"" } });
+    return response({ status: 304 });
+  };
+  const first = await fetchAllCheckRuns({ repo, expectedSha: sha, token: "test", fetchImpl, responseCache });
+  const second = await fetchAllCheckRuns({ repo, expectedSha: sha, token: "test", fetchImpl, responseCache });
+  assert.deepEqual(first, [{ id: 7 }]);
+  assert.deepEqual(second, first);
+  assert.equal(conditionalHeader, "\"checks-v1\"");
+  assert.equal(calls, 2);
+});
+
+test("terminal workflow provenance is cached across polling invocations", async () => {
+  const provenanceCache = new Map();
+  let calls = 0;
+  const fetchImpl = async url => {
+    calls++;
+    if (url.endsWith("/actions/runs/123")) return response({ payload: { id: 123, status: "completed", path: ".github/workflows/ci.yml", head_sha: sha } });
+    return response({ payload: { jobs: [{ id: 201, run_id: 123, name: "Check 1", head_sha: sha, status: "completed" }] } });
+  };
+  const first = await fetchCheckRunProvenance({ repo, checks: [check(1, 123)], token: "test", fetchImpl, provenanceCache });
+  const second = await fetchCheckRunProvenance({ repo, checks: [check(1, 123)], token: "test", fetchImpl, provenanceCache });
+  assert.equal(calls, 2);
+  assert.equal(provenanceCache.size, 1);
+  assert.equal(first[0].job_id, second[0].job_id);
+});
+
+test("secondary rate limits without headers wait at least 60 seconds", async () => {
+  const original = globalThis.setTimeout;
+  const delays = [];
+  globalThis.setTimeout = (fn, ms) => { delays.push(ms); fn(); return 0; };
+  try {
+    let calls = 0;
+    await fetchAllCheckRuns({
+      repo, expectedSha: sha, token: "test", maxRetries: 1,
+      fetchImpl: async () => {
+        calls++;
+        return calls === 1 ? response({ status: 403, body: "secondary rate limit" }) : response({ payload: { check_runs: [] } });
+      },
+    });
+    assert.deepEqual(delays, [60000]);
+  } finally { globalThis.setTimeout = original; }
+});
