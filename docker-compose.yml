@@ -135,6 +135,7 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
       HOST: 0.0.0.0
       PORT: 3000
