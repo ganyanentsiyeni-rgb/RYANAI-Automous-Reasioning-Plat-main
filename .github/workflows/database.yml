@@ -50,7 +50,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Build and smoke-test Dockerfile.database bootstrap in an isolated container
         shell: bash
@@ -107,7 +107,7 @@ jobs:
           echo "PASS: Dockerfile.database builds and initializes only the expected local Supabase Auth compatibility surface."
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
@@ -388,10 +388,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
@@ -409,7 +409,7 @@ jobs:
           echo "PRISMA_PUBLIC_SCHEMA_FILE=$temp_schema" >> "$GITHUB_ENV"
 
       - name: Set up Supabase CLI
-        uses: supabase/setup-cli@v3
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         with:
           version: 3.0.0
 
@@ -755,10 +755,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
@@ -778,7 +778,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout exact PR SHA
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
       - name: Build the PostgreSQL target from the canonical database Dockerfile
         run: docker build --pull --file Dockerfile.database --target postgres --tag ryanai-database:ci .
