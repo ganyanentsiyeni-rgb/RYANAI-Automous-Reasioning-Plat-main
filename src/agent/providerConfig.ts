@@ -63,6 +63,24 @@ function validateEndpoint(
   return endpoint;
 }
 
+/**
+ * True only for explicitly local HTTP inference endpoints. Do not use substring
+ * matching: a remote hostname containing "localhost" is not a local runtime.
+ */
+export function isLocalInferenceEndpoint(endpoint: string): boolean {
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'http:' || parsed.username || parsed.password) return false;
+    const hostname = parsed.hostname.toLowerCase();
+    if (['localhost', '127.0.0.1', '[::1]', '::1'].includes(hostname)) return true;
+    return ['host.docker.internal', 'ollama'].includes(hostname)
+      && parsed.port === '11434'
+      && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 type QwenHostProvider = 'together' | 'openrouter' | 'dashscope' | 'siliconflow' | 'custom';
 
 function isHostOrSubdomain(hostname: string, domain: string): boolean {
