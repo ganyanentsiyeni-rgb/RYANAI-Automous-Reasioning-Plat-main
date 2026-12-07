@@ -134,7 +134,7 @@ it('sends a queued request only with the matching account session', async () => 
 });
 
 it('sends authenticated Comms requests only to the configured Comms origin', async () => {
-  await authenticatedCommsFetch('/api/comms/status', undefined, 'user-a');
+  await authenticatedCommsFetch('/api/comms/status');
   const [url, init] = vi.mocked(fetch).mock.calls[0];
   expect(url).toBe('https://comms.example.test/api/comms/status');
   expect(new Headers(init?.headers).get('authorization')).toBe('Bearer current-session');
