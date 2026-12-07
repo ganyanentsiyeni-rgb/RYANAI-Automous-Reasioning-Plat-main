@@ -1,0 +1,64 @@
+# U2EB database reconciliation — 7 December 2026
+
+## Scope and safety
+
+This is a read-only reconciliation of the RyanAI U2EB primary database and the separate legacy Render PostgreSQL resource. No SQL writes, DDL, migration application, migration-ledger repair, secret changes, service restarts, or deployments were performed.
+
+## Canonical database identity
+
+- Supabase project: `omqavyppdoniehseokvx`
+- Region: `eu-central-1`
+- Status at inspection: `ACTIVE_HEALTHY`
+- Canonical runtime contract: `database.yml` requires the Supabase project URL and exact Session Pooler mapping for hosted API startup.
+- The Render U2EB API service must be verified against this project; its runtime connection target cannot be inferred from project existence alone.
+
+## Live Supabase schema evidence
+
+The current public schema includes the core RyanAI application tables, including:
+
+- `users`, `agent_runs`, `agent_handoffs`, `agent_brain_health`, `agent_run_evidence`
+- `coding_tasks`
+- `communication_conversations`, `communication_messages`
+- `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`
+- `pa_delegations`, `pa_identity_nonces`, `pa_execution_receipts`
+- `pending_actions`, `studio_artifacts`
+
+The checkpoint migration table contains six rows (versions 0 through 5). The live `agent_runs` table has 32 runtime columns, but its `approval_status` default is `'approved'`, not the fail-closed `'pending'` contract.
+
+## Live schema drift confirmed
+
+The following expected effects are absent or incomplete in the live catalog:
+
+- `agent_runs.approval_status` default is not `pending`.
+- `pa_delegations.comms_run_id`, its unique index and its nullable FK to `agent_runs` are absent.
+- `pending_actions.thread_id` is absent.
+- `studio_artifacts.idempotency_key` is absent.
+- `release_manifests`, `release_evidence`, and `release_approvals` are absent.
+
+The core PA tables, communication tables and LangGraph checkpoint tables exist. Table presence alone does not establish full contract correctness.
+
+## Migration-ledger evidence
+
+- Prisma ledger: 57 rows at the read-only inspection.
+- Supabase migration ledger: 24 entries at the read-only inspection.
+- Seven repository Prisma migrations are absent by exact filename from the Prisma ledger, as documented in `docs/operations/live-database-migration-reconciliation.md`.
+- Fourteen repository Supabase migrations are absent by exact filename from the Supabase ledger; the bootstrap alias `prisma_runtime_schema_bootstrap_20261122` is a known historical alias and must not be treated as a missing bootstrap effect.
+- A separate exact-name difference is not proof of absent DDL. Each migration requires SQL/checksum/catalog comparison before any decision to apply or reconcile history.
+
+## Separate legacy Render PostgreSQL resource
+
+The Render workspace contains a PostgreSQL resource:
+
+- Resource ID: `dpg-dbtev2rm8hqs73anvf00-a`
+- Database: `ryanai_database`
+- User: `ryanai_database_user`
+- Region: Oregon
+- Status: available
+
+Its read-only catalog contains only the one-off Comms/LangGraph tables and the custom `_ryanai_staging_migration_evidence` record. It has no `agent_runs` and no Prisma `_prisma_migrations` ledger. Repository incident evidence identifies this as a separate legacy Render database, not proof of the U2EB API's primary database target. Do not bind the API to it to work around missing schema.
+
+## Release decision
+
+The previous `.github/workflows/migrate-u2eb.yml` workflow attempted to apply exactly one Prisma migration through the scoped runner. That runner correctly refuses to proceed if more than the single approved migration is pending. The live database has multiple outstanding migration-history differences and several known schema gaps. The workflow therefore cannot safely repair the current state and has been removed in this PR.
+
+Next safe step: complete per-migration SQL, checksum, dependency, and catalog reconciliation for the seven missing Prisma entries and fourteen Supabase ledger entries; then produce a narrowly scoped migration/ledger-repair proposal for explicit human approval. Do not dispatch migrations or run `prisma migrate resolve`, `supabase migration repair`, or `supabase db push` as a shortcut.
