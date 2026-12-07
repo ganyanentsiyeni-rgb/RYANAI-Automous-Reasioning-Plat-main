@@ -1241,7 +1241,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                   direction: 'outbound',
                   body: reservation.body,
                   providerMessageId: existingReply.providerMessageId,
-                  status: 'response_generated',
+                  status: existingReply.state === 'delivered' ? 'delivered' : 'response_generated',
                   metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: claim.existing.agentRunId },
                   ownerUserId,
                 });
