@@ -13,13 +13,27 @@ import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachment
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
-import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
+import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, releaseOutboundCommsDispatchClaim, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
 import type { SmsProvider } from './smsProvider.js';
 import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
+
+async function reconcileReplayApproval(
+  prisma: Parameters<typeof finishCommsAction>[0],
+  approvalId: string,
+  dispatchState: string,
+  providerMessageId: string | null,
+): Promise<void> {
+  const status = dispatchState === 'failed'
+    ? 'failed'
+    : ['accepted', 'delivered'].includes(dispatchState)
+      ? 'accepted'
+      : 'unknown';
+  await finishCommsAction(prisma, approvalId, { status, providerMessageId });
+}
 
 type Channel = 'whatsapp' | 'sms' | 'voice' | 'email';
 type CommsBody = { channel?: Channel; recipient?: string; message?: string; subject?: string; contentSid?: string; contentVariables?: string; idempotencyKey?: string; attachmentIds?: string[]; approvalId?: string; agentRunId?: string };
@@ -463,6 +477,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(503).send({ success: false, error: 'The outbound dispatch could not be safely reserved. No provider request was sent.' });
     }
     if (dispatch.replayed && dispatch.state === 'uncertain') {
+      await reconcileReplayApproval(fastify.prisma, approvalId, dispatch.state, dispatch.providerMessageId);
       return reply.code(409).send({
         success: false,
         channel,
@@ -472,6 +487,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
     }
     if (dispatch.replayed && dispatch.state !== 'reserved') {
+      if (['accepted', 'delivered', 'failed', 'reconciled'].includes(dispatch.state)) {
+        await reconcileReplayApproval(fastify.prisma, approvalId, dispatch.state, dispatch.providerMessageId);
+      }
       return reply.code(202).send({
         success: true,
         channel,
@@ -489,6 +507,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(503).send({ success: false, error: 'The outbound dispatch could not be safely claimed. No provider request was sent.' });
     }
     if (dispatchClaim.state === 'uncertain') {
+      await reconcileReplayApproval(fastify.prisma, approvalId, dispatchClaim.state, dispatch.providerMessageId);
       return reply.code(409).send({
         success: false,
         channel,
@@ -497,7 +516,19 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         error: 'The dispatch became stale before provider confirmation. It will not be resent automatically.',
       });
     }
+    if (dispatchClaim.replayed && dispatchClaim.state === 'dispatching') {
+      return reply.code(202).send({
+        success: true,
+        channel,
+        status: 'dispatching',
+        dispatchId: dispatch.id,
+        replayed: true,
+      });
+    }
     if (dispatchClaim.replayed && dispatchClaim.state !== 'dispatching') {
+      if (['accepted', 'delivered', 'failed', 'reconciled'].includes(dispatchClaim.state)) {
+        await reconcileReplayApproval(fastify.prisma, approvalId, dispatchClaim.state, dispatch.providerMessageId);
+      }
       return reply.code(202).send({
         success: true,
         channel,
@@ -510,6 +541,13 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     try {
       await claimCommsAction(fastify.prisma, request.authUser.id, approvalId, actionPayload);
     } catch (error) {
+      try {
+        await releaseOutboundCommsDispatchClaim(fastify.prisma, dispatch.id);
+      } catch (releaseError) {
+        request.log.error({ err: releaseError, channel, dispatchId: dispatch.id }, 'Unable to release pre-provider dispatch claim after owner approval failure');
+        await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'owner_approval_claim_failed_before_provider_request')
+          .catch((uncertainError) => request.log.error({ err: uncertainError, dispatchId: dispatch.id }, 'Unable to persist safe pre-provider dispatch uncertainty'));
+      }
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {

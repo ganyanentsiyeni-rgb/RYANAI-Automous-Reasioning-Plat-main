@@ -137,7 +137,7 @@ export async function assertCommsActionAuthorized(
   const rows = await prisma.$queryRawUnsafe<Array<{ id: string; status: string }>>(
     `SELECT id, status FROM public.comms_send_approvals
      WHERE id = $1::uuid AND owner_user_id = $2 AND payload_hash = $3
-       AND expires_at > NOW()
+       AND (status <> 'approved' OR expires_at > NOW())
        AND status IN ('approved', 'dispatching', 'accepted', 'unknown')
      LIMIT 1`,
     approvalId, ownerUserId, payloadHash,
@@ -185,21 +185,21 @@ export async function finishCommsAction(
        SET status = CASE
              WHEN (
                SELECT delivery_state FROM public.comms_delivery_receipts
-                WHERE provider_message_id = $3
+                WHERE provider_message_id = COALESCE($3, provider_message_id)
                 ORDER BY occurred_at DESC, created_at DESC
                 LIMIT 1
              ) = 'failed' THEN 'failed'
              ELSE $2
            END,
-           provider_message_id = $3,
+           provider_message_id = COALESCE($3, provider_message_id),
            provider_status = COALESCE((
              SELECT provider_status FROM public.comms_delivery_receipts
-              WHERE provider_message_id = $3
+              WHERE provider_message_id = COALESCE($3, provider_message_id)
               ORDER BY occurred_at DESC, created_at DESC
               LIMIT 1
-           ), $4),
+           ), $4, provider_status),
            updated_at = NOW()
-     WHERE id = $1::uuid AND status = 'dispatching'`,
+     WHERE id = $1::uuid AND status IN ('dispatching', 'unknown')`,
     approvalId, outcome.status, outcome.providerMessageId ?? null, outcome.providerStatus ?? null,
   );
 }

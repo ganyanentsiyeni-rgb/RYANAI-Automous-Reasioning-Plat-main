@@ -142,6 +142,22 @@ export async function claimOutboundCommsDispatch(
   return { id: dispatchId, state: 'dispatching', replayed: false };
 }
 
+/**
+ * Release a dispatch claim when owner-approval claiming fails before any
+ * provider request is issued. This is deliberately conditional: it must not
+ * release a claim after another worker or a provider callback changed state.
+ */
+export async function releaseOutboundCommsDispatchClaim(
+  prisma: PrismaClient,
+  dispatchId: string,
+): Promise<boolean> {
+  const released = await prisma.outboundCommsDispatch.updateMany({
+    where: { id: dispatchId, state: 'dispatching' },
+    data: { state: 'reserved', updatedAt: new Date() },
+  });
+  return released.count === 1;
+}
+
 export async function markOutboundCommsDispatchAccepted(
   prisma: PrismaClient,
   input: { dispatchId: string; providerMessageId: string },
