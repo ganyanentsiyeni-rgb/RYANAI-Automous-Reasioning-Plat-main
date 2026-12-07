@@ -164,3 +164,30 @@ substitute for staging/production PostgreSQL.
 ## Inbound WhatsApp reply authorization
 
 The WhatsApp webhook verifies the Twilio signature and owner sender before persisting an inbound event. It stores the inbound message and any permitted attachment data even when `RYANAI_COMMS_TEST_AUTHORIZED` is not exactly `true`, but returns an empty TwiML response and does not invoke RyanAI or send an automatic reply. Set this gate to `true` only for an explicitly authorized communications test after the owner destination and provider callbacks have been verified. This gate does not replace the separate owner authentication, approval, destination verification, idempotency, or delivery-status requirements for outbound API sends.
+
+
+## Dedicated Comms runtime
+
+The same Fastify Comms plugins can run in a separate process using the `comms`
+target from `Dockerfile.api`. This does not create a second webhook implementation:
+the API and Comms processes load the same source, and durable AgentRun execution
+and PA/background workers remain owned by the API service.
+
+For local opt-in testing, set `COMMUNICATIONS_ENABLED=true` and keep
+`RYANAI_COMMS_TEST_AUTHORIZED=false`, then start:
+
+```sh
+docker compose --profile comms up --build -d api comms
+```
+
+The Comms service requires the same shared PostgreSQL and Redis state as the API,
+a valid `JWT_SECRET`, and deployment-only owner identity values
+(`RYANAI_OWNER_PHONE`, `RYANAI_OWNER_EMAIL`, and
+`RYANAI_OWNER_AUTH_USER_ID`). Configure provider credentials and exact HTTPS
+webhook URLs only in the host's secret environment settings. Do not enable
+`RYANAI_COMMS_TEST_AUTHORIZED` until the owner explicitly authorizes a provider
+test. Attachments remain disabled until malware scanning is configured.
+
+The U2EB Render Blueprint declares a separate free-plan Comms web service,
+deploying only after CI checks pass. This is a configuration target, not proof
+that Render has applied the Blueprint or that provider callbacks are live.
