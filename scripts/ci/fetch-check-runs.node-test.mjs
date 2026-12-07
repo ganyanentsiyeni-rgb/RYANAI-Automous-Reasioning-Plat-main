@@ -80,7 +80,7 @@ test("provenance retries transient server errors and fails after bounded attempt
       repo, checks: [check(1, 123)], token: "test", maxRetries: 2,
       fetchImpl: async () => { calls++; return response({ status: 503, body: "temporarily unavailable" }); },
     });
-    assert.equal(calls, 3);
+    assert.equal(calls, 6, "workflow-run and jobs endpoints each get one initial attempt and two retries");
     assert.match(result[0].provenance_error, /503/);
   } finally { globalThis.setTimeout = original; }
 });
