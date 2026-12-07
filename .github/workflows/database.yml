@@ -293,7 +293,6 @@ jobs:
           DATABASE_URL="$MIGRATION_DATABASE_URL" npx prisma migrate resolve --applied 20261014000000_supabase_platform_baseline --schema=prisma/schema.prisma
 
       - name: Build and run the one-shot migration image twice
-        env:
         run: |
           set -euo pipefail
           docker build --target migrate -t ryanai-migrate:ci .
@@ -332,7 +331,6 @@ jobs:
         run: DATABASE_URL="$AGENT_RUNS_DATABASE_URL" node scripts/test-agent-runs-runtime-migration-upgrade.mjs
 
       - name: Simulate an existing database before vector-memory and coding-queue migrations
-        env:
         run: |
           set -euo pipefail
           cp -a prisma/migrations /tmp/prisma-migrations-full
