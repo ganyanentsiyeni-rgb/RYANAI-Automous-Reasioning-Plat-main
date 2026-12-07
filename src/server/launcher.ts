@@ -20,7 +20,7 @@ import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } 
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { prisma } from '../lib/prisma.js';
-import { databaseFailureDiagnostic } from './startupDiagnostics.js';
+import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
 import { startupSummary } from './startupDiagnostics.js';
 import { evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
@@ -801,6 +801,18 @@ async function initializeDatabase() {
     });
 
     const result = await dbPool.query('SELECT NOW()');
+    const databaseIdentity = await dbPool.query(`
+      SELECT
+        current_database() AS database_name,
+        current_schema() AS current_schema,
+        current_setting('search_path') AS search_path,
+        to_regclass('public.agent_runs') IS NOT NULL AS public_agent_runs_present,
+        to_regclass('agent_runs') IS NOT NULL AS search_path_agent_runs_present
+    `);
+    console.info('[database-target] ' + JSON.stringify({
+      configured: safeDatabaseTargetSummary(config.database.url, process.env.SUPABASE_URL),
+      connected: databaseIdentity.rows[0] ?? null,
+    }));
     const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
 
     if (!schema.requiredTables) {
