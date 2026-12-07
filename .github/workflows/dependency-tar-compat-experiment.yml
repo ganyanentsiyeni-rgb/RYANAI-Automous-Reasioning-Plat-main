@@ -1,0 +1,93 @@
+name: Dependency Compatibility Experiment (isolated)
+on:
+  push:
+    branches:
+      - 'experiment/dependency-tar-compat-*'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-compat-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tar-override-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout isolated experiment branch
+        uses: actions/checkout@v7
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pin repository npm version
+        run: |
+          npm install --global npm@10.9.2
+          node --version
+          npm --version
+      - name: Apply temporary tar override in runner workspace only
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.overrides = { ...(pkg.overrides ?? {}), tar: '8.1.4' };
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
+      - name: Install full locked dependency tree
+        run: npm ci --legacy-peer-deps
+      - name: Verify resolved tar and node-gyp dependency tree
+        run: |
+          npm ls tar node-gyp --all
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const root = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const tar = root.packages?.['node_modules/tar']?.version;
+          const nodeGyp = root.packages?.['node_modules/node-gyp']?.version;
+          if (tar !== '8.1.4') throw new Error(`Expected root tar 8.1.4, got ${tar}`);
+          if (!nodeGyp) throw new Error('node-gyp is absent from the lockfile');
+          console.log(JSON.stringify({ rootTar: tar, nodeGyp }, null, 2));
+          NODE
+      - name: Exercise node-gyp header download and native addon build
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/node-gyp-tar-compat"
+          mkdir -p "$probe"
+          cat > "$probe/binding.gyp" <<'GYP'
+          { "targets": [{ "target_name": "compat_probe", "sources": ["compat_probe.cc"] }] }
+          GYP
+          cat > "$probe/compat_probe.cc" <<'CPP'
+          #include <node.h>
+          void Initialize(v8::Local<v8::Object> exports) {
+            NODE_SET_METHOD(exports, "ok", [](const v8::FunctionCallbackInfo<v8::Value>& info) {
+              info.GetReturnValue().Set(true);
+            });
+          }
+          NODE_MODULE(NODE_GYP_MODULE_NAME, Initialize)
+          CPP
+          node_gyp="$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js"
+          test -f "$node_gyp"
+          cd "$probe"
+          node "$node_gyp" configure --devdir="$RUNNER_TEMP/node-gyp-headers"
+          node "$node_gyp" build --devdir="$RUNNER_TEMP/node-gyp-headers"
+      - name: Run server build and typecheck
+        run: |
+          npm run build:server
+          npm run typecheck
+      - name: Capture full dependency audit without masking findings
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
+          console.log(JSON.stringify(p.metadata?.vulnerabilities ?? { unavailable: true }, null, 2));
+          NODE
+      - name: Upload experiment audit evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: dependency-compatibility-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: warn
