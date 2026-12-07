@@ -1220,9 +1220,56 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
               select: { id: true, state: true, providerMessageId: true, communicationMessageId: true },
             });
             if (existingReply) {
-              const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(existingReply.state)
+              const providerAccepted = ['accepted', 'delivered', 'reconciled'].includes(existingReply.state)
                 && Boolean(existingReply.providerMessageId);
-              return { received: true, duplicate: true, replied: alreadyAccepted, providerMessageId: existingReply.providerMessageId, dispatchState: existingReply.state };
+              if (providerAccepted && existingReply.providerMessageId) {
+                // Reconcile only durable provider-accepted outcomes. This path
+                // repairs history after a crash; it never calls the provider.
+                const reservation = await fastify.prisma.communicationMessage.findUnique({
+                  where: { id: existingReply.communicationMessageId },
+                  select: { id: true, body: true },
+                });
+                if (!reservation) throw new Error('Accepted httpSMS dispatch has no communication reservation.');
+                await completeOutboundCommunication(fastify.prisma, {
+                  id: reservation.id,
+                  providerMessageId: existingReply.providerMessageId,
+                  status: existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider',
+                });
+                await recordCommunication(fastify.prisma, {
+                  channel: 'sms',
+                  externalAddress: contact,
+                  direction: 'outbound',
+                  body: reservation.body,
+                  providerMessageId: existingReply.providerMessageId,
+                  status: 'response_generated',
+                  metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: claim.existing.agentRunId },
+                  ownerUserId,
+                });
+                const previousMetadata = claim.existing.metadata && typeof claim.existing.metadata === 'object'
+                  && !Array.isArray(claim.existing.metadata)
+                  ? claim.existing.metadata as Record<string, unknown>
+                  : {};
+                await fastify.prisma.communicationMessage.update({
+                  where: { id: claim.existing.messageId },
+                  data: {
+                    status: 'replied',
+                    metadata: {
+                      ...previousMetadata,
+                      reply: reservation.body,
+                      agentRunId: claim.existing.agentRunId,
+                      provider: 'httpsms',
+                      responseProviderMessageId: existingReply.providerMessageId,
+                    },
+                  },
+                });
+              }
+              return {
+                received: true,
+                duplicate: true,
+                replied: providerAccepted,
+                providerMessageId: existingReply.providerMessageId,
+                dispatchState: existingReply.state,
+              };
             }
           }
         }
