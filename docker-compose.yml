@@ -135,12 +135,13 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
       HOST: 0.0.0.0
       PORT: 3000
       PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-nvidia}
-      SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-ollama}
-      LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-ollama}
+      SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-qwen}
+      LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-openai}
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
@@ -239,7 +240,7 @@ services:
     profiles: [workers]
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.database
       target: studio-worker
     container_name: ryanai-studio-worker
     env_file:
@@ -303,7 +304,11 @@ services:
   # No host port is published; only containers on ryanai-net can reach this proxy.
   mcp-proxy:
     profiles: [mcp-gateway]
-    image: caddy:2-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.database
+      target: mcp-proxy
+    image: ryanai-mcp-proxy:local
     container_name: ryanai-mcp-proxy
     environment:
       MCP_PROXY_DELEGATION_TOKEN: ${MCP_PROXY_DELEGATION_TOKEN:?Set a short-lived RyanAI delegated token}
@@ -325,7 +330,11 @@ services:
   # Start with: docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle
   mcpjungle-db:
     profiles: [mcp-gateway]
-    image: postgres:17-alpine
+    build:
+      context: .
+      dockerfile: Dockerfile.database
+      target: mcpjungle-db
+    image: ryanai-mcpjungle-db:local
     container_name: ryanai-mcpjungle-db
     environment:
       POSTGRES_USER: mcpjungle
@@ -344,7 +353,13 @@ services:
 
   mcpjungle:
     profiles: [mcp-gateway]
-    image: ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG:-0.4.7}
+    build:
+      context: .
+      dockerfile: Dockerfile.database
+      target: mcpjungle
+      args:
+        MCPJUNGLE_IMAGE_TAG: ${MCPJUNGLE_IMAGE_TAG:-0.4.7}
+    image: ryanai-mcpjungle:${MCPJUNGLE_IMAGE_TAG:-0.4.7}
     container_name: ryanai-mcpjungle
     environment:
       DATABASE_URL: postgres://mcpjungle:${MCPJUNGLE_DB_PASSWORD:?Set MCPJUNGLE_DB_PASSWORD in .env}@mcpjungle-db:5432/mcpjungle?sslmode=disable
