@@ -470,6 +470,55 @@ describe('Twilio webhook provider authentication', () => {
     });
   });
 
+  it('reconciles an interrupted replying state from its linked AgentRun without emitting another TwiML message', async () => {
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'message-1',
+      status: 'replying',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      metadata: null,
+      createdAt: new Date(),
+      agentRunId: 'run-1',
+    });
+    waitForInboundCommunicationRun.mockResolvedValueOnce({
+      completed: true,
+      answer: 'Recovered answer from the durable run',
+    });
+    const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
+
+    const response = await sendWebhook(signature);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(response.body).not.toContain('<Message>');
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'run-1',
+      '11111111-1111-4111-8111-111111111111',
+    );
+    expect(prismaMock.communicationMessage.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'message-1', direction: 'inbound', status: 'replying' },
+      data: {
+        status: 'replied',
+        metadata: {
+          reply: 'Certainly, Sir G. Recovered answer from the durable run',
+          mediaCount: 0,
+          agentRunId: 'run-1',
+        },
+      },
+    });
+    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'whatsapp-reply:SM123' },
+      create: expect.objectContaining({
+        direction: 'outbound',
+        body: 'Certainly, Sir G. Recovered answer from the durable run',
+        status: 'response_generated',
+      }),
+    }));
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(claimInboundCommunicationReply).not.toHaveBeenCalled();
+  });
+
   it('does not send a duplicate TwiML reply when another request owns reply finalization', async () => {
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
     const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
