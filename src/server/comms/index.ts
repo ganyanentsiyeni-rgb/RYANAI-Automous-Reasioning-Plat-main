@@ -1234,7 +1234,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                   throw new Error('Accepted httpSMS dispatch conflicts with its communication reservation provider ID.');
                 }
                 const reservationStatusNeedsRecovery = ['dispatching', 'dispatch_unknown', 'reserved'].includes(reservation.status);
-                let recoveredStatus = reservation.providerMessageId && !reservationStatusNeedsRecovery
+                const recoveredStatus = reservation.providerMessageId && !reservationStatusNeedsRecovery
                   ? reservation.status
                   : existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider';
                 if (!reservation.providerMessageId || reservationStatusNeedsRecovery) {
@@ -1259,7 +1259,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                     if (!latest || latest.providerMessageId !== existingReply.providerMessageId) {
                       throw new Error('Accepted httpSMS reservation changed during replay reconciliation.');
                     }
-                    recoveredStatus = latest.status;
                   }
                 }
                 // The dispatch already points to this outbound reservation.
