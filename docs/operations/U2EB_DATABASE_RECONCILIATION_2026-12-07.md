@@ -88,6 +88,32 @@ The Render workspace contains a PostgreSQL resource:
 
 Its read-only catalog contains only the one-off Comms/LangGraph tables and the custom `_ryanai_staging_migration_evidence` record. It has no `agent_runs` and no Prisma `_prisma_migrations` ledger. Repository incident evidence identifies this as a separate legacy Render database, not proof of the U2EB API's primary database target. Do not bind the API to it to work around missing schema.
 
+
+## Render U2EB API runtime correlation
+
+Read-only Render inspection of service `ryanai-api-u2eb` (`srv-dbu9f1afngtc73e5fii0`) found:
+
+- Latest listed deploy: `build_failed` on 29 November 2026, candidate commit `4b96c25820f27fe8a5881cb42e2d6b45f54e07fb`.
+- On 7 December 2026, application logs repeatedly report PostgreSQL `42P01`: relation `agent_runs` does not exist.
+- The same logs report `agentWorker=false` and overall work state `degraded`, while the `/health` liveness route returns HTTP 200.
+- The service-level environment key inventory contains `DATABASE_URL`, `SUPABASE_URL`, and `SUPABASE_SESSION_POOLER_HOST`. It does not expose values; variables inherited from linked Render environment groups are not included in that inventory.
+
+The canonical Supabase project inspected above does contain `public.agent_runs` with 32 columns. Therefore the running Render process is not demonstrably querying the inspected schema. The exact runtime database target and search path remain unverified because the connection string is secret. Do not infer that the legacy Render database is the target, and do not change or print connection credentials. A safe next check must compare the Render service's secret target identity to the Supabase project ref and EU Central pooler host without disclosing the password.
+
+The `/health` response is liveness only. It must not be used as evidence that the AgentRun worker is ready.
+
+## Three-brain status snapshot
+
+The Supabase `public.agent_brain_health` rows currently report:
+
+| Brain | Model | Status | Last success |
+|---|---|---|---|
+| Primary / NVIDIA | `nvidia/nemotron-3-ultra-550b-a55b` | `UNCONFIGURED` | None |
+| Secondary / Qwen | `Qwen/Qwen3-235B-A22B-Instruct-2507-tput` | `UNCONFIGURED` | None |
+| Logic | `gpt-4o-mini` | `UNCONFIGURED` | None |
+
+This is database health-state evidence, not a successful live provider probe. No provider credentials were read or exposed, and no provider API calls were made.
+
 ## Release decision
 
 The previous `.github/workflows/migrate-u2eb.yml` workflow attempted to apply exactly one Prisma migration through the scoped runner. That runner correctly refuses to proceed if more than the single approved migration is pending. The live database has multiple outstanding migration-history differences and several known schema gaps. The workflow therefore cannot safely repair the current state and has been removed in this PR.
