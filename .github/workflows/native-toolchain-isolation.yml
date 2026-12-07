@@ -34,6 +34,11 @@ jobs:
         run: npx --yes npm@10.9.2 ci --legacy-peer-deps
       - name: Install isolated native build dependencies
         run: npx --yes npm@10.9.2 --prefix native-toolchain ci --ignore-scripts
+      - name: Apply and verify node-gyp tar@8 compatibility adapter
+        run: |
+          npx --yes npm@10.9.2 --prefix native-toolchain run patch:node-gyp
+          node -e "const { createRequire } = require('node:module'); const r = createRequire(process.cwd() + '/native-toolchain/package.json'); const version = r('tar/package.json').version; console.log('isolated tar:', version); if (version !== '8.0.2') process.exit(1)"
+          grep -q 'input: checksumStream' native-toolchain/node_modules/node-gyp/lib/install.js
       - name: Diagnose native-toolchain tar compatibility
         run: |
           {
@@ -73,6 +78,9 @@ jobs:
         run: |
           npm audit --json > "$RUNNER_TEMP/root-audit.json" || true
           npm --prefix native-toolchain audit --json > "$RUNNER_TEMP/native-toolchain-audit.json" || true
+      - name: Enforce native-toolchain high-severity audit gate
+        if: success()
+        run: npx --yes npm@10.9.2 --prefix native-toolchain audit --audit-level=high
       - name: Upload audit evidence
         if: always()
         uses: actions/upload-artifact@v7
