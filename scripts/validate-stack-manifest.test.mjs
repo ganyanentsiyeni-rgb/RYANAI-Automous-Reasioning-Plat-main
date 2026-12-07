@@ -197,6 +197,21 @@ test('Compose exposes the compiled Studio worker only through an explicit opt-in
   assert.ok(dockerfile.includes('CMD ["node", "dist/server/server/engineering/studioWorker.js"]'));
 });
 
+test('Compose exposes the dedicated Comms service only through its opt-in profile', () => {
+  const composePath = path.join(repoRoot, 'docker-compose.yml');
+  const document = parseDocument(readFileSync(composePath, 'utf8'), { uniqueKeys: true });
+  assert.deepEqual(document.errors, [], document.errors.map((error) => error.message).join('\\n'));
+  const comms = document.getIn(['services', 'comms']);
+  assert.ok(comms, 'comms service must be declared');
+  assert.deepEqual(comms.get('profiles')?.toJSON(), ['comms']);
+  assert.equal(comms.getIn(['build', 'dockerfile']), 'Dockerfile.api');
+  assert.equal(comms.getIn(['build', 'target']), 'comms');
+  assert.equal(comms.getIn(['environment', 'RYANAI_SERVICE_ROLE']), 'comms');
+  assert.equal(comms.getIn(['depends_on', 'api', 'condition']), 'service_healthy');
+  const dockerfile = readFileSync(path.join(repoRoot, 'Dockerfile.api'), 'utf8');
+  assert.match(dockerfile, /FROM api-runtime AS comms/);
+});
+
 test('docker-compose environment mapping has no duplicate keys', () => {
   const composePath = path.join(repoRoot, 'docker-compose.yml');
   const document = parseDocument(readFileSync(composePath, 'utf8'), { uniqueKeys: true });
