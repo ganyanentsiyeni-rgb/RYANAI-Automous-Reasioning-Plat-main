@@ -91,8 +91,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Configure disposable provider-probe database URL
-        shell: bash
       - uses: actions/setup-node@v7
         with:
           node-version: 24
