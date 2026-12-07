@@ -310,9 +310,13 @@ export default function RyanAICockpit({
       }
       const payload = await response.json() as BrainHealthResponse;
       const results = Array.isArray(payload.brains) ? payload.brains : [];
+      const snapshotMs = parseTimestamp(payload.timestamp);
+      setBrains(results);
+      setCheckedAt(snapshotMs !== null && snapshotMs <= Date.now()
+        ? new Date(snapshotMs).toISOString()
+        : null);
       const healthy = results.filter((brain) => brain.status === 'HEALTHY').length;
-      setProbeSummary(`Probe completed: ${healthy}/${results.length} brains healthy.`);
-      await refreshBrains();
+      setProbeSummary(`Provider inference probes completed: ${healthy}/${results.length} healthy. This does not mean a queued AgentRun has executed.`);
     } catch (cause) {
       setProbeError(errorMessage(cause));
       await refreshBrains();
@@ -927,6 +931,7 @@ export default function RyanAICockpit({
                 snapshotFresh={brainSnapshotFresh}
                 snapshotStale={brainSnapshotStale}
                 providerFresh={providerCheckFresh(byId.get(id))}
+                regionStates={regionStates}
               />
             ),
           )}
@@ -1263,6 +1268,7 @@ function BrainCard({
   snapshotFresh,
   snapshotStale,
   providerFresh,
+  regionStates,
 }: {
   id: BrainId;
   health?: BrainHealth;
@@ -1270,6 +1276,7 @@ function BrainCard({
   snapshotFresh: boolean;
   snapshotStale: boolean;
   providerFresh: boolean;
+  regionStates: Record<string, string>;
 }) {
   const status =
     snapshotStale || (snapshotFresh && !providerFresh)
@@ -1388,19 +1395,25 @@ function BrainCard({
 
       <div className="mt-4 border-t border-white/10 pt-3">
         <p className="mb-2 text-[10px] uppercase tracking-wider text-slate-500">
-          Functional regions · live stage telemetry unavailable
+          Latest persisted run stages · shared run evidence
         </p>
 
         <div className="grid grid-cols-2 gap-1.5">
-          {regions.map((region) => (
-            <div
-              key={region.id}
-              className="flex items-center gap-1.5 rounded-md bg-slate-950/70 px-2 py-1.5 text-[10px] text-slate-500"
-            >
-              <CircleDot className="h-3 w-3 shrink-0" />
-              {region.label}
-            </div>
-          ))}
+          {regions.map((region) => {
+            const state = regionStates[region.id];
+            const label = state === 'started' ? 'Active'
+              : state === 'completed' ? 'Completed'
+                : state === 'failed' ? 'Failed' : 'Not reported';
+            const stageTone = state === 'started' ? 'text-cyan-300'
+              : state === 'completed' ? 'text-emerald-300'
+                : state === 'failed' ? 'text-rose-300' : 'text-slate-500';
+            return (
+              <div key={region.id} className="flex items-center justify-between gap-1.5 rounded-md bg-slate-950/70 px-2 py-1.5 text-[10px]">
+                <span className="text-slate-400">{region.label}</span>
+                <span className={stageTone}>{label}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
