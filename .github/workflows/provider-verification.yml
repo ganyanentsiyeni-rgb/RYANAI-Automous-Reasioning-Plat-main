@@ -54,14 +54,14 @@ jobs:
       # Match the runtime resolver's canonical credential names. Each matrix
       # job receives only credentials for its selected brain; no generic alias
       # is injected because the runtime never reads PROVIDER_API_KEY.
-      NVIDIA_API_KEY: ${{ matrix.provider == 'primary' && secrets.NVIDIA_API_KEY || '' }}
-      QWEN_API_KEY: ${{ matrix.provider == 'secondary' && secrets.QWEN_API_KEY || '' }}
+      NVIDIA_API_KEY: ${{ matrix.provider == 'primary' && (secrets.NVIDIA_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
+      QWEN_API_KEY: ${{ matrix.provider == 'secondary' && (secrets.QWEN_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
       TOGETHER_API_KEY: ${{ matrix.provider == 'secondary' && secrets.TOGETHER_API_KEY || '' }}
       OPENROUTER_API_KEY: ${{ matrix.provider == 'secondary' && secrets.OPENROUTER_API_KEY || '' }}
       DASHSCOPE_API_KEY: ${{ matrix.provider == 'secondary' && secrets.DASHSCOPE_API_KEY || '' }}
       SILICONFLOW_API_KEY: ${{ matrix.provider == 'secondary' && secrets.SILICONFLOW_API_KEY || '' }}
       # Prefer the dedicated Logic key, falling back to the OpenAI-compatible Logic credential.
-      LOGIC_API_KEY: ${{ matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY) || '' }}
+      LOGIC_API_KEY: ${{ matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY || secrets.LM_STUDIO_API_KEY) || '' }}
       OPENAI_API_KEY: ${{ matrix.provider == 'logic' && secrets.OPENAI_API_KEY || '' }}
       GROK_API_KEY: ${{ matrix.provider == 'logic' && (secrets.GROK_API_KEY || secrets.XAI_API_KEY) || '' }}
       XAI_API_KEY: ${{ matrix.provider == 'logic' && secrets.XAI_API_KEY || '' }}
@@ -69,9 +69,10 @@ jobs:
       XAI_DEFAULT_MODEL: ${{ matrix.provider == 'logic' && secrets.XAI_DEFAULT_MODEL || '' }}
       # No generic provider aliases or unconditional credentials: each matrix
       # job receives only the keys required by its selected brain.
-      NVIDIA_API_ENDPOINT: ${{ vars.NVIDIA_API_ENDPOINT || secrets.NVIDIA_API_ENDPOINT }}
-      QWEN_API_ENDPOINT: ${{ vars.QWEN_API_ENDPOINT || secrets.QWEN_API_ENDPOINT }}
+      NVIDIA_API_ENDPOINT: ${{ vars.NVIDIA_API_ENDPOINT || secrets.NVIDIA_API_ENDPOINT || vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL }}
+      QWEN_API_ENDPOINT: ${{ vars.QWEN_API_ENDPOINT || secrets.QWEN_API_ENDPOINT || vars.TOGETHER_API_ENDPOINT || secrets.TOGETHER_API_ENDPOINT || vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL }}
       TOGETHER_API_ENDPOINT: ${{ vars.TOGETHER_API_ENDPOINT || secrets.TOGETHER_API_ENDPOINT }}
+      LM_STUDIO_URL: ${{ vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL }}
       PRIMARY_REASONING_PROVIDER: ${{ vars.PRIMARY_REASONING_PROVIDER || secrets.PRIMARY_REASONING_PROVIDER }}
       SECONDARY_REASONING_PROVIDER: ${{ vars.SECONDARY_REASONING_PROVIDER || secrets.SECONDARY_REASONING_PROVIDER }}
       LOGIC_REASONING_PROVIDER: ${{ vars.LOGIC_REASONING_PROVIDER || secrets.LOGIC_REASONING_PROVIDER }}
@@ -83,10 +84,10 @@ jobs:
       OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL || secrets.OLLAMA_BASE_URL }}
       OLLAMA_URL: ${{ vars.OLLAMA_URL || secrets.OLLAMA_URL }}
       OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || secrets.OLLAMA_MODEL }}
-      LOGIC_API_ENDPOINT: ${{ vars.LOGIC_API_ENDPOINT || secrets.LOGIC_API_ENDPOINT }}
-      PRIMARY_REASONING_MODEL: ${{ vars.PRIMARY_REASONING_MODEL || secrets.PRIMARY_REASONING_MODEL || secrets.NVIDIA_MODEL }}
-      SECONDARY_REASONING_MODEL: ${{ vars.SECONDARY_REASONING_MODEL || secrets.SECONDARY_REASONING_MODEL || secrets.QWEN_MODEL || secrets.QWEN_DEFAULT_MODEL }}
-      LOGIC_REASONING_MODEL: ${{ vars.LOGIC_REASONING_MODEL || secrets.LOGIC_REASONING_MODEL }}
+      LOGIC_API_ENDPOINT: ${{ vars.LOGIC_API_ENDPOINT || secrets.LOGIC_API_ENDPOINT || vars.OPENAI_BASE_URL || secrets.OPENAI_BASE_URL || vars.LM_STUDIO_URL || secrets.LM_STUDIO_URL }}
+      PRIMARY_REASONING_MODEL: ${{ vars.PRIMARY_REASONING_MODEL || secrets.PRIMARY_REASONING_MODEL || secrets.NVIDIA_MODEL || vars.LM_STUDIO_MODEL || secrets.LM_STUDIO_MODEL }}
+      SECONDARY_REASONING_MODEL: ${{ vars.SECONDARY_REASONING_MODEL || secrets.SECONDARY_REASONING_MODEL || secrets.QWEN_MODEL || secrets.QWEN_DEFAULT_MODEL || vars.LM_STUDIO_MODEL || secrets.LM_STUDIO_MODEL }}
+      LOGIC_REASONING_MODEL: ${{ vars.LOGIC_REASONING_MODEL || secrets.LOGIC_REASONING_MODEL || vars.OPENAI_MODEL || secrets.OPENAI_MODEL || vars.LM_STUDIO_MODEL || secrets.LM_STUDIO_MODEL }}
 
     steps:
       - uses: actions/checkout@v7
