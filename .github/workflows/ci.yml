@@ -50,6 +50,9 @@ jobs:
       - name: Validate Docker Compose configuration
         env:
           DB_PASSWORD: ci-only-db-password
+          AUDIOBOOK_DB_PASSWORD: ci-only-audiobook-db-password
+          MONGODB_ROOT_USERNAME: ci-only-mongodb
+          MONGODB_ROOT_PASSWORD: ci-only-mongodb-root-password
           REDIS_PASSWORD: ci-only-redis-password
           JWT_SECRET: ci_only_secret_at_least_32_characters_long
           MCP_AUTH_TOKEN: ci-only-mcp-token
