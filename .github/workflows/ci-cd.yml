@@ -69,8 +69,18 @@ jobs:
           - image: web
             target: web
     steps:
-      - name: Checkout
+      - name: Checkout exact validated source commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit_sha || github.sha }}
+
+      - name: Verify publishing checkout matches validated source commit
+        env:
+          SOURCE_SHA: ${{ inputs.commit_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
 
       - name: Normalize image name
         id: image
@@ -98,7 +108,9 @@ jobs:
           images: ${{ steps.image.outputs.name }}
           tags: |
             type=raw,value=latest
-            type=sha,format=short
+            type=raw,value=sha-${{ inputs.commit_sha || github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.commit_sha || github.sha }}
 
       - name: Build and publish container
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
