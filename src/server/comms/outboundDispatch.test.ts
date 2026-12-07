@@ -196,6 +196,34 @@ describe('outbound Comms dispatch', () => {
     }));
   });
 
+  it('reconciles provider acceptance receipts after a dispatch crash', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const findUnique = vi.fn()
+      .mockResolvedValueOnce({
+        id: 'dispatch-accepted',
+        state: 'uncertain',
+        providerMessageId: 'CA-voice-call',
+      });
+    const findMany = vi.fn().mockResolvedValue([{
+      providerMessageId: 'CA-voice-call',
+      deliveryState: 'accepted_by_provider',
+      providerStatus: 'completed',
+      occurredAt: new Date('2026-12-07T10:00:00.000Z'),
+      createdAt: new Date('2026-12-07T10:00:01.000Z'),
+    }]);
+    const prisma = {
+      outboundCommsDispatch: { findUnique, updateMany },
+      commsDeliveryReceipt: { findMany },
+    } as unknown as PrismaClient;
+
+    await expect(reconcileOutboundCommsDispatchFromReceipts(prisma, 'dispatch-accepted'))
+      .resolves.toEqual({ state: 'accepted', providerMessageId: 'CA-voice-call', receiptCount: 1 });
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'dispatch-accepted', state: { in: ['reserved', 'dispatching', 'accepted', 'uncertain'] } },
+      data: expect.objectContaining({ state: 'accepted' }),
+    }));
+  });
+
   it('reconciles an undelivered provider receipt as a failed dispatch', async () => {
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const findUnique = vi.fn().mockResolvedValue({
