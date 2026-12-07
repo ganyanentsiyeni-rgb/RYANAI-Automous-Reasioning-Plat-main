@@ -61,7 +61,7 @@ projects:
               - key: RYANAI_MCP_HEALTH_URL
                 value: https://ryanai-mcp-u2eb-u2eb.onrender.com/health
               - key: CORS_ORIGINS
-                value: https://ryanai-web-u2eb.onrender.com
+                sync: false
               - key: SCHEDULER_ENABLED
                 value: "false"
               - key: ALERTS_ENABLED
@@ -184,7 +184,7 @@ projects:
               - key: MCP_ALLOWED_HOSTS
                 value: ryanai-mcp-u2eb-u2eb.onrender.com
               - key: MCP_ALLOWED_ORIGINS
-                value: https://ryanai-web-u2eb.onrender.com
+                sync: false
               - key: RYANAI_API_BASE_URL
                 value: https://ryanai-api-u2eb.onrender.com
               - key: RYANAI_API_HEALTH_URL
