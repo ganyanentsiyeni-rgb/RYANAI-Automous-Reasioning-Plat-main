@@ -141,6 +141,18 @@ describe('Twilio webhook provider authentication', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('fails closed when the verified owner Supabase user ID is missing', async () => {
+    vi.stubEnv('RYANAI_OWNER_AUTH_USER_ID', '');
+    const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
+
+    const response = await sendWebhook(signature);
+
+    expect(response.statusCode).toBe(503);
+    expect(response.body).toContain('verified owner Supabase user ID');
+    expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+  });
+
   it('rejects a validly signed message from a non-owner number', async () => {
     const other = { ...body, From: 'whatsapp:+15555550999' };
     const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, other);
