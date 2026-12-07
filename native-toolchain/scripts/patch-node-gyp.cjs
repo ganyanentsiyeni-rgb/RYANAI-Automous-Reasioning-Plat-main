@@ -3,6 +3,11 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
+const nodeGypManifest = require('node-gyp/package.json')
+if (nodeGypManifest.version !== '13.1.0') {
+  throw new Error(`expected node-gyp@13.1.0, found ${nodeGypManifest.version}`)
+}
+
 const installPath = require.resolve('node-gyp/lib/install.js')
 const source = fs.readFileSync(installPath, 'utf8')
 
