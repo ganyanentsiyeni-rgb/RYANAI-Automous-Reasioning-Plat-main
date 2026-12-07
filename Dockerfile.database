@@ -5,15 +5,27 @@ ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # its own container. Local volumes are isolated and are never hosted U2EB,
 # staging, or production database replacements.
 
-# U2EB local core PostgreSQL (pgvector + Supabase Auth compatibility).
-FROM pgvector/pgvector:pg16 AS postgres
+# Local Supabase-compatible primary PostgreSQL target.
+# Hosted U2EB/staging/production continue to connect to the existing Supabase project
+# through DATABASE_URL + SUPABASE_URL + SUPABASE_SESSION_POOLER_HOST.
+FROM pgvector/pgvector:pg16 AS supabase-postgres
+LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
 
-# Independent local Audiobook PostgreSQL store.
-FROM postgres AS audiobook
+# Backward-compatible Compose target name.
+FROM supabase-postgres AS postgres
 
-# Independent local MongoDB documents store.
-FROM mongo:7 AS documents
+# Local PostgreSQL compatibility target for the existing Neon-backed Audiobook store.
+# Neon remains the hosted database endpoint configured by AUDIOBOOK_DATABASE_URL;
+# this stage is a disposable local development/test counterpart, not a Neon server.
+FROM postgres AS neon-postgres
+LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
+FROM neon-postgres AS audiobook
+
+# Local MongoDB documents store; hosted environments continue to use MONGODB_URI.
+FROM mongo:7 AS mongodb
+LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
+FROM mongodb AS documents
 
 # Governed RyanAI MCP HTTP server. This is the same source/lockfile contract
 # used by Dockerfile.mcp_server and mcp-server/Dockerfile; local Compose builds
