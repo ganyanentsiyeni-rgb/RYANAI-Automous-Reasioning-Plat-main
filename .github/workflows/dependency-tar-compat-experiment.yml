@@ -9,9 +9,9 @@ concurrency:
   group: dependency-compat-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  tar-override-compatibility:
+  ws-override-compatibility:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout isolated experiment branch
         uses: actions/checkout@v7
@@ -24,70 +24,70 @@ jobs:
           npm install --global npm@10.9.2
           node --version
           npm --version
-      - name: Apply temporary tar override in runner workspace only
+      - name: Apply temporary scoped ws overrides in runner workspace only
         run: |
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          pkg.overrides = { ...(pkg.overrides ?? {}), tar: '8.1.4' };
-          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+          pkg.overrides = {
+            ...(pkg.overrides ?? {}),
+            "@react-native/dev-middleware@0.88.1": { ws: "7.5.14" },
+            "metro@0.87.2": { ws: "7.5.14" },
+            "react-devtools-core@6.1.5": { ws: "7.5.14" },
+            "react-native@0.88.1": { ws: "7.5.14" }
+          };
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\\n');
           NODE
           npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
       - name: Install full locked dependency tree
         run: npm ci --legacy-peer-deps
-      - name: Verify resolved tar and node-gyp dependency tree
+      - name: Validate workflow policy
+        run: node scripts/validate-github-workflows.mjs
+      - name: Verify scoped ws resolutions and preserve root ws
         run: |
-          npm ls tar node-gyp --all
+          npm ls ws --all
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          import path from 'node:path';
-          const root = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
-          const tar = root.packages?.['node_modules/tar']?.version;
-          const nodeGyp = root.packages?.['node_modules/node-gyp']?.version;
-          if (tar !== '8.1.4') throw new Error(`Expected root tar 8.1.4, got ${tar}`);
-          if (!nodeGyp) throw new Error('node-gyp is absent from the lockfile');
-          console.log(JSON.stringify({ rootTar: tar, nodeGyp }, null, 2));
-          NODE
-      - name: Exercise node-gyp header download and native addon build
-        shell: bash
-        run: |
-          set -euo pipefail
-          probe="$RUNNER_TEMP/node-gyp-tar-compat"
-          mkdir -p "$probe"
-          cat > "$probe/binding.gyp" <<'GYP'
-          { "targets": [{ "target_name": "compat_probe", "sources": ["compat_probe.cc"] }] }
-          GYP
-          cat > "$probe/compat_probe.cc" <<'CPP'
-          #include <node.h>
-          void Initialize(v8::Local<v8::Object> exports) {
-            NODE_SET_METHOD(exports, "ok", [](const v8::FunctionCallbackInfo<v8::Value>& info) {
-              info.GetReturnValue().Set(true);
-            });
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const expected = [
+            'node_modules/@react-native/dev-middleware/node_modules/ws',
+            'node_modules/metro/node_modules/ws',
+            'node_modules/react-devtools-core/node_modules/ws',
+            'node_modules/react-native/node_modules/ws'
+          ];
+          const nested = Object.fromEntries(expected.map(path => [path, lock.packages?.[path]?.version]));
+          for (const [path, version] of Object.entries(nested)) {
+            if (version !== '7.5.14') throw new Error(`Expected ${path} to resolve ws@7.5.14, got ${version}`);
           }
-          NODE_MODULE(NODE_GYP_MODULE_NAME, Initialize)
-          CPP
-          node_gyp="$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js"
-          test -f "$node_gyp"
-          cd "$probe"
-          node "$node_gyp" configure --devdir="$RUNNER_TEMP/node-gyp-headers"
-          node "$node_gyp" build --devdir="$RUNNER_TEMP/node-gyp-headers"
+          const root = lock.packages?.['node_modules/ws']?.version;
+          if (root !== '8.23.0') throw new Error(`Root ws must remain 8.23.0, got ${root}`);
+          console.log(JSON.stringify({ rootWs: root, nestedWs: nested }, null, 2));
+          NODE
       - name: Run server build and typecheck
         run: |
           npm run build:server
           npm run typecheck
-      - name: Capture full dependency audit without masking findings
+      - name: Capture dependency audit evidence
         if: always()
         run: |
           npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
-          const p = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + '/npm-audit.json', 'utf8'));
-          console.log(JSON.stringify(p.metadata?.vulnerabilities ?? { unavailable: true }, null, 2));
+          const file = process.env.RUNNER_TEMP + '/npm-audit.json';
+          if (!fs.existsSync(file)) throw new Error('npm audit evidence was not produced');
+          const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+          console.log(JSON.stringify({
+            vulnerabilities: p.metadata?.vulnerabilities ?? { unavailable: true },
+            ws: p.vulnerabilities?.ws ?? null
+          }, null, 2));
           NODE
-      - name: Upload experiment audit evidence
+      - name: Upload lockfile and audit evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: dependency-compatibility-audit
-          path: ${{ runner.temp }}/npm-audit.json
-          if-no-files-found: warn
+          name: dependency-ws-compatibility-evidence
+          path: |
+            package-lock.json
+            ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
