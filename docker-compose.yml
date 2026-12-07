@@ -10,6 +10,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.database
+      target: postgres
     container_name: ryanai-db
     environment:
       POSTGRES_USER: ryanai
@@ -35,6 +36,44 @@ services:
     restart: unless-stopped
     stop_grace_period: 1m
 
+  audiobook-postgres:
+    build:
+      context: .
+      dockerfile: Dockerfile.database
+      target: audiobook
+    container_name: ryanai-audiobook-db
+    environment:
+      POSTGRES_USER: audiobook
+      POSTGRES_PASSWORD: ${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}
+      POSTGRES_DB: audiobook
+    networks: [ryanai-net]
+    volumes:
+      - audiobook_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  mongodb:
+    build:
+      context: .
+      dockerfile: Dockerfile.database
+      target: documents
+    container_name: ryanai-mongodb
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_ROOT_USERNAME:-ryanai}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}
+    networks: [ryanai-net]
+    volumes:
+      - mongodb_data:/data/db
+    healthcheck:
+      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
   redis:
     image: redis:7-alpine
     container_name: ryanai-redis
@@ -88,7 +127,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.database
       target: api
     container_name: ryanai-api
     env_file:
@@ -104,7 +143,9 @@ services:
       LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-ollama}
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-}
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/ryanai?authSource=admin
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       RYANAI_OPENAI_GATEWAY_TOKEN: ${RYANAI_OPENAI_GATEWAY_TOKEN:-}
@@ -171,6 +212,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      audiobook-postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
       redis:
         condition: service_healthy
     ports:
@@ -216,7 +261,8 @@ services:
     build:
       context: .
       # Canonical MCP image, shared with render.yaml and the Docker CI workflows.
-      dockerfile: mcp-server/Dockerfile
+      dockerfile: Dockerfile.database
+      target: mcp-server
     container_name: ryanai-mcp
     environment:
       NODE_ENV: production
@@ -376,6 +422,8 @@ networks:
 
 volumes:
   postgres_data:
+  audiobook_data:
+  mongodb_data:
   redis_data:
   mcpjungle_data:
 
