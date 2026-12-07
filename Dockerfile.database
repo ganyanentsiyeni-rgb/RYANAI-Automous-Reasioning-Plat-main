@@ -1,74 +1,150 @@
 # syntax=docker/dockerfile:1
-# Unified RyanAI local runtime build. Each service is a separate target/container;
-# databases retain independent volumes and credentials. Never attach these volumes
-# to hosted U2EB, staging, or production data stores.
+# Unified RyanAI local U2EB runtime build.
+# Build targets share this file and source revision; Compose runs each process in
+# its own container. Local volumes are isolated and are never hosted U2EB,
+# staging, or production database replacements.
 
-# Core platform PostgreSQL (pgvector + local Supabase Auth compatibility).
+# U2EB local core PostgreSQL (pgvector + Supabase Auth compatibility).
 FROM pgvector/pgvector:pg16 AS postgres
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
 
-# Independent audiobook PostgreSQL store; its data volume is never shared with core.
+# Independent local Audiobook PostgreSQL store.
 FROM postgres AS audiobook
 
-# Independent documents store.
+# Independent local MongoDB documents store.
 FROM mongo:7 AS documents
 
-# Governed RyanAI MCP HTTP server.
+# Governed RyanAI MCP HTTP server. This is the same source/lockfile contract
+# used by Dockerfile.mcp_server and mcp-server/Dockerfile; local Compose builds
+# it from this unified file so the app and MCP share one source revision.
 FROM node:24-alpine AS mcp-server
-ENV NODE_ENV=production
+LABEL org.opencontainers.image.title="RyanAI MCP Server" \
+      org.opencontainers.image.description="Delegated, allowlisted RyanAI MCP HTTP service"
+ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /app/mcp-server
 RUN apk upgrade --no-cache && apk add --no-cache 'libexpat>=2.10.0-r0'
 COPY package.json package-lock.json /app/
 COPY mcp-server/package.json mcp-server/package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts     && npm cache clean --force     && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
 COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
 COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
 COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
-RUN node --check index.js && node --check http.js && node --check delegation.js && node --check http-guard.js     && test -s /app/src/mcp/canonical-tool-registry.json     && test -s /app/stacks/ryanai.stack.json
+RUN node --check index.js \
+    && node --check http.js \
+    && node --check provider-router.js \
+    && node --check stdio.js \
+    && node --check health-url.js \
+    && node --check tool-registry.js \
+    && node --check delegation.js \
+    && node --check http-guard.js \
+    && test -s /app/package.json \
+    && test -s /app/src/mcp/canonical-tool-registry.json \
+    && test -s /app/stacks/ryanai.stack.json \
+    && chown -R node:node /app
 USER node
 EXPOSE 8765
-HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:8765/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||process.env.MCP_PORT||8765)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "http.js"]
 
-# RyanAI API runtime built from the same source revision as the database and MCP targets.
-FROM node:24-alpine AS api-build
+
+
+FROM node:24-alpine AS api-deps
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
-RUN apk add --no-cache libc6-compat && apk upgrade --no-cache && apk add --no-cache 'libexpat>=2.10.0-r0'
+
+RUN apk add --no-cache libc6-compat \
+    && apk upgrade --no-cache \
+    && apk add --no-cache 'libexpat>=2.10.0-r0'
+
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --legacy-peer-deps
-COPY database.yml tsconfig*.json ./
+
+FROM api-deps AS api-builder
+COPY database.yml ./database.yml
+COPY tsconfig*.json ./
 COPY src ./src
 COPY scripts ./scripts
 COPY models/catalog.json ./models/catalog.json
 COPY app/routes.json ./app/routes.json
 COPY prisma ./prisma
 COPY stacks ./stacks
-RUN npm run db:generate && npm run build:server && test -s dist/server/server/launcher.js && test -s dist/server/server/engineering/studioWorker.js && npm prune --omit=dev --legacy-peer-deps
 
-FROM node:24-alpine AS api
+RUN npm run db:generate \
+    && npm run build:server \
+    && npm prune --omit=dev --legacy-peer-deps
+
+# Minimal runtime; npm is deliberately removed after production dependencies
+# are copied. pg_dump supports the optional, non-blocking startup backup.
+FROM node:24-alpine AS api-runtime
+LABEL org.opencontainers.image.description="RyanAI API runtime image"
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 PUPPETEER_SKIP_DOWNLOAD=true NODE_USE_SYSTEM_CA=1 NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt SUPABASE_SSL_ROOT_CERT_PATH=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
+
+ENV NODE_ENV=production \
+    HOST=0.0.0.0 \
+    PORT=3000 \
+    PUPPETEER_SKIP_DOWNLOAD=true \
+    NODE_USE_SYSTEM_CA=1 \
+    NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
+    SUPABASE_SSL_ROOT_CERT_PATH=/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
+
 COPY certs/supabase/prod-ca-2021.crt /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt
-RUN apk add --no-cache dumb-init libstdc++ libc6-compat postgresql-client python3 'libexpat>=2.10.0-r0'     && apk upgrade --no-cache     && mkdir -p /app/logs     && chown -R node:node /app
-COPY --from=api-build --chown=node:node /app/package.json ./package.json
-COPY --from=api-build --chown=node:node /app/package-lock.json ./package-lock.json
-COPY --from=api-build --chown=node:node /app/database.yml ./database.yml
-COPY --from=api-build --chown=node:node /app/node_modules ./node_modules
-COPY --from=api-build --chown=node:node /app/dist/server ./dist/server
-COPY --from=api-build --chown=node:node /app/src ./src
-COPY --from=api-build --chown=node:node /app/scripts ./scripts
-COPY --from=api-build --chown=node:node /app/dist/app ./dist/app
-COPY --from=api-build --chown=node:node /app/dist/models ./dist/models
-COPY --from=api-build --chown=node:node /app/dist/stacks ./dist/stacks
+
+RUN apk add --no-cache ca-certificates dumb-init libstdc++ libc6-compat postgresql-client python3 'libexpat>=2.10.0-r0' \
+    && apk upgrade --no-cache \
+    && update-ca-certificates \
+    && test -s /etc/ssl/cert.pem \
+    && test -s /usr/local/share/ca-certificates/supabase-prod-ca-2021.crt \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx \
+    && mkdir -p /app/logs \
+    && chown -R node:node /app
+
+COPY --from=api-builder --chown=node:node /app/package.json ./package.json
+COPY --from=api-builder --chown=node:node /app/package-lock.json ./package-lock.json
+COPY --from=api-builder --chown=node:node /app/database.yml ./database.yml
+COPY --from=api-builder --chown=node:node /app/node_modules ./node_modules
+COPY --from=api-builder --chown=node:node /app/dist/server ./dist/server
+COPY --from=api-builder --chown=node:node /app/src ./src
+COPY --from=api-builder --chown=node:node /app/scripts ./scripts
+COPY --from=api-builder --chown=node:node /app/dist/app ./dist/app
+COPY --from=api-builder --chown=node:node /app/dist/models ./dist/models
+COPY --from=api-builder --chown=node:node /app/dist/stacks ./dist/stacks
+
 COPY --chown=node:node quant-engine ./quant-engine
 COPY --chown=node:node scripts/backup-on-startup.mjs ./scripts/backup-on-startup.mjs
 COPY --chown=node:node scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
-RUN test -s dist/server/server/launcher.js && test -s dist/server/server/engineering/studioWorker.js && test -s scripts/backup-on-startup.mjs && test -s scripts/verify-node-ca.sh && node --check scripts/backup-on-startup.mjs && sh -n scripts/verify-node-ca.sh && pg_dump --version >/dev/null
+
+# Fail the image build if required runtime artifacts or utilities are missing.
+RUN test -s dist/server/server/launcher.js \
+    && test -s scripts/backup-on-startup.mjs \
+    && test -s scripts/verify-node-ca.sh \
+    && test -s dist/server/server/engineering/studioWorker.js \
+    && node --check scripts/backup-on-startup.mjs \
+    && sh -n scripts/verify-node-ca.sh \
+    && pg_dump --version >/dev/null \
+    && node --version
+
 USER node
 EXPOSE 3000
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/livez',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh sh -c 'node scripts/backup-on-startup.mjs; exec node dist/server/server/launcher.js'"]
+
+# Independently runnable Studio worker image target; no HTTP healthcheck is exposed.
+FROM api-runtime AS studio-worker
+HEALTHCHECK NONE
+CMD ["node", "dist/server/server/engineering/studioWorker.js"]
+
+# Keep the API as the default final stage for platforms that build without --target.
+FROM api-runtime AS api
+# Render builds this Dockerfile without an explicit target. Keep the API as
+# the final/default stage; otherwise Docker selects studio-worker above and
+# the web service never binds its HTTP port.
+FROM api AS default-api
