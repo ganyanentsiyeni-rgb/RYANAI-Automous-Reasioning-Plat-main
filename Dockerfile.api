@@ -89,6 +89,11 @@ COPY --from=api-builder --chown=node:node /app/dist/app ./dist/app
 COPY --from=api-builder --chown=node:node /app/dist/models ./dist/models
 COPY --from=api-builder --chown=node:node /app/dist/stacks ./dist/stacks
 
+# Ship MCP in the same image/revision; it runs as a separate process target.
+COPY --from=mcp-builder --chown=node:node /app/mcp-server ./mcp-server
+COPY --from=mcp-builder --chown=node:node /app/src/mcp/canonical-tool-registry.json ./src/mcp/canonical-tool-registry.json
+COPY --from=mcp-builder --chown=node:node /app/stacks/ryanai.stack.json ./stacks/ryanai.stack.json
+
 COPY --chown=node:node quant-engine ./quant-engine
 COPY --chown=node:node scripts/backup-on-startup.mjs ./scripts/backup-on-startup.mjs
 COPY --chown=node:node scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
@@ -98,6 +103,9 @@ RUN test -s dist/server/server/launcher.js \
     && test -s scripts/backup-on-startup.mjs \
     && test -s scripts/verify-node-ca.sh \
     && test -s dist/server/server/engineering/studioWorker.js \
+    && test -s mcp-server/http.js \
+    && test -s mcp-server/node_modules/@modelcontextprotocol/sdk/package.json \
+    && node --check mcp-server/http.js \
     && node --check scripts/backup-on-startup.mjs \
     && sh -n scripts/verify-node-ca.sh \
     && pg_dump --version >/dev/null \
