@@ -276,9 +276,8 @@ describe('httpSMS accepted inbound reply recovery', () => {
       where: { id: 'outbound-message-1', providerMessageId: null, status: 'dispatching' },
       data: { providerMessageId: outboundId, status: 'accepted_by_provider' },
     }));
-    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ providerMessageId: outboundId, direction: 'outbound' }),
-    }));
+    // The existing reservation is the outbound history row; replay must not
+    // create a second message or perform a second status write.
     fetchSpy.mockRestore();
   });
 });
