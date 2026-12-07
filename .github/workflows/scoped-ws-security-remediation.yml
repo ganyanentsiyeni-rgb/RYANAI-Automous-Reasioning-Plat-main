@@ -1,0 +1,83 @@
+name: Scoped ws Security Remediation
+on:
+  push:
+    branches:
+      - 'experiment/native-toolchain-isolation-*'
+    paths:
+      - 'package.json'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: scoped-ws-remediation-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  regenerate-and-verify:
+    if: github.ref_type == 'branch' && startsWith(github.ref_name, 'experiment/native-toolchain-isolation-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Verify pinned npm
+        run: |
+          test "$(npx --yes npm@10.9.2 --version)" = "10.9.2"
+          node --version
+      - name: Regenerate lockfile with scoped overrides
+        run: npx --yes npm@10.9.2 install --package-lock-only --legacy-peer-deps --ignore-scripts
+      - name: Install exact regenerated lockfile
+        run: npx --yes npm@10.9.2 ci --legacy-peer-deps
+      - name: Verify native install contract
+        run: npx vitest run test/native-install.test.ts
+      - name: Build and typecheck
+        run: |
+          npx --yes npm@10.9.2 run build:server
+          npx --yes npm@10.9.2 run typecheck
+      - name: Assert all vulnerable ws 7 copies are patched
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const paths = [
+            'node_modules/@react-native/dev-middleware/node_modules/ws',
+            'node_modules/metro/node_modules/ws',
+            'node_modules/react-devtools-core/node_modules/ws',
+            'node_modules/react-native/node_modules/ws'
+          ];
+          for (const path of paths) {
+            const version = lock.packages[path]?.version;
+            console.log(path + ': ' + version);
+            if (version !== '7.5.14') throw new Error(path + ' is not ws 7.5.14');
+          }
+          if (lock.packages['node_modules/ws']?.version !== '8.23.0') {
+            throw new Error('Root ws 8.x changed unexpectedly');
+          }
+          NODE
+      - name: Capture audit evidence
+        if: always()
+        run: npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: scoped-ws-remediation-audit
+          path: ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Commit regenerated lockfile after successful verification
+        if: success()
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Lockfile already matches scoped overrides."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix(deps): resolve patched ws 7 transitive versions"
+          git push origin "HEAD:${{ github.ref_name }}"
