@@ -104,6 +104,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
   qwen: {
     adapter: 'openai-compatible',
     endpointEnv: 'QWEN_API_ENDPOINT',
+    endpointFallbackEnv: 'TOGETHER_API_ENDPOINT',
     defaultEndpoint: 'https://api.together.xyz/v1',
     credentialEnv: 'QWEN_API_KEY',
     modelEnv: 'QWEN_MODEL_ALLOWLIST',
@@ -166,6 +167,28 @@ function providerModels(providerId: ProviderId, env: ProviderEnvironment): strin
     definition.defaultModels);
 }
 
+function providerCredential(providerId: ProviderId, endpoint: string, env: ProviderEnvironment): { value: string; ref: string | null } {
+  const definition = DEFINITIONS[providerId];
+  if (providerId === 'qwen') {
+    let hostname = '';
+    try { hostname = new URL(endpoint).hostname.toLowerCase(); } catch { /* endpoint validation reports malformed URLs */ }
+    const hostKey = hostname === 'together.ai' || hostname.endsWith('.together.ai')
+      || hostname === 'together.xyz' || hostname.endsWith('.together.xyz') ? 'TOGETHER_API_KEY'
+      : hostname === 'openrouter.ai' || hostname.endsWith('.openrouter.ai') ? 'OPENROUTER_API_KEY'
+        : hostname === 'dashscope-intl.aliyuncs.com' || hostname.endsWith('.dashscope-intl.aliyuncs.com')
+          || hostname === 'dashscope.aliyuncs.com' || hostname.endsWith('.dashscope.aliyuncs.com') ? 'DASHSCOPE_API_KEY'
+          : hostname === 'siliconflow.com' || hostname.endsWith('.siliconflow.com')
+            || hostname === 'siliconflow.cn' || hostname.endsWith('.siliconflow.cn') ? 'SILICONFLOW_API_KEY'
+            : null;
+    if (hostKey && env[hostKey]?.trim()) return { value: env[hostKey]!.trim(), ref: hostKey };
+  }
+  const direct = definition.credentialEnv ? env[definition.credentialEnv]?.trim() : '';
+  if (direct) return { value: direct, ref: definition.credentialEnv };
+  const fallback = definition.credentialFallbackEnv ? env[definition.credentialFallbackEnv]?.trim() : '';
+  if (fallback) return { value: fallback, ref: definition.credentialFallbackEnv ?? null };
+  return { value: '', ref: definition.credentialEnv };
+}
+
 function isLoopbackEndpoint(endpoint: string): boolean {
   try {
     const hostname = new URL(endpoint).hostname.toLowerCase();
@@ -210,26 +233,22 @@ export function listProviderRegistry(
     const endpoint = providerEndpoint(providerId, env);
     const modelAllowlist = providerModels(providerId, env);
     const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
+    const selectedCredential = providerCredential(providerId, endpoint, env);
     const genericKeySelected = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
       && Boolean(env[genericKeyName]?.trim());
     const configured = providerId === 'ollama' || (definition.allowLoopbackHttp && isLoopbackEndpoint(endpoint))
       ? modelAllowlist.length > 0
-      : Boolean((definition.credentialEnv && env[definition.credentialEnv]?.trim())
-        || (definition.credentialFallbackEnv && env[definition.credentialFallbackEnv]?.trim())
-        || genericKeySelected);
+      : Boolean(selectedCredential.value || genericKeySelected);
 
     return {
       providerId,
       adapter: definition.adapter,
       endpoint,
-      credentialRef: (definition.credentialEnv && env[definition.credentialEnv]?.trim())
-        ? definition.credentialEnv
-        : (definition.credentialFallbackEnv && env[definition.credentialFallbackEnv]?.trim())
-          ? definition.credentialFallbackEnv
-          : env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
-            && env[env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY']?.trim()
-            ? (env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY')
-            : definition.credentialEnv,
+      credentialRef: selectedCredential.value
+        ? selectedCredential.ref
+        : genericKeySelected
+          ? genericKeyName
+          : selectedCredential.ref,
       configured,
       modelAllowlist,
     };
@@ -266,11 +285,8 @@ export function resolveProviderRuntime(
   const genericKey = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
     ? env[genericKeyName]?.trim() || null
     : null;
-  const credential = definition.credentialEnv
-    ? env[definition.credentialEnv]?.trim() ||
-      (definition.credentialFallbackEnv ? env[definition.credentialFallbackEnv]?.trim() : '') ||
-      genericKey
-    : null;
+  const selectedCredential = providerCredential(providerId, endpoint, env);
+  const credential = selectedCredential.value || genericKey || null;
   const localUnauthenticated = definition.allowLoopbackHttp === true && isLoopbackEndpoint(endpoint);
   if (providerId !== 'ollama' && !localUnauthenticated && !credential) {
     throw new Error('Provider ' + providerId + ' is unconfigured; no provider request was made.');
