@@ -33,7 +33,7 @@ case "$API_HOST" in
     ;;
 esac
 
-template=/etc/nginx/conf.d/default.conf.template
+template=/etc/nginx/templates/default.conf.template
 output=/etc/nginx/conf.d/default.conf
 if [ ! -r "$template" ]; then
   echo "nginx configuration template is missing or unreadable: $template" >&2
