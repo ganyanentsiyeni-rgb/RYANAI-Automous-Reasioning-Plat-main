@@ -6,6 +6,7 @@ on:
     paths:
       - 'package.json'
       - 'native-toolchain/**'
+      - 'test/native-install.test.ts'
       - '.github/workflows/native-toolchain-isolation.yml'
   workflow_dispatch:
 permissions:
