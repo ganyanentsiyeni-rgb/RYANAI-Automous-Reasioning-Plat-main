@@ -138,8 +138,8 @@ if (manifest !== undefined) {
       }
     }
 
-    if (manifest.deploymentDefaults?.frontend !== 'render' || manifest.deploymentDefaults?.api !== 'render' || manifest.deploymentDefaults?.persistentWorkloads !== 'railway') {
-      fail('Deployment defaults must be Render for frontend/API and Railway for persistent workloads');
+    if (manifest.deploymentDefaults?.frontend !== 'netlify' || manifest.deploymentDefaults?.api !== 'render' || manifest.deploymentDefaults?.persistentWorkloads !== 'railway') {
+      fail('Deployment defaults must be Netlify for frontend, Render for the existing API service, and Railway for persistent workloads');
     }
 
     if (manifest.integrations?.jarvis?.enabledByDefault !== false) {
