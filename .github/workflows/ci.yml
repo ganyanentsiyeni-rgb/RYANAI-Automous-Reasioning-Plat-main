@@ -268,7 +268,7 @@ jobs:
           # Capture status output privately: it includes local service keys.
           eval "$(supabase status --env)"
           test -n "${DB_URL:-}"
-          node --input-type=module <<'NODE'
+          DB_URL="$DB_URL" node --input-type=module <<'NODE'
           const database = new URL(process.env.DB_URL);
           const host = database.hostname.replaceAll('[', '').replaceAll(']', '').toLowerCase();
           const port = Number(database.port);
