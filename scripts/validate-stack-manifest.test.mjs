@@ -207,6 +207,8 @@ test('Compose exposes the dedicated Comms service only through its opt-in profil
   assert.equal(comms.getIn(['build', 'dockerfile']), 'Dockerfile.api');
   assert.equal(comms.getIn(['build', 'target']), 'comms');
   assert.equal(comms.getIn(['environment', 'RYANAI_SERVICE_ROLE']), 'comms');
+  assert.equal(comms.getIn(['environment', 'COMMUNICATIONS_ENABLED']), 'true');
+  assert.equal(comms.getIn(['environment', 'RYANAI_COMMS_TEST_AUTHORIZED']), 'false');
   assert.equal(comms.getIn(['depends_on', 'api', 'condition']), 'service_healthy');
   const dockerfile = readFileSync(path.join(repoRoot, 'Dockerfile.api'), 'utf8');
   assert.match(dockerfile, /FROM api-runtime AS comms/);

@@ -50,6 +50,9 @@ jobs:
           - image: mcp
             file: Dockerfile.api
             target: mcp-server
+          - image: comms
+            file: Dockerfile.api
+            target: comms
           # Local Compose Postgres image. Built and validated here, never published.
           - image: database
             file: Dockerfile.database

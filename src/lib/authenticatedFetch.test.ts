@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 vi.mock('./supabase', () => ({ supabase: { auth: { getSession } } }));
-vi.mock('./apiBaseUrl', () => ({ API_BASE_URL: 'https://api.example.test' }));
-import { authenticatedFetch } from './authenticatedFetch';
+vi.mock('./apiBaseUrl', () => ({ API_BASE_URL: 'https://api.example.test', COMMS_API_BASE_URL: 'https://comms.example.test' }));
+import { authenticatedCommsFetch, authenticatedFetch } from './authenticatedFetch';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
@@ -131,4 +131,13 @@ it('sends a queued request only with the matching account session', async () => 
   await authenticatedFetch('/api/agent/ops/tasks/sync', { method: 'POST' }, 'user-a');
   const [, init] = vi.mocked(fetch).mock.calls[0];
   expect(new Headers(init?.headers).get('authorization')).toBe('Bearer user-a-token');
+});
+
+it('sends authenticated Comms requests only to the configured Comms origin', async () => {
+  await authenticatedCommsFetch('/api/comms/status');
+  const [url, init] = vi.mocked(fetch).mock.calls[0];
+  expect(url).toBe('https://comms.example.test/api/comms/status');
+  expect(new Headers(init?.headers).get('authorization')).toBe('Bearer current-session');
+  await expect(authenticatedCommsFetch('https://attacker.example/api/comms/status')).rejects.toThrow('configured API');
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

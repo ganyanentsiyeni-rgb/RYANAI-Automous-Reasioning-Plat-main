@@ -249,6 +249,10 @@ services:
     environment:
       NODE_ENV: production
       RYANAI_SERVICE_ROLE: comms
+      COMMUNICATIONS_ENABLED: "true"
+      RYANAI_COMMS_TEST_AUTHORIZED: "false"
+      COMMUNICATION_ATTACHMENTS_ENABLED: "false"
+      ATTACHMENT_SCANNER_ENABLED: "false"
       RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
       HOST: 0.0.0.0

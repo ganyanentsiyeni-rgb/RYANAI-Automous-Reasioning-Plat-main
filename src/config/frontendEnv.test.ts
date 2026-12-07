@@ -86,6 +86,21 @@ describe('frontend environment security boundary', () => {
     )).toThrow(/embedded credentials/);
   });
 
+  it('validates an optional dedicated Comms origin and requires HTTPS when hosted', () => {
+    expect(validateFrontendEnvironment({
+      VITE_API_BASE_URL: 'https://api.example.com',
+      VITE_COMMS_BASE_URL: 'https://comms.example.com///',
+    }, 'production').commsBaseUrl).toBe('https://comms.example.com');
+    expect(() => validateFrontendEnvironment({
+      VITE_API_BASE_URL: 'https://api.example.com',
+      VITE_COMMS_BASE_URL: 'http://comms.example.com',
+    }, 'production')).toThrow(/Comms URLs must use HTTPS/);
+    expect(() => validateFrontendEnvironment({
+      VITE_API_BASE_URL: 'https://api.example.com',
+      VITE_COMMS_BASE_URL: 'https://user:pass@comms.example.com',
+    }, 'production')).toThrow(/embedded credentials/);
+  });
+
   it('normalizes trailing slashes without rewriting hosted origins', () => {
     expect(validateFrontendEnvironment(
       { VITE_API_BASE_URL: 'https://api.example.com///' },
