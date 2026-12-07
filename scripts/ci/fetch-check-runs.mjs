@@ -39,7 +39,7 @@ function parseDetailsUrl(detailsUrl, repo) {
   return { runId: Number(parts[4]), jobId: Number(parts[6]) };
 }
 
-function retryDelayMs(response, attempt, now = Date.now()) {
+function retryDelayMs(response, attempt, now = Date.now(), body = "") {
   const retryAfter = response?.headers?.get?.("retry-after");
   if (retryAfter) {
     const seconds = Number(retryAfter);
@@ -50,6 +50,7 @@ function retryDelayMs(response, attempt, now = Date.now()) {
   const reset = Number(response?.headers?.get?.("x-ratelimit-reset"));
   if (Number.isFinite(reset) && reset > 0) return Math.max(0, reset * 1000 - now);
   if (response?.status === 403 && /secondary rate limit|abuse detection/i.test(response?.body ?? "")) return 60000;
+  if (response?.status === 403 && /secondary rate limit|abuse detection/i.test(body)) return Math.max(60000, 1000 * (2 ** attempt));
   return Math.min(1000 * (2 ** attempt), 8000);
 }
 
@@ -63,14 +64,16 @@ function isRetryableResponse(response, body = "") {
     || /secondary rate limit|rate limit exceeded|abuse detection/i.test(body);
 }
 
-async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries = DEFAULT_MAX_RETRIES, deadlineAt }) {
+async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries = DEFAULT_MAX_RETRIES, deadlineAt, responseCache }) {
   if (!Number.isInteger(maxRetries) || maxRetries < 0 || maxRetries > 5) {
     throw new Error("GitHub request maxRetries must be an integer between 0 and 5");
   }
+  const cached = responseCache?.get(url);
   const headers = {
     accept: "application/vnd.github+json",
     authorization: "Bearer " + token,
     "x-github-api-version": "2022-11-28",
+    ...(cached?.etag ? { "if-none-match": cached.etag } : {}),
   };
   let lastError;
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
@@ -86,13 +89,19 @@ async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries
       await new Promise(resolve => setTimeout(resolve, Math.min(1000 * (2 ** attempt), 8000)));
       continue;
     }
-    if (response.ok) return { response, payload: await response.json() };
+    if (response.status === 304 && cached) return { response, payload: cached.payload };
+    if (response.ok) {
+      const payload = await response.json();
+      const etag = response.headers?.get?.("etag");
+      if (etag && responseCache) responseCache.set(url, { etag, payload });
+      return { response, payload };
+    }
     let body = "";
     try { if (typeof response.text === "function") body = await response.text(); } catch {}
     if (!isRetryableResponse(response, body) || attempt === maxRetries) {
       throw new Error("GitHub API returned " + response.status + (body ? ": " + body.slice(0, 500) : ""));
     }
-    const delay = retryDelayMs(response, attempt);
+    const delay = retryDelayMs(response, attempt, Date.now(), body);
     if (Number.isFinite(deadlineAt) && Date.now() + delay >= deadlineAt) throw new Error("GitHub API retry would exceed the CI evidence verification deadline");
     await new Promise(resolve => setTimeout(resolve, delay));
   }
@@ -116,7 +125,7 @@ async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
-export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = fetch, requestTimeoutMs = 15000, maxRetries = DEFAULT_MAX_RETRIES, deadlineAt }) {
+export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = fetch, requestTimeoutMs = 15000, maxRetries = DEFAULT_MAX_RETRIES, deadlineAt, responseCache }) {
   if (!/^[0-9a-f]{40}$/.test(expectedSha ?? "")) throw new Error("Invalid expected commit SHA");
   validateRequestOptions(repo, token, requestTimeoutMs);
   const endpoint = new URL("/repos/" + repo + "/commits/" + expectedSha + "/check-runs?per_page=100", API_ORIGIN);
@@ -127,7 +136,7 @@ export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = 
     const url = pageUrl.toString();
     if (visited.has(url)) throw new Error("GitHub check-runs pagination loop detected");
     visited.add(url);
-    const { response, payload } = await requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries, deadlineAt });
+    const { response, payload } = await requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries, deadlineAt, responseCache });
     if (!payload || !Array.isArray(payload.check_runs)) throw new Error("GitHub check-runs API returned an invalid response");
     runs.push(...payload.check_runs);
     const next = nextPageUrl(response.headers?.get?.("link"), endpoint);
@@ -140,7 +149,7 @@ export async function fetchAllCheckRuns({ repo, expectedSha, token, fetchImpl = 
 export async function fetchCheckRunProvenance({
   repo, checks, token, fetchImpl = fetch, requestTimeoutMs = 15000,
   maxRetries = DEFAULT_MAX_RETRIES, concurrency = DEFAULT_PROVENANCE_CONCURRENCY,
-  provenanceCache = new Map(), deadlineAt,
+  provenanceCache = new Map(), deadlineAt, responseCache,
 }) {
   validateRequestOptions(repo, token, requestTimeoutMs);
   if (!Array.isArray(checks)) throw new Error("Checks must be an array");
@@ -150,7 +159,7 @@ export async function fetchCheckRunProvenance({
     if (url.origin !== API_ORIGIN || !url.pathname.startsWith("/repos/" + repo + "/actions/")) {
       throw new Error("Check provenance URL has an unexpected origin or repository path");
     }
-    return (await requestJson(url.toString(), { token, fetchImpl, requestTimeoutMs, maxRetries, deadlineAt })).payload;
+    return (await requestJson(url.toString(), { token, fetchImpl, requestTimeoutMs, maxRetries, deadlineAt, responseCache })).payload;
   }
   return mapWithConcurrency(checks, concurrency, async check => {
     let identity;
