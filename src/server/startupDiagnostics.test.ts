@@ -13,6 +13,29 @@ const ready = {
   api: true,
 };
 
+describe('safe database target summary', () => {
+  it('reports only the endpoint identity and omits credentials and connection options', () => {
+    const summary = safeDatabaseTargetSummary(
+      'postgresql://postgres:super-secret@aws-1-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2Fprivate%2Fca.crt',
+      'https://omqavyppdoniehseokvx.supabase.co',
+    );
+
+    expect(summary).toEqual({
+      databaseHost: 'aws-1-eu-central-1.pooler.supabase.com',
+      databasePort: '5432',
+      databaseName: 'postgres',
+      supabaseProjectRef: 'omqavyppdoniehseokvx',
+    });
+    expect(JSON.stringify(summary)).not.toMatch(/super-secret|private|sslmode|postgresql:\/\//);
+  });
+
+  it('returns unavailable metadata for malformed connection strings without echoing them', () => {
+    const summary = safeDatabaseTargetSummary('postgresql://user:secret@');
+    expect(summary.databaseHost).toBe('unavailable');
+    expect(JSON.stringify(summary)).not.toContain('secret');
+  });
+});
+
 describe('startup readiness reporting', () => {
   it('reports readiness only when every startup service succeeded', () => {
     expect(startupSummary(ready)).toBe('🟢 All services ready!');
