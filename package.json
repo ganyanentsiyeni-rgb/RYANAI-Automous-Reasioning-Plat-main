@@ -78,7 +78,7 @@
     "startup:verify": "node scripts/startup-verify.mjs",
     "cmake:configure": "node scripts/cmake.mjs -S native/local-inference -B native/local-inference/build",
     "cmake:build": "node scripts/cmake.mjs --build native/local-inference/build --config Release",
-    "build:cuda": "node-gyp rebuild",
+    "build:cuda": "npm --prefix native-toolchain run build",
     "native:addon:build": "npm run build:cuda",
     "native:configure": "npm run cmake:configure",
     "native:build": "npm run build:cuda && npm run cmake:build",
