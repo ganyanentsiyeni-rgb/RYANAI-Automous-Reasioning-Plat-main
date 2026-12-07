@@ -90,13 +90,13 @@ jobs:
             target: web
           - image: postgres
             file: Dockerfile.database
-            target: postgres
+            target: supabase-postgres
           - image: audiobook
             file: Dockerfile.database
-            target: audiobook
+            target: neon-postgres
           - image: documents
             file: Dockerfile.database
-            target: documents
+            target: mongodb
           - image: mcpjungle
             file: Dockerfile.database
             target: mcpjungle
