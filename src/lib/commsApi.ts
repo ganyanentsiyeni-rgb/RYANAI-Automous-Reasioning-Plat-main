@@ -1,5 +1,9 @@
 import { authenticatedFetch } from './authenticatedFetch';
 import { supabase } from './supabase';
+import { COMMS_API_BASE_URL } from './apiBaseUrl';
+
+const commsFetch = (input: string, init: RequestInit | undefined, userId: string) =>
+  authenticatedFetch(input, init, userId, COMMS_API_BASE_URL);
 
 export type CommsChannel = 'in_app' | 'whatsapp' | 'sms' | 'voice' | 'email';
 export type ProviderCommsChannel = Exclude<CommsChannel, 'in_app'>;
@@ -79,7 +83,7 @@ async function readJson<T>(response: Response): Promise<T> {
 }
 
 export async function getCommsStatus(userId: string): Promise<CommsStatus> {
-  const response = await authenticatedFetch('/api/comms/status', undefined, userId);
+  const response = await commsFetch('/api/comms/status', undefined, userId);
   return readJson<CommsStatus>(response);
 }
 
@@ -87,7 +91,7 @@ export async function getCommsConversations(userId: string, limit = 50): Promise
   const safeLimit = Number.isFinite(limit)
     ? Math.min(100, Math.max(1, Math.floor(limit)))
     : 50;
-  const response = await authenticatedFetch(`/api/comms/conversations?limit=${safeLimit}`, undefined, userId);
+  const response = await commsFetch(`/api/comms/conversations?limit=${safeLimit}`, undefined, userId);
   const body = await readJson<{ conversations: CommsConversation[] }>(response);
   return Array.isArray(body.conversations) ? body.conversations : [];
 }
