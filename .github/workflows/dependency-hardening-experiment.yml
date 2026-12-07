@@ -1,0 +1,114 @@
+name: Dependency Hardening Compatibility Experiment
+on:
+  push:
+    branches:
+      - 'experiment/dependency-hardening-*'
+permissions:
+  contents: read
+concurrency:
+  group: dependency-hardening-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  dependency-hardening:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pin repository npm version
+        run: |
+          npm install --global npm@10.9.2
+          node --version
+          npm --version
+      - name: Generate candidate lockfile in runner workspace
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          pkg.overrides = {
+            ...(pkg.overrides ?? {}),
+            tar: '8.1.4',
+            "@react-native/dev-middleware@0.88.1": { ws: '7.5.14' },
+            "metro@0.87.2": { ws: '7.5.14' },
+            "react-devtools-core@6.1.5": { ws: '7.5.14' },
+            "react-native@0.88.1": { ws: '7.5.14' }
+          };
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
+      - name: Install the exact candidate dependency tree
+        run: npm ci --legacy-peer-deps
+      - name: Assert all high-severity dependency paths are patched
+        run: |
+          npm ls tar ws --all
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          const expected = [
+            'node_modules/@react-native/dev-middleware/node_modules/ws',
+            'node_modules/metro/node_modules/ws',
+            'node_modules/react-devtools-core/node_modules/ws',
+            'node_modules/react-native/node_modules/ws'
+          ];
+          const nested = Object.fromEntries(expected.map(path => [path, lock.packages?.[path]?.version]));
+          for (const [path, version] of Object.entries(nested)) {
+            if (version !== '7.5.14') throw new Error(`Expected ${path} to resolve ws@7.5.14, got ${version}`);
+          }
+          const tar = lock.packages?.['node_modules/tar']?.version;
+          const rootWs = lock.packages?.['node_modules/ws']?.version;
+          if (tar !== '8.1.4') throw new Error(`Expected tar@8.1.4, got ${tar}`);
+          if (rootWs !== '8.23.0') throw new Error(`Root ws must remain 8.23.0, got ${rootWs}`);
+          console.log(JSON.stringify({ tar, rootWs, nestedWs: nested }, null, 2));
+          NODE
+      - name: Exercise node-gyp against the patched tar
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe="$RUNNER_TEMP/node-gyp-tar-compat"
+          mkdir -p "$probe"
+          cat > "$probe/binding.gyp" <<'GYP'
+          { "targets": [{ "target_name": "compat_probe", "sources": ["compat_probe.cc"] }] }
+          GYP
+          cat > "$probe/compat_probe.cc" <<'CPP'
+          #include <node.h>
+          void Initialize(v8::Local<v8::Object> exports) {
+            NODE_SET_METHOD(exports, "ok", [](const v8::FunctionCallbackInfo<v8::Value>& info) {
+              info.GetReturnValue().Set(true);
+            });
+          }
+          NODE_MODULE(NODE_GYP_MODULE_NAME, Initialize)
+          CPP
+          cd "$probe"
+          node "$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js" configure --devdir="$RUNNER_TEMP/node-gyp-headers"
+          node "$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js" build --devdir="$RUNNER_TEMP/node-gyp-headers"
+      - name: Run application build and typecheck
+        run: |
+          npm run build:server
+          npm run typecheck
+      - name: Capture audit and enforce high/critical threshold
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file = process.env.RUNNER_TEMP + '/npm-audit.json';
+          if (!fs.existsSync(file)) throw new Error('npm audit evidence missing');
+          const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const counts = audit.metadata?.vulnerabilities ?? {};
+          console.log(JSON.stringify(counts, null, 2));
+          if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) {
+            throw new Error('High or critical dependency advisories remain');
+          }
+          NODE
+      - name: Upload generated lockfile and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: dependency-hardening-candidate
+          path: |
+            package-lock.json
+            ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
