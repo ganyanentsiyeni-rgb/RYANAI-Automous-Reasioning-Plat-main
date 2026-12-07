@@ -34,6 +34,8 @@ projects:
               # Do not use the separate Render Postgres database reference here.
               - key: DATABASE_URL
                 sync: false
+              - key: JWT_SECRET
+                sync: false
               - key: REDIS_URL
                 fromService:
                   name: ryanai-redis-u2eb
@@ -91,6 +93,10 @@ projects:
                 value: comms
               - key: COMMUNICATIONS_ENABLED
                 value: "true"
+              - key: COMMUNICATION_ATTACHMENTS_ENABLED
+                value: "false"
+              - key: ATTACHMENT_SCANNER_ENABLED
+                value: "false"
               - key: RYANAI_COMMS_TEST_AUTHORIZED
                 value: "false"
               - key: HOST
@@ -120,7 +126,7 @@ projects:
                 sync: false
               - key: RYANAI_OWNER_EMAIL
                 sync: false
-              - key: RYANAI_OWNER_SUPABASE_USER_ID
+              - key: RYANAI_OWNER_AUTH_USER_ID
                 sync: false
               - key: TWILIO_ACCOUNT_SID
                 sync: false
