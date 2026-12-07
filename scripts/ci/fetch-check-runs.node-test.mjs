@@ -128,6 +128,27 @@ test("provenance caches workflow-run and jobs requests for checks sharing a run"
   assert.ok(result.every(item => item.provenance_error === undefined));
 });
 
+test("in-flight provenance requests remain shared across the full batch for nonterminal runs", async () => {
+  let calls = 0;
+  const checks = Array.from({ length: 8 }, (_, index) => check(index, 123));
+  const jobs = checks.map((item, index) => ({
+    id: 200 + index, run_id: 123, name: item.name, head_sha: sha,
+  }));
+  const result = await fetchCheckRunProvenance({
+    repo, checks, token: "test", concurrency: 3,
+    fetchImpl: async url => {
+      calls++;
+      if (url.endsWith("/actions/runs/123")) {
+        return response({ payload: { id: 123, status: "in_progress", path: ".github/workflows/ci.yml", head_sha: sha } });
+      }
+      return response({ payload: { jobs } });
+    },
+  });
+  assert.equal(calls, 2, "one workflow-run request and one jobs request should serve every check in the batch");
+  assert.equal(result.length, 8);
+  assert.ok(result.every((item, index) => item.provenance_error === undefined && item.job_id === 200 + index));
+});
+
 test("non-rate-limited client errors are not retried", async () => {
   const callsByUrl = new Map();
   const result = await fetchCheckRunProvenance({
