@@ -104,7 +104,9 @@ describe('owner communications authorization payload', () => {
     expect(sql).toContain('public.comms_delivery_receipts');
     expect(sql).toContain('ORDER BY occurred_at DESC, created_at DESC');
     expect(sql).toContain("= 'failed' THEN 'failed'");
-    expect(sql).toContain("status = 'dispatching'");
+    expect(sql).toContain("status IN ('dispatching', 'unknown')");
+    expect(sql).toContain('provider_message_id = COALESCE($3, provider_message_id)');
+    expect(sql).toContain('), $4, provider_status)');
     expect([approvalId, status, providerId, providerStatus]).toEqual([
       '00000000-0000-4000-8000-000000000001', 'accepted', 'SM' + 'a'.repeat(32), 'queued',
     ]);
