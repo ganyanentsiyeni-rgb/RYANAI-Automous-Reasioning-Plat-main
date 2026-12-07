@@ -1,7 +1,7 @@
 import { FastifyPluginAsync } from 'fastify';
 import twilio from 'twilio';
 import formbody from '@fastify/formbody';
-import { claimInboundCommunication, recordCommunication } from '../comms/history.js';
+import { claimInboundCommunication, claimInboundCommunicationReply, recordCommunication } from '../comms/history.js';
 import { getOwnerInboundUserId, storeTwilioMediaForCommunication } from '../comms/attachments.js';
 import { addressOwnerResponse } from '../../shared/ryanIdentity.js';
 import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun } from '../comms/agentRuns.js';
@@ -78,19 +78,51 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
           reply.type('text/xml');
           return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
-        // Replays must obey the same explicit owner authorization gate as the
-        // first delivery. A completed AgentRun is not permission to send a reply.
+
+        const existingMessageId = claim.existing?.messageId;
+        let existingRunId = claim.existing?.agentRunId ?? null;
+
+        // Recover the narrow crash window where the inbound row committed but
+        // the durable AgentRun was not linked. enqueueInboundCommunicationRun
+        // conditionally links one run to this exact owner/message/provider SID;
+        // concurrent retries converge on that same run.
+        if (!existingRunId && claim.existing?.status === 'processing' && existingMessageId) {
+          const recovered = await enqueueInboundCommunicationRun({
+            messageId: existingMessageId,
+            ownerUserId,
+            providerMessageId: body.MessageSid,
+          });
+          existingRunId = recovered.runId;
+          if (!isCommunicationsTestAuthorized()) {
+            await fastify.prisma.communicationMessage.update({
+              where: { id: existingMessageId },
+              data: { status: 'received', metadata: { mediaCount: media.length, replySuppressed: true, agentRunId: existingRunId } },
+            });
+            reply.type('text/xml');
+            return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+          }
+        }
+
+        // Creating/resuming reasoning work is separate from permission to emit
+        // an outbound reply. The test-authorization flag suppresses only TwiML.
         if (!isCommunicationsTestAuthorized()) {
           reply.type('text/xml');
           return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
         }
-        if (claim.existing?.agentRunId) {
-          const resumed = await waitForInboundCommunicationRun(claim.existing.agentRunId, ownerUserId);
+        if (existingRunId && existingMessageId) {
+          const resumed = await waitForInboundCommunicationRun(existingRunId, ownerUserId);
           if (resumed.completed) {
             const answer = addressOwnerResponse(resumed.answer || 'I could not prepare a response.');
+            const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, existingMessageId);
+            if (!replyClaimed) {
+              // Another request already owns reply finalization, or it was
+              // interrupted after claiming. Never send a second TwiML message.
+              reply.type('text/xml');
+              return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+            }
             await fastify.prisma.communicationMessage.update({
-              where: { id: claim.existing.messageId },
-              data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length } },
+              where: { id: existingMessageId },
+              data: { status: 'replied', metadata: { reply: answer, mediaCount: media.length, agentRunId: existingRunId } },
             });
             await recordCommunication(fastify.prisma, {
               channel: 'whatsapp', externalAddress: senderPhone, direction: 'outbound',
@@ -104,9 +136,13 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
             error: 'The durable RyanAI run is still processing. The provider may retry for its completed reply.',
           });
         }
-        return reply.code(503).send({
-          error: 'The inbound message is persisted but its durable RyanAI run is not linked yet. The provider may retry.',
-        });
+        if (claim.existing?.status === 'processing') {
+          return reply.code(503).send({
+            error: 'The inbound message is persisted but its durable RyanAI run could not be linked yet. The provider may retry.',
+          });
+        }
+        reply.type('text/xml');
+        return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
       }
       if (media.length) {
         try { await storeTwilioMediaForCommunication(fastify.prisma, body.MessageSid, media); }
@@ -251,6 +287,11 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
         });
       }
       const agentReply = addressOwnerResponse(completed.answer || 'I could not prepare a response.');
+      const replyClaimed = await claimInboundCommunicationReply(fastify.prisma, claim.messageId!);
+      if (!replyClaimed) {
+        reply.type('text/xml');
+        return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+      }
       await fastify.prisma.communicationMessage.update({
         where: { providerMessageId: body.MessageSid },
         data: { status: 'replied', metadata: { reply: agentReply, mediaCount: media.length, agentRunId: queued.runId } },

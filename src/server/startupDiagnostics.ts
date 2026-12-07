@@ -1,3 +1,35 @@
+export interface SafeDatabaseTargetSummary {
+  databaseHost: string;
+  databasePort: string;
+  databaseName: string;
+  supabaseProjectRef: string | null;
+}
+
+/**
+ * Return database routing metadata suitable for logs.
+ * Never include URL credentials, query parameters, or the raw connection string.
+ */
+export function safeDatabaseTargetSummary(databaseUrl: string, supabaseUrl?: string): SafeDatabaseTargetSummary {
+  try {
+    const database = new URL(databaseUrl);
+    const project = supabaseUrl ? new URL(supabaseUrl) : null;
+    const projectRef = project?.hostname.toLowerCase().match(/^([a-z0-9]{20})\.supabase\.co$/)?.[1] ?? null;
+    return {
+      databaseHost: database.hostname,
+      databasePort: database.port || '5432',
+      databaseName: decodeURIComponent(database.pathname.replace(/^\/+/, '')) || 'postgres',
+      supabaseProjectRef: projectRef,
+    };
+  } catch {
+    return {
+      databaseHost: 'unavailable',
+      databasePort: 'unavailable',
+      databaseName: 'unavailable',
+      supabaseProjectRef: null,
+    };
+  }
+}
+
 const connectionHints: Record<string, string> = {
   ECONNREFUSED:
     'Connection refused. Check that PostgreSQL is running and the configured host and port are reachable.',
