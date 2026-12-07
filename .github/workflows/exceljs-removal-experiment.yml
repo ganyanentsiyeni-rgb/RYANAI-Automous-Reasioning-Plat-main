@@ -1,0 +1,74 @@
+name: ExcelJS Removal Compatibility Experiment
+on:
+  push:
+    branches:
+      - 'experiment/exceljs-removal-*'
+permissions:
+  contents: read
+concurrency:
+  group: exceljs-removal-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Pin repository npm version
+        run: |
+          npm install --global npm@10.9.2
+          node --version
+          npm --version
+      - name: Regenerate candidate lockfile
+        run: npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
+      - name: Install exact candidate dependency tree
+        run: npm ci --legacy-peer-deps
+      - name: Assert ExcelJS dependency family is absent
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const lock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
+          if (pkg.dependencies?.exceljs || pkg.devDependencies?.['@types/exceljs']) {
+            throw new Error('ExcelJS remains declared in the root manifest');
+          }
+          const leftovers = Object.keys(lock.packages ?? {}).filter(path =>
+            /(^|node_modules\/)exceljs(?:\/|$)/i.test(path) ||
+            /(^|node_modules\/)@types\/exceljs(?:\/|$)/i.test(path)
+          );
+          if (leftovers.length) throw new Error(`ExcelJS packages remain in lockfile: ${leftovers.join(', ')}`);
+          console.log('ExcelJS runtime and type packages are absent from the regenerated lockfile.');
+          NODE
+          npm ls exceljs @types/exceljs --all || true
+      - name: Build server and typecheck
+        run: |
+          npm run build:server
+          npm run typecheck
+      - name: Capture audit evidence and enforce high/critical gate
+        if: always()
+        run: |
+          npm audit --json > "$RUNNER_TEMP/npm-audit.json" || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const file = process.env.RUNNER_TEMP + '/npm-audit.json';
+          if (!fs.existsSync(file)) throw new Error('npm audit evidence missing');
+          const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
+          const counts = audit.metadata?.vulnerabilities ?? {};
+          console.log(JSON.stringify(counts, null, 2));
+          if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) {
+            throw new Error('High or critical dependency advisories remain; inspect uploaded audit evidence.');
+          }
+          NODE
+      - name: Upload regenerated lockfile and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: exceljs-removal-candidate
+          path: |
+            package-lock.json
+            ${{ runner.temp }}/npm-audit.json
+          if-no-files-found: error
+          retention-days: 14
