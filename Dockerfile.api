@@ -125,7 +125,7 @@ CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh sh -c 'node scripts/backup-o
 FROM api-runtime AS mcp-server
 LABEL org.opencontainers.image.title="RyanAI API + MCP runtime"
 HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.MCP_PORT||8765)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.MCP_PORT||process.env.PORT||8765)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "mcp-server/http.js"]
 
 # Independently runnable Studio worker image target; no HTTP healthcheck is exposed.
