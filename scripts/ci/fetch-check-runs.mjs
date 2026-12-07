@@ -177,14 +177,10 @@ export async function fetchCheckRunProvenance({
           ]);
           inFlight.set(identity.runId, pending);
         }
-        try {
-          const [workflowRun, jobsPayload] = await pending;
-          evidence = { workflowRun, jobsPayload };
-          const jobs = Array.isArray(jobsPayload.jobs) ? jobsPayload.jobs : [];
-          if (workflowRun.status === "completed" && jobs.length > 0 && jobs.every(item => item.status === "completed")) provenanceCache.set(identity.runId, evidence);
-        } finally {
-          inFlight.delete(identity.runId);
-        }
+        const [workflowRun, jobsPayload] = await pending;
+        evidence = { workflowRun, jobsPayload };
+        const jobs = Array.isArray(jobsPayload.jobs) ? jobsPayload.jobs : [];
+        if (workflowRun.status === "completed" && jobs.length > 0 && jobs.every(item => item.status === "completed")) provenanceCache.set(identity.runId, evidence);
       }
       const { workflowRun, jobsPayload } = evidence;
       const job = Array.isArray(jobsPayload.jobs) ? jobsPayload.jobs.find(item => Number(item.id) === identity.jobId) : null;
