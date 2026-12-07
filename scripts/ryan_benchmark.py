@@ -8,7 +8,14 @@ import statistics
 import sys
 import time
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import urlopen
+
+
+def _validate_http_url(value: str) -> None:
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("URL must use http(s), include a host, and contain no embedded credentials")
 
 
 def main() -> int:
@@ -21,6 +28,11 @@ def main() -> int:
     args = parser.parse_args()
     if not 1 <= args.iterations <= 1000:
         parser.error("--iterations must be between 1 and 1000")
+
+    try:
+        _validate_http_url(args.url)
+    except ValueError as error:
+        parser.error(str(error))
 
     durations_ms = []
     timeout = float(os.environ.get("API_TIMEOUT", "5"))

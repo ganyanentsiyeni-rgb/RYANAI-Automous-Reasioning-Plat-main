@@ -7,7 +7,7 @@ when a live PagerDuty operation is requested.
 from __future__ import annotations
 
 import os
-import random
+import secrets
 import sys
 import time
 from contextlib import contextmanager
@@ -86,7 +86,7 @@ def _request_with_retry(
             if attempt == retries:
                 return response
 
-        time.sleep(delay + random.uniform(0, 0.5))
+        time.sleep(delay + secrets.SystemRandom().uniform(0, 0.5))
         delay *= 2
 
     raise AssertionError("unreachable retry loop")
