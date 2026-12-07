@@ -4,6 +4,7 @@ import {
   copyFileSync,
   existsSync,
   mkdtempSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -16,14 +17,22 @@ const binding = JSON.parse(
   readFileSync(path.join(root, "binding.gyp"), "utf8"),
 );
 const target = binding.targets[0];
+const cudaEngineBinding = JSON.parse(
+  readFileSync(path.join(root, "src/inference/ryan_cuda_engine"), "utf8"),
+);
+const cudaEngineTarget = cudaEngineBinding.targets[0];
 
 /** Executes a checked-in GYP shell substitution with an isolated CUDA_PATH value. */
-function evaluateSubstitution(expression: string, cudaPath?: string): string {
+function evaluateSubstitution(
+  expression: string,
+  overrides: Record<string, string> = {},
+): string {
   const command = expression.match(/^<!@?\((.*)\)$/)?.[1];
   expect(command, "expected a GYP shell substitution").toBeDefined();
   const env = { ...process.env };
   delete env.CUDA_PATH;
-  if (cudaPath !== undefined) env.CUDA_PATH = cudaPath;
+  delete env.CUDA_HOME;
+  Object.assign(env, overrides);
   const result = spawnSync(command!, {
     cwd: root,
     env,
@@ -98,6 +107,46 @@ describe("optional native addon installation", () => {
     expect(path.basename(gypPath)).toBe("node_api.gyp");
   });
 
+  it("validates the secondary CUDA engine GYP configuration on Windows and Linux", () => {
+    const includePath = evaluateSubstitution(cudaEngineTarget.include_dirs[0]);
+    expect(existsSync(path.join(includePath, "napi.h"))).toBe(true);
+    const dependency = evaluateSubstitution(cudaEngineTarget.dependencies[0]);
+    expect(dependency).toMatch(/:nothing$/);
+    expect(existsSync(path.resolve(root, dependency.replace(/:nothing$/, "")))).toBe(true);
+
+    const windows = cudaEngineTarget.conditions.find(
+      ([condition]: [string]) => condition === "OS=='win'",
+    )[1];
+    const windowsCuda = String.raw`D:\GPU Toolkits\CUDA\v13.0`;
+    expect(
+      evaluateSubstitution(windows.include_dirs[0], { CUDA_PATH: windowsCuda }),
+    ).toBe("D:/GPU Toolkits/CUDA/v13.0/include");
+    expect(
+      evaluateSubstitution(windows.libraries[0], { CUDA_PATH: windowsCuda }),
+    ).toBe("D:/GPU Toolkits/CUDA/v13.0/lib/x64/cudart.lib");
+
+    const linux = cudaEngineTarget.conditions.find(
+      ([condition]: [string]) => condition === "OS=='linux'",
+    )[1];
+    const fixture = mkdtempSync(path.join(tmpdir(), "ryan-cuda-home-"));
+    try {
+      mkdirSync(path.join(fixture, "include"), { recursive: true });
+      mkdirSync(path.join(fixture, "lib64"), { recursive: true });
+      writeFileSync(path.join(fixture, "lib64", "libcudart.so"), "");
+      expect(
+        evaluateSubstitution(linux.include_dirs[0], { CUDA_HOME: fixture }),
+      ).toBe(path.join(fixture, "include"));
+      expect(
+        evaluateSubstitution(linux.library_dirs[0], { CUDA_HOME: fixture }),
+      ).toBe(path.join(fixture, "lib64"));
+      expect(
+        evaluateSubstitution(linux.libraries[0], { CUDA_HOME: fixture }),
+      ).toBe("-lcudart");
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     [undefined, "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.0"],
     [String.raw`D:\GPU Toolkits\CUDA\v13.0`, "D:/GPU Toolkits/CUDA/v13.0"],
@@ -107,10 +156,10 @@ describe("optional native addon installation", () => {
       const windows = target.conditions.find(
         ([condition]: [string]) => condition === "OS=='win'",
       )[1];
-      expect(evaluateSubstitution(windows.include_dirs[0], cudaPath)).toBe(
+      expect(evaluateSubstitution(windows.include_dirs[0], cudaPath === undefined ? {} : { CUDA_PATH: cudaPath })).toBe(
         `${expectedBase}/include`,
       );
-      expect(evaluateSubstitution(windows.libraries[0], cudaPath)).toBe(
+      expect(evaluateSubstitution(windows.libraries[0], cudaPath === undefined ? {} : { CUDA_PATH: cudaPath })).toBe(
         `${expectedBase}/lib/x64/cudart.lib`,
       );
     },
