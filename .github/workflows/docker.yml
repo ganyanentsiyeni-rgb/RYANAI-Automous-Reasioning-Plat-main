@@ -42,7 +42,7 @@ jobs:
             file: Dockerfile.api
             target: api
           - image: studio-worker
-            file: Dockerfile
+            file: Dockerfile.database
             target: studio-worker
           - image: web
             file: Dockerfile
@@ -69,9 +69,6 @@ jobs:
           - image: mcpjungle-db
             file: Dockerfile.database
             target: mcpjungle-db
-          - image: local-studio-worker
-            file: Dockerfile.database
-            target: studio-worker
     steps:
       - name: Checkout
         uses: actions/checkout@v7
