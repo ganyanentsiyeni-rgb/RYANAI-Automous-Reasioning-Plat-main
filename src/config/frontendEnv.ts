@@ -73,7 +73,7 @@ export function validateFrontendEnvironment(
     if (appEnvironment !== 'development' && (isLoopbackHostname(commsUrl.hostname) || commsUrl.protocol !== 'https:')) {
       throw new Error('[SECURITY GATE FAILURE] Staging/production Comms URLs must use HTTPS and must not target loopback.');
     }
-    commsBaseUrl = configuredCommsUrl.replace(/\\/+$/, '');
+    commsBaseUrl = configuredCommsUrl.replace(/\/+$/, '');
   }
 
 
