@@ -107,7 +107,10 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
       });
       if (normalized === 'delivered') deliveryState = 'delivered';
       else if (normalized === 'failed' || normalized === 'undelivered') deliveryState = 'failed';
-      else if (normalized === 'sent' || normalized === 'accepted') deliveryState = 'accepted_by_provider';
+      else if (normalized === 'sent') deliveryState = 'accepted_by_provider';
+      else if (normalized === 'accepted' && !['queued', 'scheduled'].includes(providerStatus.trim().toLowerCase())) {
+        deliveryState = 'accepted_by_provider';
+      }
     }
     const metadata = {
       accountSid: body.AccountSid ?? null,
@@ -126,7 +129,10 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
       dispatchId: dispatch.id,
       deliveryState,
     });
-    await fastify.prisma.$executeRawUnsafe(
+    // Queued and unknown callbacks are persisted as evidence, but they do not
+    // prove provider acceptance and must not advance the owner approval.
+    if (deliveryState !== 'queued' && deliveryState !== 'unknown') {
+      await fastify.prisma.$executeRawUnsafe(
       `UPDATE public.comms_send_approvals
           SET status = CASE
                 -- Dispatch state is monotonic; a late failure callback must not
@@ -155,7 +161,8 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
           AND status IN ('dispatching', 'accepted', 'unknown', 'failed')`,
       providerMessageId,
       providerStatus,
-    );
+      );
+    }
 
     const commitSha = (
       process.env.VERCEL_GIT_COMMIT_SHA
