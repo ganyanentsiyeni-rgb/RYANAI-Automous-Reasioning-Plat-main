@@ -14,8 +14,10 @@ permissions:
   actions: read
 
 concurrency:
-  group: ci-execution-completeness-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # This audit is evidence for one exact candidate SHA; never cancel it because
+  # another commit or PR update arrived while it was queued or running.
+  group: ci-execution-completeness-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   verify:
