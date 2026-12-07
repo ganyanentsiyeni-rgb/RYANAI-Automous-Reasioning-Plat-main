@@ -36,19 +36,19 @@ jobs:
       matrix:
         include:
           - image: api
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: api
           - image: standalone-api
             file: Dockerfile.api
             target: api
           - image: studio-worker
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: studio-worker
           - image: web
             file: Dockerfile
             target: web
           - image: mcp
-            file: Dockerfile.database
+            file: Dockerfile.api
             target: mcp-server
           # Local Compose Postgres image. Built and validated here, never published.
           - image: database
@@ -174,14 +174,14 @@ jobs:
       matrix:
         include:
           - image: api
-            file: Dockerfile
+            file: Dockerfile.api
             target: api
           - image: web
             file: Dockerfile
             target: web
           - image: mcp
-            file: mcp-server/Dockerfile
-            target: ''
+            file: Dockerfile.api
+            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
