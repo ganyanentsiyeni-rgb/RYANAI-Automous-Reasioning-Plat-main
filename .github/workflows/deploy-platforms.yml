@@ -1,4 +1,4 @@
-name: Push Deploy - Render, Railway, and Vercel
+name: Push Deploy - Render, Railway, and Netlify
 
 on:
   # The Push Deploy choice is the explicit release command. CI completion alone
