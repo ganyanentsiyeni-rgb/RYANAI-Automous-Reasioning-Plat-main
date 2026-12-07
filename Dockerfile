@@ -159,15 +159,18 @@ FROM nginx:alpine AS web
 # Pull patched packages from the current Alpine repository before shipping nginx.
 RUN apk upgrade --no-cache \
     && apk add --no-cache 'libexpat>=2.10.0-r0' 'libxml2>=2.13.9-r3'
-ENV PORT=80 \
+ENV PORT=8080 \
     API_HOST=api \
     API_PORT=3000
 COPY --from=web-builder /app/dist /usr/share/nginx/html
-COPY nginx.conf.template /etc/nginx/conf.d/default.conf.template
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.sh /usr/local/bin/ryanai-web-entrypoint.sh
-RUN sed -i 's/\r$//' /usr/local/bin/ryanai-web-entrypoint.sh \
+RUN mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/run /tmp \
+    && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx /var/run /tmp \
+    && sed -i 's/\r$//' /usr/local/bin/ryanai-web-entrypoint.sh \
     && chmod 0755 /usr/local/bin/ryanai-web-entrypoint.sh
-EXPOSE 80
+USER nginx
+EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget --quiet --tries=1 --spider "http://127.0.0.1:${PORT}/health" || exit 1
 ENTRYPOINT ["/usr/local/bin/ryanai-web-entrypoint.sh"]
