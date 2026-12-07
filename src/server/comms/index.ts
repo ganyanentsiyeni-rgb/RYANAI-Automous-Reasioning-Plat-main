@@ -13,7 +13,7 @@ import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachment
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
-import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
+import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, releaseOutboundCommsDispatchClaim, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
@@ -510,6 +510,13 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     try {
       await claimCommsAction(fastify.prisma, request.authUser.id, approvalId, actionPayload);
     } catch (error) {
+      try {
+        await releaseOutboundCommsDispatchClaim(fastify.prisma, dispatch.id);
+      } catch (releaseError) {
+        request.log.error({ err: releaseError, channel, dispatchId: dispatch.id }, 'Unable to release pre-provider dispatch claim after owner approval failure');
+        await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'owner_approval_claim_failed_before_provider_request')
+          .catch((uncertainError) => request.log.error({ err: uncertainError, dispatchId: dispatch.id }, 'Unable to persist safe pre-provider dispatch uncertainty'));
+      }
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
