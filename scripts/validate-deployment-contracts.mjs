@@ -122,14 +122,12 @@ function dockerStage(source, preferredNames) {
 
 const rootApiStage = dockerStage(rootDockerfile, ['api']);
 const standaloneApiStage = dockerStage(apiDockerfile, ['api-runtime', 'api']);
-const databaseApiStage = dockerStage(databaseDockerfile, ['api-runtime', 'api']);
 const rootStudioWorkerStage = dockerStage(rootDockerfile, ['studio-worker']);
 const standaloneStudioWorkerStage = dockerStage(apiDockerfile, ['studio-worker']);
-const databaseStudioWorkerStage = dockerStage(databaseDockerfile, ['studio-worker']);
 const directive = (stage, name) => stage.split(/\r?\n/).find((line) => new RegExp('^\\s*' + name + '(?:\\s|$)').test(line))?.trim() ?? '';
 const matchingApiRuntimeDirectives = ['HEALTHCHECK', 'ENTRYPOINT', 'CMD'].every((name) => {
   const expected = directive(rootApiStage, name);
-  return expected !== '' && [standaloneApiStage, databaseApiStage].every((stage) => directive(stage, name) === expected);
+  return expected !== '' && [standaloneApiStage].every((stage) => directive(stage, name) === expected);
 });
 const requiredApiRuntimeArtifacts = [
   'COPY --from=api-builder --chown=node:node /app/package.json ./package.json',
@@ -143,13 +141,13 @@ const requiredApiRuntimeArtifacts = [
   'COPY --chown=node:node scripts/backup-on-startup.mjs ./scripts/backup-on-startup.mjs',
   'COPY --chown=node:node scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh',
 ];
-const hasRequiredApiRuntimeArtifacts = [rootApiStage, standaloneApiStage, databaseApiStage].every((stage) =>
+const hasRequiredApiRuntimeArtifacts = [rootApiStage, standaloneApiStage].every((stage) =>
   requiredApiRuntimeArtifacts.every((artifact) => stage.includes(artifact))
   && stage.includes('test -s dist/server/server/engineering/studioWorker.js')
 );
 const hasStudioWorkerParity =
-  [rootStudioWorkerStage, standaloneStudioWorkerStage, databaseStudioWorkerStage].every((stage) => stage.includes('HEALTHCHECK NONE'))
-  && [standaloneStudioWorkerStage, databaseStudioWorkerStage].every((stage) => directive(stage, 'CMD') === directive(rootStudioWorkerStage, 'CMD'))
+  [rootStudioWorkerStage, standaloneStudioWorkerStage].every((stage) => stage.includes('HEALTHCHECK NONE'))
+  && [standaloneStudioWorkerStage].every((stage) => directive(stage, 'CMD') === directive(rootStudioWorkerStage, 'CMD'))
   && directive(rootStudioWorkerStage, 'CMD') === 'CMD ["node", "dist/server/server/engineering/studioWorker.js"]';
 
 const hasVerifiedCaContract = (stage) =>
@@ -275,7 +273,7 @@ const checks = [
   ['All API Docker targets use system and Supabase CA roots with verified TLS', [rootApiStage, standaloneApiStage, databaseApiStage].every(hasVerifiedCaContract)],
   ['Root, standalone, and unified database Dockerfile API targets share runtime healthcheck, entrypoint, and startup command', matchingApiRuntimeDirectives],
   ['Root, standalone, and unified database Dockerfile API targets copy required runtime assets and verify the Studio Worker entrypoint', hasRequiredApiRuntimeArtifacts],
-  ['Dockerfile.database supplies isolated local database, MCP, API, worker, and optional gateway targets consumed by Compose', databaseDockerfile.includes('FROM pgvector/pgvector:pg16 AS postgres') && databaseDockerfile.includes('FROM postgres AS audiobook') && databaseDockerfile.includes('FROM mongo:7 AS documents') && databaseDockerfile.includes('FROM node:24-alpine AS mcp-server') && databaseDockerfile.includes('FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle') && databaseDockerfile.includes('FROM caddy:2-alpine AS mcp-proxy') && databaseDockerfile.includes('FROM postgres:17-alpine AS mcpjungle-db') && databaseDockerfile.includes('FROM api-runtime AS studio-worker') && [['postgres', 'postgres'], ['audiobook-postgres', 'audiobook'], ['mongodb', 'documents'], ['api', 'api'], ['mcp-server', 'mcp-server'], ['studio-worker', 'studio-worker'], ['mcpjungle-db', 'mcpjungle-db'], ['mcpjungle', 'mcpjungle'], ['mcp-proxy', 'mcp-proxy']].every(([service, target]) => composeConfig.services[service]?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services[service]?.build?.target === target) && composeConfig.services.postgres.volumes.some((volume) => String(volume).includes('postgres_data')) && !databaseDockerfile.includes('PRODUCTION_DATABASE_URL')],
+  ['Dockerfile.database contains only local Supabase, Neon-compatible, MongoDB and optional gateway targets; API, MCP and Studio Worker are sourced from Dockerfile.api', databaseDockerfile.includes('AS supabase-postgres') && databaseDockerfile.includes('AS neon-postgres') && databaseDockerfile.includes('AS mongodb') && !databaseDockerfile.includes('AS api-runtime') && !databaseDockerfile.includes('AS mcp-server') && !databaseDockerfile.includes('AS studio-worker') && databaseDockerfile.includes('FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle') && databaseDockerfile.includes('FROM caddy:2-alpine AS mcp-proxy') && databaseDockerfile.includes('FROM postgres:17-alpine AS mcpjungle-db') && [['postgres', 'supabase-postgres'], ['audiobook-postgres', 'neon-postgres'], ['mongodb', 'mongodb']].every(([service, target]) => composeConfig.services[service]?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services[service]?.build?.target === target) && [['api', 'api'], ['mcp-server', 'mcp-server'], ['studio-worker', 'studio-worker']].every(([service, target]) => composeConfig.services[service]?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services[service]?.build?.target === target) && composeConfig.services.postgres.volumes.some((volume) => String(volume).includes('postgres_data')) && !databaseDockerfile.includes('PRODUCTION_DATABASE_URL')],
   ['Docker CI builds the local database image without publishing it', dockerBuildWorkflow.includes('image: database') && dockerBuildWorkflow.includes('file: Dockerfile.database') && dockerBuildWorkflow.includes('push: false')],
   ['Root and standalone Studio Worker targets disable HTTP healthchecks and run the same worker entrypoint', hasStudioWorkerParity],
   ['No API runtime Docker target disables TLS certificate verification', [rootApiStage, standaloneApiStage, databaseApiStage].every((stage) => !stage.includes('NODE_TLS_REJECT_UNAUTHORIZED'))],
@@ -312,7 +310,7 @@ checks.push(
   ['Staging Redis is a separate staging resource in Oregon with private-only ingress', stagingRedis?.type === 'keyvalue' && stagingRedis?.region === 'oregon' && Array.isArray(stagingRedis?.ipAllowList) && stagingRedis.ipAllowList.length === 0 && stagingApi?.envVars?.some((item) => item.key === 'REDIS_URL' && item.fromService?.name === 'ryanai-redis-staging')],
   ['Staging disables schedulers, alerts, communications, attachments, scanning, and cleanup by default', ['SCHEDULER_ENABLED', 'ALERTS_ENABLED', 'COMMUNICATIONS_ENABLED', 'COMMUNICATION_ATTACHMENTS_ENABLED', 'ATTACHMENT_SCANNER_ENABLED', 'ATTACHMENT_ORPHAN_CLEANUP_ENABLED'].every(stagingFalse)],
   ['U2EB Blueprint declares exactly the API, web, MCP, and Redis resources without a managed database', u2ebServices.length === 4 && new Set(u2ebServices.map((service) => service.name)).size === 4 && Boolean(u2ebMcp) && !u2ebDatabase],
-  ['U2EB MCP uses the dedicated Docker service, CI-gated deployment, health endpoint, and authorised API origin', u2ebMcp?.name === 'ryanai-mcp-u2eb-u2eb' && u2ebMcp?.runtime === 'docker' && u2ebMcp?.dockerfilePath === './mcp-server/Dockerfile' && u2ebMcp?.healthCheckPath === '/health' && u2ebMcp?.autoDeployTrigger === 'checksPass' && u2ebMcp?.repo === 'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main' && envVar(u2ebMcp, 'RYANAI_API_BASE_URL', renderConfig)?.value === 'https://ryanai-api-u2eb.onrender.com'],
+  ['U2EB MCP uses the dedicated Docker service, CI-gated deployment, health endpoint, and authorised API origin', u2ebMcp?.name === 'ryanai-mcp-u2eb-u2eb' && u2ebMcp?.runtime === 'docker' && u2ebMcp?.dockerfilePath === './Dockerfile.api' && u2ebMcp?.dockerCommand === 'node mcp-server/http.js' && u2ebMcp?.healthCheckPath === '/health' && u2ebMcp?.autoDeployTrigger === 'checksPass' && u2ebMcp?.repo === 'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main' && envVar(u2ebMcp, 'RYANAI_API_BASE_URL', renderConfig)?.value === 'https://ryanai-api-u2eb.onrender.com'],
   ['U2EB MCP allows only the canonical service hostname and the test frontend origin', envVar(u2ebMcp, 'MCP_ALLOWED_HOSTS', renderConfig)?.value === 'ryanai-mcp-u2eb-u2eb.onrender.com' && envVar(u2ebMcp, 'MCP_ALLOWED_ORIGINS', renderConfig)?.value?.includes('https://ryanai-web-u2eb.onrender.com')],
   ['U2EB API and MCP require the same separately managed delegation and service credentials', ['RYANAI_MCP_DELEGATION_SECRET', 'RYANAI_MCP_SERVICE_TOKEN'].every((key) => isSyncFalse(u2ebApi, key, renderConfig) && isSyncFalse(u2ebMcp, key, renderConfig))],
   ['U2EB API health observer targets the dedicated MCP health endpoint', envVar(u2ebApi, 'RYANAI_MCP_HEALTH_URL', renderConfig)?.value === 'https://ryanai-mcp-u2eb-u2eb.onrender.com/health'],
@@ -335,8 +333,8 @@ checks.push(
 );
 
 checks.push(
-  ['docker-compose builds the MCP service from the unified Dockerfile.database mcp-server target', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && databaseDockerfile.includes('FROM node:24-alpine AS mcp-server')],
-  ['docker-compose builds the MCP service from Dockerfile.database target mcp-server', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && databaseDockerfile.includes('FROM node:24-alpine AS mcp-server')],
+  ['docker-compose builds MCP from the unified Dockerfile.api MCP target', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && apiDockerfile.includes('FROM api-runtime AS mcp-server')],
+  ['docker-compose builds API and Studio Worker from Dockerfile.api targets', composeConfig.services.api?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services.api?.build?.target === 'api' && composeConfig.services['studio-worker']?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services['studio-worker']?.build?.target === 'studio-worker'],
   ['README standalone MCP build command uses the canonical mcp-server/Dockerfile', read('README.md').includes('docker build -f mcp-server/Dockerfile -t ryanai-mcp:local .') && !read('README.md').includes('docker build -f Dockerfile.mcp_server')],
   ['Staging deploy guard accepts exactly the Blueprint staging API name', renderDeploy.includes('startswith("ryanai-api-staging")') && !renderDeploy.includes('startswith("ryanai-staging")') && stagingServiceNames.includes('ryanai-api-staging')],
 );
