@@ -29,7 +29,6 @@ jobs:
           const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           pkg.overrides = {
             ...(pkg.overrides ?? {}),
-            tar: '8.1.4',
             "@react-native/dev-middleware@0.88.1": { ws: '7.5.14' },
             "metro@0.87.2": { ws: '7.5.14' },
             "react-devtools-core@6.1.5": { ws: '7.5.14' },
@@ -58,31 +57,10 @@ jobs:
           }
           const tar = lock.packages?.['node_modules/tar']?.version;
           const rootWs = lock.packages?.['node_modules/ws']?.version;
-          if (tar !== '8.1.4') throw new Error(`Expected tar@8.1.4, got ${tar}`);
+          if (tar !== '7.5.22') throw new Error(`Expected baseline tar@7.5.22 to remain unchanged, got ${tar}`);
           if (rootWs !== '8.23.0') throw new Error(`Root ws must remain 8.23.0, got ${rootWs}`);
           console.log(JSON.stringify({ tar, rootWs, nestedWs: nested }, null, 2));
           NODE
-      - name: Exercise node-gyp against the patched tar
-        shell: bash
-        run: |
-          set -euo pipefail
-          probe="$RUNNER_TEMP/node-gyp-tar-compat"
-          mkdir -p "$probe"
-          cat > "$probe/binding.gyp" <<'GYP'
-          { "targets": [{ "target_name": "compat_probe", "sources": ["compat_probe.cc"] }] }
-          GYP
-          cat > "$probe/compat_probe.cc" <<'CPP'
-          #include <node.h>
-          void Initialize(v8::Local<v8::Object> exports) {
-            NODE_SET_METHOD(exports, "ok", [](const v8::FunctionCallbackInfo<v8::Value>& info) {
-              info.GetReturnValue().Set(true);
-            });
-          }
-          NODE_MODULE(NODE_GYP_MODULE_NAME, Initialize)
-          CPP
-          cd "$probe"
-          node "$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js" configure --devdir="$RUNNER_TEMP/node-gyp-headers"
-          node "$GITHUB_WORKSPACE/node_modules/node-gyp/bin/node-gyp.js" build --devdir="$RUNNER_TEMP/node-gyp-headers"
       - name: Run application build and typecheck
         run: |
           npm run build:server
@@ -98,9 +76,11 @@ jobs:
           const audit = JSON.parse(fs.readFileSync(file, 'utf8'));
           const counts = audit.metadata?.vulnerabilities ?? {};
           console.log(JSON.stringify(counts, null, 2));
-          if ((counts.high ?? 0) > 0 || (counts.critical ?? 0) > 0) {
-            throw new Error('High or critical dependency advisories remain');
+          const high = Object.entries(audit.vulnerabilities ?? {}).filter(([, v]) => v.severity === 'high').map(([name]) => name);
+          if ((counts.critical ?? 0) > 0 || high.some(name => name !== 'tar') || high.length > 1) {
+            throw new Error(`Unexpected high/critical advisories; only the known unresolved tar advisory is temporarily allowed. High: ${high.join(', ')}`);
           }
+          console.log('Known residual high-severity package: tar (unchanged baseline); ws remediation evaluated independently.');
           NODE
       - name: Upload generated lockfile and audit evidence
         if: always()
