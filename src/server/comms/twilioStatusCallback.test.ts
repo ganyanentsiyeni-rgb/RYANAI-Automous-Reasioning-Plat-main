@@ -63,6 +63,7 @@ describe('Twilio delivery status callback', () => {
     expect(mapTwilioDeliveryState('voice', 'completed')).toBe('accepted_by_provider');
     expect(mapTwilioDeliveryState('whatsapp', 'undelivered')).toBe('failed');
     expect(mapTwilioDeliveryState('sms', 'mystery')).toBe('unknown');
+    expect(mapTwilioDeliveryState('sms', 'queued')).toBe('queued');
   });
 
   it('rejects a missing authentication configuration', async () => {
@@ -126,6 +127,22 @@ describe('Twilio delivery status callback', () => {
     } finally {
       ryanAIPaEventBridge.off('event', received);
     }
+  });
+
+  it.each([
+    ['queued', 'queued'],
+    ['mystery', 'unknown'],
+  ])('does not promote owner approval for a %s callback', async (providerStatus, expectedState) => {
+    const response = await post({
+      AccountSid: 'AC' + 'c'.repeat(32),
+      MessageSid: sid,
+      MessageStatus: providerStatus,
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toMatchObject({ accepted: true, state: expectedState });
+    expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.outboundCommsDispatch.updateMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
   });
 
   it('returns retryable when the governed dispatch is not committed yet', async () => {
