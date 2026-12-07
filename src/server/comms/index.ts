@@ -1233,15 +1233,34 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                 if (reservation.providerMessageId && reservation.providerMessageId !== existingReply.providerMessageId) {
                   throw new Error('Accepted httpSMS dispatch conflicts with its communication reservation provider ID.');
                 }
-                const recoveredStatus = reservation.providerMessageId
+                const reservationStatusNeedsRecovery = ['dispatching', 'dispatch_unknown', 'reserved'].includes(reservation.status);
+                let recoveredStatus = reservation.providerMessageId && !reservationStatusNeedsRecovery
                   ? reservation.status
                   : existingReply.state === 'delivered' ? 'delivered' : 'accepted_by_provider';
-                if (!reservation.providerMessageId) {
-                  await completeOutboundCommunication(fastify.prisma, {
-                    id: reservation.id,
-                    providerMessageId: existingReply.providerMessageId,
-                    status: recoveredStatus,
+                if (!reservation.providerMessageId || reservationStatusNeedsRecovery) {
+                  const repaired = await fastify.prisma.communicationMessage.updateMany({
+                    where: {
+                      id: reservation.id,
+                      providerMessageId: reservation.providerMessageId,
+                      status: reservation.status,
+                    },
+                    data: {
+                      providerMessageId: existingReply.providerMessageId,
+                      status: recoveredStatus,
+                    },
                   });
+                  if (repaired.count !== 1) {
+                    // A delivery callback may have updated the row after our
+                    // read. Re-read rather than overwriting its newer status.
+                    const latest = await fastify.prisma.communicationMessage.findUnique({
+                      where: { id: reservation.id },
+                      select: { id: true, body: true, providerMessageId: true, status: true },
+                    });
+                    if (!latest || latest.providerMessageId !== existingReply.providerMessageId) {
+                      throw new Error('Accepted httpSMS reservation changed during replay reconciliation.');
+                    }
+                    recoveredStatus = latest.status;
+                  }
                 }
                 await recordCommunication(fastify.prisma, {
                   channel: 'sms',
