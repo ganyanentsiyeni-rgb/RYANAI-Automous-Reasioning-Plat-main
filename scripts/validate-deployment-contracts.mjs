@@ -75,6 +75,7 @@ const poolerAdapter = read('src/server/supabasePooler.ts');
 const generatedClientCopy = read('scripts/copy-server-assets.mjs');
 const packageJson = JSON.parse(read('package.json'));
 const vercelConfig = JSON.parse(read('vercel.json'));
+const netlifyConfig = read('netlify.toml');
 const platformDeployWorkflow = read('.github/workflows/deploy-platforms.yml');
 const ciCdWorkflow = read('.github/workflows/ci-cd.yml');
 const envExample = read('.env.example');
@@ -247,6 +248,7 @@ const hasReusableExactShaCiCd =
 const checks = [
   ['Vercel build settings are scoped to the web service, with no ambiguous top-level build properties', hasNoAmbiguousTopLevelVercelBuildSettings],
   ['Vercel installs root dependencies, builds only the web target, and publishes dist', hasVercelBuildContract],
+  ['Netlify builds the Vite web app as a free static artifact with SPA fallback', netlifyConfig.includes('command = "npm ci --legacy-peer-deps && npm run build:web"') && netlifyConfig.includes('publish = "dist"') && netlifyConfig.includes('NODE_VERSION = "24"') && netlifyConfig.includes('from = "/*"') && netlifyConfig.includes('to = "/index.html"')],
   ['Push Deploy requires exact-SHA CI, security, and reusable CI/CD validation before all three providers', hasThreePlatformPushDeployContract && hasReusableExactShaCiCd],
   ['Render Blueprint declares services through a supported top-level or project-environment list', Array.isArray(renderConfig.services) || renderProjects.some((project) => (project.environments ?? []).some((environment) => Array.isArray(environment.services)))],
   ['Render Blueprint declares exactly the expected API, web, Redis, and MCP resources', renderServices.length === expectedRenderServiceNames.length && expectedRenderServiceNames.every((name) => renderServiceNames.includes(name)) && new Set(renderServiceNames).size === expectedRenderServiceNames.length],
