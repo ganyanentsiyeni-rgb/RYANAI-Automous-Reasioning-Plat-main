@@ -428,12 +428,12 @@ describe('recordCommunication provider identity integrity', () => {
   it('fails closed instead of overwriting a provider ID owned by another message or owner', async () => {
     const mocks = recordPrisma({
       id: 'foreign-message',
-      direction: 'inbound',
-      body: 'Different content',
+      direction: 'outbound',
+      body: 'First finalized answer',
       conversation: {
-        id: 'foreign-conversation',
-        channel: 'whatsapp',
-        externalAddress: '+15555550123',
+        id: 'conversation-in-app',
+        channel: 'in_app',
+        externalAddress: 'owner:owner-1',
         ownerUserId: 'owner-2',
       },
     });
