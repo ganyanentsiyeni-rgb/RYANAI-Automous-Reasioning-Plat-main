@@ -43,7 +43,7 @@ jobs:
 
       - name: Validate Prisma schema
         env:
-          DATABASE_URL: postgresql://schema_guard:unused@127.0.0.1:5432/schema_guard
+          DATABASE_URL: postgresql://schema_guard@127.0.0.1:5432/schema_guard
         run: npx prisma validate
 
       - name: Test breaking-change detector

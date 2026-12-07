@@ -43,15 +43,35 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
-      DATABASE_URL: postgresql://ryanai:ci_password@localhost:5432/ryanai_db
       REDIS_URL: redis://127.0.0.1:6379
-      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
+      - name: Configure disposable PostgreSQL URLs
+        shell: bash
+        env:
+          POSTGRES_USER: ryanai
+          POSTGRES_PASSWORD: ci_password
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          node --input-type=module <<'NODE' >> "$GITHUB_ENV"
+          const makeUrl = (database, schema) => {
+            const url = new URL(`postgresql://127.0.0.1:5432/${database}`);
+            url.username = process.env.POSTGRES_USER;
+            url.password = process.env.POSTGRES_PASSWORD;
+            if (schema) url.searchParams.set("schema", schema);
+            return url.toString();
+          };
+          process.stdout.write(`DATABASE_URL=${makeUrl("ryanai_db")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL=${makeUrl("ryanai_audiobook")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL_UNPOOLED=${makeUrl("ryanai_audiobook")}\n`);
+          process.stdout.write(`MIGRATION_DATABASE_URL=${makeUrl("ryanai_migration_container")}\\n`);
+          process.stdout.write(`UPGRADE_DATABASE_URL=${makeUrl("ryanai_upgrade")}\\n`);
+          process.stdout.write(`AGENT_RUNS_DATABASE_URL=${makeUrl("ryanai_disposable_agent_runs")}\\n`);
+          NODE
       - name: Build and smoke-test Dockerfile.database bootstrap in an isolated container
         shell: bash
         run: |
@@ -176,18 +196,12 @@ jobs:
             postgres:16-alpine createdb -h 127.0.0.1 -U ryanai ryanai_audiobook
 
       - name: Validate isolated Neon audiobook Prisma schema
-        env:
-          AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
-          AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
         run: npx prisma validate --schema=prisma/audiobook/schema.prisma
 
       - name: Generate platform and audiobook Prisma clients
         run: npm run db:generate
 
       - name: Apply isolated audiobook migrations to disposable PostgreSQL
-        env:
-          AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
-          AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
         run: npm run db:audiobook:migrate
 
       - name: Verify Neon audiobook identity bridge and ownership constraints
@@ -200,8 +214,6 @@ jobs:
               -v ON_ERROR_STOP=1 -f /tmp/neon-audiobook-identity-bridge-smoke.sql
 
       - name: Verify Neon audiobook migrations match Prisma schema
-        env:
-          AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@localhost:5432/ryanai_audiobook
         run: npx prisma migrate diff --from-url "$AUDIOBOOK_DATABASE_URL_UNPOOLED" --to-schema-datamodel prisma/audiobook/schema.prisma --exit-code
 
       - name: Provision minimal Supabase Auth roles and schema for CI
@@ -271,7 +283,6 @@ jobs:
       - name: Create a second disposable database for the migration image
         env:
           PGPASSWORD: ci_password
-          MIGRATION_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_migration_container
         run: |
           docker run --rm --network host -e PGPASSWORD \
             postgres:16-alpine createdb -h 127.0.0.1 -U ryanai ryanai_migration_container
@@ -283,7 +294,6 @@ jobs:
 
       - name: Build and run the one-shot migration image twice
         env:
-          MIGRATION_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_migration_container
         run: |
           set -euo pipefail
           docker build --target migrate -t ryanai-migrate:ci .
@@ -300,7 +310,6 @@ jobs:
       - name: Create a disposable upgrade-path database
         env:
           PGPASSWORD: ci_password
-          UPGRADE_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_upgrade
         run: |
           docker run --rm --network host -e PGPASSWORD \
             postgres:16-alpine createdb -h 127.0.0.1 -U ryanai ryanai_upgrade
@@ -319,13 +328,11 @@ jobs:
 
       - name: Verify agent-run runtime migration upgrade and lease recovery semantics
         env:
-          DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_disposable_agent_runs
           RYANAI_DISPOSABLE_DB: '1'
-        run: node scripts/test-agent-runs-runtime-migration-upgrade.mjs
+        run: DATABASE_URL="$AGENT_RUNS_DATABASE_URL" node scripts/test-agent-runs-runtime-migration-upgrade.mjs
 
       - name: Simulate an existing database before vector-memory and coding-queue migrations
         env:
-          UPGRADE_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_upgrade
         run: |
           set -euo pipefail
           cp -a prisma/migrations /tmp/prisma-migrations-full
@@ -726,7 +733,7 @@ jobs:
           set -euo pipefail
           SUPABASE_DB_PORT="$(node -e 'const u = new URL(process.env.DATABASE_URL); if (!["postgres:", "postgresql:"].includes(u.protocol)) throw new Error("DATABASE_URL must be PostgreSQL"); process.stdout.write(u.port || "5432")')"
           docker run --rm --network host -e PGPASSWORD postgres:16-alpine createdb -h 127.0.0.1 -p "$SUPABASE_DB_PORT" -U postgres ryanai_prisma_shadow
-          SHADOW_DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:${SUPABASE_DB_PORT}/ryanai_prisma_shadow"
+          SHADOW_DATABASE_URL="$(node --input-type=module -e 'const u = new URL(`postgresql://127.0.0.1:${process.env.SUPABASE_DB_PORT}/ryanai_prisma_shadow`); u.username = "postgres"; u.password = process.env.PGPASSWORD; process.stdout.write(u.toString())')"
           SHADOW_DATABASE_URL="$SHADOW_DATABASE_URL" node --input-type=module -e 'const u = new URL(process.env.SHADOW_DATABASE_URL); if (!["postgres:", "postgresql:"].includes(u.protocol) || u.hostname !== "127.0.0.1" || u.pathname !== "/ryanai_prisma_shadow") throw new Error("Invalid disposable Prisma shadow URL")'
 
           echo "SHADOW_DATABASE_URL=$SHADOW_DATABASE_URL" >> "$GITHUB_ENV"

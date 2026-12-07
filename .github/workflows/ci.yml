@@ -47,21 +47,17 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Validate Docker Compose configuration
-        env:
-          DB_PASSWORD: ci-only-db-password
-          AUDIOBOOK_DB_PASSWORD: ci-only-audiobook-db-password
-          MONGODB_ROOT_USERNAME: ci-only-mongodb
-          MONGODB_ROOT_PASSWORD: ci-only-mongodb-root-password
-          REDIS_PASSWORD: ci-only-redis-password
-          JWT_SECRET: ci_only_secret_at_least_32_characters_long
-          MCP_AUTH_TOKEN: ci-only-mcp-token
-          RYANAI_MCP_SERVICE_TOKEN: ci_only_mcp_service_token_1234567890_abcdefgh
-          RYANAI_MCP_DELEGATION_SECRET: ci_only_mcp_delegation_secret_1234567890_abcdefgh
-          MCP_PROXY_DELEGATION_TOKEN: ci-only-delegation-placeholder
-          MCPJUNGLE_DB_PASSWORD: ci-only-mcpjungle-db-password
-          CLOUDFLARE_TUNNEL_TOKEN: ci-only-cloudflare-placeholder
-        run: docker compose --file docker-compose.yml config --quiet
+      - name: Validate Docker Compose configuration with ephemeral credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MONGODB_ROOT_USERNAME=ci-only-mongodb
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            export "$name=$value"
+          done
+          docker compose --file docker-compose.yml config --quiet
 
       - name: Test read-only Prisma migration ledger audit
         run: node --test scripts/audit-prisma-migration-readiness.node-test.mjs
@@ -232,7 +228,6 @@ jobs:
       HOST: 127.0.0.1
       PORT: '3000'
       REDIS_URL: redis://127.0.0.1:6379
-      JWT_SECRET: ci_only_secret_at_least_32_characters_long
       OPENAI_API_KEY: ''
       API_BASE_URL: http://127.0.0.1:3000
       WEB_BASE_URL: http://127.0.0.1:9090
@@ -493,7 +488,12 @@ jobs:
           api_pid=$!
           # The MCP health check is part of startup verification, so start the
           # standalone HTTP manager explicitly in CI before running that check.
-          RYANAI_PROJECT_ROOT="$GITHUB_WORKSPACE" RYANAI_API_BASE_URL=http://127.0.0.1:3000 RYANAI_MCP_DELEGATION_SECRET=ci-only-delegation-secret-32-characters-long RYANAI_MCP_SERVICE_TOKEN=ci-only-service-token-32-characters-long MCP_HOST=127.0.0.1 MCP_PORT=8765 npm --prefix mcp-server run start:http > mcp.log 2>&1 &
+          RYANAI_MCP_DELEGATION_SECRET="$(openssl rand -hex 32)"
+          RYANAI_MCP_SERVICE_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$RYANAI_MCP_DELEGATION_SECRET"
+          echo "::add-mask::$RYANAI_MCP_SERVICE_TOKEN"
+          export RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN
+          RYANAI_PROJECT_ROOT="$GITHUB_WORKSPACE" RYANAI_API_BASE_URL=http://127.0.0.1:3000 MCP_HOST=127.0.0.1 MCP_PORT=8765 npm --prefix mcp-server run start:http > mcp.log 2>&1 &
           mcp_pid=$!
           # Vite's preview proxy reads this setting at runtime. Point it at the
           # API started above (port 3000), not the local-development default (3001).
@@ -588,13 +588,38 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
-      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@127.0.0.1:5432/ryanai_pg19
       NODE_ENV: test
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Configure disposable PostgreSQL 19 URLs
+        shell: bash
+        env:
+          POSTGRES_USER: ryanai
+          POSTGRES_PASSWORD: ci_password
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          node --input-type=module <<'NODE' >> "$GITHUB_ENV"
+          const makeUrl = (database, schema) => {
+            const url = new URL(`postgresql://127.0.0.1:5432/${database}`);
+            url.username = process.env.POSTGRES_USER;
+            url.password = process.env.POSTGRES_PASSWORD;
+            if (schema) url.searchParams.set("schema", schema);
+            return url.toString();
+          };
+          process.stdout.write(`DATABASE_URL=${makeUrl("ryanai_pg19")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL=${makeUrl("ryanai_pg19")}\n`);
+          process.stdout.write(`AUDIOBOOK_DATABASE_URL_UNPOOLED=${makeUrl("ryanai_pg19")}\n`);
+          NODE
+      - name: Generate ephemeral regression JWT secret
+        shell: bash
+        run: |
+          set -euo pipefail
+          value="$(openssl rand -hex 32)"
+          echo "::add-mask::$value"
+          printf 'JWT_SECRET=%s\n' "$value" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
