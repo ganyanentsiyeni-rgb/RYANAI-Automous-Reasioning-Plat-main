@@ -38,6 +38,10 @@ jobs:
         run: |
           npm ls node-gyp --all || true
           npm explain node-gyp || true
+          npm ls tar --all || true
+          npm explain tar || true
+          npm --prefix native-toolchain ls tar --all || true
+          npm --prefix native-toolchain explain tar || true
       - name: Assert node-gyp is absent from application dependency tree
         run: |
           node --input-type=module <<'NODE'
