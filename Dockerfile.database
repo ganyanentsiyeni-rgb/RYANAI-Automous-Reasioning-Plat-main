@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 # Unified RyanAI local U2EB runtime build.
+ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # Build targets share this file and source revision; Compose runs each process in
 # its own container. Local volumes are isolated and are never hosted U2EB,
 # staging, or production database replacements.
