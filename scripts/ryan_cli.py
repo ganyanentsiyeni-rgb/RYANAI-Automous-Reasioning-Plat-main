@@ -5,11 +5,19 @@ import json
 import os
 import sys
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+
+
+def _validate_http_url(value: str) -> None:
+    parsed = urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("RyanAI API URL must use http(s), include a host, and contain no embedded credentials")
 
 
 def ask(prompt: str) -> str:
     base_url = os.environ.get("API_BASE_URL", "http://localhost:3000").rstrip("/")
+    _validate_http_url(base_url)
     payload = {"prompt": prompt}
     model = os.environ.get("OPENAI_MODEL")
     if model:
