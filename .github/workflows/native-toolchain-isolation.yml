@@ -72,6 +72,8 @@ jobs:
             ${{ runner.temp }}/native-toolchain-audit.json
           if-no-files-found: error
           retention-days: 14
+      - name: Check patch whitespace
+        run: git diff --check
       - name: Commit isolated lockfile after successful verification
         if: success()
         run: |
