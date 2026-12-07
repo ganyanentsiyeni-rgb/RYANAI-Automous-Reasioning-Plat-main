@@ -370,6 +370,27 @@ jobs:
             IF v_room_policy_count <> 7 THEN
               RAISE EXCEPTION 'Expected seven Shared Rooms RLS policies, found %', v_room_policy_count;
             END IF;
+            IF EXISTS (
+              SELECT 1
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('rooms', 'room_members', 'room_messages')
+                AND NOT c.relrowsecurity
+            ) OR (
+              SELECT count(*)
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE n.nspname = 'public'
+                AND c.relname IN ('rooms', 'room_members', 'room_messages')
+                AND c.relrowsecurity
+            ) <> 3 THEN
+              RAISE EXCEPTION 'Shared Rooms tables must all have row-level security enabled';
+            END IF;
+            IF has_schema_privilege('anon', 'private', 'USAGE')
+              OR NOT has_schema_privilege('authenticated', 'private', 'USAGE') THEN
+              RAISE EXCEPTION 'Shared Rooms private helper schema grants violate the intended access boundary';
+            END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_rooms_add_creator_membership' AND NOT tgisinternal)
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_rooms_protect_identity' AND NOT tgisinternal) THEN
               RAISE EXCEPTION 'Shared Rooms creator-membership or immutable-identity trigger is missing';
