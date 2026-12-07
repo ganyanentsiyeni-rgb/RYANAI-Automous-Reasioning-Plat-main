@@ -63,7 +63,7 @@ export function encryptProviderCredential(value: string, key: Buffer, context: s
   if (key.length !== 32) throw new Error('Provider token encryption key must contain exactly 32 bytes.');
   if (!value || !context) throw new Error('Provider credential and encryption context are required.');
   const nonce = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key, nonce);
+  const cipher = createCipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   cipher.setAAD(Buffer.from(context, 'utf8'));
   const ciphertext = Buffer.concat([cipher.update(value, 'utf8'), cipher.final()]);
   return ['v1', nonce.toString('base64url'), cipher.getAuthTag().toString('base64url'), ciphertext.toString('base64url')].join('.');
@@ -82,7 +82,7 @@ export function decryptProviderCredential(value: string, key: Buffer, context: s
   if (nonce.length !== 12 || tag.length !== 16 || !ciphertext.length) {
     throw new Error('Stored provider credential is malformed.');
   }
-  const decipher = createDecipheriv('aes-256-gcm', key, nonce);
+  const decipher = createDecipheriv('aes-256-gcm', key, nonce, { authTagLength: 16 });
   decipher.setAAD(Buffer.from(context, 'utf8'));
   decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
