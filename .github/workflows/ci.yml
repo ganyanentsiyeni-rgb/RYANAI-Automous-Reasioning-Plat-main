@@ -402,8 +402,21 @@ jobs:
             END IF;
             IF has_function_privilege('anon', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
               OR has_function_privilege('authenticated', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
-              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE') THEN
-              RAISE EXCEPTION 'Orphan cleanup RPC execute privileges violate service_role-only contract';
+              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_orphan_attachment_cleanup(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.finish_ryanai_orphan_attachment_cleanup_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.claim_ryanai_quarantine_purge_v1(timestamptz,integer)', 'EXECUTE')
+              OR has_function_privilege('anon', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR has_function_privilege('authenticated', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE')
+              OR NOT has_function_privilege('service_role', 'public.finish_ryanai_quarantine_purge_v1(bigint,uuid,boolean,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'Attachment cleanup/purge RPC execute privileges violate service_role-only contract';
+            END IF;
+            IF has_function_privilege('service_role', 'public.claim_ryanai_attachment_scan()', 'EXECUTE')
+              OR has_function_privilege('service_role', 'public.finish_ryanai_attachment_scan(text,text,text,text)', 'EXECUTE') THEN
+              RAISE EXCEPTION 'Legacy unfenced attachment scanner RPCs must remain revoked from service_role';
             END IF;
             IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'ryanai_attachment_object_generation_guard' AND NOT tgisinternal)
               OR to_regprocedure('public.guard_ryanai_attachment_object_generation()') IS NULL THEN
