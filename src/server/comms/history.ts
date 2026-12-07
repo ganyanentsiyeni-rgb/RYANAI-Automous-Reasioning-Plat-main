@@ -34,8 +34,14 @@ export async function recordCommunication(
     // Never transfer an existing channel/address conversation to a new owner
     // as a side effect of an inbound webhook.
     update: { updatedAt: new Date() },
-    select: { id: true },
+    select: { id: true, ownerUserId: true },
   });
+
+  // This helper records events; it must not claim or transfer conversation
+  // ownership. Inbound claiming owns that transition and fences other owners.
+  if (input.ownerUserId && conversation.ownerUserId !== input.ownerUserId) {
+    throw new OutboundIdempotencyConflictError();
+  }
 
   if (input.providerMessageId) {
     const existing = await prisma.communicationMessage.findUnique({
