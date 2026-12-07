@@ -96,12 +96,16 @@
       "type": "object",
       "required": [
         "dockerCompose",
+        "netlify",
         "kubernetes",
         "render",
         "railway"
       ],
       "properties": {
         "dockerCompose": {
+          "type": "string"
+        },
+        "netlify": {
           "type": "string"
         },
         "kubernetes": {
@@ -168,7 +172,7 @@
       ],
       "properties": {
         "frontend": {
-          "const": "render"
+          "const": "netlify"
         },
         "api": {
           "const": "render"
