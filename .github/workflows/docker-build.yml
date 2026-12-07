@@ -49,6 +49,9 @@ jobs:
           trap 'rm -f .env' EXIT
           cat > .env <<'EOF'
           DB_PASSWORD=ci_db_password_1234567890
+          AUDIOBOOK_DB_PASSWORD=ci_audiobook_db_password_1234567890
+          MONGODB_ROOT_USERNAME=ci_mongodb
+          MONGODB_ROOT_PASSWORD=ci_mongodb_root_password_1234567890
           REDIS_PASSWORD=ci_redis_password_1234567890
           JWT_SECRET=ci_only_jwt_secret_1234567890_abcdefgh
           MCP_AUTH_TOKEN=ci_only_mcp_token_1234567890_abcdefgh
@@ -75,17 +78,29 @@ jobs:
       matrix:
         include:
           - image: api
-            file: Dockerfile
+            file: Dockerfile.database
             target: api
           - image: api-standalone
             file: Dockerfile.api
             target: ''
+          - image: studio-worker
+            file: Dockerfile.database
+            target: studio-worker
           - image: web
             file: Dockerfile
             target: web
+          - image: postgres
+            file: Dockerfile.database
+            target: postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: audiobook
+          - image: documents
+            file: Dockerfile.database
+            target: documents
           - image: mcp-server
-            file: mcp-server/Dockerfile
-            target: ''
+            file: Dockerfile.database
+            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -189,6 +204,9 @@ jobs:
           trap cleanup EXIT
           cat > .env <<'EOF'
           DB_PASSWORD=ci_db_password_1234567890
+          AUDIOBOOK_DB_PASSWORD=ci_audiobook_db_password_1234567890
+          MONGODB_ROOT_USERNAME=ci_mongodb
+          MONGODB_ROOT_PASSWORD=ci_mongodb_root_password_1234567890
           REDIS_PASSWORD=ci_redis_password_1234567890
           JWT_SECRET=ci_only_jwt_secret_1234567890_abcdefgh
           MCP_AUTH_TOKEN=ci_only_mcp_server_token_1234567890_abcdefgh
