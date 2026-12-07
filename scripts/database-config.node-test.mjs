@@ -10,6 +10,14 @@ assertDatabaseManifestContract('u2eb');
 assertDatabaseManifestContract('staging');
 assertDatabaseManifestContract('production');
 assert.equal(manifest.environments.u2eb.primary.url_env, 'DATABASE_URL');
+assert.equal(manifest.environments.u2eb.primary.direct_url_env, undefined,
+  'U2EB primary datasource uses the verified Supabase Session Pooler DATABASE_URL only');
+assert.deepEqual(manifest.environments.u2eb.primary.required_tables,
+  manifest.environments.staging.primary.required_tables,
+  'U2EB and staging must share the Supabase primary application schema contract');
+assert.deepEqual(manifest.environments.u2eb.primary.required_runtime_tables,
+  manifest.environments.staging.primary.required_runtime_tables,
+  'U2EB and staging must share the runtime schema contract');
 assert.equal(manifest.environments.staging.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.production.primary.url_env, 'DATABASE_URL');
 assert.equal(manifest.environments.staging.primary.direct_url_env, undefined,
