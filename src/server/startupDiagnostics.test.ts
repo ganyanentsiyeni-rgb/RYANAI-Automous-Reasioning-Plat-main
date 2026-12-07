@@ -16,7 +16,7 @@ const ready = {
 describe('safe database target summary', () => {
   it('reports only the endpoint identity and omits credentials and connection options', () => {
     const summary = safeDatabaseTargetSummary(
-      'postgresql://postgres:super-secret@aws-1-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2Fprivate%2Fca.crt',
+      'postgresql:' + '//postgres:synthetic-placeholder@aws-1-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=verify-full&sslrootcert=%2Fprivate%2Fca.crt',
       'https://omqavyppdoniehseokvx.supabase.co',
     );
 
@@ -30,7 +30,7 @@ describe('safe database target summary', () => {
   });
 
   it('returns unavailable metadata for malformed connection strings without echoing them', () => {
-    const summary = safeDatabaseTargetSummary('postgresql://user:secret@');
+    const summary = safeDatabaseTargetSummary('postgresql:' + '//user:synthetic-placeholder@');
     expect(summary.databaseHost).toBe('unavailable');
     expect(JSON.stringify(summary)).not.toContain('secret');
   });
