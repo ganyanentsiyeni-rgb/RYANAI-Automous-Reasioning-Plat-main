@@ -32,6 +32,11 @@ describe('providerIdentityForAttempt', () => {
     expect(providerIdentityForAttempt('primary', 'https://api.together.xyz/v1', 'openai-compatible')).toBe('together');
   });
 
+  it('attributes OpenRouter according to the selected reasoning role', () => {
+    expect(providerIdentityForAttempt('secondary', 'https://openrouter.ai/api/v1', 'openai-compatible')).toBe('qwen');
+    expect(providerIdentityForAttempt('primary', 'https://openrouter.ai/api/v1', 'openai-compatible')).toBe('openrouter');
+  });
+
   it('returns custom for malformed and unrecognized endpoints instead of guessing', () => {
     expect(providerIdentityForAttempt('primary', 'not a URL', 'openai-compatible')).toBe('custom');
     expect(providerIdentityForAttempt('secondary', 'https://private-gateway.example/v1', 'openai-compatible')).toBe('custom');
