@@ -103,6 +103,11 @@ jobs:
         with:
           node-version: 24
 
+      # Install project ESLint/parser plugins without executing package lifecycle scripts.
+      # Codacy's ESLint9 runner loads eslint.config.js and needs the repo's pinned devDependencies.
+      - name: Install repository analysis dependencies
+        run: npm ci --ignore-scripts --legacy-peer-deps
+
       - name: Install pinned Codacy Analysis CLI
         run: npm install --global @codacy/analysis-cli@0.31.0
 
@@ -116,7 +121,6 @@ jobs:
         run: >-
           codacy-analysis analyze
           --install-dependencies
-          --no-log
           --parallel-tools 4
           --tool-timeout 900000
           --output-format sarif
