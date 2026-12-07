@@ -10,6 +10,7 @@ import {
   reconcileStaleOutboundCommsDispatches,
   reconcileOutboundCommsDispatchFromReceipts,
   reserveOutboundCommsDispatch,
+  releaseOutboundCommsDispatchClaim,
 } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 
@@ -110,6 +111,26 @@ describe('outbound Comms dispatch', () => {
       where: expect.objectContaining({ id: 'dispatch-2', state: 'dispatching' }),
       data: expect.objectContaining({ state: 'uncertain' }),
     }));
+  });
+
+  it('releases a dispatch claim when owner approval fails before provider invocation', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = { outboundCommsDispatch: { updateMany } } as unknown as PrismaClient;
+
+    await expect(releaseOutboundCommsDispatchClaim(prisma, 'dispatch-not-sent'))
+      .resolves.toBe(true);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'dispatch-not-sent', state: 'dispatching' },
+      data: expect.objectContaining({ state: 'reserved' }),
+    });
+  });
+
+  it('does not release a dispatch already advanced by a provider callback', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const prisma = { outboundCommsDispatch: { updateMany } } as unknown as PrismaClient;
+
+    await expect(releaseOutboundCommsDispatchClaim(prisma, 'dispatch-delivered'))
+      .resolves.toBe(false);
   });
 
   it('does not let a late provider send response downgrade a terminal dispatch receipt', async () => {
