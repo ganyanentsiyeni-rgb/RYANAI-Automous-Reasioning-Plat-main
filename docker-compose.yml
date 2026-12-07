@@ -127,7 +127,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile.database
+      dockerfile: Dockerfile.api
       target: api
     container_name: ryanai-api
     env_file:
@@ -240,7 +240,7 @@ services:
     profiles: [workers]
     build:
       context: .
-      dockerfile: Dockerfile.database
+      dockerfile: Dockerfile.api
       target: studio-worker
     container_name: ryanai-studio-worker
     env_file:
@@ -262,7 +262,7 @@ services:
     build:
       context: .
       # Canonical MCP image, shared with render.yaml and the Docker CI workflows.
-      dockerfile: Dockerfile.database
+      dockerfile: Dockerfile.api
       target: mcp-server
     container_name: ryanai-mcp
     environment:
