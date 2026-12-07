@@ -46,12 +46,24 @@ jobs:
           --health-retries 12
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://ryanai_migration:disposable_ci_password@127.0.0.1:5432/ryanai_migration_test?schema=public
       RYANAI_DISPOSABLE_MIGRATION_DB: "true"
 
     steps:
       - name: Checkout pull request commit
         uses: actions/checkout@v7
+
+      - name: Configure disposable migration database URL
+        shell: bash
+        env:
+          POSTGRES_USER: ryanai_migration
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DATABASE: ryanai_migration_test
+          POSTGRES_SCHEMA: public
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          printf 'DATABASE_URL=%s\n' "$(node scripts/ci/postgres-url.mjs)" >> "$GITHUB_ENV"
+
 
       - name: Set up Node.js 24
         uses: actions/setup-node@v7
