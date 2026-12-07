@@ -29,6 +29,31 @@ RUN npm run db:generate \
 
 # Minimal runtime; npm is deliberately removed after production dependencies
 # are copied. pg_dump supports the optional, non-blocking startup backup.
+# Build the governed MCP HTTP service from the same repository revision and Dockerfile.
+# It has its own dependency tree and process target, while sharing the API image contract.
+FROM node:24-alpine AS mcp-builder
+ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
+WORKDIR /app/mcp-server
+RUN apk upgrade --no-cache && apk add --no-cache 'libexpat>=2.10.0-r0'
+COPY mcp-server/package.json mcp-server/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
+COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
+COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
+RUN node --check index.js \
+    && node --check http.js \
+    && node --check provider-router.js \
+    && node --check stdio.js \
+    && node --check health-url.js \
+    && node --check tool-registry.js \
+    && node --check delegation.js \
+    && node --check http-guard.js \
+    && test -s /app/src/mcp/canonical-tool-registry.json \
+    && test -s /app/stacks/ryanai.stack.json
+
 FROM node:24-alpine AS api-runtime
 LABEL org.opencontainers.image.description="RyanAI API runtime image"
 WORKDIR /app
@@ -79,13 +104,21 @@ RUN test -s dist/server/server/launcher.js \
     && node --version
 
 USER node
-EXPOSE 3000
+EXPOSE 3000 8765
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/livez',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/usr/bin/dumb-init", "--"]
 CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh sh -c 'node scripts/backup-on-startup.mjs; exec node dist/server/server/launcher.js'"]
+
+# Independently runnable MCP HTTP target from this same unified API image.
+# Comms remains integrated into the Fastify API process and shares its durable state.
+FROM api-runtime AS mcp-server
+LABEL org.opencontainers.image.title="RyanAI API + MCP runtime"
+HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.MCP_PORT||8765)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "mcp-server/http.js"]
 
 # Independently runnable Studio worker image target; no HTTP healthcheck is exposed.
 FROM api-runtime AS studio-worker
