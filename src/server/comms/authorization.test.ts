@@ -60,6 +60,7 @@ describe('owner communications authorization payload', () => {
     )).resolves.toBeUndefined();
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[1][0]).toContain("status IN ('approved', 'dispatching', 'accepted', 'unknown')");
+    expect(query.mock.calls[1][0]).toContain("(status <> 'approved' OR expires_at > NOW())");
   });
 
   it('fails closed when the owner destination is not verified', async () => {
