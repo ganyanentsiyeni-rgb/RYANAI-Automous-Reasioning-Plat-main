@@ -12,7 +12,7 @@ const { invoke, enqueueInboundCommunicationRun, waitForInboundCommunicationRun, 
   waitForInboundCommunicationRun: vi.fn(),
   prismaMock: {
     communicationConversation: {
-      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }),
+      upsert: vi.fn().mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     communicationMessage: {
