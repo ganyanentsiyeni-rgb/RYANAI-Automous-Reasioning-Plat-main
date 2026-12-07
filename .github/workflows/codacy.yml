@@ -104,7 +104,7 @@ jobs:
           node-version: 24
 
       - name: Install pinned Codacy Analysis CLI
-        run: npm install --global @codacy/analysis-cli@7.10.4
+        run: npm install --global @codacy/analysis-cli@0.31.0
 
       - name: Validate Codacy repository configuration
         run: codacy-analysis validate-configuration
