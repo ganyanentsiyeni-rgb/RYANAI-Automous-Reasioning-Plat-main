@@ -97,7 +97,7 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   );
 });
 
-test("manifest rejects missing operator dispatch mode, noncanonical provider order and invalid timestamp", () => {
+test("release provider order is Render, Railway, then Netlify", () => {\n  assert.deepEqual(PROVIDER_ORDER, ["render", "railway", "netlify"]);\n});\n\ntest("manifest rejects missing operator dispatch mode, noncanonical provider order and invalid timestamp", () => {
   const manifest = validManifest();
   manifest.governance.authorization_mode = "approval_required";
   manifest.governance.provider_order = ["railway", "render", "vercel"];
