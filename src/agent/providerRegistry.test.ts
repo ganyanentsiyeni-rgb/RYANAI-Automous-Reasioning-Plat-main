@@ -180,4 +180,52 @@ describe('API-owned provider registry', () => {
       DEEPSEEK_API_ENDPOINT: 'https://api.deepseek.com/v1?token=bad',
     })).toThrow(/HTTPS/);
   });
+
+  it('resolves Qwen provider-specific credentials exactly like the canonical brain resolver', () => {
+    const cases = [
+      ['https://api.together.xyz/v1', 'TOGETHER_API_KEY', 'together-key'],
+      ['https://openrouter.ai/api/v1', 'OPENROUTER_API_KEY', 'openrouter-key'],
+      ['https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'DASHSCOPE_API_KEY', 'dashscope-key'],
+      ['https://api.siliconflow.com/v1', 'SILICONFLOW_API_KEY', 'siliconflow-key'],
+    ] as const;
+    for (const [endpoint, keyName, keyValue] of cases) {
+      const env = {
+        QWEN_API_ENDPOINT: endpoint,
+        QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+        [keyName]: keyValue,
+      };
+      const entry = listProviderRegistry(env).find((item) => item.providerId === 'qwen');
+      const runtime = resolveProviderRuntime('qwen', 'qwen-test-model', env);
+      expect(entry).toMatchObject({ configured: true, credentialRef: keyName, endpoint });
+      expect(runtime.credential).toBe(keyValue);
+    }
+  });
+
+  it('uses the Together endpoint compatibility alias and QWEN key fallback for custom endpoints', () => {
+    const together = resolveProviderRuntime('qwen', 'qwen-test-model', {
+      TOGETHER_API_ENDPOINT: 'https://api.together.xyz/v1',
+      TOGETHER_API_KEY: 'together-alias-key',
+      QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+    });
+    expect(together.endpoint).toBe('https://api.together.xyz/v1');
+    expect(together.credential).toBe('together-alias-key');
+
+    const custom = resolveProviderRuntime('qwen', 'qwen-test-model', {
+      QWEN_API_ENDPOINT: 'https://inference.example.test/v1',
+      QWEN_API_KEY: 'custom-qwen-key',
+      QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+    });
+    expect(custom.credential).toBe('custom-qwen-key');
+  });
+
+  it('does not treat another provider key as a Qwen credential', () => {
+    const env = {
+      QWEN_API_ENDPOINT: 'https://api.together.xyz/v1',
+      OPENAI_API_KEY: 'openai-only-key',
+      NVIDIA_API_KEY: 'nvidia-only-key',
+      QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+    };
+    expect(listProviderRegistry(env).find((item) => item.providerId === 'qwen')?.configured).toBe(false);
+    expect(() => resolveProviderRuntime('qwen', 'qwen-test-model', env)).toThrow(/unconfigured/);
+  });
 });
