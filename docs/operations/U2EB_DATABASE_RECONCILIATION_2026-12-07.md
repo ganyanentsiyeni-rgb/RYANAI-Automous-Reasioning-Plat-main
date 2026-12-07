@@ -129,7 +129,28 @@ The repository's manual `provider-verification.yml` workflow correctly maps each
 
 **Operational blocker:** add the actual provider credentials to the Render U2EB API service's secret environment and the GitHub Actions environment `ryanai-provider-verification` (using the exact names already referenced in the workflow). Do not paste values into chat, commit them, or substitute the Supabase service-role/publishable keys for model-provider credentials. Then manually run `Isolated Provider Verification` with provider `all`; require all three challenge responses and database readbacks to pass before marking the brains healthy. After adding the Render secrets, redeploy through the approved CI-gated deployment process and verify live runtime calls.
 
-## Release decision
+## 7 December read-only Supabase migration-effect verification
+
+A second catalog-only pass checked representative DDL effects for the fourteen Supabase migrations whose exact names are absent from the live ledger. This prevents treating every filename mismatch as an unapplied migration.
+
+**Effects already present in the live catalog:**
+- `public.profiles` exists, and the aggregate Auth-user profile backfill gap is 0 at this snapshot.
+- `public.memory_entries_user_key_idx` exists as a valid unique index on `(user_id, key)`.
+- `public.checkpoint_writes` already has the expected six-column primary key `(thread_id, checkpoint_ns, checkpoint_id, task_id, idx, channel)`.
+- The LangGraph checkpoint schema and existing attachment baseline objects remain present.
+
+**Effects not present / contract failures confirmed:**
+- Shared Rooms: no policies were returned for `rooms`, `room_members`, or `room_messages`; the four expected private helper functions are absent. The RLS/creator-membership migration's security behavior is therefore not established.
+- Profile/audit hardening: `reject_jarvis_audit_event_mutation` currently has default function search_path configuration, not the migration's explicit `pg_catalog` setting.
+- Attachment worker leases: `ryanai_attachment_scans` has only the older orphan-cleanup counters/timestamps and `purged_at`; lease tokens/expiry fields, quarantine purge lease fields, and the v2 lease-fenced worker functions are absent.
+- Attachment RPC privileges: the existing legacy scan/cleanup RPCs currently report executable by `anon`, `authenticated`, and `service_role` in the privilege check. This does not satisfy the intended backend-only grant contract.
+- Immutable attachment object generations: no matching immutable-generation trigger was found. Existing path/quota/enqueue triggers are present, but they are not equivalent.
+
+**Migration classification:** at least three of the fourteen exact-name differences have their principal schema effects present already (profiles/backfill, memory unique index, checkpoint six-column key). The shared-room RLS, audit search-path hardening, attachment lease/fencing, RPC privilege restriction, and immutable-generation effects are not established by the current catalog. Remaining migrations still require function-definition, trigger-definition, grant and policy comparisons before any ledger repair or DDL proposal.
+
+The profile count and catalog state are point-in-time read-only observations. No migration ledger or database object was changed. These findings are a reconciliation aid, not authorization to apply migrations.
+
+## 8. Release decision
 
 The previous `.github/workflows/migrate-u2eb.yml` workflow attempted to apply exactly one Prisma migration through the scoped runner. That runner correctly refuses to proceed if more than the single approved migration is pending. The live database has multiple outstanding migration-history differences and several known schema gaps. The workflow therefore cannot safely repair the current state and has been removed in this PR.
 
