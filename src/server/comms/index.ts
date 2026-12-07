@@ -30,7 +30,7 @@ async function reconcileReplayApproval(
 ): Promise<void> {
   const status = dispatchState === 'failed'
     ? 'failed'
-    : ['accepted', 'delivered', 'reconciled'].includes(dispatchState)
+    : ['accepted', 'delivered'].includes(dispatchState)
       ? 'accepted'
       : 'unknown';
   await finishCommsAction(prisma, approvalId, { status, providerMessageId });
