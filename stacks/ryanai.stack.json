@@ -9,7 +9,7 @@
     {
       "name": "api",
       "runtime": "docker",
-      "dockerfile": "Dockerfile",
+      "dockerfile": "Dockerfile.api",
       "target": "api",
       "port": 3000,
       "healthPath": "/health",
@@ -32,7 +32,8 @@
     {
       "name": "mcp-server",
       "runtime": "docker",
-      "dockerfile": "mcp-server/Dockerfile",
+      "dockerfile": "Dockerfile.api",
+      "target": "mcp-server",
       "port": 8765,
       "healthPath": "/health",
       "dependsOn": [
@@ -59,6 +60,7 @@
   ],
   "deploymentTargets": {
     "dockerCompose": "docker-compose.yml",
+    "netlify": "netlify.toml",
     "kubernetes": [
       "k8s/kustomization.yaml",
       "k8s/ryanai-apps.yaml",
@@ -78,7 +80,7 @@
     }
   },
   "deploymentDefaults": {
-    "frontend": "render",
+    "frontend": "netlify",
     "api": "render",
     "persistentWorkloads": "railway"
   }
