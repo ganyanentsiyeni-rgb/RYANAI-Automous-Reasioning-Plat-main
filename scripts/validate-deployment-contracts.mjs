@@ -122,12 +122,15 @@ function dockerStage(source, preferredNames) {
 
 const rootApiStage = dockerStage(rootDockerfile, ['api']);
 const standaloneApiStage = dockerStage(apiDockerfile, ['api-runtime', 'api']);
+const databaseApiStage = dockerStage(databaseDockerfile, ['api-runtime', 'api']);
 const rootStudioWorkerStage = dockerStage(rootDockerfile, ['studio-worker']);
 const standaloneStudioWorkerStage = dockerStage(apiDockerfile, ['studio-worker']);
+const databaseStudioWorkerStage = dockerStage(databaseDockerfile, ['studio-worker']);
 const directive = (stage, name) => stage.split(/\r?\n/).find((line) => new RegExp('^\\s*' + name + '(?:\\s|$)').test(line))?.trim() ?? '';
-const matchingApiRuntimeDirectives = ['HEALTHCHECK', 'ENTRYPOINT', 'CMD'].every((name) =>
-  directive(rootApiStage, name) === directive(standaloneApiStage, name) && directive(rootApiStage, name) !== ''
-);
+const matchingApiRuntimeDirectives = ['HEALTHCHECK', 'ENTRYPOINT', 'CMD'].every((name) => {
+  const expected = directive(rootApiStage, name);
+  return expected !== '' && [standaloneApiStage, databaseApiStage].every((stage) => directive(stage, name) === expected);
+});
 const requiredApiRuntimeArtifacts = [
   'COPY --from=api-builder --chown=node:node /app/package.json ./package.json',
   'COPY --from=api-builder --chown=node:node /app/package-lock.json ./package-lock.json',
@@ -140,14 +143,13 @@ const requiredApiRuntimeArtifacts = [
   'COPY --chown=node:node scripts/backup-on-startup.mjs ./scripts/backup-on-startup.mjs',
   'COPY --chown=node:node scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh',
 ];
-const hasRequiredApiRuntimeArtifacts = [rootApiStage, standaloneApiStage].every((stage) =>
+const hasRequiredApiRuntimeArtifacts = [rootApiStage, standaloneApiStage, databaseApiStage].every((stage) =>
   requiredApiRuntimeArtifacts.every((artifact) => stage.includes(artifact))
   && stage.includes('test -s dist/server/server/engineering/studioWorker.js')
 );
 const hasStudioWorkerParity =
-  rootStudioWorkerStage.includes('HEALTHCHECK NONE')
-  && standaloneStudioWorkerStage.includes('HEALTHCHECK NONE')
-  && directive(rootStudioWorkerStage, 'CMD') === directive(standaloneStudioWorkerStage, 'CMD')
+  [rootStudioWorkerStage, standaloneStudioWorkerStage, databaseStudioWorkerStage].every((stage) => stage.includes('HEALTHCHECK NONE'))
+  && [standaloneStudioWorkerStage, databaseStudioWorkerStage].every((stage) => directive(stage, 'CMD') === directive(rootStudioWorkerStage, 'CMD'))
   && directive(rootStudioWorkerStage, 'CMD') === 'CMD ["node", "dist/server/server/engineering/studioWorker.js"]';
 
 const hasVerifiedCaContract = (stage) =>
@@ -270,14 +272,14 @@ const checks = [
   ['Render keeps communications disabled by default', isFalse(renderApi, 'COMMUNICATIONS_ENABLED', renderConfig)],
   ['Render keeps communication attachments disabled by default', isFalse(renderApi, 'COMMUNICATION_ATTACHMENTS_ENABLED', renderConfig)],
   ['Render keeps malware scanning and orphan cleanup disabled by default', isFalse(renderApi, 'ATTACHMENT_SCANNER_ENABLED', renderConfig) && isFalse(renderApi, 'ATTACHMENT_ORPHAN_CLEANUP_ENABLED', renderConfig)],
-  ['Both production API Docker targets use system and Supabase CA roots with verified TLS', hasVerifiedCaContract(rootApiStage) && hasVerifiedCaContract(standaloneApiStage)],
-  ['Root and standalone API images carry the same runtime healthcheck, entrypoint, and startup command', matchingApiRuntimeDirectives],
-  ['Root and standalone API images copy the same required runtime assets and verify the Studio Worker entrypoint', hasRequiredApiRuntimeArtifacts],
-  ['Dockerfile.database is the isolated local pgvector image and Compose uses it only for local PostgreSQL', databaseDockerfile.includes('FROM pgvector/pgvector:pg16') && databaseDockerfile.includes('01-supabase-auth-compat.sql') && composeConfig.services.postgres.build.dockerfile === 'Dockerfile.database' && composeConfig.services.postgres.volumes.some((volume) => String(volume).includes('postgres_data')) && !databaseDockerfile.includes('DATABASE_URL') && !databaseDockerfile.includes('PRODUCTION_DATABASE_URL')],
+  ['All API Docker targets use system and Supabase CA roots with verified TLS', [rootApiStage, standaloneApiStage, databaseApiStage].every(hasVerifiedCaContract)],
+  ['Root, standalone, and unified database Dockerfile API targets share runtime healthcheck, entrypoint, and startup command', matchingApiRuntimeDirectives],
+  ['Root, standalone, and unified database Dockerfile API targets copy required runtime assets and verify the Studio Worker entrypoint', hasRequiredApiRuntimeArtifacts],
+  ['Dockerfile.database supplies isolated local database, MCP, API, worker, and optional gateway targets consumed by Compose', databaseDockerfile.includes('FROM pgvector/pgvector:pg16 AS postgres') && databaseDockerfile.includes('FROM postgres AS audiobook') && databaseDockerfile.includes('FROM mongo:7 AS documents') && databaseDockerfile.includes('FROM node:24-alpine AS mcp-server') && databaseDockerfile.includes('FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle') && databaseDockerfile.includes('FROM caddy:2-alpine AS mcp-proxy') && databaseDockerfile.includes('FROM postgres:17-alpine AS mcpjungle-db') && databaseDockerfile.includes('FROM api-runtime AS studio-worker') && [['postgres', 'postgres'], ['audiobook-postgres', 'audiobook'], ['mongodb', 'documents'], ['api', 'api'], ['mcp-server', 'mcp-server'], ['studio-worker', 'studio-worker'], ['mcpjungle-db', 'mcpjungle-db'], ['mcpjungle', 'mcpjungle'], ['mcp-proxy', 'mcp-proxy']].every(([service, target]) => composeConfig.services[service]?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services[service]?.build?.target === target) && composeConfig.services.postgres.volumes.some((volume) => String(volume).includes('postgres_data')) && !databaseDockerfile.includes('PRODUCTION_DATABASE_URL')],
   ['Docker CI builds the local database image without publishing it', dockerBuildWorkflow.includes('image: database') && dockerBuildWorkflow.includes('file: Dockerfile.database') && dockerBuildWorkflow.includes('push: false')],
   ['Root and standalone Studio Worker targets disable HTTP healthchecks and run the same worker entrypoint', hasStudioWorkerParity],
-  ['Neither API runtime image disables TLS certificate verification', !rootApiStage.includes('NODE_TLS_REJECT_UNAUTHORIZED') && !standaloneApiStage.includes('NODE_TLS_REJECT_UNAUTHORIZED')],
-  ['Both API runtime images execute the CA validation wrapper before the server', rootApiStage.includes('exec sh scripts/verify-node-ca.sh') && standaloneApiStage.includes('exec sh scripts/verify-node-ca.sh')],
+  ['No API runtime Docker target disables TLS certificate verification', [rootApiStage, standaloneApiStage, databaseApiStage].every((stage) => !stage.includes('NODE_TLS_REJECT_UNAUTHORIZED'))],
+  ['All API runtime Docker targets execute the CA validation wrapper before the server', [rootApiStage, standaloneApiStage, databaseApiStage].every((stage) => stage.includes('exec sh scripts/verify-node-ca.sh'))],
   ['Supabase Session Pooler uses full TLS and strict certificate acceptance', poolerAdapter.includes("database.searchParams.set('sslmode', 'verify-full')") && poolerAdapter.includes("database.searchParams.set('sslaccept', 'strict')")],
   ['Server build copies and verifies the generated audiobook Prisma runtime client', packageJson.scripts['build:server'] === 'tsc -p tsconfig.server.json && node scripts/copy-server-assets.mjs' && generatedClientCopy.includes("new URL('../src/generated/audiobook-prisma/', import.meta.url)") && generatedClientCopy.includes("new URL('index.js', generatedClientSource)") && generatedClientCopy.includes("new URL('../dist/server/generated/audiobook-prisma/', import.meta.url)") && generatedClientCopy.includes('await access(generatedClientEntry)') && generatedClientCopy.includes('await cp(generatedClientSource, generatedClientDestination') && generatedClientCopy.includes('recursive: true')],
   ['Base environment example is names-only and U2EB overlay carries public routing values with credentials blank', Object.entries(envExampleVars).every(([key, value]) => value === '') && u2ebEnvVars.SUPABASE_URL === 'https://omqavyppdoniehseokvx.supabase.co' && u2ebEnvVars.SUPABASE_SESSION_POOLER_HOST === 'aws-1-eu-central-1.pooler.supabase.com' && u2ebEnvVars.DATABASE_URL === '' && u2ebEnvVars.VITE_SUPABASE_PUBLISHABLE_KEY === '' && u2ebEnvVars.VITE_API_BASE_URL === 'https://ryanai-api-u2eb.onrender.com' && u2ebEnvVars.CORS_ORIGINS === 'https://ryanai-web-u2eb.onrender.com'],
@@ -333,7 +335,7 @@ checks.push(
 );
 
 checks.push(
-  ['docker-compose builds the MCP service from the canonical mcp-server/Dockerfile', dockerCompose.includes('dockerfile: mcp-server/Dockerfile') && !dockerCompose.includes('Dockerfile.mcp_server')],
+  ['docker-compose builds the MCP service from the unified Dockerfile.database mcp-server target', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.database' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && databaseDockerfile.includes('FROM node:24-alpine AS mcp-server')],
   ['README standalone MCP build command uses the canonical mcp-server/Dockerfile', read('README.md').includes('docker build -f mcp-server/Dockerfile -t ryanai-mcp:local .') && !read('README.md').includes('docker build -f Dockerfile.mcp_server')],
   ['Staging deploy guard accepts exactly the Blueprint staging API name', renderDeploy.includes('startswith("ryanai-api-staging")') && !renderDeploy.includes('startswith("ryanai-staging")') && stagingServiceNames.includes('ryanai-api-staging')],
 );
