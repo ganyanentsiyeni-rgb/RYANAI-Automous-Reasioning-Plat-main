@@ -20,14 +20,25 @@ if (!Number.isSafeInteger(waitSeconds) || waitSeconds < 0) throw new Error("max-
 const deadline = Date.now() + waitSeconds * 1000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let lastReport = "";
+let apiFailureCount = 0;
+const provenanceCache = new Map();
 while (true) {
-  const checkRuns = await fetchAllCheckRuns({ repo, expectedSha, token });
-  const latest = latestChecksByName(checkRuns);
-  const requiredLatest = required.map(name => latest.get(name)).filter(Boolean);
-  const enriched = await fetchCheckRunProvenance({ repo, checks: requiredLatest, token });
-  const failures = validateChecks(enriched, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
-  const report = JSON.stringify({ expectedSha, expectedProducerAppId: EXPECTED_CHECK_APP_ID, expectedProducerApp: EXPECTED_CHECK_APP_SLUG, workflowProvenanceRequired: true, totalObserved: checkRuns.length, required: required.length, failures });
-  if (report !== lastReport) { console.log(report); lastReport = report; }
+  let failures;
+  try {
+    const checkRuns = await fetchAllCheckRuns({ repo, expectedSha, token, deadlineAt: deadline });
+    const latest = latestChecksByName(checkRuns);
+    const requiredLatest = required.map(name => latest.get(name)).filter(Boolean);
+    const enriched = await fetchCheckRunProvenance({ repo, checks: requiredLatest, token, provenanceCache, deadlineAt: deadline });
+    failures = validateChecks(enriched, required, expectedSha, EXPECTED_CHECK_APP_SLUG, expectedProducers);
+    apiFailureCount = 0;
+    const report = JSON.stringify({ expectedSha, expectedProducerAppId: EXPECTED_CHECK_APP_ID, expectedProducerApp: EXPECTED_CHECK_APP_SLUG, workflowProvenanceRequired: true, totalObserved: checkRuns.length, required: required.length, cachedTerminalWorkflowRuns: provenanceCache.size, failures });
+    if (report !== lastReport) { console.log(report); lastReport = report; }
+  } catch (error) {
+    apiFailureCount += 1;
+    failures = ["GitHub evidence retrieval unavailable; verification remains blocked: " + (error?.message ?? String(error))];
+    const report = JSON.stringify({ expectedSha, workflowProvenanceRequired: true, required: required.length, cachedTerminalWorkflowRuns: provenanceCache.size, apiFailureCount, failures });
+    if (report !== lastReport) { console.error(report); lastReport = report; }
+  }
   if (failures.length === 0) {
     console.log("CI execution completeness PASS: " + required.length + " required contexts have trusted workflow/job provenance on " + expectedSha);
     process.exit(0);
@@ -37,5 +48,6 @@ while (true) {
     console.error("CI execution completeness BLOCKED: required checks and runtime provenance did not all validate on " + expectedSha);
     process.exit(1);
   }
-  await sleep(20000);
+  const pollDelay = apiFailureCount ? Math.min(60000, 1000 * (2 ** Math.min(apiFailureCount, 6))) : 20000;
+  await sleep(Math.min(pollDelay, Math.max(0, deadline - Date.now())));
 }
