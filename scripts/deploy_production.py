@@ -104,7 +104,9 @@ def run_command(command: list[str], phase: str) -> None:
         "IN_PROGRESS", phase, "Executing configured command.",
         {"executable": executable, "argument_count": max(0, len(command) - 1)},
     )
-    subprocess.run(command, check=True)
+    # shell=False: rollout commands are shlex-tokenized from protected GitHub Environment
+    # configuration; all other callers pass fixed literal command arrays.
+    subprocess.run(command, check=True)  # noqa: S603 - execution is intentionally limited to protected operator configuration.
 
 
 def run_database_migration() -> None:

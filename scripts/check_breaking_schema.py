@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -44,7 +45,11 @@ def find_breaking_statements(sql: str) -> list[str]:
 
 
 def git_text(*args: str) -> str:
-    return subprocess.check_output(["git", *args], text=True, stderr=subprocess.STDOUT)
+    git_executable = shutil.which("git")
+    if not git_executable:
+        raise RuntimeError("git executable is unavailable; schema guard cannot continue")
+    # All arguments are fixed subcommands/paths or a base ref validated in main().
+    return subprocess.check_output([git_executable, *args], text=True, stderr=subprocess.STDOUT)  # noqa: S603
 
 
 def normalize_base_schema(schema_text: str, migration_sql: str) -> str:
@@ -119,13 +124,16 @@ def normalize_base_schema(schema_text: str, migration_sql: str) -> str:
     return schema_text
 
 def prisma_schema_diff(base_schema: Path, current_schema: Path) -> str:
+    npx_executable = shutil.which("npx")
+    if not npx_executable:
+        raise RuntimeError("npx executable is unavailable; refusing to skip the schema guard")
     command = [
-        "npx", "--no-install", "prisma", "migrate", "diff",
+        npx_executable, "--no-install", "prisma", "migrate", "diff",
         "--from-schema-datamodel", str(base_schema),
         "--to-schema-datamodel", str(current_schema),
         "--script",
     ]
-    result = subprocess.run(command, text=True, capture_output=True, check=False)
+    result = subprocess.run(command, text=True, capture_output=True, check=False)  # noqa: S603 - executable is resolved from PATH and all Prisma arguments are fixed repository-controlled values.
     if result.returncode:
         raise RuntimeError(
             "Prisma schema diff failed; refusing to skip the guard. "

@@ -26,7 +26,7 @@ def main() -> int:
     print("RyanAI platform health probe")
     print(f"Endpoint: {health_url}")
     try:
-        with urlopen(health_url, timeout=timeout) as response:
+        with urlopen(health_url, timeout=timeout) as response:  # noqa: S310 - _validate_http_url restricts the scheme to HTTP(S) and rejects embedded credentials.
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as error:
         print(f"API health check failed: {error}", file=sys.stderr)

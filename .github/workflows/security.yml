@@ -134,7 +134,7 @@ jobs:
 
       - name: Snyk scan
         if: steps.snyk-token.outputs.configured == 'true'
-        uses: snyk/actions/node@v1.0.0
+        uses: snyk/actions/node@9adf32b1121593767fc3c057af55b55db032dc04
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
         with:
