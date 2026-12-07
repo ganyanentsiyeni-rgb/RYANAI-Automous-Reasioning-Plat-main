@@ -487,7 +487,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
     }
     if (dispatch.replayed && dispatch.state !== 'reserved') {
-      await reconcileReplayApproval(fastify.prisma, approvalId, dispatch.state, dispatch.providerMessageId);
+      if (['accepted', 'delivered', 'failed', 'reconciled'].includes(dispatch.state)) {
+        await reconcileReplayApproval(fastify.prisma, approvalId, dispatch.state, dispatch.providerMessageId);
+      }
       return reply.code(202).send({
         success: true,
         channel,
@@ -524,7 +526,9 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
     }
     if (dispatchClaim.replayed && dispatchClaim.state !== 'dispatching') {
-      await reconcileReplayApproval(fastify.prisma, approvalId, dispatchClaim.state, dispatch.providerMessageId);
+      if (['accepted', 'delivered', 'failed', 'reconciled'].includes(dispatchClaim.state)) {
+        await reconcileReplayApproval(fastify.prisma, approvalId, dispatchClaim.state, dispatch.providerMessageId);
+      }
       return reply.code(202).send({
         success: true,
         channel,
