@@ -50,7 +50,7 @@ const newExtract = [
   '',
   '            // tar@8 consumes an async iterable rather than acting as a',
   '            // Node.js Writable destination. Preserve checksum verification.',
-  '            const checksumStream = Readable.fromWeb(res.body).pipe(',
+  '            const checksumStream = Readable.from(res.body).pipe(',
   '              new ShaSum((_, checksum) => {',
   '                const filename = path.basename(release.tarballUrl).trim()',
   '                contentShasums[filename] = checksum',
