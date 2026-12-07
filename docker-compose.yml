@@ -10,7 +10,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.database
-      target: postgres
+      target: supabase-postgres
     container_name: ryanai-db
     environment:
       POSTGRES_USER: ryanai
@@ -27,8 +27,8 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
-          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -w -c 'SELECT 1' >/dev/null
+          PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1
+          -U "$POSTGRES_USER" -d "$POSTGRES_DB" -w -c 'SELECT 1' >/dev/null
       interval: 10s
       timeout: 5s
       retries: 5
@@ -40,7 +40,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.database
-      target: audiobook
+      target: neon-postgres
     container_name: ryanai-audiobook-db
     environment:
       POSTGRES_USER: audiobook
@@ -60,7 +60,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.database
-      target: documents
+      target: mongodb
     container_name: ryanai-mongodb
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGODB_ROOT_USERNAME:-ryanai}
