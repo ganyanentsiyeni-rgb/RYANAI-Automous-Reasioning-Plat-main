@@ -2,7 +2,7 @@ schema_version: "1.0.0"
 platform: "RyanAI Sovereign Autonomous Reasoning Platform"
 tracking_refs: ["#1319", "#1330"]
 fail_closed: true
-secret_policy: "names-only-secret-manager-references"
+secret_policy: "NAMES_ONLY_SECRET_MANAGER_REFERENCES" # checkov:skip=CKV_SECRET_6: policy identifier, not a credential
 providers:
   nvidia:
     display_name: "NVIDIA NIM"
