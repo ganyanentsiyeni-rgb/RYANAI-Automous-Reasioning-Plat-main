@@ -97,6 +97,8 @@ projects:
                 value: "false"
               - key: ATTACHMENT_SCANNER_ENABLED
                 value: "false"
+              - key: ATTACHMENT_ORPHAN_CLEANUP_ENABLED
+                value: "false"
               - key: RYANAI_COMMS_TEST_AUTHORIZED
                 value: "false"
               - key: HOST
@@ -163,6 +165,8 @@ projects:
               - key: RESEND_API_KEY
                 sync: false
               - key: RESEND_WEBHOOK_SECRET
+                sync: false
+              - key: SLACK_SIGNING_SECRET
                 sync: false
           - type: web
             name: ryanai-mcp-u2eb-u2eb
