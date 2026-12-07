@@ -4,10 +4,14 @@
   "version": "1.0.0",
   "description": "Isolated optional native-addon build toolchain for RyanAI",
   "scripts": {
-    "build": "node-gyp rebuild --directory ..",
-    "node-gyp:version": "node-gyp --version"
+    "build": "node ./scripts/patch-node-gyp.cjs && node-gyp rebuild --directory ..",
+    "node-gyp:version": "node-gyp --version",
+    "patch:node-gyp": "node ./scripts/patch-node-gyp.cjs"
   },
   "devDependencies": {
     "node-gyp": "13.1.0"
+  },
+  "overrides": {
+    "tar": "8.0.2"
   }
 }
