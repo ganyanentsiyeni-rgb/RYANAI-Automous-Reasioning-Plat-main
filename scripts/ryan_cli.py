@@ -29,7 +29,7 @@ def ask(prompt: str) -> str:
         method="POST",
     )
     try:
-        with urlopen(request, timeout=float(os.environ.get("API_TIMEOUT", "30"))) as response:
+        with urlopen(request, timeout=float(os.environ.get("API_TIMEOUT", "30"))) as response:  # noqa: S310 - base_url is validated as HTTP(S) before the request is built.
             payload = json.loads(response.read().decode("utf-8"))
     except HTTPError as error:
         try:
