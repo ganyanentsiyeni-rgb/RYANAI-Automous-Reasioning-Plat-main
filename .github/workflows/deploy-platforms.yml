@@ -17,11 +17,6 @@ on:
           - NO
           - PUSH DEPLOY
         default: NO
-      deploy_vercel:
-        description: Deprecated and ignored. Vercel is a required priority-3 target whenever PUSH DEPLOY is authorized; it is never skipped.
-        required: false
-        type: boolean
-        default: true
       release_request_id:
         description: Optional PA Agent or Comms release-request reference.
         required: false
@@ -338,7 +333,7 @@ jobs:
             --arg web_ref "$WEB_REF@$WEB_DIGEST" \
             --arg web_digest "$WEB_DIGEST" \
             --slurpfile required_checks required-checks.json \
-            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["render","railway","vercel"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
+            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["render","railway","netlify"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
           node scripts/release-control-plane.mjs create-manifest release-manifest.json
           jq . release-manifest.json
           echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
@@ -531,13 +526,13 @@ jobs:
           }));
           NODE
           node scripts/release-control-plane.mjs append-evidence railway-evidence.json
-  vercel:
-    name: Priority 3 — Vercel deploy and health verification
+  netlify:
+    name: Priority 3 — Netlify static web deploy and health verification
     needs: manifest
     if: ${{ needs.manifest.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Check out exact gated SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -545,37 +540,48 @@ jobs:
           ref: ${{ needs.manifest.outputs.sha }}
           persist-credentials: false
 
-      - name: Deploy minimum Vercel workload and verify runtime
-        id: deploy
+      - name: Validate Netlify target and pinned CLI
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_CLI_VERSION: ${{ vars.VERCEL_CLI_VERSION }}
-          VERCEL_HEALTH_URL: ${{ vars.VERCEL_HEALTH_URL }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
+          NETLIFY_CLI_VERSION: ${{ vars.NETLIFY_CLI_VERSION }}
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_COMMS_BASE_URL: ${{ vars.VITE_COMMS_BASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL NETLIFY_CLI_VERSION VITE_API_BASE_URL VITE_COMMS_BASE_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
+            [[ -n "${!key:-}" ]] || { echo "::error::Missing Netlify production configuration: $key"; exit 1; }
+          done
+          [[ "$NETLIFY_HEALTH_URL" == https://* ]] || { echo "::error::Netlify health URL must use HTTPS"; exit 1; }
+          npm ci --legacy-peer-deps
+          npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
+
+      - name: Build and deploy the exact gated web source
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
+          VITE_APP_ENV: production
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+          VITE_COMMS_BASE_URL: ${{ vars.VITE_COMMS_BASE_URL }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
-          for key in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID VERCEL_CLI_VERSION VERCEL_HEALTH_URL; do
-            [[ -n "${!key:-}" ]] || { echo "::error::Missing Vercel configuration: $key"; exit 1; }
-          done
-          npm install --global "vercel@${VERCEL_CLI_VERSION}"
-          vercel link --yes --project "$VERCEL_PROJECT_ID" --scope "$VERCEL_ORG_ID" --token "$VERCEL_TOKEN"
-          vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
-          vercel build --prod --token "$VERCEL_TOKEN"
-          deploy_output="$(vercel deploy --prebuilt --prod --skip-domain --token "$VERCEL_TOKEN" 2>&1)"
-          echo "$deploy_output"
-          deployment_url="$(printf '%s\n' "$deploy_output" | grep -Eo 'https://[^[:space:]]+' | tail -n1 | sed 's/[),]$//')"
-          [[ "$deployment_url" == https://* ]] || { echo "::error::Vercel did not return a deployment URL"; exit 1; }
-          echo "deployment_url=$deployment_url" >> "$GITHUB_OUTPUT"
-          health_path="$(printf '%s' "$VERCEL_HEALTH_URL" | sed -E 's#^https?://[^/]+##')"
-          [[ -n "$health_path" ]] || health_path="/"
-          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${deployment_url}${health_path}" >/dev/null
-          echo "### Priority 3 — Vercel (minimum)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Deployment URL: $deployment_url" >> "$GITHUB_STEP_SUMMARY"
+          npm run build:web
+          test -s dist/index.html
+          netlify deploy --prod --no-build --dir dist --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
+          curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_HEALTH_URL" >/dev/null
+          echo "### Priority 3 — Netlify" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build artifact: dist/" >> "$GITHUB_STEP_SUMMARY"
           echo "- Runtime health: passed" >> "$GITHUB_STEP_SUMMARY"
-      - name: Append Vercel deployment evidence
+
+      - name: Append Netlify deployment evidence
         if: always()
         env:
           RELEASE_EVIDENCE_DATABASE_URL: ${{ secrets.RELEASE_EVIDENCE_DATABASE_URL }}
@@ -585,20 +591,19 @@ jobs:
           COMMIT_SHA: ${{ needs.manifest.outputs.sha }}
           ACTOR: ${{ github.actor }}
           JOB_STATUS: ${{ job.status }}
-          DEPLOYMENT_URL: ${{ steps.deploy.outputs.deployment_url }}
         run: |
           set -euo pipefail
-          [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Vercel evidence"; exit 1; }
-          node - <<'NODE' > vercel-evidence.json
+          [[ -n "${RELEASE_EVIDENCE_DATABASE_URL:-}" ]] || { echo "::error::Release evidence database is required for Netlify evidence"; exit 1; }
+          node - <<'NODE' > netlify-evidence.json
           const status = process.env.JOB_STATUS || 'unknown';
           process.stdout.write(JSON.stringify({
             release_id: process.env.RELEASE_ID,
             manifest_sha256: process.env.MANIFEST_SHA256,
             commit_sha: process.env.COMMIT_SHA,
-            provider: 'vercel',
+            provider: 'netlify',
             event_type: status === 'success' ? 'health_verified' : 'deploy_failed',
             actor: process.env.ACTOR,
-            details: { workflow_run_id: process.env.GITHUB_RUN_ID, job_status: status, deployment_url: process.env.DEPLOYMENT_URL || null }
+            details: { workflow_run_id: process.env.GITHUB_RUN_ID, job_status: status }
           }));
           NODE
-          node scripts/release-control-plane.mjs append-evidence vercel-evidence.json
+          node scripts/release-control-plane.mjs append-evidence netlify-evidence.json
