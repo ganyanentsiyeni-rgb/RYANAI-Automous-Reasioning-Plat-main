@@ -7,7 +7,8 @@
     "build": "node ./scripts/patch-node-gyp.cjs && node-gyp rebuild --directory ..",
     "node-gyp:version": "node-gyp --version",
     "patch:node-gyp": "node ./scripts/patch-node-gyp.cjs",
-    "test:tar8": "node ./scripts/verify-tar8-extraction.cjs"
+    "test:tar8": "node ./scripts/verify-tar8-extraction.cjs",
+    "node-gyp:install": "node-gyp install 24.19.0"
   },
   "devDependencies": {
     "node-gyp": "13.1.0"
