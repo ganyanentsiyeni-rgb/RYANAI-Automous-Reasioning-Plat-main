@@ -184,12 +184,12 @@ test('Compose exposes the compiled Studio worker only through an explicit opt-in
   assert.ok(worker, 'studio-worker service must be declared');
   assert.deepEqual(worker.get('profiles')?.toJSON(), ['workers']);
   assert.equal(worker.getIn(['build', 'target']), 'studio-worker');
-  assert.equal(worker.getIn(['build', 'dockerfile']), 'Dockerfile.database');
+  assert.equal(worker.getIn(['build', 'dockerfile']), 'Dockerfile.api');
   assert.equal(worker.getIn(['environment', 'DATABASE_URL']), 'postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db');
   assert.equal(worker.getIn(['environment', 'STUDIO_WORKER_ENABLED']), 'true');
   assert.equal(worker.getIn(['depends_on', 'postgres', 'condition']), 'service_healthy');
   const workerDockerfile = worker.getIn(['build', 'dockerfile']);
-  assert.equal(workerDockerfile, 'Dockerfile.database');
+  assert.equal(workerDockerfile, 'Dockerfile.api');
   const dockerfile = readFileSync(path.join(repoRoot, workerDockerfile), 'utf8');
   assert.match(dockerfile, /FROM api-runtime AS studio-worker/);
   assert.ok(dockerfile.includes('CMD ["node", "dist/server/server/engineering/studioWorker.js"]'));
