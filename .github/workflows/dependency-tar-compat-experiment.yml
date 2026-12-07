@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: dependency-compat-${{ github.ref }}
+  group: dependency-compat-\${{ github.ref }}
   cancel-in-progress: false
 jobs:
   ws-override-compatibility:
@@ -36,7 +36,7 @@ jobs:
             "react-devtools-core@6.1.5": { ws: "7.5.14" },
             "react-native@0.88.1": { ws: "7.5.14" }
           };
-          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\\n');
+          fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
           NODE
           npm install --package-lock-only --ignore-scripts --legacy-peer-deps --no-audit
       - name: Install full locked dependency tree
@@ -57,10 +57,10 @@ jobs:
           ];
           const nested = Object.fromEntries(expected.map(path => [path, lock.packages?.[path]?.version]));
           for (const [path, version] of Object.entries(nested)) {
-            if (version !== '7.5.14') throw new Error(`Expected ${path} to resolve ws@7.5.14, got ${version}`);
+            if (version !== '7.5.14') throw new Error(\`Expected \${path} to resolve ws@7.5.14, got \${version}\`);
           }
           const root = lock.packages?.['node_modules/ws']?.version;
-          if (root !== '8.23.0') throw new Error(`Root ws must remain 8.23.0, got ${root}`);
+          if (root !== '8.23.0') throw new Error(\`Root ws must remain 8.23.0, got \${root}\`);
           console.log(JSON.stringify({ rootWs: root, nestedWs: nested }, null, 2));
           NODE
       - name: Run server build and typecheck
@@ -88,6 +88,6 @@ jobs:
           name: dependency-ws-compatibility-evidence
           path: |
             package-lock.json
-            ${{ runner.temp }}/npm-audit.json
+            \${{ runner.temp }}/npm-audit.json
           if-no-files-found: error
           retention-days: 14
