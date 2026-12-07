@@ -216,7 +216,7 @@ jobs:
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET MCPJUNGLE_DB_PASSWORD MCP_PROXY_DELEGATION_TOKEN; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
-            printf '%s=%s\\n' "$name" "$value" >> .env
+            printf '%s=%s\n' "$name" "$value" >> .env
           done
           cat >> .env <<'EOF'
           MONGODB_ROOT_USERNAME=ci_mongodb
