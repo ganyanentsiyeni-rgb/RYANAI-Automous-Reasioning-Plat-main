@@ -47,26 +47,22 @@ jobs:
         run: |
           set -euo pipefail
           trap 'rm -f .env' EXIT
-          cat > .env <<'EOF'
-          DB_PASSWORD=ci_db_password_1234567890
-          AUDIOBOOK_DB_PASSWORD=ci_audiobook_db_password_1234567890
+          : > .env
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            printf '%s=%s\\n' "$name" "$value" >> .env
+          done
+          cat >> .env <<'EOF'
           MONGODB_ROOT_USERNAME=ci_mongodb
-          MONGODB_ROOT_PASSWORD=ci_mongodb_root_password_1234567890
-          REDIS_PASSWORD=ci_redis_password_1234567890
-          JWT_SECRET=ci_only_jwt_secret_1234567890_abcdefgh
-          MCP_AUTH_TOKEN=ci_only_mcp_token_1234567890_abcdefgh
-          RYANAI_MCP_DELEGATION_SECRET=ci_only_mcp_delegation_secret_1234567890_abcdefgh
-          RYANAI_MCP_SERVICE_TOKEN=ci_only_mcp_service_token_1234567890_abcdefgh
-          MCP_PROXY_DELEGATION_TOKEN=ci_only_compose_validation_placeholder
-          MCPJUNGLE_DB_PASSWORD=ci_only_mcpjungle_db_password_1234567890
           CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev
           EOF
-          export CLOUDFLARE_TUNNEL_TOKEN=ci_only_cloudflare_tunnel_token_not_valid
+          CLOUDFLARE_TUNNEL_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
+          export CLOUDFLARE_TUNNEL_TOKEN
           # The default stack must validate without optional gateway credentials.
           docker compose config --quiet
           # The optional profiles must also validate when explicitly configured.
-          export MCPJUNGLE_DB_PASSWORD=ci_only_mcpjungle_db_password_1234567890
-          export MCP_PROXY_DELEGATION_TOKEN=ci_only_compose_validation_placeholder
           docker compose --profile mcp-gateway --profile cloudflare-edge config --quiet
 
   build:
@@ -210,6 +206,7 @@ jobs:
           for name in MCPJUNGLE_ALLOWED_CLIENT_TOKEN MCPJUNGLE_RESTRICTED_CLIENT_TOKEN; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
+            printf '%s=%s\\n' "$name" "$value" >> "$GITHUB_ENV"
             export "$name=$value"
           done
           : > .env
