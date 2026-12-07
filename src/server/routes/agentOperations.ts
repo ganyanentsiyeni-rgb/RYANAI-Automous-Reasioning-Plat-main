@@ -462,7 +462,8 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   }, async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
-    return { brains: await probeAllBrains() };
+    const brains = await probeAllBrains();
+    return { brains, timestamp: new Date().toISOString() };
   });
   fastify.post<{ Body: DispatchBody }>('/api/agent/ops/tasks', {
     schema: { body: { type: 'object', required: ['objective'], additionalProperties: false, properties: {
