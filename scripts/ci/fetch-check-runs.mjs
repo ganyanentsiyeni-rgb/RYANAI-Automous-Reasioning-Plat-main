@@ -85,7 +85,9 @@ async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries
       if (error?.name === "TimeoutError" || error?.name === "AbortError") throw error;
       lastError = error;
       if (attempt === maxRetries) break;
-      await new Promise(resolve => setTimeout(resolve, Math.min(1000 * (2 ** attempt), 8000)));
+      const delay = Math.min(1000 * (2 ** attempt), 8000);
+      if (Number.isFinite(deadlineAt) && Date.now() + delay >= deadlineAt) throw new Error("GitHub API network retry would exceed the CI evidence verification deadline");
+      await new Promise(resolve => setTimeout(resolve, delay));
       continue;
     }
     if (response.status === 304 && cached) return { response, payload: cached.payload };
