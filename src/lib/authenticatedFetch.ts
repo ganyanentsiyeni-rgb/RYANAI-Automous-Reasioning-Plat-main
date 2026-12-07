@@ -13,11 +13,12 @@ export async function authenticatedFetch(
   input: string,
   init: RequestInit = {},
   expectedUserId?: string,
+  baseUrl: string | undefined = API_BASE_URL,
 ) {
-  if (!API_BASE_URL) {
+  if (!baseUrl) {
     throw new Error('API base URL is not configured for this runtime.');
   }
-  const api = new URL(API_BASE_URL);
+  const api = new URL(baseUrl);
   const target = new URL(input, api);
   if (target.origin !== api.origin || !target.pathname.startsWith('/api/')) {
     throw new Error('Authenticated requests must target the configured API.');
