@@ -101,6 +101,8 @@ projects:
                 value: "false"
               - key: HOST
                 value: 0.0.0.0
+              - key: CORS_ORIGINS
+                sync: false
               - key: PORT
                 value: "3000"
               - key: DATABASE_URL
