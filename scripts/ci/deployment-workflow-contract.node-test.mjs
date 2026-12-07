@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const deploy = readFileSync(".github/workflows/deploy-platforms.yml", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
+const ciCd = readFileSync(".github/workflows/ci-cd.yml", "utf8");
 
 function jobBlock(job) {
   const start = deploy.indexOf("\n  " + job + ":");
@@ -52,4 +53,12 @@ test("provider jobs are independent and cannot gate one another", () => {
 
 test("CI runs the deployment workflow contract regression test", () => {
   assert.ok(ci.includes("deployment-workflow-contract.node-test.mjs"));
+});
+
+test("manual CI/CD image publishing uses the exact commit validated by the first job", () => {
+  const publish = ciCd.slice(ciCd.indexOf("\\n  publish:"));
+  assert.ok(publish.includes("ref: ${{ inputs.commit_sha || github.sha }}"), "publish job must checkout the validated source SHA");
+  assert.ok(publish.includes('git rev-parse HEAD'), "publish job must verify its checkout");
+  assert.ok(publish.includes("type=raw,value=sha-${{ inputs.commit_sha || github.sha }}"), "image tag must encode the validated full source SHA");
+  assert.ok(publish.includes("org.opencontainers.image.revision=${{ inputs.commit_sha || github.sha }}"), "image revision label must match the validated source SHA");
 });
