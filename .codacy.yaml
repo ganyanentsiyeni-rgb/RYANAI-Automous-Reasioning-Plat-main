@@ -1,0 +1,23 @@
+---
+# Codacy's JavaScript/TypeScript checks currently target ESLint versions older
+# than the repository's ESLint 10 toolchain. CodeQL remains the required
+# security analyzer for JavaScript/TypeScript on every exact candidate SHA.
+languages:
+  javascript:
+    enabled: false
+  typescript:
+    enabled: false
+
+# These PostgreSQL migration and fixture files are exercised by the dedicated
+# fresh-stack migration/schema workflows. Exclude them only from analyzers
+# that misparse PostgreSQL syntax as PMD/T-SQL input.
+engines:
+  pmd:
+    exclude_paths:
+      - "**/*.sql"
+  pmd-7:
+    exclude_paths:
+      - "**/*.sql"
+  tsqllint:
+    exclude_paths:
+      - "**/*.sql"

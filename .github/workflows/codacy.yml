@@ -87,37 +87,55 @@ jobs:
 
   codacy-security-scan:
     if: github.event.action != 'closed'
-    permissions:
-      contents: read # for actions/checkout to fetch code
-      security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-      actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
     name: Codacy Security Scan
     runs-on: ubuntu-latest
-    # Bound external CLI hangs so one scan cannot occupy a hosted runner indefinitely.
-    timeout-minutes: 20
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     steps:
-      # Checkout the repository to the GitHub Actions runner
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # Execute Codacy Analysis CLI and generate a SARIF output with the security issues identified during the analysis
-      - name: Run Codacy Analysis CLI
-        timeout-minutes: 12
-        uses: codacy/codacy-analysis-cli-action@562ee3e92b8e92df8b67e0a5ff8aa8e261919c08
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
         with:
-          # Check https://github.com/codacy/codacy-analysis-cli#project-token to get your project token from your Codacy repository
-          # You can also omit the token and run the tools that support default configurations
-          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          verbose: true
-          output: results.sarif
-          format: sarif
-          # Adjust severity of non-security issues
-          gh-code-scanning-compat: true
-          # Force 0 exit code to allow SARIF file generation
-          # This will handover control about PR rejection to the GitHub side
-          max-allowed-issues: 2147483647
+          node-version: 24
 
-      # Preserve the original report even when splitting or uploading fails.
+      - name: Install pinned Codacy Analysis CLI
+        run: npm install --global @codacy/analysis-cli@7.10.4
+
+      - name: Validate Codacy repository configuration
+        run: codacy-analysis validate-configuration
+
+      - name: Generate security-focused analyzer configuration
+        run: codacy-analysis init --auto Critical,High,Security
+
+      - name: Run Codacy security analysis and generate SARIF
+        run: >-
+          codacy-analysis analyze
+          --install-dependencies
+          --no-log
+          --parallel-tools 4
+          --tool-timeout 900000
+          --output-format sarif
+          --output results.sarif
+
+      - name: Verify SARIF contains analyzer runs
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('results.sarif', 'utf8'));
+          if (!Array.isArray(report.runs) || report.runs.length === 0) {
+            throw new Error('Codacy produced no SARIF analyzer runs');
+          }
+          const tools = [...new Set(report.runs.map((run) => run.tool?.driver?.name).filter(Boolean))];
+          if (tools.length === 0) throw new Error('Codacy SARIF contains no identified analyzer');
+          console.log(`PASS: ${report.runs.length} Codacy analyzer run(s): ${tools.join(', ')}`);
+          NODE
+
       - name: Preserve raw Codacy SARIF report
         if: always() && hashFiles('results.sarif') != ''
         uses: actions/upload-artifact@v7
@@ -127,8 +145,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      # GitHub requires one SARIF run per category. Codacy can emit multiple
-      # runs in one file, so split them and give each run a stable unique category.
       - name: Split Codacy SARIF into uniquely categorized runs
         shell: bash
         run: |
@@ -143,7 +159,7 @@ jobs:
           const batchSize = 20;
           const batchCount = Math.ceil(report.runs.length / batchSize);
           if (batchCount > 3) {
-            throw new Error(`Codacy emitted ${report.runs.length} SARIF runs; expected at most 60 so uploads can stay within GitHub's 20-run request limit.`);
+            throw new Error(`Codacy emitted ${report.runs.length} SARIF runs; expected at most 60.`);
           }
 
           for (let index = 0; index < report.runs.length; index += 1) {
@@ -164,7 +180,6 @@ jobs:
           }
           NODE
 
-      # GitHub code scanning accepts at most 20 SARIF runs in one upload request.
       - name: Upload Codacy SARIF batch 1
         uses: github/codeql-action/upload-sarif@v4
         with:
