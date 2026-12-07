@@ -41,6 +41,8 @@ jobs:
           node -e "const { createRequire } = require('node:module'); const r = createRequire(process.cwd() + '/native-toolchain/package.json'); const version = r('tar/package.json').version; console.log('isolated tar:', version); if (version !== '8.0.2') process.exit(1)"
           grep -q 'input: checksumStream' native-toolchain/node_modules/node-gyp/lib/install.js
           npx --yes npm@10.9.2 --prefix native-toolchain run test:tar8
+      - name: Verify node-gyp header download and tar@8 extraction
+        run: npx --yes npm@10.9.2 --prefix native-toolchain run node-gyp:install
       - name: Diagnose native-toolchain tar compatibility
         run: |
           {
