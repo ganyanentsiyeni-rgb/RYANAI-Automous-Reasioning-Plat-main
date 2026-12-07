@@ -184,7 +184,8 @@
     "audit:application-layers": "node scripts/audit-application-layers.mjs",
     "test:application-layers": "node --test scripts/audit-application-layers.test.mjs",
     "test:release-control-plane": "node --test scripts/release-control-plane.node-test.mjs",
-    "test:release-approval-postgres": "node scripts/test-release-approval-postgres.mjs"
+    "test:release-approval-postgres": "node scripts/test-release-approval-postgres.mjs",
+    "provider:probe:local": "node --import tsx scripts/provider-registry-probe.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1169.0",
