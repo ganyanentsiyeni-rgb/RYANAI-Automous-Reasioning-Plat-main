@@ -84,6 +84,29 @@ export function validateProviderVerification(workflow, repositoryRoot = process.
       runtimeKey + ' must only be exposed to its matching provider matrix job',
     );
   }
+  for (const [key, secret] of [
+    ['XAI_BASE_URL', 'XAI_BASE_URL'],
+    ['XAI_DEFAULT_MODEL', 'XAI_DEFAULT_MODEL'],
+  ]) {
+    const binding = String(env[key] ?? '');
+    require(
+      binding.includes("matrix.provider == 'logic'") &&
+        binding.includes('secrets.' + secret),
+      key + ' must be scoped to the Logic matrix job only',
+    );
+  }
+  for (const unused of [
+    'ANTHROPIC_API_KEY',
+    'ANTHROPIC_BASE_URL',
+    'ANTHROPIC_DEFAULT_MODEL',
+    'OPENROUTER_BASE_URL',
+    'OPENROUTER_DEFAULT_MODE',
+  ]) {
+    require(
+      !Object.prototype.hasOwnProperty.call(env, unused),
+      unused + ' is not consumed by the canonical RyanAI provider resolver and must not be injected',
+    );
+  }
   require(
     Object.prototype.hasOwnProperty.call(env, 'TOGETHER_API_ENDPOINT'),
     'TOGETHER_API_ENDPOINT must be passed through to the canonical Qwen endpoint resolver',
