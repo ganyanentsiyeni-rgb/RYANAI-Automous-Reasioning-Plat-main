@@ -92,14 +92,13 @@ export async function recordCommunication(
           conversation: { select: { id: true, channel: true, externalAddress: true, ownerUserId: true } },
         },
       });
-      const sameIdentity = raced
-        && raced.direction === input.direction
-        && raced.body === input.body
-        && raced.conversation.id === conversation.id
-        && raced.conversation.channel === input.channel
-        && raced.conversation.externalAddress === input.externalAddress
-        && (raced.conversation.ownerUserId ?? null) === (input.ownerUserId ?? null);
-      if (!sameIdentity) {
+      if (!raced
+        || raced.direction !== input.direction
+        || raced.body !== input.body
+        || raced.conversation.id !== conversation.id
+        || raced.conversation.channel !== input.channel
+        || raced.conversation.externalAddress !== input.externalAddress
+        || (raced.conversation.ownerUserId ?? null) !== (input.ownerUserId ?? null)) {
         throw new OutboundIdempotencyConflictError();
       }
       await prisma.communicationMessage.update({
