@@ -179,16 +179,12 @@ describe('Twilio webhook provider authentication', () => {
     expect(response.headers['content-type']).toContain('text/xml');
     expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(response.body).not.toContain('<Message>');
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'whatsapp-reply:SM123' },
-      create: expect.objectContaining({
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
         direction: 'outbound',
         body: 'Certainly, Sir G. This was already handled.',
+        providerMessageId: 'whatsapp-reply:SM123',
         status: 'response_generated',
-      }),
-      update: expect.objectContaining({
-        status: 'response_generated',
-        metadata: { inReplyTo: 'SM123' },
       }),
     }));
     expect(invoke).not.toHaveBeenCalled();
@@ -350,8 +346,8 @@ describe('Twilio webhook provider authentication', () => {
       '<?xml version="1.0" encoding="UTF-8"?><Response><Message>Certainly, Sir G. Approved &lt;reply&gt; &amp; ready</Message></Response>',
     );
     expect(prismaMock.communicationMessage.create).toHaveBeenCalled();
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'whatsapp-reply:SM123' },
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ providerMessageId: 'whatsapp-reply:SM123', direction: 'outbound' }),
     }));
     expect(enqueueInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith({
       messageId: 'message-1',
@@ -507,11 +503,11 @@ describe('Twilio webhook provider authentication', () => {
         },
       },
     });
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'whatsapp-reply:SM123' },
-      create: expect.objectContaining({
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
         direction: 'outbound',
         body: 'Certainly, Sir G. Recovered answer from the durable run',
+        providerMessageId: 'whatsapp-reply:SM123',
         status: 'response_generated',
       }),
     }));
