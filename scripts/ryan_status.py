@@ -19,7 +19,7 @@ def main() -> int:
     health_url = os.environ.get("API_HEALTH_URL", "http://localhost:3000/health")
     try:
         _validate_http_url(health_url)
-        with urlopen(health_url, timeout=float(os.environ.get("API_TIMEOUT", "5"))) as response:
+        with urlopen(health_url, timeout=float(os.environ.get("API_TIMEOUT", "5"))) as response:  # noqa: S310 - _validate_http_url restricts the scheme to HTTP(S) and rejects embedded credentials.
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError) as error:
         print(f"RyanAI is unavailable at {health_url}: {error}", file=sys.stderr)
