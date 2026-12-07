@@ -105,6 +105,13 @@ describe('Twilio delivery status callback', () => {
         where: { id: 'dispatch-1', state: { in: expect.arrayContaining(['accepted']) } },
         data: expect.objectContaining({ state: 'delivered' }),
       }));
+      // Delivery callbacks may update the dispatch and approval evidence only.
+      // They must never write AgentRun execution status or lifecycle fields.
+      const rawStatements = prisma.$executeRawUnsafe.mock.calls.map(([query]) => String(query));
+      expect(rawStatements).toHaveLength(1);
+      expect(rawStatements[0]).toContain('public.comms_send_approvals');
+      expect(rawStatements.join('\n')).not.toMatch(/agent_runs|agent_run_id|UPDATE\s+.*agent_run/i);
+      expect(prisma.outboundCommsDispatch.update).not.toHaveBeenCalled();
       expect(received).toHaveBeenCalledTimes(1);
       expect(received.mock.calls[0][0]).toMatchObject({
         eventId: '11111111-1111-4111-8111-111111111111',
