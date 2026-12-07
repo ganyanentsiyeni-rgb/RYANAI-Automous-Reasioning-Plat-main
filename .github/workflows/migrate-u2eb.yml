@@ -1,0 +1,138 @@
+name: Guarded U2EB Supabase migration
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Select APPLY only after reviewing the exact U2EB migration and current schema evidence.
+        type: choice
+        required: true
+        default: "NO"
+        options:
+          - "NO"
+          - "APPLY"
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: ryanai-u2eb-database-migration
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Verify exact main commit and U2EB migration target
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'APPLY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      target_sha: ${{ steps.verify.outputs.target_sha }}
+    env:
+      TARGET_SHA: ${{ github.sha }}
+      U2EB_SUPABASE_URL: https://omqavyppdoniehseokvx.supabase.co
+      U2EB_POOLER_HOST: aws-1-eu-central-1.pooler.supabase.com
+      MIGRATION_NAME: 20261101110000_communications_and_langgraph_checkpoint
+
+    steps:
+      - name: Check out exact target SHA
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          persist-credentials: false
+
+      - name: Require explicit authorization and current main
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "${{ inputs.confirmation }}" == "APPLY" ]] || { echo "::error::Explicit APPLY confirmation is required."; exit 1; }
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid target SHA."; exit 1; }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::Migration must run against the current main commit."; exit 1; }
+          test -s "prisma/migrations/$MIGRATION_NAME/migration.sql"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Require canonical exact-SHA CI and security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/$TARGET_SHA/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
+
+      - name: Set up Node.js 24 for the canonical Supabase URL resolver
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies for target validation
+        run: npm ci --include=dev --legacy-peer-deps
+
+      - name: Validate U2EB target identity without exposing credentials
+        env:
+          DATABASE_URL: ${{ secrets.U2EB_DATABASE_URL }}
+          SUPABASE_URL: ${{ env.U2EB_SUPABASE_URL }}
+          SUPABASE_SESSION_POOLER_HOST: ${{ env.U2EB_POOLER_HOST }}
+          SUPABASE_SSL_ROOT_CERT_PATH: certs/supabase/prod-ca-2021.crt
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "::error::U2EB_DATABASE_URL is missing from the u2eb-migrations environment."; exit 1; }
+          node --import tsx/esm --input-type=module <<'NODE'
+          import { access } from 'node:fs/promises';
+          import { resolveSupabaseSessionPoolerUrl } from './src/server/supabasePooler.ts';
+          const root = process.env.SUPABASE_SSL_ROOT_CERT_PATH;
+          await access(root);
+          const resolved = resolveSupabaseSessionPoolerUrl(
+            process.env.DATABASE_URL,
+            process.env.SUPABASE_URL,
+            process.env.SUPABASE_SESSION_POOLER_HOST,
+            root,
+          );
+          if (!resolved.databaseUrl || !['rewritten', 'already-pooled'].includes(resolved.reason)) {
+            throw new Error('U2EB database URL does not resolve to the configured Supabase project and Session Pooler.');
+          }
+          const url = new URL(resolved.databaseUrl);
+          if (url.hostname !== process.env.SUPABASE_SESSION_POOLER_HOST
+              || url.searchParams.get('sslmode') !== 'verify-full'
+              || url.searchParams.get('sslaccept') !== 'strict'
+              || url.searchParams.get('sslrootcert') !== root) {
+            throw new Error('U2EB database connection does not enforce the expected pooler and strict TLS identity.');
+          }
+          console.log('PASS: U2EB Supabase project, Session Pooler, and strict TLS target verified; credentials withheld.');
+          NODE
+
+  migrate:
+    name: Apply only the reviewed U2EB Comms and LangGraph migration
+    needs: preflight
+    if: ${{ needs.preflight.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: u2eb-migrations
+    env:
+      NODE_ENV: production
+      TARGET_SHA: ${{ needs.preflight.outputs.target_sha }}
+      DATABASE_URL: ${{ secrets.U2EB_DATABASE_URL }}
+      SUPABASE_URL: https://omqavyppdoniehseokvx.supabase.co
+      SUPABASE_SESSION_POOLER_HOST: aws-1-eu-central-1.pooler.supabase.com
+      SUPABASE_SSL_ROOT_CERT_PATH: certs/supabase/prod-ca-2021.crt
+      PRODUCTION_MIGRATION_NAME: 20261101110000_communications_and_langgraph_checkpoint
+
+    steps:
+      - name: Check out exact migration commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.preflight.outputs.target_sha }}
+          persist-credentials: false
+
+      - name: Install locked dependencies
+        run: npm ci --include=dev --legacy-peer-deps
+
+      - name: Reconfirm migration allowlist and run scoped Prisma migration
+        run: |
+          set -euo pipefail
+          test "$PRODUCTION_MIGRATION_NAME" = "20261101110000_communications_and_langgraph_checkpoint"
+          npm run db:migrate
+          echo "U2EB migration completed for exact SHA $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
