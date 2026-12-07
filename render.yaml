@@ -95,7 +95,8 @@ projects:
             region: oregon
             plan: free
             dockerContext: .
-            dockerfilePath: ./mcp-server/Dockerfile
+            dockerfilePath: ./Dockerfile.api
+            dockerCommand: node mcp-server/http.js
             healthCheckPath: /health
             autoDeployTrigger: checksPass
             envVars:
