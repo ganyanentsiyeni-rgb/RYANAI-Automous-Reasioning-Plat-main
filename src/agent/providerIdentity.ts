@@ -34,7 +34,7 @@ export function providerIdentityForAttempt(
     return brain === 'secondary' ? 'qwen' : 'together';
   }
   if (isHostOrSubdomain('siliconflow.com') || isHostOrSubdomain('siliconflow.cn')) return brain === 'secondary' ? 'qwen' : 'siliconflow';
-  if (isHostOrSubdomain('openrouter.ai')) return 'openrouter';
+  if (isHostOrSubdomain('openrouter.ai')) return brain === 'secondary' ? 'qwen' : 'openrouter';
   if (isHostOrSubdomain('x.ai')) return 'xai';
   if (isHostOrSubdomain('deepseek.com')) return 'deepseek';
   if (isHostOrSubdomain('anthropic.com')) return 'anthropic';
