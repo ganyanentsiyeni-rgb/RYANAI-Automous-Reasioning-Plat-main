@@ -127,6 +127,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.resetAllMocks();
 });
@@ -278,7 +279,7 @@ describe('httpSMS accepted inbound reply recovery', () => {
     }));
     // The existing reservation is the outbound history row; replay must not
     // create a second message or perform a second status write.
-    fetchSpy.mockRestore();
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledTimes(1);
   });
 });
 
