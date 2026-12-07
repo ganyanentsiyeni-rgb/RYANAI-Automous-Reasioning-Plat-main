@@ -90,11 +90,11 @@ async function requestJson(url, { token, fetchImpl, requestTimeoutMs, maxRetries
       await new Promise(resolve => setTimeout(resolve, delay));
       continue;
     }
-    if (response.status === 304 && cached) return { response, payload: cached.payload };
+    if (response.status === 304 && cached) return { response: { ...response, headers: { get: name => response.headers?.get?.(name) ?? (name.toLowerCase() === "link" ? cached.link ?? null : null) } }, payload: cached.payload };
     if (response.ok) {
       const payload = await response.json();
       const etag = response.headers?.get?.("etag");
-      if (etag && responseCache) responseCache.set(url, { etag, payload });
+      if (etag && responseCache) responseCache.set(url, { etag, payload, link: response.headers?.get?.("link") ?? null });
       return { response, payload };
     }
     let body = "";
