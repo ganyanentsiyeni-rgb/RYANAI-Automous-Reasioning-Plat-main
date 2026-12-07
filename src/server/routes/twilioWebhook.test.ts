@@ -19,6 +19,7 @@ const { invoke, enqueueInboundCommunicationRun, waitForInboundCommunicationRun, 
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),
       update: vi.fn().mockResolvedValue({}),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({ id: 'message-1' }),
     },
   },
@@ -73,6 +74,7 @@ beforeEach(() => {
   prismaMock.communicationMessage.findUnique.mockResolvedValue(null);
   prismaMock.communicationMessage.upsert.mockResolvedValue({});
   prismaMock.communicationMessage.update.mockResolvedValue({});
+  prismaMock.communicationMessage.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'message-1' });
   vi.stubEnv('TWILIO_AUTH_TOKEN', token);
   vi.stubEnv('TWILIO_WHATSAPP_WEBHOOK_URL', webhookUrl);
@@ -382,7 +384,7 @@ describe('Twilio webhook provider authentication', () => {
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
-  it('keeps a claimed message retryable when no AgentRun was linked before a prior failure', async () => {
+  it('recovers a persisted processing message that has no linked AgentRun without creating a second run', async () => {
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'message-1',
@@ -397,9 +399,63 @@ describe('Twilio webhook provider authentication', () => {
 
     const response = await sendWebhook(signature);
 
-    expect(response.statusCode).toBe(503);
-    expect(response.body).toContain('durable RyanAI run is not linked');
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toContain('<Message>');
+    expect(enqueueInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith({
+      messageId: 'message-1',
+      ownerUserId: '11111111-1111-4111-8111-111111111111',
+      providerMessageId: 'SM123',
+    });
+    expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
+      'run-1',
+      '11111111-1111-4111-8111-111111111111',
+    );
+    expect(prismaMock.communicationMessage.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'message-1', direction: 'inbound', status: 'processing' },
+      data: { status: 'replying' },
+    });
+  });
+
+  it('recovers the missing AgentRun even when outbound test replies are disabled', async () => {
+    vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'false');
+    prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'message-1',
+      status: 'processing',
+      body: 'Please help',
+      conversation: { channel: 'whatsapp', ownerUserId: '11111111-1111-4111-8111-111111111111' },
+      metadata: null,
+      createdAt: new Date(),
+      agentRunId: null,
+    });
+    const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
+
+    const response = await sendWebhook(signature);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(enqueueInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith({
+      messageId: 'message-1',
+      ownerUserId: '11111111-1111-4111-8111-111111111111',
+      providerMessageId: 'SM123',
+    });
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.update).toHaveBeenCalledWith({
+      where: { id: 'message-1' },
+      data: { status: 'received', metadata: { mediaCount: 0, replySuppressed: true, agentRunId: 'run-1' } },
+    });
+  });
+
+  it('does not send a duplicate TwiML reply when another request owns reply finalization', async () => {
+    prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
+    const signature = twilio.getExpectedTwilioSignature(token, webhookUrl, body);
+
+    const response = await sendWebhook(signature);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
+    expect(response.body).not.toContain('<Message>');
+    expect(prismaMock.communicationMessage.upsert).not.toHaveBeenCalled();
   });
 
   it('keeps a linked but unfinished AgentRun retryable instead of acknowledging an empty reply', async () => {
