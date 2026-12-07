@@ -26,4 +26,4 @@ The workflow checks out the exact SHA from the immutable release manifest, insta
 - No token, site ID, domain, or public environment value is invented or committed.
 - No deploy occurs on pull requests or ordinary pushes.
 - Netlify's Free plan remains the intended no-subscription target; monitor its monthly credit allowance and pause behavior. No paid upgrade or auto-recharge is authorized.
-- Render's existing U2EB static site is not deleted by this change. It remains a separate legacy/test resource until its use and cutover are verified.
+- Render's existing U2EB static site is not deleted by this change. It remains a separate legacy/test resource with auto-deploy disabled; it is not the canonical web target.
