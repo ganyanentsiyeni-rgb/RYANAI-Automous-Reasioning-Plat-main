@@ -60,6 +60,7 @@
   ],
   "deploymentTargets": {
     "dockerCompose": "docker-compose.yml",
+    "netlify": "netlify.toml",
     "kubernetes": [
       "k8s/kustomization.yaml",
       "k8s/ryanai-apps.yaml",
@@ -79,7 +80,7 @@
     }
   },
   "deploymentDefaults": {
-    "frontend": "render",
+    "frontend": "netlify",
     "api": "render",
     "persistentWorkloads": "railway"
   }
