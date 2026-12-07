@@ -179,6 +179,18 @@ describe('Twilio webhook provider authentication', () => {
     expect(response.headers['content-type']).toContain('text/xml');
     expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response/>');
     expect(response.body).not.toContain('<Message>');
+    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { providerMessageId: 'whatsapp-reply:SM123' },
+      create: expect.objectContaining({
+        direction: 'outbound',
+        body: 'Certainly, Sir G. This was already handled.',
+        status: 'response_generated',
+      }),
+      update: expect.objectContaining({
+        status: 'response_generated',
+        metadata: { inReplyTo: 'SM123' },
+      }),
+    }));
     expect(invoke).not.toHaveBeenCalled();
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
