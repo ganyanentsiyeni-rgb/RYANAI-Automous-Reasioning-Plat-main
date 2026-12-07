@@ -38,7 +38,7 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: ryanai_probe
-          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: ryanai_probe
         ports:
           - 5432:5432
@@ -49,6 +49,7 @@ jobs:
           --health-retries 10
     env:
       NODE_ENV: test
+      DATABASE_URL: postgresql://ryanai_probe@127.0.0.1:5432/ryanai_probe
       RYANAI_PROBE_BRAIN: ${{ matrix.provider }}
       # Match the runtime resolver's canonical credential names. Each matrix
       # job receives only credentials for its selected brain; no generic alias
@@ -89,17 +90,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-
-      - name: Configure disposable provider-probe database URL
-        shell: bash
-        env:
-          POSTGRES_USER: ryanai_probe
-          POSTGRES_PASSWORD: disposable_ci_password
-          POSTGRES_DATABASE: ryanai_probe
-        run: |
-          set -euo pipefail
-          echo "::add-mask::$POSTGRES_PASSWORD"
-          printf 'DATABASE_URL=%s\n' "$(node scripts/ci/postgres-url.mjs)" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v7
         with:
