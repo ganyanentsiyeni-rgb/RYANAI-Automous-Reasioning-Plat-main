@@ -68,9 +68,9 @@ jobs:
           process.stdout.write(`DATABASE_URL=${makeUrl("ryanai_db")}\n`);
           process.stdout.write(`AUDIOBOOK_DATABASE_URL=${makeUrl("ryanai_audiobook")}\n`);
           process.stdout.write(`AUDIOBOOK_DATABASE_URL_UNPOOLED=${makeUrl("ryanai_audiobook")}\n`);
-          process.stdout.write(`MIGRATION_DATABASE_URL=${makeUrl("ryanai_migration_container")}\\n`);
-          process.stdout.write(`UPGRADE_DATABASE_URL=${makeUrl("ryanai_upgrade")}\\n`);
-          process.stdout.write(`AGENT_RUNS_DATABASE_URL=${makeUrl("ryanai_disposable_agent_runs")}\\n`);
+          process.stdout.write(`MIGRATION_DATABASE_URL=${makeUrl("ryanai_migration_container")}\n`);
+          process.stdout.write(`UPGRADE_DATABASE_URL=${makeUrl("ryanai_upgrade")}\n`);
+          process.stdout.write(`AGENT_RUNS_DATABASE_URL=${makeUrl("ryanai_disposable_agent_runs")}\n`);
           NODE
       - name: Build and smoke-test Dockerfile.database bootstrap in an isolated container
         shell: bash
