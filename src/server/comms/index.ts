@@ -1262,16 +1262,10 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
                     recoveredStatus = latest.status;
                   }
                 }
-                await recordCommunication(fastify.prisma, {
-                  channel: 'sms',
-                  externalAddress: contact,
-                  direction: 'outbound',
-                  body: reservation.body,
-                  providerMessageId: existingReply.providerMessageId,
-                  status: recoveredStatus,
-                  metadata: { inReplyTo: inboundMessageId, provider: 'httpsms', agentRunId: claim.existing.agentRunId },
-                  ownerUserId,
-                });
+                // The dispatch already points to this outbound reservation.
+                // Do not call recordCommunication here: it would perform a
+                // second unconditional status write and could regress a
+                // delivery callback that races with replay reconciliation.
                 const previousMetadata = claim.existing.metadata && typeof claim.existing.metadata === 'object'
                   && !Array.isArray(claim.existing.metadata)
                   ? claim.existing.metadata as Record<string, unknown>
