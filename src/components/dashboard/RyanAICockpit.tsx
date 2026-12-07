@@ -12,7 +12,6 @@ import {
   AlertCircle,
   Brain,
   CheckCircle2,
-  CircleDot,
   Cpu,
   Database,
   LoaderCircle,
