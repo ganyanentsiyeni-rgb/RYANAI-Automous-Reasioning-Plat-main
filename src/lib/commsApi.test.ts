@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assistCommsConversation, getCommsConversations, getCommsStatus, sendCommsMessage, sendInAppCommsMessage } from './commsApi';
 
 const request = vi.hoisted(() => vi.fn());
-vi.mock('./authenticatedFetch', () => ({ authenticatedCommsFetch: request }));
+vi.mock('./authenticatedFetch', () => ({ authenticatedCommsFetch: request, authenticatedFetch: request }));
 
 afterEach(() => request.mockReset());
 
