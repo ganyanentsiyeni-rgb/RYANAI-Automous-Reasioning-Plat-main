@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { API_BASE_URL } from './apiBaseUrl';
+import { API_BASE_URL, COMMS_API_BASE_URL } from './apiBaseUrl';
 
 /**
  * Send a current session only to our configured API, never an arbitrary URL.
@@ -9,11 +9,11 @@ import { API_BASE_URL } from './apiBaseUrl';
  * Invalid URLs, disallowed targets, missing configuration/session, session lookup
  * failures, and fetch failures reject the request.
  */
-export async function authenticatedFetch(
+async function authenticatedFetchToBase(
   input: string,
   init: RequestInit = {},
-  expectedUserId?: string,
-  baseUrl: string | undefined = API_BASE_URL,
+  expectedUserId: string | undefined,
+  baseUrl: string | undefined,
 ) {
   if (!baseUrl) {
     throw new Error('API base URL is not configured for this runtime.');
@@ -40,4 +40,14 @@ export async function authenticatedFetch(
     credentials: 'omit',
     redirect: 'error',
   });
+}
+
+/** Send an authenticated request only to the configured RyanAI API origin. */
+export function authenticatedFetch(input: string, init: RequestInit = {}, expectedUserId?: string) {
+  return authenticatedFetchToBase(input, init, expectedUserId, API_BASE_URL);
+}
+
+/** Send an authenticated request only to the separately configured Comms origin. */
+export function authenticatedCommsFetch(input: string, init: RequestInit = {}, expectedUserId?: string) {
+  return authenticatedFetchToBase(input, init, expectedUserId, COMMS_API_BASE_URL);
 }
