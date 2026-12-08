@@ -332,6 +332,7 @@ services:
     build:
       context: .
       # Dedicated MCP image; API and MCP remain separate processes.
+      # Dedicated MCP image; shares the API/database network and canonical registry.
       dockerfile: Dockerfile.mcp
       target: mcp-server
     container_name: ryanai-mcp
