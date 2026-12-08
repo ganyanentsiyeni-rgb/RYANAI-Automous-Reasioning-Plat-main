@@ -1,0 +1,46 @@
+# RyanAI CI toolchain image.
+# This is a local Docker execution environment for repository checks.
+# It is NOT a GitHub Actions runner and does NOT deploy or publish images.
+# Mount the host Docker socket when Docker/Compose CLI access is required.
+
+FROM docker:27-cli AS docker_cli
+RUN set -eux; \
+    mkdir -p /out/bin /out/plugins; \
+    cp "$(command -v docker)" /out/bin/docker; \
+    compose_plugin="$(find /usr/local -type f -name docker-compose -print -quit)"; \
+    test -n "$compose_plugin"; \
+    cp "$compose_plugin" /out/plugins/docker-compose; \
+    docker compose version
+
+FROM node:24-bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    CI=true \
+    NODE_OPTIONS=--max-old-space-size=6144
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       bash ca-certificates curl git jq openssl postgresql-client \
+       python3 python3-pip python3-venv \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker_cli /out/bin/docker /usr/local/bin/docker
+COPY --from=docker_cli /out/plugins/docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+
+WORKDIR /workspace
+
+COPY package.json package-lock.json ./
+RUN npm ci --legacy-peer-deps
+
+# .dockerignore.ci exceptions retain the workflow definitions and worker workspace.
+COPY . .
+
+RUN if [ -f mcp-server/package-lock.json ]; then npm ci --prefix mcp-server --include=dev; fi \
+    && if [ -f workflows-ryanai/package-lock.json ]; then npm ci --prefix workflows-ryanai --include=dev; fi \
+    && python3 -m venv /opt/ryanai-ci-venv \
+    && /opt/ryanai-ci-venv/bin/pip install --no-cache-dir 'requests>=2.34.2'
+
+ENV PATH="/opt/ryanai-ci-venv/bin:${PATH}"
+
+# Default command runs application validation. Override CMD for focused checks.
+CMD ["npm", "run", "validate"]
