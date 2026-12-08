@@ -1,0 +1,129 @@
+import { createHash } from 'node:crypto';
+import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const [bundleArg, outputArg] = process.argv.slice(2);
+if (!bundleArg || !outputArg) throw new Error('usage: create-ryanai-artifact-manifest.mjs <bundle-dir> <output-dir>');
+
+const bundle = path.resolve(bundleArg);
+const output = path.resolve(outputArg);
+const sourceSha = process.env.RYANAI_SOURCE_SHA ?? 'local-unverified';
+const exactSha = /^[0-9a-f]{40}$/.test(sourceSha);
+const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const requiredFiles = [
+  'api/dist/server/server/launcher.js',
+  'api/dist/server/server/engineering/studioWorker.js',
+  'api/dist/app/routes.json',
+  'api/dist/models/catalog.json',
+  'web/index.html',
+  'mcp/mcp-server/http.js',
+  'mcp/mcp-server/node_modules/@modelcontextprotocol/sdk/package.json',
+  'database/prisma/schema.prisma',
+  'database/prisma/migrations/migration_lock.toml',
+  'database/prisma/audiobook/schema.prisma',
+  'database/prisma/audiobook/migrations/migration_lock.toml',
+  'database/supabase/migrations/20260908093451_create_profile_and_conversations.sql',
+  'topology/Dockerfile.api',
+  'topology/Dockerfile.web',
+  'topology/Dockerfile.database',
+  'topology/Dockerfile.mcp',
+  'topology/Dockerfile.studio-worker',
+  'topology/Dockerfile.ryanai_artifact',
+  'topology/docker-compose.yml',
+  'topology/stacks/ryanai.stack.json',
+  'governance/RYANAI_CANONICAL_TOPOLOGY.md',
+  'governance/RYANAI_ARTIFACT_REGISTER.md',
+  'governance/config/providers/provider-certification-matrix.yaml',
+  'governance/policies/rego/ryanai_zero_trust.rego',
+];
+
+async function walk(directory, prefix = '') {
+  const result = [];
+  for (const entry of (await readdir(directory)).sort()) {
+    if (entry === 'ryanai-artifact-manifest.json' || entry === 'SHA256SUMS') continue;
+    const absolute = path.join(directory, entry);
+    const relative = prefix ? prefix + '/' + entry : entry;
+    const stat = await lstat(absolute);
+    if (stat.isSymbolicLink()) throw new Error('Artifact bundle cannot contain symlinks: ' + relative);
+    if (stat.isDirectory()) result.push(...await walk(absolute, relative));
+    else if (stat.isFile()) {
+      const bytes = await readFile(absolute);
+      result.push({ path: relative, size_bytes: bytes.length, sha256: digest(bytes) });
+    } else {
+      throw new Error('Unsupported artifact filesystem entry: ' + relative);
+    }
+  }
+  return result;
+}
+
+const files = await walk(bundle);
+const fileSet = new Set(files.map((file) => file.path));
+for (const required of requiredFiles) {
+  if (!fileSet.has(required)) throw new Error('Required RyanAI artifact is missing: ' + required);
+}
+const primaryMigrations = files.filter((file) => /^database\/prisma\/migrations\/[^/]+\/migration\.sql$/.test(file.path));
+const audiobookMigrations = files.filter((file) => /^database\/prisma\/audiobook\/migrations\/[^/]+\/migration\.sql$/.test(file.path));
+const supabaseMigrations = files.filter((file) => /^database\/supabase\/migrations\/[^/]+\.sql$/.test(file.path));
+if (!primaryMigrations.length || !audiobookMigrations.length || !supabaseMigrations.length) {
+  throw new Error('All three committed migration chains must be present in the artifact bundle.');
+}
+
+const componentPrefixes = {
+  api: ['api/'],
+  web: ['web/'],
+  mcp: ['mcp/'],
+  primary_database_migrations: ['database/prisma/migrations/'],
+  audiobook_database_migrations: ['database/prisma/audiobook/'],
+  supabase_sql_migrations: ['database/supabase/migrations/'],
+  topology: ['topology/'],
+  governance: ['governance/'],
+};
+const components = Object.fromEntries(Object.entries(componentPrefixes).map(([name, prefixes]) => {
+  const selected = files.filter((file) => prefixes.some((prefix) => file.path.startsWith(prefix)));
+  return [name, {
+    file_count: selected.length,
+    total_bytes: selected.reduce((sum, file) => sum + file.size_bytes, 0),
+  }];
+}));
+
+const manifest = {
+  schema_version: 'ryanai.artifact-bundle/v1',
+  artifact_type: 'ryanai-topology-release-bundle',
+  source: {
+    repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
+    commit_sha: exactSha ? sourceSha : null,
+    provenance_status: exactSha ? 'exact-source-sha' : 'local-unverified',
+  },
+  topology: {
+    frontend: 'Netlify static web artifact',
+    api: 'Dockerfile.api runtime artifact; host selection remains pending',
+    comms: 'Dockerfile.api comms target; RyanAI-only and human approval gated',
+    mcp: 'Dockerfile.mcp standalone HTTP runtime',
+    studio_worker: 'Dockerfile.studio-worker runtime',
+    databases: ['Supabase PostgreSQL/pgvector', 'Audiobook PostgreSQL', 'MongoDB documents', 'Redis ephemeral coordination'],
+  },
+  database_migrations: {
+    primary_prisma_count: primaryMigrations.length,
+    audiobook_prisma_count: audiobookMigrations.length,
+    supabase_sql_count: supabaseMigrations.length,
+    policy: 'packaged-only-not-applied',
+    hosted_data_mutated: false,
+    migration_execution: 'not-run',
+  },
+  components,
+  file_count: files.length,
+  total_bytes: files.reduce((sum, file) => sum + file.size_bytes, 0),
+  files,
+};
+
+await mkdir(output, { recursive: true });
+const manifestPath = path.join(bundle, 'ryanai-artifact-manifest.json');
+const manifestBytes = Buffer.from(JSON.stringify(manifest, null, 2) + '\n');
+await writeFile(manifestPath, manifestBytes);
+const checksums = [...files, {
+  path: 'ryanai-artifact-manifest.json',
+  size_bytes: manifestBytes.length,
+  sha256: digest(manifestBytes),
+}].sort((a, b) => a.path.localeCompare(b.path));
+await writeFile(path.join(bundle, 'SHA256SUMS'), checksums.map((file) => file.sha256 + '  ' + file.path).join('\n') + '\n');
+await writeFile(path.join(output, 'bundle-ready.txt'), 'RyanAI artifact bundle created. Database migrations are packaged only; no migration was applied.\n');
