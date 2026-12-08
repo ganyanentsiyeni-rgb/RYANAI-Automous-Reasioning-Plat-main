@@ -40,8 +40,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install locked dependencies
-        run: npm ci --legacy-peer-deps
+      - name: Verify root lockfile and install locked dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "$GITHUB_WORKSPACE/package.json"
+          test -s "$GITHUB_WORKSPACE/package-lock.json"
+          echo "Root package manifest and lockfile are present."
+          npm config get package-lock
+          npm ci --prefix "$GITHUB_WORKSPACE" --package-lock=true --legacy-peer-deps
       - name: Validate production, staging, U2EB, and Docker web Blueprint contracts
         run: npm run deploy:validate
       - name: Validate exact-SHA Render auto-deploy lockdown workflow
