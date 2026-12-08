@@ -165,8 +165,10 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
+    "COPY Caddyfile /bundle/topology/Caddyfile",
     "FROM scratch AS artifact-export",
-    "COPY --from=artifact-packager /out/ /",
+    "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
+    "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
   assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
   assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
