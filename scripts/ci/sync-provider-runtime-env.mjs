@@ -204,6 +204,7 @@ async function main() {
     } catch (error) {
       outcomes[provider] = { status: 'failed' };
       failures.push(provider + ': ' + (error instanceof Error ? error.message : 'runtime sync failed'));
+      break;
     }
   }
 
