@@ -322,6 +322,62 @@
       "workflow": ".github/workflows/database.yml",
       "job": "validate-database-dockerfile",
       "job_name": "Build and verify canonical Dockerfile.database"
+    },
+    {
+      "name": "Build migrate",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build migrate",
+      "matrix": {
+        "key": "image",
+        "value": "migrate"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Export exact-SHA RyanAI topology artifact bundle",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "artifact-bundle",
+      "job_name": "Export exact-SHA RyanAI topology artifact bundle"
+    },
+    {
+      "name": "Validate Docker Compose configuration",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "compose-config",
+      "job_name": "Validate Docker Compose configuration"
+    },
+    {
+      "name": "Scan comms image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan",
+      "job_name": "Scan comms image",
+      "matrix": {
+        "key": "image",
+        "value": "comms"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Scan studio-worker-standalone image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan",
+      "job_name": "Scan studio-worker-standalone image",
+      "matrix": {
+        "key": "image",
+        "value": "studio-worker-standalone"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Scan web-runtime image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan",
+      "job_name": "Scan web-runtime image",
+      "matrix": {
+        "key": "image",
+        "value": "web-runtime"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     }
   ]
 }
