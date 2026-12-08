@@ -56,9 +56,6 @@ jobs:
           - image: mcp
             file: Dockerfile.mcp
             target: mcp-server
-          - image: studio-worker
-            file: Dockerfile.studio-worker
-            target: studio-worker
           - image: comms
             file: Dockerfile.api
             target: comms
