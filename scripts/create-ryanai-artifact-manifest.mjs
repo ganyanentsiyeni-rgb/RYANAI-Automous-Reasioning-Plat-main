@@ -38,7 +38,6 @@ const requiredFiles = [
   'topology/.github/workflows/docker.yml',
   'topology/.github/workflows/ci.yml',
   'topology/.github/workflows/ci-cd.yml',
-  'topology/.github/workflows/deploy-platforms.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
   'topology/.github/workflows/docker-publish.yml',
