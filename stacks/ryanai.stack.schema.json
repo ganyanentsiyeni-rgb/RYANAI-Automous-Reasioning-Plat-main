@@ -232,15 +232,15 @@
                   "web",
                   "comms",
                   "mcp",
-                  "studio-worker",
-                  "primary-prisma-migrations",
-                  "audiobook-prisma-migrations",
-                  "supabase-sql-migrations",
+                  "studio_worker",
+                  "primary_database_migrations",
+                  "audiobook_database_migrations",
+                  "supabase_sql_migrations",
                   "topology",
-                  "governance",
-                  "supply-chain",
-                  "identity-policy",
-                  "privacy-governance"
+                  "supply_chain",
+                  "identity_and_policy",
+                  "privacy_and_incident",
+                  "governance"
                 ]
               }
             }
