@@ -58,6 +58,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointFallbackEnv: 'OPENAI_BASE_URL',
     defaultEndpoint: 'https://api.openai.com/v1',
     credentialEnv: 'OPENAI_API_KEY',
+    credentialFallbackEnv: 'LOGIC_API_KEY',
     modelEnv: 'OPENAI_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OPENAI_MODEL',
     defaultModels: ['gpt-4o-mini', 'gpt-4o'],
@@ -177,9 +178,9 @@ function providerModels(providerId: ProviderId, env: ProviderEnvironment): strin
     ? env.LM_STUDIO_MODEL
     : undefined;
   const fallback = roleModel?.trim()
+    || lmStudioModel?.trim()
     || (definition.modelFallbackEnv ? env[definition.modelFallbackEnv]?.trim() : '')
-    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '')
-    || lmStudioModel?.trim();
+    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '');
   return parseModels(env[definition.modelEnv], fallback, definition.defaultModels);
 }
 
