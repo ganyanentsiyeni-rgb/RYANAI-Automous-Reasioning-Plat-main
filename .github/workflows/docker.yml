@@ -183,52 +183,44 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  scan-api-image:
-    name: Scan api image
+  scan-images:
+    name: Scan ${{ matrix.image }} image
     needs: build-pr
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - migrate
+          - api
+          - api-standalone
+          - api-mcp
+          - comms
+          - studio-worker
+          - web
+          - postgres
+          - audiobook
+          - documents
+          - mcpjungle
+          - mcp-proxy
+          - mcpjungle-db
+          - mcp
     steps:
-      - name: Download API image artifact
+      - name: Download exact-SHA image artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: docker-image-api
+          name: docker-image-${{ matrix.image }}
           path: /tmp
-      - name: Load API image
-        run: docker load --input /tmp/ryanai-api.tar
-      - name: Scan API image
+      - name: Load image
+        run: docker load --input /tmp/ryanai-${{ matrix.image }}.tar
+      - name: Scan image for high and critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ryanai-api:ci
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-
-  scan-web-image:
-    name: Scan web image
-    needs: build-pr
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - name: Download web image artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: docker-image-web
-          path: /tmp
-      - name: Load web image
-        run: docker load --input /tmp/ryanai-web.tar
-      - name: Scan web image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ryanai-web:ci
+          image-ref: ryanai-${{ matrix.image }}:ci
           format: table
           exit-code: '1'
           ignore-unfixed: true
@@ -244,7 +236,7 @@ jobs:
         inputs.publish_images == true &&
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
       }}
-    needs: [compose-config, build-pr, artifact-bundle, scan-api-image, scan-web-image]
+    needs: [compose-config, build-pr, artifact-bundle, scan-images]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
