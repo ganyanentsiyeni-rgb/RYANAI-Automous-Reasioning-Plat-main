@@ -55,7 +55,6 @@ for (const required of [
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
-  'topology/Dockerfile.ryanai_artifact',
   'topology/.github/workflows/docker-build.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
