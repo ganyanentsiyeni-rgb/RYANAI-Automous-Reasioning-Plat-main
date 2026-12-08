@@ -57,7 +57,8 @@ export async function probeConfiguredProviders(
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
     const isOllama = provider.providerId === 'ollama';
-    if (!provider.configured && !isOllama) {
+    const localOllamaEndpoint = isOllama && ['localhost', '127.0.0.1', '::1', '[::1]', 'host.docker.internal'].includes(new URL(provider.endpoint).hostname.toLowerCase());
+    if (!provider.configured && !localOllamaEndpoint) {
       return {
         providerId: provider.providerId,
         status: 'UNCONFIGURED',
@@ -96,8 +97,12 @@ export async function probeConfiguredProviders(
     try {
       if (isOllama) {
         const tagsUrl = new URL('/api/tags', provider.endpoint);
+        const tagsHeaders: Record<string, string> = {};
+        if (provider.credentialRef && env[provider.credentialRef]?.trim()) {
+          tagsHeaders.authorization = 'Bearer ' + env[provider.credentialRef]!.trim();
+        }
         const tagsResponse = await Promise.race([
-          fetch(tagsUrl, { signal: controller.signal }),
+          fetch(tagsUrl, { headers: tagsHeaders, signal: controller.signal }),
           timeout,
         ]);
         if (!tagsResponse.ok) throw new Error('Ollama endpoint returned HTTP ' + tagsResponse.status + '.');

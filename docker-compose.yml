@@ -27,8 +27,8 @@ services:
       test:
         - CMD-SHELL
         - >-
-          PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1
-          -U "$POSTGRES_USER" -d "$POSTGRES_DB" -w -c 'SELECT 1' >/dev/null
+          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
+          -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -w -c 'SELECT 1' >/dev/null
       interval: 10s
       timeout: 5s
       retries: 5
@@ -50,7 +50,7 @@ services:
     volumes:
       - audiobook_data:/var/lib/postgresql/data
     healthcheck:
-      test: [CMD-SHELL, "PGPASSWORD=$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB"]
+      test: [CMD-SHELL, "PGPASSWORD=$$POSTGRES_PASSWORD pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -175,15 +175,23 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_API_ENDPOINT: ${NVIDIA_API_ENDPOINT:-https://integrate.api.nvidia.com/v1}
       NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}
+      RYANAI_INFERENCE_MODE: ${RYANAI_INFERENCE_MODE:-cloud}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
-      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/v1}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
+      OLLAMA_AUTH_TOKEN: ${OLLAMA_AUTH_TOKEN:-${OLLAMA_API_KEY:-}}
       QWEN_API_KEY: ${QWEN_API_KEY:-}
       QWEN_API_ENDPOINT: ${QWEN_API_ENDPOINT:-https://api.together.xyz/v1}
       QWEN_MODEL: ${QWEN_MODEL:-Qwen/Qwen3-235B-A22B-Instruct-2507-tput}
       LOGIC_API_KEY: ${LOGIC_API_KEY:-}
       LOGIC_API_ENDPOINT: ${LOGIC_API_ENDPOINT:-https://api.openai.com/v1}
       LOGIC_REASONING_MODEL: ${LOGIC_REASONING_MODEL:-gpt-4o-mini}
+      GIGACHAT_AUTH_KEY: ${GIGACHAT_AUTH_KEY:-}
+      GIGACHAT_API_ENDPOINT: ${GIGACHAT_API_ENDPOINT:-https://api.giga.chat/v1}
+      GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
+      GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat}
+      GIGACHAT_MODEL_ALLOWLIST: ${GIGACHAT_MODEL_ALLOWLIST:-GigaChat}
+      GIGACHAT_EVAL_APPROVED: ${GIGACHAT_EVAL_APPROVED:-false}
       GROK_API_KEY: ${GROK_API_KEY:-}
       GROK_API_ENDPOINT: ${GROK_API_ENDPOINT:-https://api.x.ai/v1}
       GROK_MODEL: ${GROK_MODEL:-}

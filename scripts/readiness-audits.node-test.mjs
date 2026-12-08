@@ -11,25 +11,25 @@ test('deployment targets remain disabled unless explicitly enabled', () => {
   assert.ok(results.every((target) => target.deploymentAttempted === false));
 });
 
-test('enabled deployment with missing configuration is blocked', () => {
-  const results = auditDeploymentTargets({ VERCEL_DEPLOY_ENABLED: 'true' });
-  const vercel = results.find((target) => target.name === 'Vercel');
-  assert.equal(vercel.status, 'BLOCKED');
-  assert.deepEqual(vercel.missing, ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID', 'VERCEL_HEALTH_URL']);
-  assert.equal(vercel.deploymentAttempted, false);
+test('enabled Netlify deployment with missing configuration is blocked', () => {
+  const results = auditDeploymentTargets({ NETLIFY_DEPLOY_ENABLED: 'true' });
+  const netlify = results.find((target) => target.name === 'Netlify');
+  assert.equal(netlify.status, 'BLOCKED');
+  assert.deepEqual(netlify.missing, ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID', 'NETLIFY_HEALTH_URL', 'NETLIFY_CLI_VERSION']);
+  assert.equal(netlify.deploymentAttempted, false);
 });
 
-test('fully configured Vercel target reports ready without deploying', () => {
+test('fully configured Netlify target reports ready without deploying', () => {
   const env = {
-    VERCEL_DEPLOY_ENABLED: 'true',
-    VERCEL_TOKEN: 'test-only',
-    VERCEL_ORG_ID: 'test-org',
-    VERCEL_PROJECT_ID: 'test-project',
-    VERCEL_HEALTH_URL: 'https://vercel.example.test/health',
+    NETLIFY_DEPLOY_ENABLED: 'true',
+    NETLIFY_AUTH_TOKEN: 'test-only',
+    NETLIFY_SITE_ID: 'test-site',
+    NETLIFY_HEALTH_URL: 'https://netlify.example.test/health',
+    NETLIFY_CLI_VERSION: 'test-version',
   };
-  const vercel = auditDeploymentTargets(env).find((target) => target.name === 'Vercel');
-  assert.equal(vercel.status, 'READY');
-  assert.equal(vercel.deploymentAttempted, false);
+  const netlify = auditDeploymentTargets(env).find((target) => target.name === 'Netlify');
+  assert.equal(netlify.status, 'READY');
+  assert.equal(netlify.deploymentAttempted, false);
 });
 
 test('agent audit distinguishes code definitions from verified live agents', () => {
@@ -274,14 +274,14 @@ test('production migration follows single-owner authorization; Render staging is
   assert.ok(migrationRunner.includes("searchParams.get('sslaccept') !== 'strict'"));
 });
 
-test('Render, Railway, and Vercel are the only default deployment providers with distinct priorities', () => {
+test('Render, Railway, and Netlify are the only default deployment providers with distinct priorities', () => {
   const results = auditDeploymentTargets({});
   const defaults = results.filter((target) => target.default);
-  assert.deepEqual(defaults.map((target) => target.name), ['Render', 'Railway', 'Vercel']);
+  assert.deepEqual(defaults.map((target) => target.name), ['Render', 'Railway', 'Netlify']);
   assert.deepEqual(defaults.map((target) => target.role), [
     'priority-1-production-deployment',
     'priority-2-production-deployment',
-    'priority-3-minimum-production-deployment',
+    'priority-3-production-deployment',
   ]);
   assert.ok(defaults.every((target) => target.status === 'DISABLED'));
 });
