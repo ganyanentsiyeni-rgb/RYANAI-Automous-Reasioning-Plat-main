@@ -314,7 +314,7 @@ This amendment supersedes the provider assignment and migration sequencing in se
 | Migration runner | Root `Dockerfile` target `migrate` | Explicit migration execution in a separately authorized environment; never API startup |
 | Complete artifact export | `Dockerfile.ryanai_artifact` target `artifact-export` | Builds and exports the exact-SHA topology artifact bundle; not a runtime service and does not publish an image |
 
-The artifact bundle includes the API/server and Studio worker build outputs, static web output, MCP source/lockfile, the primary Prisma migration chain, the Audiobook Prisma migration chain, Supabase SQL migrations, the stack manifest, Docker build contracts, provider matrix and zero-trust policy artifacts. It emits a per-file SHA-256 manifest and checksum list bound to the exact source SHA in CI.
+The artifact bundle includes the API/server and Studio worker build outputs, static web output built with reserved CI-only `.invalid` endpoints (not production-deployable until rebuilt with authorized values), MCP source/lockfile, the primary Prisma migration chain, the Audiobook Prisma migration chain, Supabase SQL migrations, the stack manifest, Docker build contracts, provider matrix and zero-trust policy artifacts. It emits a per-file SHA-256 manifest and checksum list bound to the exact source SHA in CI.
 
 ### 11.3 Migration safety
 
