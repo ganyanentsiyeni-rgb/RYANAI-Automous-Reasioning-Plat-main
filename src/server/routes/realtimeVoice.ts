@@ -210,16 +210,16 @@ export const realtimeVoiceRoutes: FastifyPluginAsync = async (fastify) => {
         if (event.type === 'session.started') {
           sessionStarted = true;
           fastify.log.info(
-            { userId: identity.userId, sessionId: event.session?.id },
+            { provider: 'openai-live' },
             'Authenticated RyanAI Live voice session started',
           );
         } else if (event.type === 'session.closed') {
-          fastify.log.info({ userId: identity.userId, usage: event.usage }, 'RyanAI Live voice session finalized');
+          fastify.log.info({ provider: 'openai-live', usage: event.usage }, 'RyanAI Live voice session finalized');
           closeBoth();
           return;
         }
       } catch {
-        fastify.log.warn({ userId: identity.userId }, 'Received an invalid event from the Live voice provider');
+        fastify.log.warn({ provider: 'openai-live' }, 'Received an invalid event from the Live voice provider');
         closeBoth(1011, 'Invalid Live provider event');
         return;
       }
@@ -227,7 +227,7 @@ export const realtimeVoiceRoutes: FastifyPluginAsync = async (fastify) => {
     });
 
     upstream.on('error', (error: Error) => {
-      fastify.log.warn({ error, userId: identity.userId }, 'Realtime voice upstream connection failed');
+      fastify.log.warn({ errorName: error.name, provider: 'openai-live' }, 'Realtime voice upstream connection failed');
       closeBoth(1011, 'Realtime voice upstream unavailable');
     });
     upstream.on('close', () => closeBoth());
@@ -289,7 +289,7 @@ export const realtimeVoiceRoutes: FastifyPluginAsync = async (fastify) => {
       }
     });
     socket.on('error', (error: Error) => {
-      fastify.log.debug({ error, userId: identity.userId }, 'Realtime voice client socket closed with error');
+      fastify.log.debug({ errorName: error.name }, 'Realtime voice client socket closed with error');
       closeBoth(1011);
     });
   });
