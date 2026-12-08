@@ -308,6 +308,19 @@ describe('agent operations routes', () => {
     expect(genx.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
   });
 
+  it('rejects PA delegation creation when the required internal Comms scope is missing', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/agent/ops/pa/delegations',
+      headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
+      payload: { objective: 'Inspect the API and prepare a reviewed recommendation.', capabilities: ['repository.inspect'] },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toContain('Every PA delegation must include comms.task.create');
+    expect(paService.createPADelegation).not.toHaveBeenCalled();
+    expect(genx.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
+  });
+
   it('creates a pending delegation and never substitutes Gen-X ALLOW for human approval', async () => {
     paService.createPADelegation.mockResolvedValue({
       delegation: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', createdAt: new Date('2026-11-08T00:00:00.000Z') },
@@ -400,6 +413,24 @@ describe('agent operations routes', () => {
     expect(response.json().unsupportedCapabilities).toEqual(['patch.propose']);
     expect(paService.approvePADelegation).not.toHaveBeenCalled();
     expect(genx.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
+  });
+
+  it('refuses approval of a legacy PA delegation without the required internal Comms scope', async () => {
+    paService.getPADelegation.mockResolvedValue({
+      id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
+      objective: 'Inspect the API and prepare a reviewed recommendation.',
+      requestedCapabilities: ['repository.inspect'],
+    });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/agent/ops/pa/delegations/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101/approve',
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
+      payload: {},
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toContain('required internal Comms capability is missing');
+    expect(paService.approvePADelegation).not.toHaveBeenCalled();
+    expect(comms.enqueueCommsAssistRun).not.toHaveBeenCalled();
   });
 
   it('approves a pending delegation only after Gen-X permits configured-provider reasoning', async () => {
