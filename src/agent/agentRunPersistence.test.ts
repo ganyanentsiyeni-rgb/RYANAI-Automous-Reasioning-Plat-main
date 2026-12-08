@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildPAExecutionReceiptResult,
-  buildPersistedBrainMetadata,
   requirePADelegationForCompletion,
   requirePADelegationRecord,
 } from './agentRunPersistence.js';
