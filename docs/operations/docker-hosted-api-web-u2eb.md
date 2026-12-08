@@ -33,7 +33,7 @@ The Docker entrypoint accepts only `http` or `https` for `API_SCHEME` and valida
 2. Pull request CI builds the API image and the dedicated web image from the exact candidate SHA.
 3. Container security scans the API and web images. The deployment-contract validator checks that Render's Docker web Blueprint, local Compose web target, CORS origin, and nginx TLS proxy agree.
 4. The owner reviews and merges only after the exact SHA's required checks pass.
-5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml` workflow requires the explicit `PUSH DEPLOY` selection, rechecks the exact current `main` SHA and all required checks, then deploys and verifies the API before the Docker web service. The API uses `Dockerfile.api`; the new web service uses `Dockerfile.web`. Both are Docker runtime services, not static-site deployments.
+5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml` workflow requires the explicit `PUSH DEPLOY` selection, rechecks the exact current `main` SHA and all required checks, disables API autodeploy through the Render service API, then deploys and verifies the API before the Docker web service. The API uses `Dockerfile.api`; the new web service uses `Dockerfile.web`. Both are Docker runtime services, not static-site deployments.
 6. Verify the deployed commit SHA, Render deployment status, API `/health`, web `/health`, frontend API connectivity, authentication and WebSocket behavior before considering cutover.
 
 Render Blueprint auto-deploy is disabled for the new web service. CI success alone does not deploy it; the governed release action remains the deployment trigger.
