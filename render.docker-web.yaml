@@ -1,5 +1,7 @@
-# Additive U2EB Docker web service.
-# The existing static site remains untouched as a fallback until Docker web is verified.
+# Additive U2EB prebuilt Docker web service.
+# GitHub Actions publishes the image to GHCR; Render pulls the immutable digest.
+# The existing API remains the Docker API runtime and the static web site remains
+# a fallback until this image-backed web service passes runtime verification.
 version: "1"
 
 projects:
@@ -11,32 +13,17 @@ projects:
         services:
           - type: web
             name: ryanai-web-docker-u2eb
-            runtime: docker
-            repo: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
-            branch: main
+            runtime: image
+            image:
+              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/web:u2eb-latest
+              creds:
+                fromRegistryCreds:
+                  name: ryanai-ghcr-read
             region: oregon
             plan: free
-            rootDir: .
-            dockerContext: .
-            dockerfilePath: ./Dockerfile.web
             healthCheckPath: /health
-            # Governed Push Deploy is the only deployment trigger for this service.
             autoDeployTrigger: off
             envVars:
-              - key: VITE_APP_ENV
-                value: staging
-              - key: VITE_API_BASE_URL
-                value: https://ryanai-api-u2eb.onrender.com
-              - key: VITE_SUPABASE_URL
-                fromService:
-                  name: ryanai-web-u2eb
-                  type: web
-                  envVarKey: VITE_SUPABASE_URL
-              - key: VITE_SUPABASE_PUBLISHABLE_KEY
-                fromService:
-                  name: ryanai-web-u2eb
-                  type: web
-                  envVarKey: VITE_SUPABASE_PUBLISHABLE_KEY
               - key: API_HOST
                 fromService:
                   name: ryanai-api-u2eb
