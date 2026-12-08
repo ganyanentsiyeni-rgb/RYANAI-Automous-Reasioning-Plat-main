@@ -72,3 +72,5 @@ The Render registry credential is confirmed absent. If GHCR_READ_TOKEN is not al
 - No traffic cutover or deletion of fallback services occurs in this phase.
 - No Render build quota bypass, paid upgrade, or release-gate bypass is used.
 - The required Vercel commit-status contexts remain part of the exact-SHA release gate; current rate-limit failures must clear before merge or deployment.
+
+Release acceptance is based on /readyz proving a successful durable AgentRun queue claim, not /health alone.
