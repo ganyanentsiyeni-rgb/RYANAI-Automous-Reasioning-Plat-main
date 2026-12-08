@@ -208,6 +208,37 @@ describe('API-owned provider registry', () => {
     })).toThrow(/HTTPS/);
   });
 
+  it('keeps the shared LM Studio endpoint, model and credential aligned with canonical brain configuration', () => {
+    const cases = [
+      ['nvidia', 'PRIMARY_REASONING_MODEL', 'primary-local-model'],
+      ['qwen', 'SECONDARY_REASONING_MODEL', 'secondary-local-model'],
+      ['openai', 'LOGIC_REASONING_MODEL', 'logic-local-model'],
+    ] as const;
+    for (const [providerId, modelEnv, model] of cases) {
+      const env = {
+        LM_STUDIO_URL: 'http://localhost:1234/v1',
+        LM_STUDIO_API_KEY: 'lm-studio-local-key',
+        [modelEnv]: model,
+      };
+      const runtime = resolveProviderRuntime(providerId, model, env);
+      expect(runtime).toMatchObject({
+        endpoint: 'http://localhost:1234/v1',
+        model,
+        credential: 'lm-studio-local-key',
+      });
+    }
+  });
+
+  it('accepts LOGIC_API_KEY as the canonical Logic credential without borrowing it for other providers', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      LOGIC_API_KEY: 'logic-only-key',
+    });
+    expect(runtime.credential).toBe('logic-only-key');
+    expect(() => resolveProviderRuntime('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b', {
+      LOGIC_API_KEY: 'logic-only-key',
+    })).toThrow(/unconfigured/);
+  });
+
   it('rejects embedded credentials, query strings and fragments', () => {
     expect(() => listProviderRegistry({
       OPENAI_API_ENDPOINT: 'https://user:pass@example.com/v1',

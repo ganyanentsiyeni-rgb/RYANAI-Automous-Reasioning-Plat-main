@@ -154,18 +154,33 @@ function parseModels(value: string | undefined, fallback: string | undefined, de
 
 function providerEndpoint(providerId: ProviderId, env: ProviderEnvironment): string {
   const definition = DEFINITIONS[providerId];
+  const sharedLocalEndpoint = ['openai', 'nvidia', 'qwen'].includes(providerId)
+    ? env.LM_STUDIO_URL?.trim()
+    : '';
   return validateEndpoint(providerId,
     env[definition.endpointEnv]?.trim() ||
     (definition.endpointFallbackEnv ? env[definition.endpointFallbackEnv]?.trim() : '') ||
+    sharedLocalEndpoint ||
     definition.defaultEndpoint);
 }
 
 function providerModels(providerId: ProviderId, env: ProviderEnvironment): string[] {
   const definition = DEFINITIONS[providerId];
-  return parseModels(env[definition.modelEnv],
-    (definition.modelFallbackEnv ? env[definition.modelFallbackEnv] : undefined)
-      || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv] : undefined),
-    definition.defaultModels);
+  const roleModel = providerId === 'nvidia' ? env.PRIMARY_REASONING_MODEL
+    : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
+      : providerId === 'openai' ? env.LOGIC_REASONING_MODEL
+        : providerId === 'ollama'
+          ? env.OLLAMA_MODEL || env.PRIMARY_REASONING_MODEL || env.SECONDARY_REASONING_MODEL || env.LOGIC_REASONING_MODEL
+          : undefined;
+  const lmStudioModel = ['openai', 'nvidia', 'qwen'].includes(providerId)
+    && providerEndpoint(providerId, env) === env.LM_STUDIO_URL
+    ? env.LM_STUDIO_MODEL
+    : undefined;
+  const fallback = roleModel?.trim()
+    || (definition.modelFallbackEnv ? env[definition.modelFallbackEnv]?.trim() : '')
+    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '')
+    || lmStudioModel?.trim();
+  return parseModels(env[definition.modelEnv], fallback, definition.defaultModels);
 }
 
 function providerCredential(providerId: ProviderId, endpoint: string, env: ProviderEnvironment): { value: string; ref: string | null } {
@@ -187,6 +202,11 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
   if (direct) return { value: direct, ref: definition.credentialEnv };
   const fallback = definition.credentialFallbackEnv ? env[definition.credentialFallbackEnv]?.trim() : '';
   if (fallback) return { value: fallback, ref: definition.credentialFallbackEnv ?? null };
+  if (['openai', 'nvidia', 'qwen'].includes(providerId)
+      && endpoint === env.LM_STUDIO_URL?.trim()
+      && env.LM_STUDIO_API_KEY?.trim()) {
+    return { value: env.LM_STUDIO_API_KEY.trim(), ref: 'LM_STUDIO_API_KEY' };
+  }
   return { value: '', ref: definition.credentialEnv };
 }
 
