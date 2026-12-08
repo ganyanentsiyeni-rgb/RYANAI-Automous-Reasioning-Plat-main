@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, mcpDocker, databaseDocker, studioWorkerDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, mcpDocker, databaseDocker, studioWorkerDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
@@ -64,6 +65,13 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.match(apiDocker, /FROM api-runtime AS mcp-server/);
   const stack = JSON.parse(stackManifest);
   assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
+});
+
+test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
+  assert.ok(migrationDocker.includes("COPY prisma ./prisma"));
+  assert.ok(migrationDocker.includes("COPY supabase/migrations ./supabase/migrations"));
+  assert.ok(migrationDocker.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
+  assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
 });
 
 test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
