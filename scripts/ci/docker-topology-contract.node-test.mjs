@@ -52,6 +52,8 @@ test("Compose builds MCP from its dedicated Dockerfile and keeps database target
 
 test("standalone MCP image contains the canonical tool registry and exposes its health endpoint", () => {
   assert.match(mcpDocker, /COPY mcp-server\/package\.json mcp-server\/package-lock\.json/);
+  assert.ok(mcpDocker.includes("COPY package.json package-lock.json /app/"));
+  assert.ok(mcpDocker.includes("COPY --from=mcp-builder --chown=node:node /app/package.json ./package.json"));
   assert.match(mcpDocker, /canonical-tool-registry\.json/);
   assert.match(mcpDocker, /ryanai\.stack\.json/);
   assert.match(mcpDocker, /EXPOSE 8765/);
