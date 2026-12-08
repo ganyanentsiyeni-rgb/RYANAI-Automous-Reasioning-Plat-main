@@ -93,7 +93,11 @@ test('requires a non-published topology artifact bundle with package-only migrat
 
 test('rejects an artifact export that does not materialize the canonical bundle path', (t) => {
   const f = fixture(t);
-  writeFileSync(path.join(f.dir, 'Dockerfile.ryanai_artifact'), 'FROM scratch AS artifact-export\\nCOPY --from=artifact-packager /out/ /\\n', 'utf8');
+  const invalidDockerfile = [
+    'FROM scratch AS artifact-export',
+    'COPY --from=artifact-packager /out/ /',
+  ].join('\\n');
+  writeFileSync(path.join(f.dir, 'Dockerfile.ryanai_artifact'), invalidDockerfile, 'utf8');
   const result = validate(f.dir);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /canonical ryanai-artifact-bundle path/);
