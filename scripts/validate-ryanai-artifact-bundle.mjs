@@ -54,8 +54,14 @@ for (const required of [
   'topology/Dockerfile.studio-worker',
   'topology/Dockerfile.ryanai_artifact',
   'topology/.github/workflows/docker-build.yml',
+  'topology/.github/workflows/supply-chain-provenance.yml',
+  'topology/.github/workflows/sbom.yml',
+  'topology/.github/workflows/docker-publish.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
+  'governance/docs/governance/DATA_PROTECTION_AND_DR_POLICY.md',
+  'governance/docs/security/WORKLOAD_IDENTITY_REGISTRY.md',
+  'governance/docs/studio/NATIVE_CORE.md',
 ]) assert.ok(expectedFiles.has(required), 'missing required artifact: ' + required);
 assert.ok(!manifest.files.some((file) => /(^|\/)(\.env(?:\.|$)|id_rsa|id_ed25519|.*\.p12|.*\.pfx)$/i.test(file.path)), 'secret-bearing environment/key files must not be bundled');
 console.log(JSON.stringify({
