@@ -3,7 +3,7 @@
 ## Target topology
 
 - API: existing Render web service `ryanai-api-u2eb`, built from `Dockerfile.api`.
-- Web: additive Render Docker web service `ryanai-web-docker-u2eb-tf9o` (`https://ryanai-web-docker-u2eb-tf9o.onrender.com`), built from `Dockerfile.web`.
+- Web: additive Render Docker web service `ryanai-web-docker-u2eb` (Render may append a unique suffix), an image-backed Docker service pulling the immutable GHCR web image.
 - Static web service `ryanai-web-u2eb` remains available as a fallback until the Docker web service passes runtime verification and an explicit cutover decision is made.
 - Both Docker services use the canonical repository and `main`; the release workflow must deploy the exact SHA that passed the required CI/security gate.
 - Both services remain in Oregon and use the existing U2EB environment. No production service or hosted database is replaced.
@@ -33,7 +33,7 @@ The Docker entrypoint accepts only `http` or `https` for `API_SCHEME` and valida
 2. Pull request CI builds the API image and the dedicated web image from the exact candidate SHA.
 3. Container security scans the API and web images. The deployment-contract validator checks that Render's Docker web Blueprint, local Compose web target, CORS origin, and nginx TLS proxy agree.
 4. The owner reviews and merges only after the exact SHA's required checks pass.
-5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml` workflow requires the explicit `PUSH DEPLOY` selection, rechecks the exact current `main` SHA and all required checks, disables API autodeploy through the Render service API, then deploys and verifies the API before the Docker web service. The API uses `Dockerfile.api`; the new web service uses `Dockerfile.web`. Both are Docker runtime services, not static-site deployments.
+5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml` workflow has two explicit phases. `PREPARE IMAGE` rechecks the exact current `main` SHA, ensures the Render GHCR pull credential exists, and publishes the Docker web image with immutable SHA and U2EB tags. After the image-backed Blueprint is approved and provisioned, `PUSH DEPLOY` rechecks the same exact-SHA gate, disables API autodeploy, redeploys the existing API Docker image with `deploy_only`, then deploys the web image by immutable digest and verifies both runtimes. The API uses `Dockerfile.api`; the new web service uses `Dockerfile.web`. Both are Docker runtime services, not static-site deployments.
 6. Verify the deployed commit SHA, Render deployment status, API `/health`, web `/health`, frontend API connectivity, authentication and WebSocket behavior before considering cutover.
 
 Render Blueprint auto-deploy is disabled for the new web service. CI success alone does not deploy it; the governed release action remains the deployment trigger.
@@ -42,7 +42,7 @@ Render Blueprint auto-deploy is disabled for the new web service. CI success alo
 
 - `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` are browser build-time values. Only the browser-safe publishable/anon key is permitted.
 - The new web Blueprint reuses the existing U2EB web service's Supabase URL and publishable key through Render service references; it does not copy or expose the API's server-side credentials.
-- The API keeps its existing `CORS_ORIGINS` allowlist and adds the new Docker web origin through `CORS_ORIGINS_EXTRA`. That additive variable has been saved on the existing U2EB API service with deployment disabled; it takes effect on the next governed API deploy.
+- The existing API remains the Docker service built from `Dockerfile.api`. Its `CORS_ORIGINS` value now includes both the static fallback and planned Docker web origin; the value was saved with deployment disabled. The workflow uses Render's `deploy_only` mode to restart the existing API image and apply the environment change without consuming Render build minutes.
 - API runtime variables and database/cache connections remain on the existing U2EB service. No database URLs, hosted data stores, or migration commands are changed by the web image.
 - `docker-compose.yml` remains the local development stack. It now builds the web service from `Dockerfile.web` and keeps its API upstream on the local HTTP service name. Its local PostgreSQL volumes are not used by hosted Render services.
 - No production migration, hosted database write, paid upgrade, gate bypass, or deployment is performed by this change.
