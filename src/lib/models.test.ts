@@ -9,8 +9,9 @@ describe('model catalogue provider inventory', () => {
       'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
     ]);
     expect(PROVIDER_CATALOG.every((provider) =>
-      provider.status === 'configured_unverified' || provider.status === 'runtime_unverified',
+      provider.status === 'configured_unverified' || provider.status === 'runtime_unverified' || provider.status === 'evaluation_only',
     )).toBe(true);
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'gigachat')?.status).toBe('evaluation_only');
   });
 
   it('keeps the static default inventory in parity with API registry defaults', () => {
