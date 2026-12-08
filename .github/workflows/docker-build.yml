@@ -109,6 +109,9 @@ jobs:
           - image: mcp-server
             file: Dockerfile.api
             target: mcp-server
+          - image: mcp-standalone
+            file: Dockerfile.mcp_server
+            target: ''
           - image: comms
             file: Dockerfile.api
             target: comms
