@@ -25,6 +25,9 @@ type State = typeof GraphState.State;
 // Define Tools
 const diagnosticsToolWrapper = tool(
   async ({ queryType }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'system_diagnostics' }, async (span) => {
+    // executeAuthorizedTools has already applied Gen-X policy using the
+    // authenticated graph principal and exact tool target before ToolNode runs.
+    span.setAttribute('agent.authorization', 'validated-before-tool-node');
     // executeAuthorizedTools has already enforced Gen-X against the trusted graph
     // authorization context before ToolNode can invoke either registered tool.
     span.setAttribute('agent.policy_outcome', 'ALLOW');
@@ -41,13 +44,16 @@ const diagnosticsToolWrapper = tool(
   }
 );
 
-export const stackOverflowTool = new DynamicStructuredTool({
+const stackOverflowTool = new DynamicStructuredTool({
   name: "query_stackoverflow_agents",
   description: "Search technical solutions and documentation via Stack Overflow for Agents",
   schema: z.object({
     query: z.string().describe("The programming or architectural query to search"),
   }),
   func: async ({ query }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'query_stackoverflow_agents' }, async (span) => {
+    // executeAuthorizedTools has already applied Gen-X policy using the
+    // authenticated graph principal and exact tool target before ToolNode runs.
+    span.setAttribute('agent.authorization', 'validated-before-tool-node');
     // executeAuthorizedTools has already enforced Gen-X against the trusted graph
     // authorization context before ToolNode can invoke either registered tool.
     span.setAttribute('agent.policy_outcome', 'ALLOW');
