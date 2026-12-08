@@ -62,6 +62,9 @@ jobs:
           done
           docker compose --file docker-compose.yml config --quiet
 
+      - name: Test unified Docker image and service-network contract
+        run: node --test scripts/ci/docker-topology-contract.node-test.mjs
+
       - name: Test read-only Prisma migration ledger audit
         run: node --test scripts/audit-prisma-migration-readiness.node-test.mjs
 
