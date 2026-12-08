@@ -945,6 +945,7 @@ describe('private RyanAI in-app Comms chat', () => {
     prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'in-app-message-1' });
     prismaMock.communicationMessage.findUnique
       .mockResolvedValueOnce({ metadata: { source: 'comms_in_app' }, conversationId: 'conversation-1' })
+      // recordCommunication first checks for an existing reply; a new reply is absent.
       // The idempotency lookup misses before recordCommunication inserts a new reply.
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
