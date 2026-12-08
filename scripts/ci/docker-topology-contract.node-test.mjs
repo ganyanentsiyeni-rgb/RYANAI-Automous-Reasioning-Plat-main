@@ -193,10 +193,10 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
   assert.ok(providerEnvDocker.includes("OLLAMA_AUTH_TOKEN=\"\""));
   assert.ok(!providerEnvDocker.includes("Render"));
   assert.ok(!providerEnvDocker.includes("Railway"));
-  assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
-  assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
-  assert.ok(dockerBuildWorkflow.includes("push: false"));
-  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
+  assert.ok(dockerWorkflow.includes("file: Dockerfile.ryanai_artifact"));
+  assert.ok(dockerWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerWorkflow.includes("Upload immutable exact-SHA artifact bundle"));
+  assert.ok(!dockerBuildWorkflow.includes("artifact-bundle:"), "Docker image validation must not export a duplicate artifact bundle");
 });
 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
