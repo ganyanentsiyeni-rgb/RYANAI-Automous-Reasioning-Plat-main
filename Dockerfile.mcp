@@ -28,6 +28,7 @@ RUN node --check index.js \
     && node --check tool-registry.js \
     && node --check delegation.js \
     && node --check http-guard.js \
+    && test -s /app/package.json \
     && test -s /app/src/mcp/canonical-tool-registry.json \
     && test -s /app/stacks/ryanai.stack.json \
     && test -s node_modules/@modelcontextprotocol/sdk/package.json
