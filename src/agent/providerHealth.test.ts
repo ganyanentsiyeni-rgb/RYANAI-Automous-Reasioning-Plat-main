@@ -79,6 +79,30 @@ describe('registered provider health probes', () => {
     );
   });
 
+  it('probes an unauthenticated Ollama Docker Compose service alias', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      models: [{ name: 'qwen3:8b' }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'http://ollama:11434/v1',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://ollama:11434/api/tags');
+    expect(results[0]).toMatchObject({
+      providerId: 'ollama', status: 'HEALTHY', model: 'qwen3:8b',
+      endpointReachable: true, modelCount: 1, modelAvailable: true,
+    });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ providerId: 'ollama', model: 'qwen3:8b' }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it('sends OLLAMA_AUTH_TOKEN when checking a remote Ollama model inventory', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'qwen3:8b' }] }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
