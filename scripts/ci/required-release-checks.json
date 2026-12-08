@@ -35,5 +35,11 @@
   "Scan migrate image",
   "Verify Supabase and Prisma fresh-stack migrations",
   "Ephemeral PostgreSQL integration dry-run",
-  "Build and verify canonical Dockerfile.database"
+  "Build and verify canonical Dockerfile.database",
+  "Build migrate",
+  "Export exact-SHA RyanAI topology artifact bundle",
+  "Validate Docker Compose configuration",
+  "Scan comms image",
+  "Scan studio-worker-standalone image",
+  "Scan web-runtime image"
 ]
