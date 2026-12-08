@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish_artifacts:
+        description: 'Explicitly authorize publishing the validated exact-SHA RyanAI artifact bundle as a GitHub Release'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -183,57 +188,94 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  scan-api-image:
-    name: Scan api image
+  scan-images:
+    name: Scan ${{ matrix.image }} image
     needs: build-pr
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - migrate
+          - api
+          - api-standalone
+          - api-mcp
+          - comms
+          - studio-worker
+          - studio-worker-standalone
+          - web
+          - postgres
+          - audiobook
+          - documents
+          - mcpjungle
+          - mcp-proxy
+          - mcpjungle-db
+          - mcp-server
     steps:
-      - name: Download API image artifact
+      - name: Download exact-SHA image artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: docker-image-api
+          name: docker-image-${{ matrix.image }}
           path: /tmp
-      - name: Load API image
-        run: docker load --input /tmp/ryanai-api.tar
-      - name: Scan API image
+      - name: Load image
+        run: docker load --input /tmp/ryanai-${{ matrix.image }}.tar
+      - name: Scan image for high and critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ryanai-api:ci
+          image-ref: ryanai-${{ matrix.image }}:ci
           format: table
           exit-code: '1'
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
-  scan-web-image:
-    name: Scan web image
-    needs: build-pr
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+  publish-artifact-bundle:
+    name: Publish exact-SHA RyanAI artifact bundle release
+    if: >-
+      ${{
+        github.event_name == 'workflow_dispatch' &&
+        inputs.publish_artifacts == true &&
+        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+      }}
+    needs: [compose-config, build-pr, artifact-bundle, scan-images]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 15
     permissions:
-      contents: read
+      contents: write
     steps:
-      - name: Download web image artifact
+      - name: Download validated exact-SHA artifact bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: docker-image-web
-          path: /tmp
-      - name: Load web image
-        run: docker load --input /tmp/ryanai-web.tar
-      - name: Scan web image
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ryanai-web:ci
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
+          name: ryanai-artifact-bundle-${{ github.sha }}
+          path: /tmp/ryanai-artifact-bundle
+
+      - name: Package bundle and generate release checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d /tmp/ryanai-artifact-bundle
+          tar -C /tmp -czf "/tmp/ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz" ryanai-artifact-bundle
+          cd /tmp
+          sha256sum "ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz" > "ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz.sha256"
+
+      - name: Publish immutable SHA-addressed GitHub Release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ryanai-artifacts-${{ github.sha }}
+          ARCHIVE: /tmp/ryanai-artifact-bundle-${{ github.sha }}.tar.gz
+          CHECKSUM: /tmp/ryanai-artifact-bundle-${{ github.sha }}.tar.gz.sha256
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; refusing to overwrite SHA-addressed assets."
+            exit 1
+          fi
+          gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" --target "$GITHUB_SHA" --title "RyanAI topology artifacts ${GITHUB_SHA}" --notes "Validated RyanAI topology artifact bundle for exact source commit ${GITHUB_SHA}. Includes manifest, checksums, and migration chains. Verify the accompanying SHA-256 file before use."
 
   publish:
     name: Build and publish ${{ matrix.image }}
@@ -244,7 +286,7 @@ jobs:
         inputs.publish_images == true &&
         (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
       }}
-    needs: [compose-config, build-pr, artifact-bundle, scan-api-image, scan-web-image]
+    needs: [compose-config, build-pr, artifact-bundle, scan-images]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -293,7 +335,10 @@ jobs:
           - image: mcpjungle-db
             file: Dockerfile.database
             target: mcpjungle-db
-          - image: mcp
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: mcp-server
             file: Dockerfile.mcp
             target: mcp-server
     steps:
