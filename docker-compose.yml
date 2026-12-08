@@ -312,6 +312,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.studio-worker
+      target: studio-worker
     container_name: ryanai-studio-worker
     env_file:
       - path: .env
