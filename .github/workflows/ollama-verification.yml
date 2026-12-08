@@ -1,0 +1,68 @@
+name: Ollama Authenticated Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_evaluation:
+        description: Confirm this is an approved non-production Ollama verification
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ryanai-ollama-authenticated-verification
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: inputs.confirm_evaluation == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ryanai-ollama-evaluation
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ryanai_probe
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: ryanai_probe
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ryanai_probe -d ryanai_probe"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://ryanai_probe@127.0.0.1:5432/ryanai_probe
+      OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL || vars.OLLAMA_URL }}
+      OLLAMA_URL: ${{ vars.OLLAMA_URL || vars.OLLAMA_BASE_URL }}
+      OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN || secrets.OLLAMA_API_KEY }}
+      OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL }}
+      OLLAMA_MODEL_ALLOWLIST: ${{ vars.OLLAMA_MODEL_ALLOWLIST || vars.OLLAMA_MODEL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Generate Prisma client and prepare disposable evidence database
+        run: |
+          npm run db:generate
+          npx prisma db push --accept-data-loss
+      - name: Verify authenticated Ollama inventory, model availability and inference
+        run: node --import tsx scripts/ollama-evaluation-probe.mjs
+      - name: Upload sanitized Ollama verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryanai-ollama-evidence-${{ github.run_id }}
+          path: provider-evidence/ollama-evaluation.json
+          if-no-files-found: ignore
+          retention-days: 30
