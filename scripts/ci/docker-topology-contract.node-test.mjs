@@ -12,8 +12,9 @@ const [compose, apiDocker, mcpDocker, databaseDocker, dockerWorkflow] = await Pr
 
 function serviceBlock(name) {
   const lines = compose.split(/\r?\n/);
-  const start = lines.findIndex((line) => line === \`  \${name}:\`);
-  assert.notEqual(start, -1, \`Compose service "\${name}" must exist\`);
+  const expectedHeading = "  " + name + ":";
+  const start = lines.findIndex((line) => line === expectedHeading);
+  assert.notEqual(start, -1, "Compose service " + name + " must exist");
   let end = lines.findIndex((line, index) => index > start && (/^  [A-Za-z0-9_-]+:$/.test(line) || line === "networks:"));
   if (end === -1) end = lines.length;
   return lines.slice(start + 1, end).join("\n");
@@ -21,7 +22,7 @@ function serviceBlock(name) {
 
 test("API, web, MCP and database services share the private Compose network", () => {
   for (const name of ["api", "web", "mcp-server", "postgres", "audiobook-postgres", "mongodb", "redis"]) {
-    assert.match(serviceBlock(name), /networks:\s*\[ryanai-net\]/, \`\${name} must join ryanai-net\`);
+    assert.match(serviceBlock(name), /networks:\s*\[ryanai-net\]/, name + " must join ryanai-net");
   }
 });
 
