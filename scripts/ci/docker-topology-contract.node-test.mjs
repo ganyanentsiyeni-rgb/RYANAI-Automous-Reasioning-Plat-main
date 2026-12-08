@@ -58,11 +58,13 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.match(mcpDocker, /mcp-server\/http\.js/);
   assert.match(mcpDocker, /USER node/);
   assert.match(apiDocker, /FROM api-runtime AS mcp-server/);
-  assert.match(stackManifest, /"name": "mcp-server"[\\s\\S]*?"dockerfile": "Dockerfile\\.mcp"/);
+  const stack = JSON.parse(stackManifest);
+  assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
 });
 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
   assert.equal((dockerWorkflow.match(/file: Dockerfile\.mcp/g) || []).length, 2);
+  assert.match(containerSecurityWorkflow, /- image: mcp\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
   assert.match(dockerWorkflow, /- image: database\n\s+file: Dockerfile\.database/);
   assert.match(dockerWorkflow, /- image: mcpjungle\n\s+file: Dockerfile\.database/);
 });
