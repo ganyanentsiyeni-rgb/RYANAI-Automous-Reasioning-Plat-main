@@ -56,7 +56,7 @@ The checked-in `render.yaml` describes the intended API contract (`Dockerfile.ap
 
 ## Deployment workflow safeguards
 
-The current `.github/workflows/deploy-render.yml` is gated on all of the following:
+The current `.github/workflows/deploy-render.yml.disabled` is gated on all of the following:
 
 - A successful `CI - Build, Test, and Integrate` push run on `main`.
 - The workflow run SHA matching the current `main` SHA.
