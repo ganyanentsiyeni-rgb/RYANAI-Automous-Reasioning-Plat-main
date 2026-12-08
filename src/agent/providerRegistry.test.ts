@@ -71,6 +71,15 @@ describe('API-owned provider registry', () => {
     })).toThrow(/unconfigured/);
   });
 
+  it('honours the Logic-specific endpoint ahead of shared OpenAI endpoint aliases', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      LOGIC_API_ENDPOINT: 'https://logic.example.test/v1',
+      OPENAI_BASE_URL: 'https://shared-openai.example.test/v1',
+      OPENAI_API_KEY: 'logic-endpoint-key',
+    });
+    expect(runtime.endpoint).toBe('https://logic.example.test/v1');
+  });
+
   it('preserves existing OpenAI base URL and model environment names', () => {
     const runtime = resolveProviderRuntime('openai', 'gpt-4o', {
       OPENAI_API_KEY: 'openai-only',

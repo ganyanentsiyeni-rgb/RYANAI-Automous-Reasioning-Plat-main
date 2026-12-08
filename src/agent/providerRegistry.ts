@@ -159,6 +159,7 @@ function providerEndpoint(providerId: ProviderId, env: ProviderEnvironment): str
     ? env.LM_STUDIO_URL?.trim()
     : '';
   return validateEndpoint(providerId,
+    (providerId === 'openai' ? env.LOGIC_API_ENDPOINT?.trim() : '') ||
     env[definition.endpointEnv]?.trim() ||
     (definition.endpointFallbackEnv ? env[definition.endpointFallbackEnv]?.trim() : '') ||
     sharedLocalEndpoint ||

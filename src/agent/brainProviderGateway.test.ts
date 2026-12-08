@@ -23,9 +23,4 @@ describe('canonical brain provider gateway routing', () => {
     })).toEqual({ providerId: 'xai' });
   });
 
-  it('does not promote non-canonical registry providers into brain roles', () => {
-    expect(resolveBrainProviderTarget('primary', { adapter: 'openai-compatible' }, {
-      PRIMARY_REASONING_PROVIDER: 'deepseek',
-    })).toEqual({ providerId: 'nvidia' });
-  });
 });

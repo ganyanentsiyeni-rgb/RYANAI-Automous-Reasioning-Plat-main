@@ -66,7 +66,6 @@ const brains = {
   logic: resolveBrainProviderConfig('logic'),
 } satisfies Record<BrainId, ReturnType<typeof resolveBrainProviderConfig>>;
 const localRuntime = (endpoint: string) => isLocalInferenceEndpoint(endpoint);
-const asText = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? '') ?? '';
 const buildApprovalPlanHash = (objective: string) => createHash('sha256').update(objective, 'utf8').digest('hex');
 
 async function updateRunHandoffs(
