@@ -99,15 +99,56 @@ describe('API-owned provider invocation adapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('does not execute provider tool calls or accept an empty text response', async () => {
+  it('returns only declared, sanitized tool calls for the LangGraph tool node', async () => {
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-test-key');
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', 'nvidia/nemotron-3-ultra-550b-a55b');
+    let outbound: Record<string, unknown> | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: null, tool_calls: [{
+          id: 'call-diagnostics-1', type: 'function',
+          function: { name: 'query_stackoverflow_agents', arguments: '{"query":"person@example.com"}' },
+        }] } }],
+        usage: { prompt_tokens: 8, completion_tokens: 3 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const tools = [{
+      type: 'function' as const,
+      function: { name: 'query_stackoverflow_agents', description: 'Search technical documentation.',
+        parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } },
+    }];
+    const result = await invokeConfiguredProvider({
+      providerId: 'nvidia',
+      model: 'nvidia/nemotron-3-ultra-550b-a55b',
+      messages: [{ role: 'system', content: 'Use only supplied read-only tools.' }, { role: 'user', content: 'Search this topic.' }],
+      tools,
+      temperature: 0.2,
+    }, AbortSignal.timeout(5_000));
+    expect(result.response).toBe('');
+    expect(result.toolCalls).toEqual([{ id: 'call-diagnostics-1', name: 'query_stackoverflow_agents', args: { query: '[REDACTED_EMAIL]' } }]);
+    expect(outbound?.tools).toEqual(tools);
+    expect(outbound?.tool_choice).toBe('auto');
+    expect(outbound?.temperature).toBe(0.2);
+  });
+
+  it('rejects tool calls that are not in the request allowlist', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', 'server-only-openrouter-secret');
     vi.stubEnv('OPENROUTER_MODEL_ALLOWLIST', '~openai/gpt-latest');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { tool_calls: [{ id: 'ignored-tool-call' }] } }],
+      choices: [{ message: { content: null, tool_calls: [{
+        id: 'call-unlisted', type: 'function',
+        function: { name: 'execute_shell_command', arguments: '{"command":"whoami"}' },
+      }] } }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const tools = [{
+      type: 'function' as const,
+      function: { name: 'query_stackoverflow_agents', description: 'Read-only search.',
+        parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+    }];
     await expect(invokeConfiguredProvider({
-      providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'hello',
-    }, AbortSignal.timeout(5_000))).rejects.toThrow(/provider tool calls are not executed/);
+      providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'hello', tools,
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/tool call outside the declared tool allowlist/);
   });
   it('refreshes an expired GigaChat token once and reuses the refreshed token until expiry', async () => {
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-refresh-test-key');
