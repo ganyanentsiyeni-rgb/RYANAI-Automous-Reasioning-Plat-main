@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_images:
-        description: 'Explicitly authorize publishing API, web, and MCP images to GHCR'
+        description: 'Explicitly authorize publishing API, web, MCP, and Studio Worker images to GHCR'
         required: false
         default: false
         type: boolean
@@ -42,7 +42,7 @@ jobs:
             file: Dockerfile.api
             target: api
           - image: studio-worker
-            file: Dockerfile.api
+            file: Dockerfile.studio-worker
             target: studio-worker
           - image: web
             file: Dockerfile.web
@@ -185,6 +185,9 @@ jobs:
           - image: mcp
             file: Dockerfile.mcp
             target: mcp-server
+          - image: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
