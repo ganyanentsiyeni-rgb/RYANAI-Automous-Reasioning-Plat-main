@@ -117,7 +117,9 @@ describe('JarvisClient', () => {
     expect(String(url)).toBe('https://jarvis.example/api/v1/stacks');
     const payload = JSON.parse(String(init?.body));
     expect(payload.schemaVersion).toBe('ryanai.jarvis.stack/v1');
-    expect(payload.stack.services).toHaveLength(5);
+    expect(payload.stack.services.map((service: { name: string }) => service.name)).toEqual([
+      'api', 'web', 'mcp-server', 'comms', 'postgres', 'redis',
+    ]);
     expect(JSON.stringify(payload)).not.toContain('test-token-not-a-real-secret');
   });
 
