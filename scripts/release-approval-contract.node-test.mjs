@@ -7,7 +7,8 @@ const migration = await readFile(new URL("../prisma/migrations/20261202170000_re
 const dispatchMigration = await readFile(new URL("../prisma/migrations/20261205210000_operator_dispatch_release_manifest/migration.sql", import.meta.url), "utf8");
 const securityMigration = await readFile(new URL("../prisma/migrations/20261106000000_security_centre_core/migration.sql", import.meta.url), "utf8");
 const ownerMigration = await readFile(new URL("../prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql", import.meta.url), "utf8");
-const netlifyMigration = await readFile(new URL("../prisma/migrations/20261208120000_netlify_release_provider_contract/migration.sql", import.meta.url), "utf8");\nconst netlifyOnlyMigration = await readFile(new URL("../prisma/migrations/20261208180000_netlify_only_release_provider_contract/migration.sql", import.meta.url), "utf8");
+const netlifyMigration = await readFile(new URL("../prisma/migrations/20261208120000_netlify_release_provider_contract/migration.sql", import.meta.url), "utf8");
+const netlifyOnlyMigration = await readFile(new URL("../prisma/migrations/20261208180000_netlify_only_release_provider_contract/migration.sql", import.meta.url), "utf8");
 const approvalVerifier = await readFile(new URL("./verify-release-approval.mjs", import.meta.url), "utf8");
 
 test("legacy provider approval records remain auditable but are not required by operator dispatch", () => {
