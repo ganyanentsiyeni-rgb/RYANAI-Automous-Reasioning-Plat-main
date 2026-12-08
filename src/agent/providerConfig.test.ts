@@ -77,6 +77,15 @@ describe('independent brain provider credentials', () => {
     expect(resolveBrainApiKey('primary', local, {})).toBe('ollama');
   });
 
+  it('accepts OLLAMA_API_KEY as a compatibility alias for OLLAMA_AUTH_TOKEN', () => {
+    const config = resolveBrainProviderConfig('primary', {
+      PRIMARY_REASONING_PROVIDER: 'ollama', OLLAMA_BASE_URL: 'https://ollama.example/v1',
+      OLLAMA_MODEL: 'qwen3:8b', OLLAMA_API_KEY: 'legacy-ollama-token',
+    });
+    expect(config.credential).toBe(true);
+    expect(resolveBrainApiKey('primary', config, { OLLAMA_API_KEY: 'legacy-ollama-token' })).toBe('legacy-ollama-token');
+  });
+
   it('uses the provider-specific key for the configured Qwen endpoint', () => {
     const cases = [
       ['https://api.together.xyz/v1', 'TOGETHER_API_KEY', 'together-test'],
