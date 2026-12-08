@@ -1,3 +1,5 @@
+> **Archived recovery note — 8 December 2026:** Render/Railway/Vercel deployment and recovery workflows are disabled. Do not trigger or repair those provider pipelines. Preserve their historical outcomes and keep Docker/application CI independent.
+
 # Main-branch protection and Render recovery evidence
 
 Last authenticated infrastructure inspection: **2026-11-04**.
