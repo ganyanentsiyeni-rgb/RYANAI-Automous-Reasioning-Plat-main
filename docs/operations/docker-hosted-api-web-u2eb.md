@@ -1,3 +1,5 @@
+> **Historical provider plan — 8 December 2026:** The Render U2EB Docker deployment path is archived and must not be executed. Keep `Dockerfile.api`, `Dockerfile.web`, `Dockerfile.database`, `Dockerfile.mcp` and the Studio Worker build contracts in CI-only validation; the Netlify static web path is the only active deployment target, while API/persistent runtime host selection is pending.
+
 # RyanAI U2EB hosted API and web — Docker image release
 
 ## Objective
