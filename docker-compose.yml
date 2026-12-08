@@ -306,7 +306,7 @@ services:
     profiles: [workers]
     build:
       context: .
-      dockerfile: Dockerfile.studio-worker
+      dockerfile: Dockerfile.ryanai_artifact
     container_name: ryanai-studio-worker
     env_file:
       - path: .env
