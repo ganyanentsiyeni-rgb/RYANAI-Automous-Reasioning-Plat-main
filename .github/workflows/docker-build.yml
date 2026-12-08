@@ -88,6 +88,9 @@ jobs:
             file: Dockerfile.api
             target: mcp-server
           - image: studio-worker
+            file: Dockerfile.api
+            target: studio-worker
+          - image: studio-worker-standalone
             file: Dockerfile.studio-worker
             target: studio-worker
           - image: web
