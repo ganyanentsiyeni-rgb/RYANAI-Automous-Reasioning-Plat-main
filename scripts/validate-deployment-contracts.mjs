@@ -401,4 +401,3 @@ for (const [name, passed] of activeChecks) console.log((passed ? 'PASS' : 'FAIL'
 const failed = activeChecks.filter(([, passed]) => !passed);
 console.log('\nDocker/Netlify contract validation: ' + (activeChecks.length - failed.length) + '/' + activeChecks.length + ' passed. Provider deployment outcomes are excluded.');
 if (failed.length) process.exitCode = 1;
-if (failed.length) process.exitCode = 1;
