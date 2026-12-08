@@ -26,7 +26,7 @@ test("Push Deploy is an explicit manual action pinned to an exact main SHA", () 
 test("the shared exact-SHA gate precedes the manifest and Netlify deployment", () => {
   assert.ok(deploy.includes("uses: ./.github/workflows/ci-cd.yml"));
   assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"));
-  assert.ok(!deploy.slice(0, deploy.indexOf("\\njobs:")).includes("packages: write"));
+  assert.ok(!deploy.slice(0, deploy.indexOf("\njobs:")).includes("packages: write"));
   const manifest = jobBlock("manifest");
   assert.ok(manifest.includes("packages: write"));
   assert.ok(manifest.includes("needs: gate"));
