@@ -86,7 +86,7 @@ test('sync refuses known Railway staging and production environment IDs', () => 
 
 test('Railway manual sync positively resolves the configured environment as U2EB in the expected project', () => {
   assert.match(script, /ProjectEnvironments/);
-  assert.match(script, /environment\.id === environmentId/);
+  assert.match(script, /environment\.id === process\.env\.RAILWAY_ENVIRONMENT_ID\.trim\(\)/);
   assert.match(script, /targetEnvironment\.name !== 'U2EB'/);
   assert.match(script, /exact U2EB environment in the verified RyanAI project/);
 });
