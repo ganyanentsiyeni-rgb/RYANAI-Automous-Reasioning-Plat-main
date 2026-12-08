@@ -36,7 +36,7 @@ Both health URLs must be HTTPS endpoints for the U2EB API service. Missing ident
 ## Safety and deployment behavior
 
 1. The job runs only from `main`, checks out the exact workflow SHA, and verifies that SHA is still current `main`.
-2. The release gate uses `scripts/ci/required-release-check-producers.json` and `scripts/ci/required-release-status-contexts.json`. Each canonical required check producer's latest attempt and every required commit status must succeed. Optional skipped workflows are not treated as required failures.
+2. The release gate uses `scripts/ci/required-release-check-producers.json` and `scripts/ci/required-release-status-contexts.json`. Each canonical repository CI/security check producer's latest attempt must succeed. Vercel, Render, and Railway deployment statuses are observational provider outcomes and are not required commit statuses; provider outages, build quotas, or hosting configuration errors cannot block Docker validation or the repository release gate. Optional skipped workflows are not treated as required failures.
 3. Render variables are updated individually; the API is not asked to replace the service's complete variable collection.
 4. Railway variables are upserted without `replace: true`; unrelated service variables are preserved.
 5. A deploy is requested only when the provider reports a value difference. The deploy is pinned to the exact SHA that passed the workflow gate.

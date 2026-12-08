@@ -66,8 +66,8 @@ jobs:
               raise SystemExit("Release check contexts must be non-empty strings")
           if len(set(required)) != len(required):
               raise SystemExit("Canonical release check inventory contains duplicates")
-          if not isinstance(required_statuses, list) or not required_statuses or any(not isinstance(name, str) or not name.strip() for name in required_statuses):
-              raise SystemExit("Expected a non-empty Vercel commit-status context inventory")
+          if not isinstance(required_statuses, list) or any(not isinstance(name, str) or not name.strip() for name in required_statuses):
+              raise SystemExit("Provider commit-status context inventory must be a list of non-empty strings")
           if len(set(required_statuses)) != len(required_statuses):
               raise SystemExit("Vercel commit-status context inventory contains duplicates")
 
@@ -120,8 +120,7 @@ jobs:
               ]
           }
           Path("ruleset.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-          print(f"Prepared {len(required)} unique exact required contexts")
-          print(f"Prepared {len(required)} unique exact required contexts; preserved unrelated rule types: {preserved_types}")
+          print(f"Prepared {len(required)} unique exact required contexts; hosting-provider deployment statuses are informational only; preserved unrelated rule types: {preserved_types}")
           PY
           python3 -m json.tool ruleset.json >/dev/null
 

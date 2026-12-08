@@ -2,6 +2,138 @@
   "version": 1,
   "contexts": [
     {
+      "name": "Build api",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build api",
+      "matrix": {
+        "key": "image",
+        "value": "api"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build standalone-api",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build standalone-api",
+      "matrix": {
+        "key": "image",
+        "value": "standalone-api"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build studio-worker",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build studio-worker",
+      "matrix": {
+        "key": "image",
+        "value": "studio-worker"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build web",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build web",
+      "matrix": {
+        "key": "image",
+        "value": "web"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build mcp",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build mcp",
+      "matrix": {
+        "key": "image",
+        "value": "mcp"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build comms",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build comms",
+      "matrix": {
+        "key": "image",
+        "value": "comms"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build database",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build database",
+      "matrix": {
+        "key": "image",
+        "value": "database"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build audiobook",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build audiobook",
+      "matrix": {
+        "key": "image",
+        "value": "audiobook"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build documents",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build documents",
+      "matrix": {
+        "key": "image",
+        "value": "documents"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build mcpjungle",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build mcpjungle",
+      "matrix": {
+        "key": "image",
+        "value": "mcpjungle"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build mcp-proxy",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build mcp-proxy",
+      "matrix": {
+        "key": "image",
+        "value": "mcp-proxy"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build mcpjungle-db",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build-pr",
+      "job_name": "Build mcpjungle-db",
+      "matrix": {
+        "key": "image",
+        "value": "mcpjungle-db"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
       "name": "Validate (typecheck, lint, test, build)",
       "workflow": ".github/workflows/ci.yml",
       "job": "validate",
@@ -30,12 +162,6 @@
       "workflow": ".github/workflows/ci.yml",
       "job": "issue-435-supabase",
       "job_name": "Issue 435 migrations and attachment security"
-    },
-    {
-      "name": "Audit Render API configuration (read-only)",
-      "workflow": ".github/workflows/ci.yml",
-      "job": "render-api-config-audit",
-      "job_name": "Audit Render API configuration (read-only)"
     },
     {
       "name": "validate-database",
