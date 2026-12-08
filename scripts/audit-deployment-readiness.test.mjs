@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const auditScript = fileURLToPath(new URL("./audit-deployment-readiness.mjs", import.meta.url));
 
-test("deployment readiness reports exactly Render, Railway, and Vercel", () => {
+test("deployment readiness reports exactly Render, Railway, and Netlify", () => {
   const result = spawnSync(process.execPath, [auditScript], {
     encoding: "utf8",
     env: {
@@ -18,7 +18,7 @@ test("deployment readiness reports exactly Render, Railway, and Vercel", () => {
 
   assert.equal(result.status, 0, result.stderr);
   const lines = result.stdout.split(/\r?\n/);
-  for (const name of ["Render", "Railway", "Vercel"]) {
+  for (const name of ["Render", "Railway", "Netlify"]) {
     assert.equal(
       lines.filter((line) => line.includes(` | ${name} | `)).length,
       1,
