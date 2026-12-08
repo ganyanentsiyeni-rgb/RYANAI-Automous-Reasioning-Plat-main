@@ -1,3 +1,5 @@
+> **Archived operational note — 8 December 2026:** Provider runtime secret synchronization to Render/Railway is disabled. Do not run the archived sync workflow or write provider secrets. Netlify is the only active static-web deployment target; API and persistent workloads remain host-pending.
+
 # Brain-provider runtime secret synchronization
 
 **Status:** Draft corrective PR. No hosting values have been changed by this document or by authoring the workflow.
