@@ -4,7 +4,6 @@
   "Integration and end-to-end checks",
   "PostgreSQL 19 compatibility",
   "Issue 435 migrations and attachment security",
-  "Audit Render API configuration (read-only)",
   "validate-database",
   "Upgrade legacy pgvector database safely (quoted)",
   "Upgrade legacy pgvector database safely (unquoted)",
