@@ -279,10 +279,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" \\
-              --target "$GITHUB_SHA" \\
-              --title "RyanAI topology artifacts ${GITHUB_SHA}" \\
-              --notes "Validated RyanAI topology artifact bundle for exact source commit ${GITHUB_SHA}. Includes manifest, checksums, and migration chains. Verify the accompanying SHA-256 file before use."
+            gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" --target "$GITHUB_SHA" --title "RyanAI topology artifacts ${GITHUB_SHA}" --notes "Validated RyanAI topology artifact bundle for exact source commit ${GITHUB_SHA}. Includes manifest, checksums, and migration chains. Verify the accompanying SHA-256 file before use."
           else
             gh release upload "$TAG" "$ARCHIVE" "$CHECKSUM" --clobber
           fi
