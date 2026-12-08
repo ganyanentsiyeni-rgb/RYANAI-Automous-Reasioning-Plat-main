@@ -1,7 +1,6 @@
-# Additive U2EB prebuilt Docker web service.
-# GitHub Actions publishes the image to GHCR; Render pulls the immutable digest.
-# The existing API remains the Docker API runtime and the static web site remains
-# a fallback until this image-backed web service passes runtime verification.
+# U2EB source-built Docker web service.
+# Render builds this service from the canonical repository using Dockerfile.web.
+# VITE_* values are browser-visible build inputs; set them as service env vars.
 version: "1"
 
 projects:
@@ -13,16 +12,15 @@ projects:
         services:
           - type: web
             name: ryanai-web-docker-u2eb
-            runtime: image
-            image:
-              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/web:u2eb-latest
-              creds:
-                fromRegistryCreds:
-                  name: ryanai-ghcr-read
+            runtime: docker
+            repo: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
+            branch: main
+            dockerfilePath: ./Dockerfile.web
+            dockerContext: .
             region: oregon
             plan: free
             healthCheckPath: /health
-            autoDeployTrigger: off
+            autoDeployTrigger: checksPass
             envVars:
               - key: API_HOST
                 fromService:
@@ -33,3 +31,13 @@ projects:
                 value: "443"
               - key: API_SCHEME
                 value: https
+              - key: PORT
+                value: "8080"
+              - key: VITE_APP_ENV
+                value: production
+              - key: VITE_API_BASE_URL
+                sync: false
+              - key: VITE_SUPABASE_URL
+                sync: false
+              - key: VITE_SUPABASE_PUBLISHABLE_KEY
+                sync: false
