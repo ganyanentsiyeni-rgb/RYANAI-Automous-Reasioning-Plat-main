@@ -14,13 +14,13 @@ test('Render deploy is polled to live and checked against the requested SHA', ()
   assert.match(script, /\/deploys\/' \+ encodeURIComponent\(deployId\)/);
   assert.match(script, /status === 'live'/);
   assert.match(script, /deployState\.commit\.id !== sha/);
-  assert.match(script, /Render_HEALTH_URL/);
+  assert.match(script, /RENDER_HEALTH_URL/);
 });
 
 test('Railway deployment is polled to SUCCESS before health verification', () => {
   assert.match(script, /deployment\(id: \$id\) \{ id status \}/);
   assert.match(script, /status === 'SUCCESS'/);
-  assert.match(script, /Railway_HEALTH_URL/);
+  assert.match(script, /RAILWAY_HEALTH_URL/);
 });
 
 test('both hosting targets report partial failure rather than false overall success', () => {
