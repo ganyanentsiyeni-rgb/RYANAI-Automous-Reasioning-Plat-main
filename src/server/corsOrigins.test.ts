@@ -22,8 +22,12 @@ describe('CORS origin normalization', () => {
     );
   });
 
-  it('keeps the deployed U2EB frontend explicitly allowlisted without opening wildcard access', () => {
-    expect(parseCorsOrigins(undefined, '', '*')).toEqual(new Set(DEFAULT_CORS_ORIGINS));
-    expect(DEFAULT_CORS_ORIGINS).toEqual(['https://ryanai-web-u2eb.onrender.com']);
+  it('does not add a provider-specific production origin or wildcard implicitly', () => {
+    expect(DEFAULT_CORS_ORIGINS).toEqual([]);
+    expect(parseCorsOrigins(undefined, '', '*')).toEqual(new Set());
+  });
+
+  it('allows only explicitly configured production browser origins', () => {
+    expect(parseCorsOrigins('https://app.example')).toEqual(new Set(['https://app.example']));
   });
 });
