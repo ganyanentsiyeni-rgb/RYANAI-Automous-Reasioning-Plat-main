@@ -23,7 +23,17 @@ vi.mock('../../telemetry/queueContext.js', () => ({ captureQueueTraceContextForS
 vi.mock('../../agent/queueNotifications.js', () => ({ publishAgentTaskNotification }));
 vi.mock('../../agent/operations.js', () => ({ waitForAutonomousTask }));
 
-import { enqueueCommsAssistRun } from './agentRuns.js';
+import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from './agentRuns.js';
+
+  it('builds a stable internal Comms objective for PA approval and worker reconciliation', () => {
+    const objective = buildPADelegationCommsObjective({
+      parentRunId: 'parent-run-1', delegationId: 'delegation-1', objective: 'Inspect the RyanAI repository.',
+    });
+    expect(objective).toContain('Parent PA AgentRun: parent-run-1');
+    expect(objective).toContain('PA delegation: delegation-1');
+    expect(objective).toContain('Inspect the RyanAI repository.');
+    expect(objective).toContain('do not dispatch WhatsApp, SMS, voice, email');
+  });
 
 describe('enqueueCommsAssistRun', () => {
   beforeEach(() => {
