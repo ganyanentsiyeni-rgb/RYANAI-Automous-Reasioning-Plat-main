@@ -1,6 +1,6 @@
 # Brain-provider runtime secret synchronization
 
-**Status:** Draft implementation in PR review. No hosting values have been changed by this document or by authoring the workflow.
+**Status:** Draft corrective PR. No hosting values have been changed by this document or by authoring the workflow.
 
 ## Purpose
 
@@ -19,21 +19,35 @@ This is not an unrestricted export of all GitHub secrets. Deployment tokens are 
 ## Allowed runtime values
 
 - Provider credentials: `OPENAI_API_KEY`, `LOGIC_API_KEY`, `NVIDIA_API_KEY`, `QWEN_API_KEY`, `TOGETHER_API_KEY`, `DASHSCOPE_API_KEY`, `OPENROUTER_API_KEY`, `OLLAMA_AUTH_TOKEN`, and the legacy Ollama alias `OLLAMA_API_KEY`.
-- Provider endpoints and model selectors: the matching provider-prefixed `*_API_ENDPOINT`, `*_BASE_URL`, `*_URL`, `*_MODEL`, `*_DEFAULT_MODEL`, `*_MODEL_ALLOWLIST`, and `OLLAMA_MODE` keys.
+- Provider endpoints and model selectors: the matching provider-prefixed `*_API_ENDPOINT`, `*_BASE_URL`, `*_URL`, `*_MODEL`, `*_DEFAULT_MODEL`, `*_REASONING_MODEL`, `*_MODEL_ALLOWLIST`, and `OLLAMA_MODE` keys.
 - Brain routing selectors: `PRIMARY_REASONING_PROVIDER`, `SECONDARY_REASONING_PROVIDER`, `LOGIC_REASONING_PROVIDER`, and `RYANAI_INFERENCE_MODE`.
 
 The sync does not include `GIGACHAT_AUTH_KEY`, `RYANAI_PROD_MODEL_KEY`, database URLs, Redis URLs, Supabase privileged credentials, Twilio credentials, or owner/contact data. GigaChat remains evaluation-only and is not propagated to U2EB or production.
 
+## Required U2EB configuration
+
+- GitHub Actions secrets: `RENDER_API_KEY` and `RAILWAY_TOKEN`.
+- GitHub Actions variables: `RAILWAY_PROJECT_ID`, `RAILWAY_U2EB_ENVIRONMENT_ID`, `RAILWAY_U2EB_SERVICE_ID`, and `RAILWAY_U2EB_API_HEALTH_URL`.
+- Render service identifier: `RENDER_U2EB_API_SERVICE_ID` (the currently documented U2EB service ID is the workflow fallback).
+- Render health URL: `RENDER_U2EB_API_HEALTH_URL`.
+
+Both health URLs must be HTTPS endpoints for the U2EB API service. Missing identifiers, credentials, or health URLs stop the workflow before host updates.
+
 ## Safety and deployment behavior
 
-1. The job runs only from `main`, verifies that its SHA is still the current `main` SHA, and fails closed unless all exact-SHA GitHub check runs and commit statuses are successful.
-2. Render variables are updated individually; the API is not asked to replace the service's complete variable collection.
-3. Railway variables are upserted without `replace: true`; unrelated service variables are preserved.
-4. A deploy is requested only when the provider reports a value difference. The deploy is pinned to the exact SHA that passed the workflow gate.
-5. Only variable names and change counts may appear in logs. Values, API request bodies, and provider response bodies are never logged.
-6. A missing host API token or target identifier fails closed. No secret is written to the repository, Docker build arguments, image layers, or artifacts.
-7. Deleting a GitHub secret does not automatically delete a hosted variable. Removal requires a separately reviewed change to avoid accidental loss of host-only settings.
+1. The job runs only from `main`, checks out the exact workflow SHA, and verifies that SHA is still current `main`.
+2. The release gate uses `scripts/ci/required-release-check-producers.json` and `scripts/ci/required-release-status-contexts.json`. Each canonical required check producer's latest attempt and every required commit status must succeed. Optional skipped workflows are not treated as required failures.
+3. Render variables are updated individually; the API is not asked to replace the service's complete variable collection.
+4. Railway variables are upserted without `replace: true`; unrelated service variables are preserved.
+5. A deploy is requested only when the provider reports a value difference. The deploy is pinned to the exact SHA that passed the workflow gate.
+6. Render must reach `live` with the requested commit SHA; Railway must reach `SUCCESS`. Both HTTPS health endpoints must then return a successful response.
+7. Render and Railway outcomes are recorded separately. If one succeeds and the other fails, the workflow reports a partial failure and exits non-zero; it never reports overall success.
+8. Only key counts and sanitized per-provider outcomes may appear in logs. Values, API request bodies, deployment IDs, and provider response bodies are never logged.
+9. A missing host API token or target identifier fails closed. No secret is written to the repository, Docker build arguments, image layers, or artifacts.
+10. Deleting a GitHub secret does not automatically delete a hosted variable. Removal requires a separately reviewed change to avoid accidental loss.
+
+The workflow includes a Node contract test at `scripts/ci/sync-provider-runtime-env.node-test.mjs`. The test is a static safety contract and does not replace live provider verification.
 
 ## Target boundary
 
-This first implementation targets the U2EB API service only. Production is excluded. Staging is not enabled until its exact Render and Railway API service/environment identifiers have been independently confirmed. The sync workflow does not run database migrations or write application database records.
+This implementation targets the U2EB API service only. Production is excluded. Staging is not enabled until its exact Render and Railway API service/environment identifiers have been independently confirmed. The sync workflow does not run database migrations or write application database records.

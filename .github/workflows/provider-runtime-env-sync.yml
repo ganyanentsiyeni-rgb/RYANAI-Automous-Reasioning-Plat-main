@@ -16,6 +16,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   checks: read
   statuses: read
 
@@ -32,38 +33,120 @@ jobs:
         ((github.event_name == 'schedule' && vars.RAILWAY_U2EB_ENVIRONMENT_ID != '' && vars.RAILWAY_U2EB_SERVICE_ID != '') || inputs.confirm_sync == 'SYNC U2EB')
       }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
       RENDER_SERVICE_ID: ${{ vars.RENDER_U2EB_API_SERVICE_ID || 'srv-dbu9f1afngtc73e5fii0' }}
+      RENDER_HEALTH_URL: ${{ vars.RENDER_U2EB_API_HEALTH_URL }}
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
       RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_U2EB_ENVIRONMENT_ID }}
       RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_U2EB_SERVICE_ID }}
+      RAILWAY_HEALTH_URL: ${{ vars.RAILWAY_U2EB_API_HEALTH_URL }}
       RUNTIME_SECRETS_JSON: ${{ toJSON(secrets) }}
       RUNTIME_VARS_JSON: ${{ toJSON(vars) }}
     steps:
-      - name: Require current main SHA and successful exact-SHA checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          sha="$GITHUB_SHA"
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
-          [[ "$sha" == "$main_sha" ]] || { echo "::error::Workflow SHA is not the current main SHA"; exit 1; }
-          check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.[] | .check_runs[]] | length')"
-          [[ "$check_runs" -gt 0 ]] || { echo "::error::No exact-SHA check runs are available"; exit 1; }
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq -e 'all(.[] | .check_runs[]; .status == "completed" and .conclusion == "success")' >/dev/null
-          state="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq .state)"
-          [[ "$state" == "success" ]] || { echo "::error::Exact-SHA commit statuses are not all successful"; exit 1; }
+      - name: Check out exact current main SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
-      - name: Validate required host credentials and target identifiers
+      - name: Require canonical exact-SHA CI, security, and status gates
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [[ "$SHA" == "$main_sha" ]] || { echo "::error::Workflow SHA is not the current main SHA"; exit 1; }
+
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?per_page=100" --jq '[.[] | .check_runs[]]' > check-runs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=100" --jq '.workflow_runs' > workflow-runs.json
+          gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/status" --jq '.statuses' > commit-statuses.json
+
+          node --test scripts/ci/require-latest-successful-commit-statuses.node-test.mjs
+          node scripts/ci/require-latest-successful-commit-statuses.mjs commit-statuses.json scripts/ci/required-release-status-contexts.json "$SHA"
+
+          python3 <<'PY'
+          import json
+          import re
+          import sys
+          from collections import defaultdict
+
+          with open("scripts/ci/required-release-check-producers.json", encoding="utf-8") as f:
+              required = json.load(f)["contexts"]
+          with open("check-runs.json", encoding="utf-8") as f:
+              runs = json.load(f)
+          with open("workflow-runs.json", encoding="utf-8") as f:
+              workflow_runs = json.load(f)
+
+          workflow_ids = {
+              str(run["id"]): str(run["workflow_id"])
+              for run in workflow_runs
+              if run.get("id") is not None and run.get("workflow_id") is not None
+          }
+          grouped = defaultdict(list)
+          for run in runs:
+              name = run.get("name")
+              if name not in {item["name"] for item in required}:
+                  continue
+              app = run.get("app") or {}
+              app_id = str(app.get("id") or app.get("slug") or "unknown-app")
+              details = run.get("details_url") or ""
+              match = re.search(r"/actions/runs/(\d+)", details)
+              if match and match.group(1) in workflow_ids:
+                  producer = "workflow:" + workflow_ids[match.group(1)]
+              else:
+                  producer = "external:" + str(run.get("external_id") or details or (run.get("check_suite") or {}).get("id") or "unknown")
+              grouped[(name, app_id, producer)].append(run)
+
+          pending, failed, missing = [], [], []
+          for item in required:
+              name = item["name"]
+              producers = [(key, values) for key, values in grouped.items() if key[0] == name]
+              if not producers:
+                  missing.append(name)
+                  continue
+              for (_, app_id, producer), values in producers:
+                  latest = max(values, key=lambda r: (
+                      r.get("started_at") or r.get("completed_at") or r.get("created_at") or "",
+                      r.get("id") or 0
+                  ))
+                  status = latest.get("status") or "missing"
+                  conclusion = latest.get("conclusion") or ""
+                  label = f"{name} [{app_id}; {producer}]"
+                  if status != "completed":
+                      pending.append(label)
+                  elif conclusion != "success":
+                      failed.append(f"{label}: {conclusion or 'no conclusion'}")
+
+          print(json.dumps({"pending": pending, "failed": failed, "missing": missing}))
+          if failed:
+              for item in failed:
+                  print("::error::Latest required check attempt failed: " + item)
+              sys.exit(1)
+          if pending or missing:
+              for item in pending + missing:
+                  print("::error::Required check is not yet successful: " + item)
+              sys.exit(1)
+          print("All canonical required check producers passed for exact SHA.")
+          PY
+
+      - name: Test provider runtime sync safety contract
+        run: node --test scripts/ci/sync-provider-runtime-env.node-test.mjs
+
+      - name: Validate required host credentials, identifiers, and health endpoints
         shell: bash
         run: |
           set -euo pipefail
-          for key in RENDER_API_KEY RENDER_SERVICE_ID RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID; do
+          for key in RENDER_API_KEY RENDER_SERVICE_ID RENDER_HEALTH_URL RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID RAILWAY_HEALTH_URL; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing required sync configuration: $key"; exit 1; }
           done
+          [[ "$RENDER_HEALTH_URL" == https://* && "$RAILWAY_HEALTH_URL" == https://* ]] || {
+            echo "::error::Both U2EB health endpoints must use HTTPS"; exit 1;
+          }
 
-      - name: Synchronize approved brain-provider keys and refresh U2EB runtimes
+      - name: Synchronize approved brain-provider keys and verify U2EB runtimes
         run: node scripts/ci/sync-provider-runtime-env.mjs
