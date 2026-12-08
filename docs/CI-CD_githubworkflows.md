@@ -63,10 +63,11 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 - Vite static web build output using reserved `.invalid` API/Comms/Supabase endpoints; it must be rebuilt with authorized production environment values before any Netlify deployment.
 - MCP server sources, package manifests and lockfile.
 - All committed primary Prisma, Audiobook Prisma and Supabase SQL migration files.
+- The full Compose service inventory and its JSON Schema, including the explicit `migrate` one-shot job, its `migrations`/`workers` profiles, private-network dependency and local-only execution policy.
 - Dockerfiles, Compose, Netlify static-site configuration and the canonical stack manifest.
 - Architecture/topology documentation, artifact register, provider matrix, supply-chain workflows, workload identity registry, zero-trust policy, privacy and incident runbooks.
 
-The Docker CI matrix also builds each canonical Dockerfile target without publishing it, including the standalone Studio Worker and explicit migration-runner image. The obsolete duplicate `Dockerfile.mcp_server` image path is retired. The export emits `ryanai-artifact-manifest.json` and `SHA256SUMS`. The manifest binds every packaged file to the exact checked-out source SHA and records migration counts.
+The Docker CI matrix also builds each canonical Dockerfile target without publishing it, including the standalone Studio Worker and explicit migration-runner image. The stack manifest and schema enumerate every Compose service and the separate local-only migration job; the migration job is never auto-run by API or artifact startup. The obsolete duplicate `Dockerfile.mcp_server` image path is retired. The export emits `ryanai-artifact-manifest.json` and `SHA256SUMS`. The manifest binds every packaged file to the exact checked-out source SHA and records migration counts.
 
 The `artifact-bundle` job in `.github/workflows/docker-build.yml` uses Buildx local export and uploads the verified directory as a 14-day GitHub Actions artifact. It has read-only repository permissions, uses reserved `.invalid` frontend endpoints, does not publish an image, and does not invoke any hosting provider.
 
