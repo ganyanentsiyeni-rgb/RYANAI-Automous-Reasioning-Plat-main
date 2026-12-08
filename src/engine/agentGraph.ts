@@ -1,14 +1,13 @@
 import { StateGraph, END, START, Annotation } from "@langchain/langgraph";
 import { ToolNode } from "@langchain/langgraph/prebuilt";
 import { HumanMessage, BaseMessage } from "@langchain/core/messages";
-import { ChatOpenAI } from "@langchain/openai";
 import { tool, DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
 import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { withTelemetrySpan } from "../telemetry/core.js";
-import { guardBrainModel } from "../agent/brainPrivacyGuard.js";
+import { primaryBrain } from "../config/brains.js";
 
 // Define LangGraph State Annotation
 const GraphState = Annotation.Root({
@@ -71,10 +70,9 @@ const tools = [diagnosticsToolWrapper, stackOverflowTool];
 const toolNode = new ToolNode(tools);
 
 // Initialize Model
-const model = guardBrainModel(new ChatOpenAI({
-  modelName: process.env.RYAN_MODEL_NAME || "gpt-4o",
-  temperature: 0.2,
-}).bindTools(tools));
+// Use the canonical Primary brain so this graph honors the same NVIDIA-first
+// provider selector, explicit Ollama routing, and fail-closed provider policy.
+const model = primaryBrain.bindTools(tools);
 
 // Agent Logic Functions
 function shouldContinue(state: State) {
