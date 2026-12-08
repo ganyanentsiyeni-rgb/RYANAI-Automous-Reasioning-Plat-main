@@ -58,3 +58,11 @@ jobs:
           npx prisma db push --accept-data-loss
       - name: Verify authenticated Ollama inventory, model availability and inference
         run: node --import tsx scripts/ollama-evaluation-probe.mjs
+      - name: Upload sanitized Ollama verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryanai-ollama-evidence-${{ github.run_id }}
+          path: provider-evidence/ollama-evaluation.json
+          if-no-files-found: ignore
+          retention-days: 30
