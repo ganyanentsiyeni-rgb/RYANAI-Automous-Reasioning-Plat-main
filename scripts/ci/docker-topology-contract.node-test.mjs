@@ -28,6 +28,14 @@ function serviceBlock(name) {
   return lines.slice(start + 1, end).join("\n");
 }
 
+test("Compose syntax validation is a required canonical Docker workflow job", () => {
+  assert.ok(dockerWorkflow.includes("  compose-config:"));
+  assert.ok(dockerWorkflow.includes("name: Validate Docker Compose configuration"));
+  assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
+  assert.ok(dockerWorkflow.includes("docker compose --profile mcp-gateway --profile cloudflare-edge config --quiet"));
+  assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
+});
+
 test("API, web, MCP and database services share the private Compose network", () => {
   for (const name of ["api", "web", "mcp-server", "comms", "studio-worker", "postgres", "audiobook-postgres", "mongodb", "redis", "mcp-proxy", "mcpjungle-db", "mcpjungle", "cloudflared"]) {
     assert.match(serviceBlock(name), /networks:\s*\[ryanai-net\]/, name + " must join ryanai-net");
