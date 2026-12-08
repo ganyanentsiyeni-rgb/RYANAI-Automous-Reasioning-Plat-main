@@ -67,6 +67,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const user = request.authUser;
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.body.objective.trim().length < 5) return reply.code(400).send({ error: 'Delegation objective must contain at least five non-whitespace characters.' });
+    if (!request.body.capabilities.includes('comms.task.create')) return reply.code(400).send({ error: 'Every PA delegation must include comms.task.create so its internal Comms child is linked before AgentRun activation.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(request.body.capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(400).send({
       error: 'Requested capabilities are not implemented by the RyanAI AgentRun worker.',
@@ -125,6 +126,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const rawCapabilities = Array.isArray(delegation.requestedCapabilities) ? delegation.requestedCapabilities : [];
     const capabilities = rawCapabilities.filter((item): item is PADelegationCapability => typeof item === 'string' && PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability));
     if (capabilities.length === 0 || capabilities.length !== rawCapabilities.length) return reply.code(400).send({ error: 'PA delegation has no valid capability scope.' });
+    if (!capabilities.includes('comms.task.create')) return reply.code(409).send({ error: 'This PA delegation cannot be approved because its required internal Comms capability is missing.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(409).send({
       error: 'This PA delegation cannot be approved because its requested capabilities are not implemented by the RyanAI AgentRun worker.',

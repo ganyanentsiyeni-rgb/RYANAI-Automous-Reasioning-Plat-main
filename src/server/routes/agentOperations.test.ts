@@ -316,8 +316,8 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
-      headers: { 'x-test-user': 'user-1' },
-      payload: { objective: 'Inspect the API health and prepare a reviewed recommendation.', capabilities: ['repository.inspect'] },
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
+      payload: { objective: 'Inspect the API health and prepare a reviewed recommendation.', capabilities: ['repository.inspect', 'comms.task.create'] },
     });
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({ delegationId: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', taskId: 'run-1', status: 'pending_approval' });
@@ -406,7 +406,7 @@ describe('agent operations routes', () => {
     paService.getPADelegation.mockResolvedValue({
       id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
       objective: 'Inspect the API health and prepare a reviewed recommendation.',
-      requestedCapabilities: ['repository.inspect'],
+      requestedCapabilities: ['repository.inspect', 'comms.task.create'],
     });
     comms.enqueueCommsAssistRun.mockResolvedValue({ runId: 'comms_assist_1', status: 'queued', replayed: false, notified: true });
     paService.linkPACommsRun.mockResolvedValue({ commsRunId: 'comms_assist_1' });
@@ -430,7 +430,7 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101/approve',
-      headers: { 'x-test-user': 'user-1' },
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
       payload: {},
     });
     expect(response.statusCode).toBe(202);
