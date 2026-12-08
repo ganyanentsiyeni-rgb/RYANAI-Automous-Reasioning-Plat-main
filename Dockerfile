@@ -158,17 +158,20 @@ RUN npm run build:web
 FROM nginx:alpine AS web
 # Pull patched packages from the current Alpine repository before shipping nginx.
 RUN apk upgrade --no-cache \
-    && apk add --no-cache 'libexpat>=2.10.0-r0' 'libxml2>=2.13.9-r3'
+    && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0' 'libxml2>=2.13.9-r3' \
+    && update-ca-certificates
 ENV PORT=8080 \
     API_HOST=api \
-    API_PORT=3000
+    API_PORT=3000 \
+    API_SCHEME=http
 COPY --from=web-builder /app/dist /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.sh /usr/local/bin/ryanai-web-entrypoint.sh
 RUN mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/run /tmp \
     && chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx /var/run /tmp \
     && sed -i 's/\r$//' /usr/local/bin/ryanai-web-entrypoint.sh \
-    && chmod 0755 /usr/local/bin/ryanai-web-entrypoint.sh
+    && chmod 0755 /usr/local/bin/ryanai-web-entrypoint.sh \
+    && sh -n /usr/local/bin/ryanai-web-entrypoint.sh
 USER nginx
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

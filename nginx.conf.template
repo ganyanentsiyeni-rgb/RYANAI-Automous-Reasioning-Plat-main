@@ -26,11 +26,16 @@ server {
 
     # Proxy API requests to the Fastify backend service
     location /api/ {
-        proxy_pass http://${API_HOST}:${API_PORT};
+        proxy_pass ${API_SCHEME}://${API_HOST}:${API_PORT};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host $host;
+        proxy_set_header Host $proxy_host;
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${API_HOST};
+        proxy_ssl_trusted_certificate /etc/ssl/cert.pem;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
         proxy_buffering off;
         proxy_read_timeout 300s;
         proxy_set_header X-Real-IP $remote_addr;
@@ -40,11 +45,16 @@ server {
 
     # WebSocket upgrade support for real-time agent streams
     location /ws {
-        proxy_pass http://${API_HOST}:${API_PORT};
+        proxy_pass ${API_SCHEME}://${API_HOST}:${API_PORT};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $connection_upgrade;
-        proxy_set_header Host $host;
+        proxy_set_header Host $proxy_host;
+        proxy_ssl_server_name on;
+        proxy_ssl_name ${API_HOST};
+        proxy_ssl_trusted_certificate /etc/ssl/cert.pem;
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
         proxy_read_timeout 86400;
     }
 }

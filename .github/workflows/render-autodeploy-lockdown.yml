@@ -61,6 +61,13 @@ jobs:
             "srv-dbv03nmk1f9s73b0akd0" # duplicate MCP
             "srv-dbu9qlmi0phs7396ogdg" # RyanAI_API_Repair
             "srv-dbu9p5ou01pc73dfomtg" # RyanAI_Web_AuthFix
+            "srv-dc02fjvf3r2c738gl6q0" # duplicate MCP service 1
+            "srv-dc2n20uk1f9s738gotc0" # duplicate MCP service 2 (already off)
+            "srv-dbv03nmk1f9s73b0akd0" # duplicate MCP service 3
+            "srv-dbu9qlmi0phs7396ogdg" # RyanAI_API_Repair
+            "srv-dbu9p5ou01pc73dfomtg" # RyanAI_Web_AuthFix
+            "srv-dbteu33m8hqs73anscmg" # RyanAI_API2 (misconfigured static site)
+            "srv-dbteofrncjis73a2d9ag" # RyanAi_API duplicate
           )
           for service_id in "${services[@]}"; do
             echo "Disabling Render auto-deploy for ${service_id}"
@@ -85,4 +92,7 @@ jobs:
             echo "- Updated and read-back verified all 7 inventoried RyanAI Render services."
             echo "- No deploy endpoint was called; this operation changes settings only."
             echo "- Subsequent releases remain controlled by the explicit GitHub Actions PUSH DEPLOY workflow."
+            echo "- Updated and read-back verified all 9 inventoried RyanAI Render services."
+            echo "- No deploy endpoint was called; this operation changes settings only."
+            echo "- Subsequent releases remain controlled by explicit GitHub Actions deployment workflows."
           } >> "$GITHUB_STEP_SUMMARY"

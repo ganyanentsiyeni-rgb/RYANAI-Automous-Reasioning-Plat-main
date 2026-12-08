@@ -6,6 +6,8 @@ on:
       - "render.yaml"
       - "render.staging.yaml"
       - "render.u2eb.yaml"
+      - "render.docker-web.yaml"
+      - ".github/workflows/render-autodeploy-lockdown.yml"
       - "scripts/validate-deployment-contracts.mjs"
       - ".github/workflows/render-blueprint-validation.yml"
   push:
@@ -16,6 +18,8 @@ on:
       - "render.yaml"
       - "render.staging.yaml"
       - "render.u2eb.yaml"
+      - "render.docker-web.yaml"
+      - ".github/workflows/render-autodeploy-lockdown.yml"
       - "scripts/validate-deployment-contracts.mjs"
       - ".github/workflows/render-blueprint-validation.yml"
   workflow_dispatch:
@@ -38,8 +42,22 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
-      - name: Validate production, staging, and U2EB Blueprint contracts
+      - name: Validate production, staging, U2EB, and Docker web Blueprint contracts
         run: npm run deploy:validate
+      - name: Validate exact-SHA Render auto-deploy lockdown workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=.github/workflows/render-autodeploy-lockdown.yml
+          test -f "$file"
+          grep -Fq "inputs.confirm == 'DISABLE AUTO DEPLOY'" "$file"
+          grep -Fq "github.sha == inputs.commit_sha" "$file"
+          grep -Fq "github.ref == 'refs/heads/main'" "$file"
+          grep -Fq -- '--request PATCH' "$file"
+          grep -Fq '"autoDeployTrigger":"off"' "$file"
+          grep -Fq 'jq -e' "$file"
+          ! grep -Fq '/deploys' "$file"
+          [[ "$(grep -c '"srv-' "$file")" -eq 9 ]]
 
   render-schema:
     name: Authenticated Render schema validation (read-only)
@@ -49,7 +67,7 @@ jobs:
     steps:
       - name: Check out Blueprints
         uses: actions/checkout@v7
-      - name: Validate all three Blueprints against the RyanAI Render workspace
+      - name: Validate all four Blueprints against the RyanAI Render workspace
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           # Confirmed from the connected Render workspace inventory (RyanAI-2).
@@ -67,7 +85,7 @@ jobs:
             exit 1
           fi
 
-          for blueprint in render.yaml render.staging.yaml render.u2eb.yaml; do
+          for blueprint in render.yaml render.staging.yaml render.u2eb.yaml render.docker-web.yaml; do
             response_file="render-validation-${blueprint//./-}.json"
             echo "::group::Render validation: ${blueprint}"
             curl --fail-with-body --silent --show-error \

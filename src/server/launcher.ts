@@ -193,6 +193,7 @@ if (!audiobookPrisma) {
 // allowing credentials would let arbitrary websites make authenticated API calls.
 const allowedCorsOrigins = parseCorsOrigins(
   process.env.CORS_ORIGINS,
+  process.env.CORS_ORIGINS_EXTRA,
   process.env.FRONTEND_URL,
   process.env.PUBLIC_APP_URL,
 );

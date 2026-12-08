@@ -14,6 +14,7 @@ This folder consolidates the key source documents as readable snapshots and link
 5. [RyanAI canonical documents index](RyanAI%20Documents.md).
 6. [Master RyanAI artifact register](RYANAI_ARTIFACT_REGISTER.md).
 7. [Complete patch history](patches.md) — consolidated copy of the root patch log.
+8. [Hosted API and web Docker deployment](../operations/docker-hosted-api-web-u2eb.md) — Render Docker runtime topology, image build contracts, exact-SHA release and health verification.
 
 ## Consolidated RyanAI source documents
 
@@ -50,6 +51,7 @@ This folder consolidates the key source documents as readable snapshots and link
 | [mission-centric-operating-architecture.md](mission-centric-operating-architecture.md) | `/docs/architecture/mission-centric-operating-architecture.md` |
 | [agent-architecture-execution-contract.md](agent-architecture-execution-contract.md) | `/docs/agent-architecture-execution-contract.md` |
 | [ROOT_CONFIG_DEPLOYMENT_AUDIT.md](ROOT_CONFIG_DEPLOYMENT_AUDIT.md) | `/docs/ROOT_CONFIG_DEPLOYMENT_AUDIT.md` |
+| [docker-hosted-api-web-u2eb.md](../operations/docker-hosted-api-web-u2eb.md) | `/docs/operations/docker-hosted-api-web-u2eb.md` |
 
 ## All canonical GitHub Actions workflows
 
@@ -82,6 +84,7 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`deploy-platforms.yml`](../../.github/workflows/deploy-platforms.yml)
 - [`deploy-railway.yml`](../../.github/workflows/deploy-railway.yml)
 - [`deploy-render.yml`](../../.github/workflows/deploy-render.yml)
+- [`deploy-render-u2eb-docker.yml`](../../.github/workflows/deploy-render-u2eb-docker.yml)
 - [`desktop-build.yml`](../../.github/workflows/desktop-build.yml)
 - [`docker-build.yml`](../../.github/workflows/docker-build.yml)
 - [`docker-publish.yml`](../../.github/workflows/docker-publish.yml)
@@ -116,6 +119,7 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`quant-paper-reconciliation-db.yml`](../../.github/workflows/quant-paper-reconciliation-db.yml)
 - [`realtime-voice-live.yml`](../../.github/workflows/realtime-voice-live.yml)
 - [`release.yml`](../../.github/workflows/release.yml)
+- [`render-autodeploy-lockdown.yml`](../../.github/workflows/render-autodeploy-lockdown.yml)
 - [`render-blueprint-validation.yml`](../../.github/workflows/render-blueprint-validation.yml)
 - [`render-staging-db-migration.yml`](../../.github/workflows/render-staging-db-migration.yml)
 - [`ryanai-30m-health-monitor.yml`](../../.github/workflows/ryanai-30m-health-monitor.yml)
@@ -146,7 +150,7 @@ The following links point to the actual source workflow files in `.github/workfl
 
 ## Inventory counts
 
-- 77 indexed GitHub workflow YAML files linked above.
+- 79 indexed GitHub workflow YAML files linked above.
 - 1 Docker CI toolchain Dockerfile at repository root.
 - 1 workflow inventory document, also available as [CI-CD_githubworkflows.md](CI-CD_githubworkflows.md).
 - 30+ consolidated system, architecture, patch, artifact, database, release, and deployment documents in this hub.

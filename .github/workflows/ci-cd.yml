@@ -65,8 +65,10 @@ jobs:
       matrix:
         include:
           - image: api
+            file: Dockerfile.api
             target: api
           - image: web
+            file: Dockerfile.web
             target: web
     steps:
       - name: Checkout exact validated source commit
@@ -116,8 +118,13 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
-          file: Dockerfile
+          file: ${{ matrix.file }}
           target: ${{ matrix.target }}
+          build-args: |
+            VITE_APP_ENV=production
+            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
+            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

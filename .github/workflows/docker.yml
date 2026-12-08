@@ -45,7 +45,7 @@ jobs:
             file: Dockerfile.api
             target: studio-worker
           - image: web
-            file: Dockerfile
+            file: Dockerfile.web
             target: web
           - image: mcp
             file: Dockerfile.api
@@ -180,7 +180,7 @@ jobs:
             file: Dockerfile.api
             target: api
           - image: web
-            file: Dockerfile
+            file: Dockerfile.web
             target: web
           - image: mcp
             file: Dockerfile.api
@@ -231,6 +231,7 @@ jobs:
             ${{ matrix.image == 'api' && 'org.opencontainers.image.description=RyanAI API runtime image' || '' }}
           annotations: ${{ matrix.image == 'api' && 'manifest:org.opencontainers.image.description=RyanAI API runtime image' || '' }}
           build-args: |
+            VITE_APP_ENV=production
             VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
             VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
             VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
