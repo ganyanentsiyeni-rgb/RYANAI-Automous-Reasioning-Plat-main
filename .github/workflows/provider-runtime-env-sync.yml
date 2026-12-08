@@ -6,13 +6,17 @@ on:
   workflow_dispatch:
     inputs:
       confirm_sync:
-        description: Explicitly authorize an immediate U2EB provider-environment sync.
+        description: Confirm the U2EB provider environment update.
         required: true
         type: choice
         options:
           - NO
           - SYNC U2EB
         default: NO
+      release_authorization:
+        description: Type PUSH DEPLOY to authorize the U2EB runtime refresh.
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -26,11 +30,11 @@ concurrency:
 
 jobs:
   sync:
-    name: Gate exact main SHA, sync provider settings, and refresh runtimes
+    name: Gate exact main SHA, audit drift or explicitly sync U2EB runtimes
     if: >-
       ${{
         github.ref == 'refs/heads/main' &&
-        ((github.event_name == 'schedule' && vars.RAILWAY_U2EB_ENVIRONMENT_ID != '' && vars.RAILWAY_U2EB_SERVICE_ID != '') || inputs.confirm_sync == 'SYNC U2EB')
+        (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.confirm_sync == 'SYNC U2EB' && inputs.release_authorization == 'PUSH DEPLOY'))
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -44,7 +48,14 @@ jobs:
       RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_U2EB_ENVIRONMENT_ID }}
       RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_U2EB_SERVICE_ID }}
       RAILWAY_HEALTH_URL: ${{ vars.RAILWAY_U2EB_API_HEALTH_URL }}
-      RUNTIME_SECRETS_JSON: ${{ toJSON(secrets) }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      LOGIC_API_KEY: ${{ secrets.LOGIC_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+      TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+      DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
       RUNTIME_VARS_JSON: ${{ toJSON(vars) }}
     steps:
       - name: Check out exact current main SHA
