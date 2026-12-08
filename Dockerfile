@@ -20,6 +20,8 @@ COPY scripts ./scripts
 COPY models/catalog.json ./models/catalog.json
 COPY app/routes.json ./app/routes.json
 COPY prisma ./prisma
+# Bundle Supabase SQL migrations for explicit, reviewed rollout; Prisma runner does not execute them.
+COPY supabase/migrations ./supabase/migrations
 # Bundle Supabase SQL migrations alongside Prisma migrations for explicit, reviewed rollout.
 # The Prisma runner below applies only prisma/migrations; Supabase SQL is not auto-executed here.
 COPY supabase/migrations ./supabase/migrations
@@ -68,6 +70,7 @@ COPY --from=api-builder /app/dist/migrate ./dist/migrate
 COPY scripts/verify-node-ca.sh ./scripts/verify-node-ca.sh
 RUN set -eux; \
     find dist/migrate -maxdepth 5 -type f -print; \
+    test -s supabase/migrations/20261108020000_studio_artifact_storage.sql; \
     test -s supabase/migrations/20261108020000_studio_artifact_storage.sql; \
     test -s dist/migrate/db/migrate.js || { echo "Missing compiled migration runner: dist/migrate/db/migrate.js" >&2; exit 1; }; \
     test -s node_modules/prisma/build/index.js || { echo "Missing isolated pinned Prisma CLI entrypoint: node_modules/prisma/build/index.js" >&2; find node_modules/prisma -maxdepth 3 -type f -name 'index.js' -print 2>/dev/null || true; exit 1; }; \
