@@ -30,7 +30,7 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 
 Completion requires exact commit SHA, CI run URL, workflow/job, environment, timestamp, result and immutable evidence digest. Do not substitute sample JSON or mocked probes for live evidence. No production DB writes, migrations, provider probes or deployments are authorized by this register.
 
-| Build artifacts | ART-801 | Exact-SHA topology artifact bundle and migration inventory | Dockerfile.ryanai_artifact; scripts/create-ryanai-artifact-manifest.mjs; scripts/validate-ryanai-artifact-bundle.mjs; .github/workflows/docker-build.yml | Implemented in PR branch; build export, checksum verification and exact-SHA CI evidence pending; migration chains packaged only, no hosted migration executed |
+| Build artifacts | ART-801 | Exact-SHA topology artifact bundle and migration inventory | Dockerfile.ryanai_artifact; scripts/create-ryanai-artifact-manifest.mjs; scripts/validate-ryanai-artifact-bundle.mjs; .github/workflows/docker.yml | Implemented; exact-SHA main-push export and checksum/migration validation now wired; successful bundle artifact remains pending CI completion; migration chains packaged only, no hosted migration executed |
 
 ## ART-102 evidence contract
 
