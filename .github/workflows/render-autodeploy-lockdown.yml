@@ -1,0 +1,88 @@
+name: Render Auto-Deploy Lockdown
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact current main SHA authorizing this settings-only operation.
+        required: true
+        type: string
+      confirm:
+        description: Confirm disabling Render-native auto deployments for the inventoried RyanAI services.
+        required: true
+        type: choice
+        options:
+          - NO
+          - DISABLE AUTO DEPLOY
+        default: NO
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ryanai-render-autodeploy-lockdown
+  cancel-in-progress: false
+
+jobs:
+  disable-render-autodeploy:
+    name: Disable Render-native auto deployments (no deploy)
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' &&
+        inputs.confirm == 'DISABLE AUTO DEPLOY' &&
+        github.sha == inputs.commit_sha
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate exact current main SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A full 40-character SHA is required"; exit 1; }
+          current_main="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$INPUT_SHA" == "$current_main" && "$GITHUB_SHA" == "$INPUT_SHA" ]] || {
+            echo "::error::The requested SHA is not the exact current main commit"; exit 1;
+          }
+
+      - name: Disable auto-deploy on all inventoried RyanAI Render services
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+        run: |
+          set -euo pipefail
+          [[ -n "${RENDER_API_KEY:-}" ]] || { echo "::error::RENDER_API_KEY is missing"; exit 1; }
+          services=(
+            "srv-dbu9f1afngtc73e5fii0" # ryanai-api-u2eb
+            "srv-dbu9euqfngtc73e5fdcg" # ryanai-web-u2eb
+            "srv-dc02fjvf3r2c738gl6q0" # ryanai-mcp-u2eb-u2eb-u2eb
+            "srv-dc2n20uk1f9s738gotc0" # duplicate MCP (already off)
+            "srv-dbv03nmk1f9s73b0akd0" # duplicate MCP
+            "srv-dbu9qlmi0phs7396ogdg" # RyanAI_API_Repair
+            "srv-dbu9p5ou01pc73dfomtg" # RyanAI_Web_AuthFix
+          )
+          for service_id in "${services[@]}"; do
+            echo "Disabling Render auto-deploy for ${service_id}"
+            curl --fail-with-body --silent --show-error \
+              --request PATCH \
+              --url "https://api.render.com/v1/services/${service_id}" \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header "accept: application/json" \
+              --header "content-type: application/json" \
+              --data '{"autoDeployTrigger":"off"}' \
+              --output "render-update-${service_id}.json"
+            jq -e '.autoDeployTrigger == "off" and .autoDeploy == "no"' "render-update-${service_id}.json" >/dev/null
+            curl --fail-with-body --silent --show-error \
+              --url "https://api.render.com/v1/services/${service_id}" \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header "accept: application/json" \
+              --output "render-verify-${service_id}.json"
+            jq -e '.autoDeployTrigger == "off" and .autoDeploy == "no"' "render-verify-${service_id}.json" >/dev/null
+          done
+          {
+            echo "### Render auto-deploy lockdown"
+            echo "- Updated and read-back verified all 7 inventoried RyanAI Render services."
+            echo "- No deploy endpoint was called; this operation changes settings only."
+            echo "- Subsequent releases remain controlled by the explicit GitHub Actions PUSH DEPLOY workflow."
+          } >> "$GITHUB_STEP_SUMMARY"
