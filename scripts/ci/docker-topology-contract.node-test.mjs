@@ -87,6 +87,19 @@ test("migration image carries Prisma and Supabase migration assets without auto-
   assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
 });
 
+test("Studio worker waits for the local Prisma migration job to complete successfully", () => {
+  const migration = serviceBlock("migrate");
+  const worker = serviceBlock("studio-worker");
+  assert.ok(migration.includes("profiles: [migrations, workers]"));
+  assert.ok(migration.includes("dockerfile: Dockerfile"));
+  assert.ok(migration.includes("target: migrate"));
+  assert.ok(migration.includes("postgres:5432/ryanai_db"));
+  assert.ok(worker.includes("migrate:"));
+  assert.ok(worker.includes("condition: service_completed_successfully"));
+  assert.ok(worker.includes("postgres:"));
+  assert.ok(worker.includes("condition: service_healthy"));
+});
+
 test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
   assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.ryanai_artifact"));
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
