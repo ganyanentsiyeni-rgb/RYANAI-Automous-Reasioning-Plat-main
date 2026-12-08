@@ -104,14 +104,15 @@ test("Studio worker waits for the local Prisma migration job to complete success
   assert.ok(worker.includes("condition: service_healthy"));
 });
 
-test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
-  assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.ryanai_artifact"));
+test("Studio worker uses its dedicated runtime image across Compose, build and security matrices", () => {
+  assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.studio-worker"));
+  assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.ryanai_artifact"));
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    assert.ok(workflow.includes("- image: studio-worker\n            file: Dockerfile.ryanai_artifact"));
-    assert.ok(!workflow.includes("- image: studio-worker\n            file: Dockerfile.api"));
+    assert.ok(workflow.includes("- image: studio-worker-standalone"));
+    assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
 });
 test("web image serves static output and routes to the private Compose API service", () => {
