@@ -140,4 +140,63 @@ describe('API-owned provider invocation adapter', () => {
     expect((calls[1].init.headers as Record<string, string>).authorization).not.toContain('server-only-gigachat-auth-key');
   });
 
+
+  it.each([
+    ['openai', 'OPENAI_API_KEY', 'OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini'],
+    ['nvidia', 'NVIDIA_API_KEY', 'NVIDIA_MODEL_ALLOWLIST', 'nvidia/nemotron-3-ultra-550b-a55b'],
+    ['qwen', 'QWEN_API_KEY', 'QWEN_MODEL_ALLOWLIST', 'Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],
+  ] as const)('redacts credentials and direct identifiers before %s receives the prompt', async (providerId, credentialEnv, modelEnv, model) => {
+    vi.stubEnv(credentialEnv, 'provider-test-credential-value');
+    vi.stubEnv(modelEnv, model);
+    let outboundBody = '';
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outboundBody = String(init.body);
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'sanitized' } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+
+    await invokeConfiguredProvider({
+      providerId,
+      model,
+      prompt: [
+        'Please review this record.',
+        'email: person@example.com',
+        'phone: +27 82 123 4567',
+        'idNumber: 8001015009087',
+        'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.signature',
+        'database: postgres://analyst:supersecret@db.example.test:5432/app',
+        'api_key=sk-abcdefghijklmnopqrstuvwxyz123456',
+        '"fullName": "Ada Lovelace"',
+      ].join(' '),
+    }, AbortSignal.timeout(5_000));
+
+    expect(outboundBody).toContain('[REDACTED_EMAIL]');
+    expect(outboundBody).toContain('[REDACTED_PHONE]');
+    expect(outboundBody).toContain('[REDACTED_ID_NUMBER]');
+    expect(outboundBody).toContain('[REDACTED_TOKEN]');
+    expect(outboundBody).toContain('[REDACTED_CONNECTION_STRING]');
+    expect(outboundBody).toContain('[REDACTED_CREDENTIAL]');
+    expect(outboundBody).toContain('[REDACTED_IDENTIFIER]');
+    expect(outboundBody).not.toContain('person@example.com');
+    expect(outboundBody).not.toContain('8001015009087');
+    expect(outboundBody).not.toContain('supersecret');
+    expect(outboundBody).not.toContain('Ada Lovelace');
+  });
+
+  it('blocks invalid prompt content before any provider network request', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'server-only-openrouter-secret');
+    vi.stubEnv('OPENROUTER_MODEL_ALLOWLIST', '~openai/gpt-latest');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(invokeConfiguredProvider({
+      providerId: 'openrouter', model: '~openai/gpt-latest', prompt: '   ',
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/privacy boundary rejected/);
+    await expect(invokeConfiguredProvider({
+      providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'bad\u0000payload',
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/privacy boundary rejected/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
