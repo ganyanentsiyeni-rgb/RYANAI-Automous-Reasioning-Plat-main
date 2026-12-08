@@ -71,3 +71,11 @@ test('workflow passes only named provider secrets and requires explicit release 
 test('provider processing stops after the first provider failure', () => {
   assert.match(script, /failures\.push\(provider \+ ':'[\s\S]*?break;/);
 });
+
+
+test('sync refuses known Railway staging and production environment IDs', () => {
+  assert.match(script, /418d4fcb-2040-4536-9faf-3c4db7dd9031/);
+  assert.match(script, /9e27f37e-d342-4dc9-b83c-382e4b226fb1/);
+  assert.match(script, /dedicated U2EB environment is required/);
+  assert.match(script, /70b6b93a-ba13-41c9-acf9-9b440c0cb06c/);
+});
