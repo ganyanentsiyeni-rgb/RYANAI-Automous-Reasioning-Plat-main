@@ -1519,7 +1519,7 @@ docker build -t ryanai-api:local .
 docker build -f Dockerfile --target api -t ryanai-api:local .
 docker build -f Dockerfile --target web -t ryanai-web:local .
 docker build -f Dockerfile --target migrate -t ryanai-migrate:local .
-docker build -f Dockerfile --target studio-worker -t ryanai-studio-worker:local .
+docker build -f Dockerfile.studio-worker --target studio-worker -t ryanai-studio-worker:local .
 
 # Build the standalone API and MCP images.
 docker build -f Dockerfile.api -t ryanai-api:local .

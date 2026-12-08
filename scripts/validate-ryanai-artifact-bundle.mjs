@@ -67,7 +67,7 @@ const expectedTargets = [
   ["api-standalone", "Dockerfile.api", "default-api"],
   ["api-mcp", "Dockerfile.api", "mcp-server"],
   ["comms", "Dockerfile.api", "comms"],
-  ["studio-worker", "Dockerfile.api", "studio-worker"],
+  ["studio-worker", "Dockerfile.studio-worker", "studio-worker"],
   ["studio-worker-standalone", "Dockerfile.studio-worker", "studio-worker"],
   ["web", "Dockerfile.web", "web"],
   ["postgres", "Dockerfile.database", "supabase-postgres"],

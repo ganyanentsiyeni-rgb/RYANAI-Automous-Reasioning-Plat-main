@@ -119,6 +119,10 @@ test("Studio worker uses its dedicated runtime image across Compose, build and s
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
+  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    const canonicalWorker = workflow.split("- image: studio-worker\n")[1]?.split(/\n\s*- image: /)[0] ?? "";
+    assert.ok(canonicalWorker.includes("file: Dockerfile.studio-worker"));
+    assert.ok(canonicalWorker.includes("target: studio-worker"));
   const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
   assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
   assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");

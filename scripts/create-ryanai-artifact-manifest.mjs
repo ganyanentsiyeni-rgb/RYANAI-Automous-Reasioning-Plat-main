@@ -144,7 +144,7 @@ const dockerBuildTargets = [
   },
   {
     "name": "studio-worker",
-    "dockerfile": "Dockerfile.api",
+    "dockerfile": "Dockerfile.studio-worker",
     "target": "studio-worker",
     "build": "matrix",
     "publish": false
