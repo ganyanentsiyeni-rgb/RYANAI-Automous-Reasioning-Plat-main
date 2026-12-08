@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       release_action:
-        description: PREPARE IMAGE creates the private GHCR credential and publishes the checked image; PUSH DEPLOY deploys it after the Render image-backed service is provisioned.
+        description: PREPARE IMAGE publishes the checked API/web containers; PUSH DEPLOY deploys both after the Render image-backed Blueprint is provisioned.
         required: true
         type: choice
         options:
@@ -88,14 +88,15 @@ jobs:
           echo "All canonical CI/security checks passed for $SHA"
 
   prepare-image:
-    name: Create GHCR pull credential and publish U2EB web image
+    name: Create GHCR pull credential and publish U2EB API/web images
     needs: gate
     if: ${{ needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     outputs:
-      digest: ${{ steps.build.outputs.digest }}
-      image_name: ${{ steps.image.outputs.name }}
+      api_digest: ${{ steps.api-build.outputs.digest }}
+      api_image_name: ${{ steps.api-image.outputs.name }}
+      web_image_name: ${{ steps.web-image.outputs.name }}
     steps:
       - name: Check out the exact gated source SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -142,16 +143,40 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Normalize image name
-        id: image
+      - name: Normalize API image name
+        id: api-image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          repo_lower="$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          echo "name=ghcr.io/${repo_lower}/api" >> "$GITHUB_OUTPUT"
+
+      - name: Normalize web image name
+        id: web-image
         env:
           REPOSITORY: ${{ github.repository }}
         run: |
           repo_lower="$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           echo "name=ghcr.io/${repo_lower}/web" >> "$GITHUB_OUTPUT"
 
-      - name: Build and publish web image for the exact SHA
-        id: build
+      - name: Build and publish API image for the exact SHA
+        id: api-build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.api
+          target: api
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.api-image.outputs.name }}:u2eb-latest
+            ${{ steps.api-image.outputs.name }}:sha-${{ needs.gate.outputs.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Build and publish initial web image for the exact SHA
+        id: web-build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
@@ -160,8 +185,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ steps.image.outputs.name }}:u2eb-latest
-            ${{ steps.image.outputs.name }}:sha-${{ needs.gate.outputs.sha }}
+            ${{ steps.web-image.outputs.name }}:u2eb-latest
+            ${{ steps.web-image.outputs.name }}:sha-${{ needs.gate.outputs.sha }}
           build-args: |
             VITE_APP_ENV=staging
             VITE_API_BASE_URL=https://ryanai-api-u2eb.onrender.com
@@ -173,24 +198,37 @@ jobs:
 
       - name: Record immutable image evidence
         env:
-          IMAGE_NAME: ${{ steps.image.outputs.name }}
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
+          API_IMAGE: ${{ steps.api-image.outputs.name }}
+          API_DIGEST: ${{ steps.api-build.outputs.digest }}
+          WEB_IMAGE: ${{ steps.web-image.outputs.name }}
+          WEB_DIGEST: ${{ steps.web-build.outputs.digest }}
           SOURCE_SHA: ${{ needs.gate.outputs.sha }}
         run: |
           set -euo pipefail
-          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Web image digest is invalid"; exit 1; }
-          echo "### U2EB Docker web image published" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$API_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::API image digest is invalid"; exit 1; }
+          [[ "$WEB_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Web image digest is invalid"; exit 1; }
+          echo "### U2EB Docker images published" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Immutable image: $IMAGE_NAME@$IMAGE_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          echo "- API image: $API_IMAGE@$API_DIGEST" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Web image seed: $WEB_IMAGE@$WEB_DIGEST" >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Deploy immutable web image and verify Docker API
+    name: Deploy immutable API and web images; verify AgentRun readiness
     needs: [gate, prepare-image]
     if: ${{ inputs.release_action == 'PUSH DEPLOY' && needs.prepare-image.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Resolve U2EB API and optional image-backed Docker web service
+      - name: Check out the exact gated source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Resolve the new image-backed U2EB API and web services
         id: services
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
@@ -202,44 +240,44 @@ jobs:
             --url "https://api.render.com/v1/services?environmentId=${RENDER_ENVIRONMENT_ID}&limit=100" \
             --header "Authorization: Bearer ${RENDER_API_KEY}" \
             --header "accept: application/json")"
-          api="$(jq -cer '[.[] | .service | select(.name == "ryanai-api-u2eb")] | if length == 1 then .[0] else error("Expected exactly one ryanai-api-u2eb service") end' <<< "$response")"
-          [[ "$(jq -r '.type' <<< "$api")" == "web_service" ]] || { echo "::error::U2EB API is not a Render web service"; exit 1; }
-          [[ "$(jq -r '.repo' <<< "$api")" == "https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main" ]] || { echo "::error::U2EB API is linked to a non-canonical repository"; exit 1; }
-          [[ "$(jq -r '.serviceDetails.runtime // empty' <<< "$api")" == "docker" ]] || { echo "::error::U2EB API is not running in Docker"; exit 1; }
-          [[ "$(jq -r '.serviceDetails.envSpecificDetails.dockerfilePath // empty' <<< "$api")" == "./Dockerfile.api" ]] || { echo "::error::U2EB API Dockerfile path mismatch"; exit 1; }
-          web="$(jq -c '[.[] | .service | select((.name | startswith("ryanai-web-docker-u2eb")) and .serviceDetails.runtime == "image")] | if length == 1 then .[0] else null end' <<< "$response")"
+          api="$(jq -cer '[.[] | .service | select((.name | startswith("ryanai-api-docker-u2eb")) and .serviceDetails.runtime == "image")] | if length == 1 then .[0] else error("Expected exactly one image-backed U2EB API service") end' <<< "$response")"
+          web="$(jq -cer '[.[] | .service | select((.name | startswith("ryanai-web-docker-u2eb")) and .serviceDetails.runtime == "image")] | if length == 1 then .[0] else error("Expected exactly one image-backed U2EB web service") end' <<< "$response")"
+          old_api="$(jq -cer '[.[] | .service | select(.name == "ryanai-api-u2eb")] | if length == 1 then .[0] else error("Existing API fallback service is missing") end' <<< "$response")"
+          [[ "$(jq -r '.repo' <<< "$old_api")" == "https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main" ]] || { echo "::error::Existing API fallback is not linked to the canonical repository"; exit 1; }
+          [[ "$(jq -r '.environmentId' <<< "$api")" == "$RENDER_ENVIRONMENT_ID" && "$(jq -r '.environmentId' <<< "$web")" == "$RENDER_ENVIRONMENT_ID" ]] || { echo "::error::Image-backed services are not both in U2EB"; exit 1; }
           echo "api_id=$(jq -r '.id' <<< "$api")" >> "$GITHUB_OUTPUT"
-          echo "api_url=https://ryanai-api-u2eb.onrender.com" >> "$GITHUB_OUTPUT"
-          [[ "$web" != "null" ]] || { echo "::error::Docker web service is not provisioned. Run PREPARE IMAGE, apply the reviewed render.docker-web.yaml Blueprint plan, then rerun with PUSH DEPLOY."; exit 1; }
-          [[ "$(jq -r '.environmentId' <<< "$web")" == "$RENDER_ENVIRONMENT_ID" ]] || { echo "::error::Docker web is not in U2EB"; exit 1; }
+          echo "api_url=$(jq -r '.serviceDetails.url' <<< "$api")" >> "$GITHUB_OUTPUT"
           echo "web_id=$(jq -r '.id' <<< "$web")" >> "$GITHUB_OUTPUT"
           echo "web_url=$(jq -r '.serviceDetails.url' <<< "$web")" >> "$GITHUB_OUTPUT"
 
-      - name: Disable API autodeploy and redeploy its existing Docker image without a Render build
+      - name: Set up Docker Buildx for the final web image
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+
+      - name: Log in to GitHub Container Registry for the final web image
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy exact API image digest
+        id: api-deploy
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_ID: ${{ steps.services.outputs.api_id }}
-          API_URL: ${{ steps.services.outputs.api_url }}
+          IMAGE_NAME: ${{ needs.prepare-image.outputs.api_image_name }}
+          IMAGE_DIGEST: ${{ needs.prepare-image.outputs.api_digest }}
         shell: bash
         run: |
           set -euo pipefail
-          curl --silent --show-error --fail-with-body --request PATCH \
-            --url "https://api.render.com/v1/services/${SERVICE_ID}" \
-            --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header "Content-Type: application/json" \
-            --data '{"autoDeployTrigger":"off"}' >/dev/null
-          service="$(curl --silent --show-error --fail-with-body \
-            --url "https://api.render.com/v1/services/${SERVICE_ID}" \
-            --header "Authorization: Bearer ${RENDER_API_KEY}" \
-            --header "accept: application/json")"
-          [[ "$(jq -r '.autoDeployTrigger' <<< "$service")" == "off" ]] || { echo "::error::Could not disable API autodeploy"; exit 1; }
+          image_url="${IMAGE_NAME}@${IMAGE_DIGEST}"
           response="$(curl --silent --show-error --fail-with-body --request POST \
             --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
             --header "Authorization: Bearer ${RENDER_API_KEY}" \
             --header "Content-Type: application/json" \
-            --data '{"deployMode":"deploy_only"}')"
+            --data "$(jq -n --arg imageUrl "$image_url" '{imageUrl:$imageUrl}')")"
           deployment_id="$(jq -r '.id // empty' <<< "$response")"
-          [[ -n "$deployment_id" ]] || { echo "::error::Render did not queue an API deploy_only restart"; exit 1; }
+          [[ -n "$deployment_id" ]] || { echo "::error::Render did not return an API image deployment ID"; exit 1; }
           status=""
           for attempt in $(seq 1 60); do
             final="$(curl --silent --show-error --fail-with-body \
@@ -247,28 +285,76 @@ jobs:
               --header "Authorization: Bearer ${RENDER_API_KEY}" \
               --header "accept: application/json")"
             status="$(jq -r '.status // empty' <<< "$final")"
+            deployed_digest="$(jq -r '.image.sha // empty' <<< "$final")"
+            [[ "$deployed_digest" == "$IMAGE_DIGEST" ]] || { echo "::error::Render API image digest mismatch"; exit 1; }
             [[ "$status" == "live" ]] && break
             [[ "$status" == "build_failed" || "$status" == "pre_deploy_failed" || "$status" == "update_failed" || "$status" == "deactivated" || "$status" == "canceled" ]] && break
             sleep 10
           done
-          [[ "$status" == "live" ]] || { echo "::error::Existing API Docker image could not be redeployed without a build"; exit 1; }
-          curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "${API_URL}/health" >/dev/null
-          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${API_URL}/readyz" >/dev/null
-          echo "### U2EB API Docker runtime" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Existing Docker image redeployed with `deploy_only`; no Render build pipeline used." >> "$GITHUB_STEP_SUMMARY"
-          echo "- API /health and /readyz: passed" >> "$GITHUB_STEP_SUMMARY"
+          [[ "$status" == "live" ]] || { echo "::error::New API Docker image did not reach live"; exit 1; }
+          echo "deployment_id=$deployment_id" >> "$GITHUB_OUTPUT"
+          echo "### U2EB API image deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Service: $SERVICE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment: $deployment_id" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Immutable image: $image_url" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy the exact GHCR web image digest
+      - name: Require healthy database, Redis, checkpointer and successful AgentRun queue claim
+        env:
+          API_URL: ${{ steps.services.outputs.api_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "${API_URL}/health" >/dev/null
+          ready="$(curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "${API_URL}/readyz")"
+          jq -e '
+            .status == "online" and
+            .services.database == true and
+            .services.redis == true and
+            .services.agentCheckpointer == true and
+            .services.agentQueueListener == true and
+            .services.agentQueueContract == true and
+            .services.paRuntime == true and
+            .agentQueue.state == "running" and
+            .agentQueue.queueClaimState == "ready" and
+            (.agentQueue.lastSuccessfulClaimAt | type == "string")
+          ' <<< "$ready" >/dev/null || { echo "::error::New API is not fully ready or has not completed a durable AgentRun queue claim; web deployment blocked"; exit 1; }
+          echo "### U2EB API readiness" >> "$GITHUB_STEP_SUMMARY"
+          echo "- /health: passed" >> "$GITHUB_STEP_SUMMARY"
+          echo "- /readyz: database, Redis, checkpointer, AgentRun contract, PA runtime and durable worker claim passed" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and publish web image with the new API origin
+        id: web-final
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.web
+          target: web
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ needs.prepare-image.outputs.web_image_name }}:u2eb-latest
+            ${{ needs.prepare-image.outputs.web_image_name }}:sha-${{ needs.gate.outputs.sha }}
+          build-args: |
+            VITE_APP_ENV=staging
+            VITE_API_BASE_URL=${{ steps.services.outputs.api_url }}
+            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          labels: |
+            org.opencontainers.image.revision=${{ needs.gate.outputs.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+
+      - name: Deploy exact web image digest
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_ID: ${{ steps.services.outputs.web_id }}
           WEB_URL: ${{ steps.services.outputs.web_url }}
-          IMAGE_NAME: ${{ needs.prepare-image.outputs.image_name }}
-          IMAGE_DIGEST: ${{ needs.prepare-image.outputs.digest }}
+          IMAGE_NAME: ${{ needs.prepare-image.outputs.web_image_name }}
+          IMAGE_DIGEST: ${{ steps.web-final.outputs.digest }}
           SOURCE_SHA: ${{ needs.gate.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Web image digest is invalid"; exit 1; }
           image_url="${IMAGE_NAME}@${IMAGE_DIGEST}"
           response="$(curl --silent --show-error --fail-with-body --request POST \
             --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
@@ -285,7 +371,7 @@ jobs:
               --header "accept: application/json")"
             status="$(jq -r '.status // empty' <<< "$final")"
             deployed_digest="$(jq -r '.image.sha // empty' <<< "$final")"
-            [[ "$deployed_digest" == "$IMAGE_DIGEST" ]] || { echo "::error::Render deployed image digest mismatch"; exit 1; }
+            [[ "$deployed_digest" == "$IMAGE_DIGEST" ]] || { echo "::error::Render web image digest mismatch"; exit 1; }
             [[ "$status" == "live" ]] && break
             [[ "$status" == "build_failed" || "$status" == "pre_deploy_failed" || "$status" == "update_failed" || "$status" == "deactivated" || "$status" == "canceled" ]] && break
             sleep 10
@@ -294,8 +380,8 @@ jobs:
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "${WEB_URL}/health" >/dev/null
           curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${WEB_URL}/" >/dev/null
           echo "### U2EB Docker web deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Service: ${SERVICE_ID}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Deployment: ${deployment_id}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Source SHA: ${SOURCE_SHA}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Immutable image: ${image_url}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Service: $SERVICE_ID" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment: $deployment_id" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Source SHA: $SOURCE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Immutable image: $image_url" >> "$GITHUB_STEP_SUMMARY"
           echo "- /health and /: passed" >> "$GITHUB_STEP_SUMMARY"
