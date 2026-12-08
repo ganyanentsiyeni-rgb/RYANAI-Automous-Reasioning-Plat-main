@@ -114,7 +114,10 @@
         "audiobook-prisma-migrations",
         "supabase-sql-migrations",
         "topology",
-        "governance"
+        "governance",
+        "supply-chain",
+        "identity-policy",
+        "privacy-governance"
       ]
     }
   }
