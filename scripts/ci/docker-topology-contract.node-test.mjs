@@ -28,7 +28,7 @@ function serviceBlock(name) {
 }
 
 test("API, web, MCP and database services share the private Compose network", () => {
-  for (const name of ["api", "web", "mcp-server", "postgres", "audiobook-postgres", "mongodb", "redis"]) {
+  for (const name of ["api", "web", "mcp-server", "comms", "studio-worker", "postgres", "audiobook-postgres", "mongodb", "redis", "mcp-proxy", "mcpjungle-db", "mcpjungle", "cloudflared"]) {
     assert.match(serviceBlock(name), /networks:\s*\[ryanai-net\]/, name + " must join ryanai-net");
   }
 });
