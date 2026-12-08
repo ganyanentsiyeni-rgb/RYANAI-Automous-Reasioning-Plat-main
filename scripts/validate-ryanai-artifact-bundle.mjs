@@ -67,7 +67,7 @@ const expectedTargets = [
   ["api-standalone", "Dockerfile.api", "default-api"],
   ["api-mcp", "Dockerfile.api", "mcp-server"],
   ["comms", "Dockerfile.api", "comms"],
-  ["studio-worker", "Dockerfile.api", "studio-worker"],
+  ["studio-worker", "Dockerfile.studio-worker", "studio-worker"],
   ["studio-worker-standalone", "Dockerfile.studio-worker", "studio-worker"],
   ["web", "Dockerfile.web", "web"],
   ["postgres", "Dockerfile.database", "supabase-postgres"],
@@ -88,6 +88,7 @@ assert.ok(manifest.docker_build_targets.every((item) => item.publish === false))
 const artifactDockerfile = await readFile(path.join(root, 'topology/Dockerfile.ryanai_artifact'), 'utf8');
 assert.ok(artifactDockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile'));
 assert.equal(artifactDockerfile.split('COPY Caddyfile /bundle/topology/Caddyfile').length - 1, 1, 'Caddy topology copy must appear exactly once');
+assert.ok(artifactDockerfile.includes('COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets'));
 assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/'));
 assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt'));
 const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
@@ -100,7 +101,8 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   const source = await readFile(dockerfilePath, 'utf8');
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
-assert.ok(workflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(!workflow.includes('artifact-bundle:'), 'Docker image validation workflow must not duplicate the canonical artifact export');
+assert.ok(!workflow.includes('file: Dockerfile.ryanai_artifact'));
 assert.ok(activeDockerWorkflow.includes('  artifact-bundle:'));
 assert.ok(activeDockerWorkflow.includes('file: Dockerfile.ryanai_artifact'));
 assert.ok(activeDockerWorkflow.includes('target: artifact-export'));
@@ -111,7 +113,7 @@ assert.ok(activeDockerWorkflow.includes('push:\n    branches: [main, master]'));
 assert.ok(activeDockerWorkflow.includes("github.event_name == 'push'"));
 assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact-export'));
 assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
-assert.ok(workflow.includes('target: artifact-export'));
+assert.ok(activeDockerWorkflow.includes('Upload immutable exact-SHA artifact bundle'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/.github/workflows/deploy-platforms.yml'), 'retired multi-provider deployment workflow must not be packaged');
@@ -154,6 +156,8 @@ for (const required of [
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
+  'topology/Dockerfile.Environment_secrets',
+  'topology/Dockerfile.CI',
   'topology/database.yml',
   'topology/certs/supabase/prod-ca-2021.crt',
   'topology/Caddyfile',
