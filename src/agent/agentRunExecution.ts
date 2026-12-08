@@ -65,7 +65,6 @@ export const PA_WORKER_IMPLEMENTED_CAPABILITIES = [
   'diagnostics.run',
   'ai-inspector.inspect',
   'comms.task.create',
-  'deployment.execute',
 ] as const satisfies readonly PADelegationCapability[];
 /** Parse PA delegation metadata as untrusted persisted data; partial or widened scopes fail closed. */
 export function parsePAExecutionScope(value: unknown): PAExecutionScope | null {
