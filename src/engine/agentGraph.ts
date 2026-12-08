@@ -3,7 +3,6 @@ import { ToolNode } from "@langchain/langgraph/prebuilt";
 import { AIMessage, BaseMessage, HumanMessage, ToolMessage } from "@langchain/core/messages";
 import { tool, DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
-import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
 import { assertLegacyGraphToolCallsAuthorized } from "./graphToolAuthorization.js";
