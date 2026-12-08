@@ -1,83 +1,148 @@
-# Production three-brain provider and deployment setup
+# RyanAI three-brain provider configuration and verification
 
-This guide separates **runtime provider credentials**, **test-runner credentials**, and **frontend deployment settings**. They belong in different systems.
+**Policy snapshot: 8 December 2026.** This guide documents code-defined provider routing and safe verification. It does not claim that credentials are configured, providers are reachable, a model is live-verified, or any provider is production-certified.
 
-## 1. Put provider credentials on the API runtime
+## 1. Canonical brain roles
 
-The three-brain implementation is server-side. `src/agent/providerConfig.ts` resolves credentials against the configured endpoint host:
+RyanAI has three canonical reasoning roles. Provider names are adapters behind those roles, not additional brains.
 
-| Brain | Server-side credential | Endpoint and model |
+| Brain | Authoritative provider | Default endpoint / model | Explicit override |
+| --- | --- | --- | --- |
+| Primary | NVIDIA | `https://integrate.api.nvidia.com/v1` / `nvidia/nemotron-3-ultra-550b-a55b` | Ollama |
+| Secondary | Qwen | `https://api.together.xyz/v1` / `Qwen/Qwen3-235B-A22B-Instruct-2507-tput` | Ollama |
+| Logic | OpenAI-compatible Logic adapter | `https://api.openai.com/v1` / `gpt-4o-mini` | OpenAI, Grok/xAI, or Ollama |
+
+There are **no automatic provider fallbacks**. A selected provider that is missing credentials, model configuration, or endpoint readiness must fail closed; it must not silently route the prompt to another cloud provider.
+
+### Primary — NVIDIA / Nemotron
+
+- Credential: `NVIDIA_API_KEY`.
+- Endpoint override: `NVIDIA_API_ENDPOINT`.
+- Model override: `NVIDIA_MODEL` or `PRIMARY_REASONING_MODEL`.
+- Canonical role selector: `PRIMARY_REASONING_PROVIDER=nvidia` (the default).
+
+### Secondary — Qwen
+
+The credential is selected against the configured endpoint host:
+
+| Endpoint family | Preferred credential | Compatibility fallback |
 | --- | --- | --- |
-| Primary | `NVIDIA_API_KEY` | NVIDIA API / `nvidia/nemotron-3-ultra-550b-a55b` |
-| Secondary — Together | `TOGETHER_API_KEY` (falls back to `QWEN_API_KEY`) | `https://api.together.xyz/v1` / `Qwen/Qwen3-235B-A22B-Instruct-2507-tput` |
-| Secondary — OpenRouter | `OPENROUTER_API_KEY` (falls back to `QWEN_API_KEY`) | `https://openrouter.ai/api/v1` / `qwen/qwen3-235b-a22b-2507` |
-| Secondary — Alibaba Model Studio | `DASHSCOPE_API_KEY` (falls back to `QWEN_API_KEY`) | Regional `/compatible-mode/v1` endpoint / `qwen3-235b-a22b-instruct-2507` |
-| Secondary — SiliconFlow | `SILICONFLOW_API_KEY` (falls back to `QWEN_API_KEY`) | `https://api.siliconflow.com/v1` / `Qwen/Qwen3-235B-A22B-Instruct-2507` |
-| Secondary — custom OpenAI-compatible host | `QWEN_API_KEY` | Set `QWEN_API_ENDPOINT` and `QWEN_MODEL` to the host's documented values |
-| Logic | `LOGIC_API_KEY` or `OPENAI_API_KEY` | OpenAI-compatible endpoint / `gpt-4o-mini` |
+| Together | `TOGETHER_API_KEY` | `QWEN_API_KEY` |
+| OpenRouter | `OPENROUTER_API_KEY` | `QWEN_API_KEY` |
+| Alibaba Model Studio / DashScope | `DASHSCOPE_API_KEY` | `QWEN_API_KEY` |
+| SiliconFlow | `SILICONFLOW_API_KEY` | `QWEN_API_KEY` |
+| Custom OpenAI-compatible host | `QWEN_API_KEY` | None |
 
-The Qwen credential is selected from the endpoint host. `QWEN_API_KEY` is the compatibility fallback for custom endpoints. The Qwen brain never uses `OPENAI_API_KEY`. The model can be overridden with `SECONDARY_REASONING_MODEL` or `QWEN_MODEL`; use the model identifier published by the selected provider. A provider-specific key should be paired with that provider's endpoint and model ID.
+- Endpoint override: `QWEN_API_ENDPOINT`; `TOGETHER_API_ENDPOINT` is a compatibility alias.
+- Model override: `QWEN_MODEL` or `SECONDARY_REASONING_MODEL`.
+- Canonical role selector: `SECONDARY_REASONING_PROVIDER=qwen` (the default).
+- The Qwen brain never borrows `OPENAI_API_KEY`. Use a credential issued for the selected endpoint and region.
 
-For Alibaba Model Studio, use the regional compatible endpoint and a key created for the same region. Region-mismatched DashScope keys can be rejected with HTTP 401. Do not substitute a Together, OpenRouter, or SiliconFlow credential for a DashScope key.
+### Logic — OpenAI-compatible adapter
 
-Logic uses `LOGIC_API_KEY` first and falls back to `OPENAI_API_KEY` only when `LOGIC_API_KEY` is unset or empty. An incorrect non-empty `LOGIC_API_KEY` therefore takes precedence over a valid OpenAI fallback.
+- Default endpoint: `https://api.openai.com/v1`.
+- Default model: `gpt-4o-mini`.
+- Credential precedence: `LOGIC_API_KEY` first, then `OPENAI_API_KEY` only when the Logic key is unset or empty.
+- Endpoint overrides: `LOGIC_API_ENDPOINT`, then `OPENAI_BASE_URL`.
+- Model overrides: `LOGIC_REASONING_MODEL`, `LM_STUDIO_MODEL`, or `OPENAI_MODEL`.
+- Canonical selector: `LOGIC_REASONING_PROVIDER=openai` (the default).
 
-The corresponding endpoint/model overrides are `NVIDIA_API_ENDPOINT`/`NVIDIA_MODEL`, `QWEN_API_ENDPOINT`/`QWEN_MODEL`, and `LOGIC_API_ENDPOINT`/`LOGIC_REASONING_MODEL`.
+A non-empty but invalid `LOGIC_API_KEY` takes precedence over a valid `OPENAI_API_KEY`; correct the selected key rather than expecting an automatic fallback.
 
-**Set provider credentials on the deployed API service**, not in Vite variables or the public frontend. Never add values to Git, Docker build arguments, client-side `VITE_*` variables, issues, or chat. Restart/redeploy the API after changing runtime environment variables so the process loads them.
+## 2. Ollama — explicit local/private adapter
 
-The canonical GitHub source is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. The required deployment providers are Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum). Never use the suspended former source `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`. Production release requires every required CI/security check to pass on the exact current-main SHA and explicit `PUSH DEPLOY` authorization. Model-provider credentials belong only in the approved server-side runtime secret store.
+Ollama is an adapter that can serve one of the three brain roles; it is not a fourth brain.
 
-## 2. Put the admin test token on the test runner, not the API
+- Select it explicitly with the corresponding role selector, for example `PRIMARY_REASONING_PROVIDER=ollama`.
+- Default local OpenAI-compatible endpoint: `http://127.0.0.1:11434/v1`.
+- Docker Compose defaults to `http://host.docker.internal:11434/v1` so the API container can reach an Ollama process on the Docker host.
+- Model: `OLLAMA_MODEL` or the selected role's model override. The model must be explicitly configured/allowlisted.
+- Remote Ollama requires `OLLAMA_AUTH_TOKEN`; `OLLAMA_API_KEY` is accepted only as a compatibility alias.
+- Loopback/local Ollama can run without a cloud credential. Remote endpoints require HTTPS and authentication; HTTP is restricted to approved local loopback or Docker-host gateway addresses.
 
-`TEST_ADMIN_ACCESS_TOKEN` is read by `scripts/test-e2e-flow.ts`. It is a **Supabase admin user's access JWT** used by the test runner to authenticate against the API. The probe route itself does not read this environment variable: it uses the normal authenticated request context and requires `request.authUser.role === 'admin'`.
+The explicit Ollama selector never falls back to NVIDIA, Qwen, OpenAI, or another cloud provider when local inference is unavailable. Verify endpoint reachability, installed model identity and an exact inference challenge before treating it as healthy.
 
-Configure the token as an encrypted GitHub Actions repository or environment secret for the workflow/job that runs the live E2E probe. Also set the non-secret runner variable `RYANAI_LIVE_PROVIDER_TESTS=true`. Do not put this test token in the frontend build environment or expose it to browser code. Do not commit it.
+The dedicated `ollama-verification.yml` workflow is manual-only and tests an authenticated remote Ollama endpoint. Its hosted runner cannot verify a model installed only on a developer's loopback machine; local host connectivity must be verified in the intended Docker/runtime environment.
 
-The test runner needs the following:
-- `TEST_ADMIN_ACCESS_TOKEN`: admin user's Supabase access JWT, stored as a CI secret.
-- `RYANAI_LIVE_PROVIDER_TESTS=true`: enables the real three-brain probe.
-- `API_URL` (or `API_BASE_URL`): the deployed API origin.
-- `WEB_URL`: the deployed frontend origin for the frontend availability check.
+## 3. GigaChat — evaluation only
 
-If user-authenticated E2E checks are also required, configure `TEST_USER_ACCESS_TOKEN` as a separate CI secret. The admin token is not a permanent API credential; use a short-lived, least-privileged test identity and rotate it.
+GigaChat is a separately registered evaluation provider, not a canonical brain role and not a production fallback.
 
-The live test calls `POST /api/agent/ops/brains/probe` and requires all three returned brain statuses to be `HEALTHY`. The route is rate-limited to one probe per five minutes and is restricted to authenticated admins. Run it deliberately; each probe makes billable provider calls.
+- Adapter: `gigachat-oauth`.
+- Authorization key: `GIGACHAT_AUTH_KEY`; the API exchanges it for a short-lived OAuth access token.
+- Endpoint default: `https://api.giga.chat/v1`.
+- Model allowlist: `GIGACHAT_MODEL_ALLOWLIST`; default evaluation model is `GigaChat`.
+- Scope: `GIGACHAT_SCOPE`, default `GIGACHAT_API_PERS`.
+- Evaluation activation: `GIGACHAT_EVAL_APPROVED=true` plus the explicit `X-RyanAI-Eval-Mode: true` request header.
 
-## 3. Use the approved Render and Railway defaults
+GigaChat is blocked in staging and production, cannot be used for production traffic or PII, and must remain opt-in. The API gateway enforces the environment, approval-variable and explicit-header checks. The dedicated `gigachat-evaluation.yml` workflow is manual-only and uses a disposable evidence database.
 
-- **Render** is the default frontend and web/API delivery provider.
-- **Railway** is the default Docker and persistent-workload provider.
-- The official repository is `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`.
+Do not place GigaChat in a primary, secondary or Logic fallback chain. Do not weaken its evaluation restrictions to make a general health check pass.
 
-Live Render read-back confirms the existing `ryanai-web` and `ryanai-api` services are connected to the official repository and `main`. The web service is a Static Site; the API uses `Dockerfile.api` and `/health`. Both currently report auto-deploy disabled for commits to `main` at the time of the latest service inspection. The checked-in `render.yaml` must be reconciled with the live dashboard before any Blueprint sync. Do not sync the Blueprint or change these production settings without separate approval.
+## 4. Other registered providers
 
-The existing Render production services are not staging. A separate `ryanai-staging` service must be created, connected to the official repository, configured with auto-deploy disabled, and verified as isolated before the Render staging workflow can run.
+The API-owned registry also includes DeepSeek, Anthropic, OpenRouter and xAI. They are distinct provider adapters, not additional canonical brain roles. Each requires its own endpoint, credential and model allowlist. Anthropic uses its native Messages adapter; the others use the supported OpenAI-compatible adapter. OpenRouter model overrides are limited to the explicit catalog in `src/agent/modelSelection.ts`.
 
-The authenticated Railway account is `ganyane.ntsiyeni@gmail.com`. Its currently visible RyanAI project contains a production and a staging environment. Do not assume the staging environment is healthy or isolated until its pending staged changes, data stores, networking, and credentials have been reviewed.
+Provider registration or a green unit test does not certify a provider for production use.
 
-## 4. Staging deployment gate
+## 5. Credential and data boundaries
 
-Staging rollouts remain manual-only and staging-only. Every staging workflow must verify:
+- Provider credentials belong only in the approved server-side API runtime secret store or the isolated verification workflow's secret environment.
+- Never place provider credentials in Git, Docker build arguments, `VITE_*` variables, browser bundles, artifact manifests, issue comments, logs or chat.
+- The public frontend receives no model-provider credential and does not call provider endpoints directly.
+- The API owns provider selection, credential resolution, model allowlists, invocation and normalized error handling.
+- MCP is a protocol client. It carries delegated identity to the API-owned provider gateway; it must not receive provider keys or decide its own provider permissions.
+- Gen-X authorization remains independent of model output. A model cannot approve its own action, expand a capability or bypass human approval.
 
-1. An open pull request whose head SHA exactly matches the requested commit.
-2. All required CI and security checks completed successfully for that exact SHA; queued, skipped, cancelled, missing or provider-blocked checks are not passes.
-3. An explicit `STAGE` confirmation.
-4. A separately identified staging service/project/environment; never reuse the production service ID.
-5. An isolation review confirming that databases, storage, networking, Redis and credentials are not shared with production.
+## 6. Verification and certification
 
-The Render staging workflow must verify that the service name begins with `ryanai-staging`, the official repository is connected, auto-deploy is disabled, and the target is not the production API service.
+The repository has three separate manual verification paths:
 
-The Railway project currently has a `staging` environment. Its service/data-store changes must be reviewed and the staging API, Redis endpoint, storage and credentials verified as isolated before any staged changes are applied or a staging deployment is attempted. Do not repoint or redeploy the production service as a substitute.
+1. `.github/workflows/provider-verification.yml` probes the configured primary, secondary and Logic brain using the same runtime endpoint/model/credential resolver. It validates an exact challenge and records sanitized health evidence in a disposable PostgreSQL service.
+2. `.github/workflows/ollama-verification.yml` checks authenticated remote Ollama inventory, model availability and inference.
+3. `.github/workflows/gigachat-evaluation.yml` performs the isolated GigaChat evaluation challenge under its evaluation-only policy.
 
-A staging deployment does not authorize production migration, production deployment, secret mutation, DNS changes, or paid-resource changes. Production promotion and database migration remain separate manual approval gates.
+These workflows are not automatic deployment steps. Live inference may be billable and requires the relevant provider secret and model entitlement. Dispatch them deliberately; do not infer a successful live probe from a queued workflow, configuration entry, unit test, or previous provider status.
 
-## 5. Release evidence required
+The certification matrix `config/providers/provider-certification-matrix.yaml` currently marks NVIDIA, Qwen, Ollama, OpenAI, DeepSeek, Anthropic, OpenRouter and xAI as `PENDING_CERTIFICATION`; GigaChat is `EVALUATION_ONLY`. It states that no provider is production-certified by configuration alone.
 
-Do not mark the three-brain stack production-ready until all of these are evidenced:
-1. The API service is connected to the official repository and a known commit.
-2. API readiness returns HTTP 200 and reports `online`.
-3. All three provider credentials are present in the API runtime without exposing their values.
-4. The authenticated live probe reports `primary`, `secondary`, and `logic` as `HEALTHY`.
-5. The frontend points to the verified API and passes its availability check.
-6. Database-backed task/handoff recovery is verified against the deployed database and worker, not inferred from source code alone.
+Production activation requires all applicable evidence:
+- Secret-manager reference validation without disclosing values.
+- Authenticated live inference using the exact runtime endpoint, credential and model allowlist.
+- Provider/model identity and sanitized usage evidence.
+- Required data-retention / zero-data-retention contractual evidence.
+- Exact-SHA CI and security checks.
+- Runtime identity verification and a controlled failure/abstention test.
+
+A provider status must distinguish `UNCONFIGURED`, `DEGRADED` and `HEALTHY`. Configuration presence alone is not health; health alone is not certification.
+
+## 7. Hosting and release boundaries
+
+- **Netlify** is the selected static-web delivery path. It builds the Vite frontend; it does not host the existing Fastify API, MCP or durable workers as Docker containers.
+- **API hosting remains unselected.** Netlify Server compatibility is an assessment, not an approved production runtime.
+- **Persistent workload hosting remains unselected** for MCP, Comms, Studio Worker and other resident processes.
+- Render, Railway and Vercel are historical provider outcomes only. Their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are excluded from new deployment execution. Do not use their failures as Docker or application build failures.
+- Dockerfiles and the exact-SHA artifact bundle remain independently build- and security-validated. Building an image does not publish or deploy it.
+- The release workflow is Netlify-only and manual. A production web deployment requires all required checks to pass on the exact current `main` SHA and the explicit `PUSH DEPLOY` phrase. No deployment is authorized by this document.
+- No hosted U2EB, staging or production database migration, write, restore or data transfer is authorized here. Database schema delivery remains a separately reviewed commit → CI → deployment process with environment-specific approval.
+
+## 8. Live E2E probe credentials
+
+`TEST_ADMIN_ACCESS_TOKEN` is a short-lived Supabase admin user's access JWT for the test runner; it is not a provider credential and is not required by the provider adapter itself. Store it only as an encrypted GitHub Actions secret for the specific E2E workflow that needs it. Keep `TEST_USER_ACCESS_TOKEN` separate if user-authenticated E2E coverage is required.
+
+The admin live probe calls `POST /api/agent/ops/brains/probe`, is rate-limited, and makes real provider calls. Use it only after the intended API runtime and all three provider credentials have been configured and the owner explicitly authorizes the live test. Never expose the token to the frontend or commit it.
+
+## 9. Readiness acceptance
+
+Do not describe the three-brain system as production-ready until all of the following are evidenced on the intended runtime and exact reviewed source SHA:
+
+1. Primary, secondary and Logic each resolve to the intended provider, endpoint and model.
+2. The selected credential is the credential for that endpoint; no cross-provider credential borrowing occurs.
+3. Each brain passes an authenticated live challenge and records sanitized evidence.
+4. Ollama, when selected, proves local/remote reachability and installed model identity; failure does not trigger cloud fallback.
+5. GigaChat remains blocked outside explicitly approved development/evaluation traffic.
+6. Provider/model allowlists, Gen-X authorization, timeouts, cancellation, abstention and error sanitization pass.
+7. Durable AgentRun/worker evidence and recovery are verified separately from provider health.
+8. Required exact-SHA CI/security checks complete successfully. Queued, skipped, cancelled, missing, stale or provider-blocked checks are not passes.
+
+This guide does not authorize provider secret creation or rotation, live inference, production deployment, database migration, paid upgrades, or a change to Gen-X or GigaChat policy.
