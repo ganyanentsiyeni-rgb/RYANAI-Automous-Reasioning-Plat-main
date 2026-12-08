@@ -32,12 +32,6 @@
       "job_name": "Issue 435 migrations and attachment security"
     },
     {
-      "name": "Audit Render API configuration (read-only)",
-      "workflow": ".github/workflows/ci.yml",
-      "job": "render-api-config-audit",
-      "job_name": "Audit Render API configuration (read-only)"
-    },
-    {
       "name": "validate-database",
       "workflow": ".github/workflows/database.yml",
       "job": "validate-database",
