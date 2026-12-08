@@ -1,0 +1,61 @@
+# syntax=docker/dockerfile:1
+# Dedicated RyanAI MCP HTTP image. Keep the source revision and tool registry
+# aligned with Dockerfile.api's compatibility MCP target.
+FROM node:24-alpine AS mcp-builder
+ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
+WORKDIR /app/mcp-server
+
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0' \
+    && update-ca-certificates
+
+COPY mcp-server/package.json mcp-server/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
+
+COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
+COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
+
+RUN node --check index.js \
+    && node --check http.js \
+    && node --check provider-router.js \
+    && node --check stdio.js \
+    && node --check health-url.js \
+    && node --check tool-registry.js \
+    && node --check delegation.js \
+    && node --check http-guard.js \
+    && test -s /app/src/mcp/canonical-tool-registry.json \
+    && test -s /app/stacks/ryanai.stack.json \
+    && test -s node_modules/@modelcontextprotocol/sdk/package.json
+
+FROM node:24-alpine AS mcp-server
+LABEL org.opencontainers.image.title="RyanAI MCP HTTP runtime" \
+      org.opencontainers.image.description="Dedicated RyanAI MCP service image"
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    MCP_HOST=0.0.0.0 \
+    MCP_PORT=8765 \
+    RYANAI_PROJECT_ROOT=/app \
+    RYANAI_MCP_TRANSPORT=http
+
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0' \
+    && update-ca-certificates \
+    && mkdir -p /app/mcp-server /app/src/mcp /app/stacks \
+    && chown -R node:node /app
+
+COPY --from=mcp-builder --chown=node:node /app/mcp-server ./mcp-server
+COPY --from=mcp-builder --chown=node:node /app/src/mcp/canonical-tool-registry.json ./src/mcp/canonical-tool-registry.json
+COPY --from=mcp-builder --chown=node:node /app/stacks/ryanai.stack.json ./stacks/ryanai.stack.json
+
+USER node
+EXPOSE 8765
+
+HEALTHCHECK --interval=20s --timeout=5s --start-period=10s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.MCP_PORT||8765)+'/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "mcp-server/http.js"]
