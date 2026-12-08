@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, mcpDocker, databaseDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, mcpDocker, databaseDocker, studioWorkerDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
@@ -63,6 +64,16 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.match(apiDocker, /FROM api-runtime AS mcp-server/);
   const stack = JSON.parse(stackManifest);
   assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
+});
+
+test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
+  assert.match(serviceBlock("studio-worker"), /dockerfile:\\s*Dockerfile\\.studio-worker/);
+  assert.doesNotMatch(serviceBlock("studio-worker"), /Dockerfile\\.api/);
+  assert.match(studioWorkerDocker, /dist\\/server\\/server\\/engineering\\/studioWorker\\.js/);
+  assert.match(studioWorkerDocker, /HEALTHCHECK NONE/);
+  assert.match(dockerWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
+  assert.match(containerSecurityWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
+  assert.match(dockerBuildWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
 });
 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
