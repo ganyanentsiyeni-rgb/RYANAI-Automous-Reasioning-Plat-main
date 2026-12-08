@@ -34,7 +34,7 @@ test("one shared exact-SHA CI/security gate precedes manifest and provider jobs"
   assert.ok(!deploy.includes("needs: [ci_cd, approval]"));
   assert.ok(deploy.includes('authorization_mode:"operator_dispatch"'));
   assert.ok(deploy.includes("Wait for all required exact-SHA CI and security checks"));
-  for (const provider of ["render", "railway", "vercel"]) {
+  for (const provider of ["render", "railway", "netlify"]) {
     const block = jobBlock(provider);
     assert.ok(block.includes("needs: manifest"), provider + " must depend on the immutable manifest");
     assert.ok(block.includes("needs.manifest.result == 'success'"), provider + " must require a successful manifest");
@@ -44,10 +44,10 @@ test("one shared exact-SHA CI/security gate precedes manifest and provider jobs"
 });
 
 test("provider jobs are independent and cannot gate one another", () => {
-  for (const provider of ["render", "railway", "vercel"]) {
+  for (const provider of ["render", "railway", "netlify"]) {
     const block = jobBlock(provider);
     assert.ok(block.includes("needs: manifest"));
-    assert.ok(!/needs:\s*.*(render|railway|vercel)/.test(block));
+    assert.ok(!/needs:\s*.*(render|railway|netlify)/.test(block));
   }
 });
 
