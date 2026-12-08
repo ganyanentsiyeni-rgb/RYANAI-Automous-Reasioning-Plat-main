@@ -41,31 +41,33 @@ jobs:
           - image: api
             file: Dockerfile.api
             target: api
-          - image: standalone-api
+          - image: api-standalone
             file: Dockerfile.api
-            target: api
+            target: default-api
+          - image: api-mcp
+            file: Dockerfile.api
+            target: mcp-server
+          - image: comms
+            file: Dockerfile.api
+            target: comms
           - image: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: studio-worker-standalone
             file: Dockerfile.studio-worker
             target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
-          - image: mcp
-            file: Dockerfile.mcp
-            target: mcp-server
-          - image: comms
-            file: Dockerfile.api
-            target: comms
-          # Local Compose Postgres image. Built and validated here, never published.
-          - image: database
+          - image: postgres
             file: Dockerfile.database
-            target: postgres
+            target: supabase-postgres
           - image: audiobook
             file: Dockerfile.database
-            target: audiobook
+            target: neon-postgres
           - image: documents
             file: Dockerfile.database
-            target: documents
+            target: mongodb
           - image: mcpjungle
             file: Dockerfile.database
             target: mcpjungle
@@ -75,6 +77,9 @@ jobs:
           - image: mcpjungle-db
             file: Dockerfile.database
             target: mcpjungle-db
+          - image: mcp-server
+            file: Dockerfile.mcp
+            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
