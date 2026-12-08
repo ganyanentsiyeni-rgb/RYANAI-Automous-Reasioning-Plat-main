@@ -3,7 +3,7 @@
 The Studio worker is a separate process from the RyanAI API. API liveness at
 `/health` and API dependency readiness at `/readyz` do not prove that the
 Studio worker is running. Build the worker with the dedicated
-`Dockerfile.studio-worker`; it has no API HTTP healthcheck and starts the
+`Dockerfile.ryanai_artifact`; it has no API HTTP healthcheck and starts the
 compiled worker entrypoint by default. CI builds this standalone image without
 publishing it.
 
