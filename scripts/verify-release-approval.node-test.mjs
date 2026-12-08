@@ -11,7 +11,7 @@ test('workflow approval verifier binds exact candidate and provider order', () =
     'String(approval.commit_sha).trim() !== commitSha',
     'approval.branch !== "main"',
     'approval.target_environment !== targetEnvironment',
-    'render,railway,vercel',
+    'render,railway,netlify',
     'String(approval.request_hash).trim() !== expectedHash',
     'if (!approval.decided_by) problems.push("owner decision is missing");',
   ]) assert.ok(source.includes(contract), contract);
