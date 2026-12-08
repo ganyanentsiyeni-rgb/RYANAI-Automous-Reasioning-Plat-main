@@ -23,10 +23,10 @@ test('Railway deployment is polled to SUCCESS before health verification', () =>
   assert.match(script, /RAILWAY_HEALTH_URL/);
 });
 
-test('both hosting targets report partial failure rather than false overall success', () => {
-  assert.match(script, /for \(const \[provider, sync\] of \[\['Render', renderSync\], \['Railway', railwaySync\]\]\)/);
+test('scheduled audit reports Railway as blocked while auditing Render read-only', () => {
+  assert.match(script, /const providers = dryRun \\? \\[\\['Render', renderSync\\]\\]/);
+  assert.match(script, /blocked-no-dedicated-u2eb-environment/);
   assert.match(script, /Runtime environment sync is incomplete/);
-  assert.match(script, /outcomes/);
 });
 
 test('workflow checks out exact SHA and uses canonical required release inventories', () => {
@@ -51,13 +51,13 @@ test('scheduled reconciliation is read-only and cannot deploy or mutate provider
   assert.match(script, /if \(keys\.length && !dryRun\)/);
 });
 
-test('sync preflights both provider credentials, targets, and HTTPS health URLs before writes', () => {
-  assert.match(script, /async function preflightProviders\(\)/);
-  assert.match(script, /await preflightProviders\(\)/);
-  assert.match(script, /RENDER_SERVICE_ID/);
-  assert.match(script, /RAILWAY_ENVIRONMENT_ID/);
+test('scheduled audit requires Render only; explicit sync preflights both targets before writes', () => {
+  assert.match(script, /async function preflightProviders\\(dryRun\\)/);
+  assert.match(script, /if \\(!dryRun\\) required\\.push\\('RAILWAY_TOKEN'/);
+  assert.match(script, /await preflightProviders\\(dryRun\\)/);
   assert.match(script, /RAILWAY_SERVICE_ID/);
-  assert.match(script, /startsWith\('https:\/\/'\)/);
+  assert.match(script, /startsWith\\('https:\\/\\/'\\)/);
+  assert.match(workflow, /GITHUB_EVENT_NAME.*schedule/);
 });
 
 test('workflow passes only named provider secrets and requires explicit release authorization for writes', () => {
