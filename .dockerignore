@@ -33,3 +33,11 @@ coverage
 *.sql.gz
 test
 coverage
+
+# Exceptions for the dedicated local CI toolchain image.
+!Dockerfile.CI
+!.github/
+!.github/workflows/
+!.github/workflows/**
+!workflows-ryanai/
+!workflows-ryanai/**
