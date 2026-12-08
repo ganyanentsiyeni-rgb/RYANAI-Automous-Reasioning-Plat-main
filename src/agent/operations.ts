@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { startPostgresNotificationListener, type PostgresNotificationListenerStatus } from './postgresNotificationListener.js';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
-import { primaryBrain, secondaryBrain, logicBrain } from '../config/brains.js';
 import { prisma } from '../lib/prisma.js';
 import { executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
 import { isLocalInferenceEndpoint, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
 import { invokeConfiguredProvider } from './providerInvocation.js';
+import { resolveBrainProviderTarget } from './brainProviderGateway.js';
 import { buildBrainKnowledgeContext } from './knowledgeAgent.js';
 import { buildMemoryContext } from './memoryContext.js';
 import { parsePAExecutionScope } from './agentRunExecution.js';
@@ -62,10 +61,10 @@ export async function publishAgentRunLifecycleEvent(input: {
 }
 
 const brains = {
-  primary: { ...resolveBrainProviderConfig('primary'), client: primaryBrain },
-  secondary: { ...resolveBrainProviderConfig('secondary'), client: secondaryBrain },
-  logic: { ...resolveBrainProviderConfig('logic'), client: logicBrain },
-} satisfies Record<BrainId, ReturnType<typeof resolveBrainProviderConfig> & { client: typeof primaryBrain }>;
+  primary: resolveBrainProviderConfig('primary'),
+  secondary: resolveBrainProviderConfig('secondary'),
+  logic: resolveBrainProviderConfig('logic'),
+} satisfies Record<BrainId, ReturnType<typeof resolveBrainProviderConfig>>;
 const localRuntime = (endpoint: string) => isLocalInferenceEndpoint(endpoint);
 const asText = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value ?? '') ?? '';
 const buildApprovalPlanHash = (objective: string) => createHash('sha256').update(objective, 'utf8').digest('hex');
@@ -165,33 +164,25 @@ async function invokeWithRecovery(
       let output: string;
       let rawInputTokens: unknown;
       let rawOutputTokens: unknown;
-      if (selectedModel) {
-        const response = await Promise.race([
-          withTelemetrySpan('agent.model.invoke', { 'agent.brain': brain, 'agent.operation': 'model', 'agent.model_override': true }, () =>
-            invokeConfiguredProvider({
-              providerId: selectedModel.providerId,
-              model: selectedModel.model,
-              prompt: systemPrompt + '\n\n' + prompt,
-            }, invocationSignal)),
-          aborted,
-        ]);
-        output = response.response;
-        rawInputTokens = response.usage?.inputTokens;
-        rawOutputTokens = response.usage?.outputTokens;
-      } else {
-        const response = await Promise.race([
-          withTelemetrySpan('agent.model.invoke', { 'agent.brain': brain, 'agent.operation': 'model', 'agent.model_override': false }, () =>
-            config.client.invoke([
-              new SystemMessage(systemPrompt),
-              new HumanMessage(prompt),
-            ], { signal: invocationSignal })),
-          aborted,
-        ]);
-        output = asText(response.content);
-        const usage = (response as unknown as { usage_metadata?: { input_tokens?: unknown; output_tokens?: unknown } }).usage_metadata;
-        rawInputTokens = usage?.input_tokens;
-        rawOutputTokens = usage?.output_tokens;
-      }
+      const target = selectedModel
+        ? { providerId: selectedModel.providerId, model: selectedModel.model }
+        : { ...resolveBrainProviderTarget(brain, config), model: config.model };
+      const response = await Promise.race([
+        withTelemetrySpan('agent.model.invoke', {
+          'agent.brain': brain,
+          'agent.operation': 'model',
+          'agent.model_override': Boolean(selectedModel),
+          'agent.provider': target.providerId,
+        }, () => invokeConfiguredProvider({
+          providerId: target.providerId,
+          model: target.model,
+          prompt: systemPrompt + '\n\n' + prompt,
+        }, invocationSignal)),
+        aborted,
+      ]);
+      output = response.response;
+      rawInputTokens = response.usage?.inputTokens;
+      rawOutputTokens = response.usage?.outputTokens;
       if (!output.trim()) throw new Error('Provider returned an empty response');
       const inputTokens = typeof rawInputTokens === 'number' && Number.isFinite(rawInputTokens) && rawInputTokens >= 0
         ? Math.floor(rawInputTokens) : null;
