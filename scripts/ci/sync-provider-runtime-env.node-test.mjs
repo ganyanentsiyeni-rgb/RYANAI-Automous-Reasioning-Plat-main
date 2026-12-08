@@ -24,7 +24,7 @@ test('Railway deployment is polled to SUCCESS before health verification', () =>
 });
 
 test('scheduled audit reports Railway as blocked while auditing Render read-only', () => {
-  assert.match(script, /const providers = dryRun \\? \\[\\['Render', renderSync\\]\\]/);
+  assert.ok(script.includes("const providers = dryRun ? [['Render', renderSync]]"));
   assert.match(script, /blocked-no-dedicated-u2eb-environment/);
   assert.match(script, /Runtime environment sync is incomplete/);
 });
@@ -52,11 +52,11 @@ test('scheduled reconciliation is read-only and cannot deploy or mutate provider
 });
 
 test('scheduled audit requires Render only; explicit sync preflights both targets before writes', () => {
-  assert.match(script, /async function preflightProviders\\(dryRun\\)/);
-  assert.match(script, /if \\(!dryRun\\) required\\.push\\('RAILWAY_TOKEN'/);
-  assert.match(script, /await preflightProviders\\(dryRun\\)/);
+  assert.ok(script.includes('async function preflightProviders(dryRun)'));
+  assert.ok(script.includes("if (!dryRun) required.push('RAILWAY_TOKEN'"));
+  assert.ok(script.includes('await preflightProviders(dryRun)'));
   assert.match(script, /RAILWAY_SERVICE_ID/);
-  assert.match(script, /startsWith\\('https:\\/\\/'\\)/);
+  assert.ok(script.includes("startsWith('https://')"));
   assert.match(workflow, /GITHUB_EVENT_NAME.*schedule/);
 });
 
