@@ -312,7 +312,7 @@ This amendment supersedes the provider assignment and migration sequencing in se
 | Web container | `Dockerfile.web` target `web` | Containerized web parity/build validation; Netlify uses the static `dist/` output |
 | Databases and gateway dependencies | `Dockerfile.database` targets `supabase-postgres`, `neon-postgres`, `mongodb`, `mcpjungle`, `mcp-proxy`, and `mcpjungle-db` | Local/test compatibility services and optional gateway dependencies; never replacements for hosted data |
 | MCP | `Dockerfile.mcp` target `mcp-server` | Dedicated HTTP MCP process, sharing canonical identity, tool registry and network contracts |
-| Studio worker | `Dockerfile.studio-worker` target `studio-worker` (or the compatible API target) | Independently supervised worker process |
+| Studio worker | `Dockerfile.studio-worker` target `studio-worker` | Canonical independently supervised worker process; the legacy API target is compatibility-only and not used by CI |
 | Migration runner | Root `Dockerfile` target `migrate` | Explicit migration execution in a separately authorized environment; never API startup |
 | Complete artifact export | `Dockerfile.ryanai_artifact` target `artifact-export` | Builds and exports the exact-SHA topology artifact bundle; not a runtime service and does not publish an image |
 
@@ -336,5 +336,5 @@ A hosted migration, data transfer, restore or schema write still requires a sepa
 
 ### 11.4 Complete Docker target inventory
 
-The Docker CI matrix builds each canonical runtime and database target without publishing it. The artifact manifest records the exact Dockerfile/target pair for every component: migration runner (`Dockerfile:migrate`, build-only), API and API default runtime, API MCP target, Comms, Studio Worker (shared API target and standalone Dockerfile), web, primary PostgreSQL, Audiobook PostgreSQL, MongoDB, MCPJungle, MCP proxy, MCPJungle database, standalone MCP, and the unified artifact export. The obsolete `Dockerfile.mcp_server` path is retired in favor of `Dockerfile.mcp`.
+The Docker CI matrix builds each canonical runtime and database target without publishing it. The artifact manifest records the exact Dockerfile/target pair for every component: migration runner (`Dockerfile:migrate`, build-only), API and API default runtime, API MCP target, Comms, Studio Worker (`Dockerfile.studio-worker:studio-worker` in both PR and main build/security matrices), web, primary PostgreSQL, Audiobook PostgreSQL, MongoDB, MCPJungle, MCP proxy, MCPJungle database, standalone MCP, and the unified artifact export. The legacy `Dockerfile.api:studio-worker` stage remains compatibility-only; CI and Compose use the dedicated worker Dockerfile. The obsolete `Dockerfile.mcp_server` path is retired in favor of `Dockerfile.mcp`.
 

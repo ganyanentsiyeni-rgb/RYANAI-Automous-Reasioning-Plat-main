@@ -4,6 +4,7 @@ import { createReactAgent } from "@langchain/langgraph/prebuilt";
 import { ChatOpenAI } from "@langchain/openai";
 import { SystemMessage, HumanMessage, BaseMessage } from "@langchain/core/messages";
 import { AUTONOMOUS_REASONING_SKILL } from "../skills/autonomousReasoning.js";
+import { guardBrainModel } from "./brainPrivacyGuard.js";
 
 // Define the execution output structure expected by the Fastify gateway
 export interface AgentState {
@@ -28,7 +29,7 @@ function getReactAgentGraph() {
       throw new Error("Configure NVIDIA_API_KEY or OPENAI_API_KEY before requesting reasoning.");
     }
 
-    const llm = new ChatOpenAI({
+    const llm = guardBrainModel(new ChatOpenAI({
       model: modelName,
       temperature: 0.2,
       apiKey,
@@ -39,7 +40,7 @@ function getReactAgentGraph() {
             ? { baseURL: process.env.OPENAI_BASE_URL }
             : {}),
       },
-    });
+    }));
 
     reactAgentGraph = createReactAgent({
       llm,

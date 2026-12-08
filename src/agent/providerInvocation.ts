@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { sanitizeProviderPrompt } from './providerPayloadPrivacy.js';
 import { resolveProviderRuntime, type ProviderId } from './providerRegistry.js';
 
 export interface ProviderInvocationRequest {
@@ -98,6 +99,9 @@ export async function invokeConfiguredProvider(
   body: ProviderInvocationRequest,
   signal: AbortSignal,
 ): Promise<ProviderInvocationResult> {
+  // Run before any provider/OAuth network request. Rejection blocks dispatch;
+  // this boundary never retries through an alternate provider.
+  const safePrompt = sanitizeProviderPrompt(body.prompt);
   const runtime = resolveProviderRuntime(body.providerId, body.model);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   let url: URL;
@@ -111,7 +115,7 @@ export async function invokeConfiguredProvider(
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     payload = {
       model: runtime.model,
-      messages: [{ role: 'user', content: body.prompt }],
+      messages: [{ role: 'user', content: safePrompt }],
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   } else if (runtime.adapter === 'anthropic-messages') {
@@ -124,14 +128,14 @@ export async function invokeConfiguredProvider(
     payload = {
       model: runtime.model,
       max_tokens: 1024,
-      messages: [{ role: 'user', content: body.prompt }],
+      messages: [{ role: 'user', content: safePrompt }],
     };
   } else {
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     if (runtime.credential) headers.authorization = 'Bearer ' + runtime.credential;
     payload = {
       model: runtime.model,
-      messages: [{ role: 'user', content: body.prompt }],
+      messages: [{ role: 'user', content: safePrompt }],
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   }
