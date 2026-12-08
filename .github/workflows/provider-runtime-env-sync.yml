@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   sync:
-    name: Gate exact main SHA, sync provider settings, and refresh runtimes
+    name: Gate exact main SHA, audit drift or explicitly sync U2EB runtimes
     if: >-
       ${{
         github.ref == 'refs/heads/main' &&
