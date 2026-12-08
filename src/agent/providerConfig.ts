@@ -123,7 +123,10 @@ export function resolveBrainApiKey(
   config: Pick<BrainProviderConfig, 'adapter' | 'endpoint'>,
   env: ProviderEnvironment = process.env,
 ): string {
-  if (config.adapter === 'ollama') return 'ollama';
+  if (config.adapter === 'ollama') {
+    const token = env.OLLAMA_AUTH_TOKEN?.trim();
+    return token || (isLocalInferenceEndpoint(config.endpoint) ? 'ollama' : '');
+  }
 
   if (brain === 'primary') {
     return (env.NVIDIA_API_KEY || (config.endpoint === env.LM_STUDIO_URL ? env.LM_STUDIO_API_KEY : '') || '').trim();
