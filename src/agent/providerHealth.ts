@@ -57,7 +57,8 @@ export async function probeConfiguredProviders(
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
     const isOllama = provider.providerId === 'ollama';
-    if (!provider.configured) {
+    const localOllamaEndpoint = isOllama && ['localhost', '127.0.0.1', '::1', '[::1]', 'host.docker.internal'].includes(new URL(provider.endpoint).hostname.toLowerCase());
+    if (!provider.configured && !localOllamaEndpoint) {
       return {
         providerId: provider.providerId,
         status: 'UNCONFIGURED',
