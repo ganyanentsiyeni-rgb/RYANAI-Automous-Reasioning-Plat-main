@@ -51,6 +51,17 @@ describe('RyanAI direct brain privacy boundary', () => {
     expect(model.invoke).not.toHaveBeenCalled();
   });
 
+  it('keeps tool-bound Runnable models behind the same privacy boundary', async () => {
+    const boundModel = { invoke: vi.fn(async (input: unknown) => input) };
+    const model = { bindTools: vi.fn(() => boundModel) };
+    const guarded = guardBrainModel(model);
+    const withTools = guarded.bindTools([]);
+    await withTools.invoke([new HumanMessage('email person@example.com')]);
+    const sent = boundModel.invoke.mock.calls[0][0] as Array<{ content: string }>;
+    expect(sent[0].content).toContain('[REDACTED_EMAIL]');
+    expect(sent[0].content).not.toContain('person@example.com');
+  });
+
   it('rejects unsupported message objects without invoking the model', async () => {
     const model = { invoke: vi.fn(async (input: unknown) => input) };
     const guarded = guardBrainModel(model);

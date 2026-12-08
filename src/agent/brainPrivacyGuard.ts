@@ -60,6 +60,10 @@ export function guardBrainModel<T extends object>(model: T): T {
         };
       }
 
+      if (property === 'bindTools') {
+        return (...args: unknown[]) => guardBrainModel(Reflect.apply(method, target, args) as object);
+      }
+
       if (property === 'batch') {
         return (inputs: unknown, ...args: unknown[]) => {
           if (!Array.isArray(inputs) || inputs.length === 0) {
