@@ -175,6 +175,18 @@ describe('independent brain provider credentials', () => {
   });
 });
 
+  it('honours the Logic endpoint selector before shared OpenAI and LM Studio aliases', () => {
+    expect(resolveBrainProviderConfig('logic', {
+      LOGIC_API_ENDPOINT: 'https://logic.example.test/v1',
+      OPENAI_API_ENDPOINT: 'https://openai-endpoint.example.test/v1',
+      OPENAI_BASE_URL: 'https://openai-base.example.test/v1',
+    }).endpoint).toBe('https://logic.example.test/v1');
+    expect(resolveBrainProviderConfig('logic', {
+      OPENAI_API_ENDPOINT: 'https://openai-endpoint.example.test/v1',
+      OPENAI_BASE_URL: 'https://openai-base.example.test/v1',
+    }).endpoint).toBe('https://openai-endpoint.example.test/v1');
+  });
+
 describe('isolated provider probe credential resolution', () => {
   it.each([
     ['primary', 'nvidia-test-key', { NVIDIA_API_KEY: 'nvidia-test-key' }],

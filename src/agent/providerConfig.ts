@@ -213,7 +213,7 @@ export function resolveBrainProviderConfig(
     role,
     adapter: 'openai-compatible' as const,
     model: env.LOGIC_REASONING_MODEL || env.LM_STUDIO_MODEL || env.OPENAI_MODEL || 'gpt-4o-mini',
-    endpoint: validateEndpoint(env.LOGIC_API_ENDPOINT || env.OPENAI_BASE_URL || env.LM_STUDIO_URL || 'https://api.openai.com/v1', role),
+    endpoint: validateEndpoint(env.LOGIC_API_ENDPOINT || env.OPENAI_API_ENDPOINT || env.OPENAI_BASE_URL || env.LM_STUDIO_URL || 'https://api.openai.com/v1', role),
   };
   return { ...config, credential: Boolean(resolveBrainApiKey(brain, config, env)) };
 }
