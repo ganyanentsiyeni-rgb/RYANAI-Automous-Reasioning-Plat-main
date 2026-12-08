@@ -33,7 +33,7 @@ jobs:
         github.sha == inputs.commit_sha
       }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - name: Validate exact current main SHA
         env:
@@ -46,6 +46,12 @@ jobs:
           [[ "$INPUT_SHA" == "$current_main" && "$GITHUB_SHA" == "$INPUT_SHA" ]] || {
             echo "::error::The requested SHA is not the exact current main commit"; exit 1;
           }
+
+      - name: Check out exact requested SHA and release-check inventory
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
 
       - name: Require all exact-SHA CI and security checks to pass
         env:
