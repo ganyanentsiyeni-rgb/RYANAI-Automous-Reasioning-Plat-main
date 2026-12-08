@@ -39,6 +39,27 @@ describe('API-owned provider invocation adapter', () => {
     expect(JSON.stringify(result)).not.toContain('server-only-openrouter-secret');
   });
 
+  it('preserves the system role separately from user content for OpenAI-compatible providers', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    let outbound: { messages: Array<{ role: string; content: string }> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      const payload = JSON.parse(String(init.body)) as { messages: Array<{ role: string; content: string }> };
+      outbound = payload;
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'system role preserved' } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    await invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-4o-mini',
+      systemPrompt: 'You are the RyanAI Logic brain.',
+      prompt: 'Analyze this request.',
+    }, AbortSignal.timeout(5_000));
+    expect(outbound?.messages).toEqual([
+      { role: 'system', content: 'You are the RyanAI Logic brain.' },
+      { role: 'user', content: 'Analyze this request.' },
+    ]);
+  });
+
   it('preserves the canonical brain temperature in the provider request', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
     let outbound: Record<string, unknown> | undefined;

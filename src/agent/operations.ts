@@ -176,7 +176,8 @@ async function invokeWithRecovery(
         }, () => invokeConfiguredProvider({
           providerId: target.providerId,
           model: target.model,
-          prompt: systemPrompt + '\n\n' + prompt,
+          prompt,
+          systemPrompt,
           temperature: brainTemperature,
         }, invocationSignal)),
         aborted,

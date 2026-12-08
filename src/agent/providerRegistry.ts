@@ -182,10 +182,21 @@ function providerModels(providerId: ProviderId, env: ProviderEnvironment): strin
     && providerEndpoint(providerId, env) === env.LM_STUDIO_URL
     ? env.LM_STUDIO_MODEL
     : undefined;
+  const qwenDefault = providerId === 'qwen'
+    ? (() => {
+      const hostname = (() => { try { return new URL(providerEndpoint(providerId, env)).hostname.toLowerCase(); } catch { return ''; } })();
+      if (hostname === 'openrouter.ai' || hostname.endsWith('.openrouter.ai')) return 'qwen/qwen3-235b-a22b-2507';
+      if (hostname.includes('dashscope') || hostname.includes('.maas.')) return 'qwen3-235b-a22b-instruct-2507';
+      if (hostname === 'siliconflow.com' || hostname.endsWith('.siliconflow.com')
+          || hostname === 'siliconflow.cn' || hostname.endsWith('.siliconflow.cn')) return 'Qwen/Qwen3-235B-A22B-Instruct-2507';
+      return 'Qwen/Qwen3-235B-A22B-Instruct-2507-tput';
+    })()
+    : undefined;
   const fallback = roleModel?.trim()
     || lmStudioModel?.trim()
     || (definition.modelFallbackEnv ? env[definition.modelFallbackEnv]?.trim() : '')
-    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '');
+    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '')
+    || qwenDefault;
   return parseModels(env[definition.modelEnv], fallback, definition.defaultModels);
 }
 

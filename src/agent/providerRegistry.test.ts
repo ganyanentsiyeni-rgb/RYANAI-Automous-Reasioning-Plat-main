@@ -286,6 +286,18 @@ describe('API-owned provider registry', () => {
     }
   });
 
+  it('matches Qwen model defaults to the selected provider endpoint', () => {
+    const cases = [
+      ['https://openrouter.ai/api/v1', 'qwen/qwen3-235b-a22b-2507'],
+      ['https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'qwen3-235b-a22b-instruct-2507'],
+      ['https://api.siliconflow.com/v1', 'Qwen/Qwen3-235B-A22B-Instruct-2507'],
+      ['https://api.together.xyz/v1', 'Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],
+    ] as const;
+    for (const [endpoint, model] of cases) {
+      expect(resolveProviderRuntime('qwen', model, { QWEN_API_ENDPOINT: endpoint, QWEN_API_KEY: 'qwen-test-key' }).model).toBe(model);
+    }
+  });
+
   it('uses the Together endpoint compatibility alias and QWEN key fallback for custom endpoints', () => {
     const together = resolveProviderRuntime('qwen', 'qwen-test-model', {
       TOGETHER_API_ENDPOINT: 'https://api.together.xyz/v1',
