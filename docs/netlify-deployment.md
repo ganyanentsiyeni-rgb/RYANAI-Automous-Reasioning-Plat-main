@@ -1,6 +1,6 @@
 # Netlify production web deployment
 
-Netlify is the sole active deployment target for RyanAI's static web frontend. The API runtime host and persistent-workload host remain unselected. Render, Railway and Vercel deployment outcomes are historical, non-blocking provider records and are excluded from new deployment execution. The release order is Netlify only.
+Netlify is the sole active deployment target in the governed RyanAI release path for its static web frontend. The API runtime host and persistent-workload host remain unselected. Render, Railway and Vercel deployment outcomes are historical, non-blocking provider records and are excluded from new deployment execution. The release order is Netlify only.
 
 The production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from `main`, supply the exact current 40-character `main` SHA, and select the exact confirmation phrase `PUSH DEPLOY`. The workflow re-runs the reusable exact-SHA CI/CD validation, checks every required CI/security producer, creates the immutable release manifest, then deploys providers in the declared order.
 
