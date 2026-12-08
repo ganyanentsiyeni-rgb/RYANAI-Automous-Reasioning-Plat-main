@@ -198,7 +198,7 @@ const allowedCorsOrigins = parseCorsOrigins(
   process.env.PUBLIC_APP_URL,
 );
 
-if (process.env.NODE_ENV !== 'production') {
+if (nodeEnv !== 'production') {
   [
     'http://localhost:1420',
     'http://127.0.0.1:1420',
