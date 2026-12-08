@@ -103,7 +103,7 @@
         "GigaChat"
       ],
       "discovery": "oauth_authenticated_explicit_allowlist_only",
-      "status": "configured_unverified"
+      "status": "evaluation_only"
     }
   ],
   "models": [
