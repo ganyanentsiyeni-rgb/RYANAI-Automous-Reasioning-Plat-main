@@ -14,12 +14,27 @@ interface StackService {
   dockerfile?: string;
   target?: string;
   image?: string;
-  port: number;
+  port?: number;
+  profiles?: string[];
+  network?: string;
   healthPath?: string;
   dependsOn?: string[];
   transport?: string;
   persistentVolume?: string;
   requiresSecret?: string;
+}
+
+interface StackJob {
+  name: string;
+  runtime: 'docker';
+  dockerfile: string;
+  target: string;
+  dependsOn: string[];
+  profiles: string[];
+  network: string;
+  executionPolicy: 'profile-gated-one-shot';
+  databaseScope: 'local-compose-only';
+  migrationPolicy: 'local-compose-only-explicit-profile';
 }
 
 interface StackTemplate {
@@ -30,8 +45,10 @@ interface StackTemplate {
   repository: string;
   description: string;
   services: StackService[];
+  jobs: StackJob[];
   deploymentTargets: {
     dockerCompose: string;
+    netlify: string;
     kubernetes: string[];
     netlify: string;
   };

@@ -28,7 +28,7 @@ function serviceBlock(name) {
 }
 
 test("API, web, MCP and database services share the private Compose network", () => {
-  for (const name of ["api", "web", "mcp-server", "postgres", "audiobook-postgres", "mongodb", "redis"]) {
+  for (const name of ["api", "web", "mcp-server", "comms", "studio-worker", "postgres", "audiobook-postgres", "mongodb", "redis", "mcp-proxy", "mcpjungle-db", "mcpjungle", "cloudflared"]) {
     assert.match(serviceBlock(name), /networks:\s*\[ryanai-net\]/, name + " must join ryanai-net");
   }
 });
@@ -69,6 +69,14 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.match(apiDocker, /FROM api-runtime AS mcp-server/);
   const stack = JSON.parse(stackManifest);
   assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
+  assert.equal(stack.services.find((service) => service.name === "web")?.dockerfile, "Dockerfile.web");
+  assert.equal(stack.services.find((service) => service.name === "studio-worker")?.dockerfile, "Dockerfile.studio-worker");
+  assert.equal(stack.jobs.find((job) => job.name === "migrate")?.dockerfile, "Dockerfile");
+  assert.equal(stack.jobs.find((job) => job.name === "migrate")?.databaseScope, "local-compose-only");
+  assert.deepEqual(
+    stack.services.map((service) => service.name).sort(),
+    ["api", "audiobook-postgres", "cloudflared", "comms", "mcp-proxy", "mcp-server", "mcpjungle", "mcpjungle-db", "mongodb", "postgres", "redis", "studio-worker", "web"].sort(),
+  );
 });
 
 test("web image serves static output and routes to the Compose API service", () => {

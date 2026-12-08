@@ -4,7 +4,7 @@
   "name": "ryanai",
   "version": "0.1.0",
   "repository": "ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main",
-  "description": "RyanAI autonomous reasoning stack: API, dedicated Comms service, web client, MCP manager, PostgreSQL/pgvector, and Redis.",
+  "description": "RyanAI Compose topology: API, static web, Comms, Studio Worker, dedicated MCP, local database stores, Redis, and optional MCPJungle/Cloudflare gateway services.",
   "services": [
     {
       "name": "api",
@@ -16,18 +16,20 @@
       "dependsOn": [
         "postgres",
         "redis"
-      ]
+      ],
+      "network": "ryanai-net"
     },
     {
       "name": "web",
       "runtime": "docker",
-      "dockerfile": "Dockerfile",
+      "dockerfile": "Dockerfile.web",
       "target": "web",
       "port": 80,
       "healthPath": "/health",
       "dependsOn": [
         "api"
-      ]
+      ],
+      "network": "ryanai-net"
     },
     {
       "name": "mcp-server",
@@ -39,7 +41,8 @@
       "dependsOn": [
         "api"
       ],
-      "transport": "streamable-http"
+      "transport": "streamable-http",
+      "network": "ryanai-net"
     },
     {
       "name": "comms",
@@ -52,15 +55,62 @@
         "api",
         "postgres",
         "redis"
-      ]
+      ],
+      "profiles": [
+        "comms"
+      ],
+      "network": "ryanai-net"
+    },
+    {
+      "name": "studio-worker",
+      "runtime": "docker",
+      "dockerfile": "Dockerfile.studio-worker",
+      "target": "studio-worker",
+      "dependsOn": [
+        "postgres",
+        "redis",
+        "migrate"
+      ],
+      "profiles": [
+        "workers"
+      ],
+      "network": "ryanai-net"
     },
     {
       "name": "postgres",
       "runtime": "container",
       "dockerfile": "Dockerfile.database",
+      "target": "supabase-postgres",
       "port": 5432,
       "persistentVolume": "postgres_data",
-      "requiresSecret": "DB_PASSWORD"
+      "requiresSecret": "DB_PASSWORD",
+      "network": "ryanai-net"
+    },
+    {
+      "name": "audiobook-postgres",
+      "runtime": "container",
+      "dockerfile": "Dockerfile.database",
+      "target": "neon-postgres",
+      "port": 5432,
+      "persistentVolume": "audiobook_data",
+      "requiresSecret": "AUDIOBOOK_DB_PASSWORD",
+      "profiles": [
+        "optional-stores"
+      ],
+      "network": "ryanai-net"
+    },
+    {
+      "name": "mongodb",
+      "runtime": "container",
+      "dockerfile": "Dockerfile.database",
+      "target": "mongodb",
+      "port": 27017,
+      "persistentVolume": "mongodb_data",
+      "requiresSecret": "MONGODB_ROOT_PASSWORD",
+      "profiles": [
+        "optional-stores"
+      ],
+      "network": "ryanai-net"
     },
     {
       "name": "redis",
@@ -68,7 +118,63 @@
       "image": "redis:7-alpine",
       "port": 6379,
       "persistentVolume": "redis_data",
-      "requiresSecret": "REDIS_PASSWORD"
+      "requiresSecret": "REDIS_PASSWORD",
+      "network": "ryanai-net"
+    },
+    {
+      "name": "mcp-proxy",
+      "runtime": "container",
+      "dockerfile": "Dockerfile.database",
+      "target": "mcp-proxy",
+      "port": 8080,
+      "dependsOn": [
+        "mcp-server"
+      ],
+      "profiles": [
+        "mcp-gateway"
+      ],
+      "network": "ryanai-net"
+    },
+    {
+      "name": "mcpjungle-db",
+      "runtime": "container",
+      "dockerfile": "Dockerfile.database",
+      "target": "mcpjungle-db",
+      "port": 5432,
+      "persistentVolume": "mcpjungle_data",
+      "requiresSecret": "MCPJUNGLE_DB_PASSWORD",
+      "profiles": [
+        "mcp-gateway"
+      ],
+      "network": "ryanai-net"
+    },
+    {
+      "name": "mcpjungle",
+      "runtime": "container",
+      "dockerfile": "Dockerfile.database",
+      "target": "mcpjungle",
+      "port": 8080,
+      "dependsOn": [
+        "mcpjungle-db",
+        "mcp-server",
+        "mcp-proxy"
+      ],
+      "profiles": [
+        "mcp-gateway"
+      ],
+      "network": "ryanai-net"
+    },
+    {
+      "name": "cloudflared",
+      "runtime": "container",
+      "image": "cloudflare/cloudflared:2026.10.0",
+      "dependsOn": [
+        "mcpjungle"
+      ],
+      "profiles": [
+        "cloudflare-edge"
+      ],
+      "network": "ryanai-net"
     }
   ],
   "deploymentTargets": {
@@ -119,5 +225,24 @@
         "docker_build_targets"
       ]
     }
-  }
+  },
+  "jobs": [
+    {
+      "name": "migrate",
+      "runtime": "docker",
+      "dockerfile": "Dockerfile",
+      "target": "migrate",
+      "dependsOn": [
+        "postgres"
+      ],
+      "profiles": [
+        "migrations",
+        "workers"
+      ],
+      "network": "ryanai-net",
+      "executionPolicy": "profile-gated-one-shot",
+      "databaseScope": "local-compose-only",
+      "migrationPolicy": "local-compose-only-explicit-profile"
+    }
+  ]
 }
