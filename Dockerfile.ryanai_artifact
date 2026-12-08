@@ -155,3 +155,9 @@ FROM scratch AS artifact-export
 # Export the verified bundle itself at the exact path consumed by CI upload.
 COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/
 COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt
+
+# OCI-hosted release bundle. This is a distributable artifact container, not a
+# runtime service; consumers extract /ryanai-artifact-bundle from the image.
+FROM scratch AS artifact-oci
+COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/
+COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt
