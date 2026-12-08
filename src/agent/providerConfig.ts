@@ -124,7 +124,7 @@ export function resolveBrainApiKey(
   env: ProviderEnvironment = process.env,
 ): string {
   if (config.adapter === 'ollama') {
-    const token = env.OLLAMA_AUTH_TOKEN?.trim();
+    const token = (env.OLLAMA_AUTH_TOKEN || env.OLLAMA_API_KEY)?.trim();
     return token || (isLocalInferenceEndpoint(config.endpoint) ? 'ollama' : '');
   }
 
