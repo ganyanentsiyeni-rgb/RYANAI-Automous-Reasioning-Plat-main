@@ -110,6 +110,8 @@ COPY prisma /bundle/database/prisma
 COPY supabase/migrations /bundle/database/supabase/migrations
 COPY scripts/docker-init /bundle/database/docker-init
 COPY database.yml /bundle/database/database.yml
+COPY database.yml /bundle/topology/database.yml
+COPY certs/supabase/prod-ca-2021.crt /bundle/topology/certs/supabase/prod-ca-2021.crt
 
 # The topology payload records build/runtime contracts without activating old hosts.
 COPY Dockerfile /bundle/topology/Dockerfile
