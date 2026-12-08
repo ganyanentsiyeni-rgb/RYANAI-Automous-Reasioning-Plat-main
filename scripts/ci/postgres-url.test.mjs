@@ -21,7 +21,7 @@ test("builds an encoded disposable PostgreSQL URL from environment values", () =
   const url = new URL(result.stdout);
   assert.equal(url.protocol, "postgresql:");
   assert.equal(url.username, "ryanai");
-  assert.equal(url.password, "ci:password@only");
+  assert.equal(decodeURIComponent(url.password), "ci:password@only");
   assert.equal(url.hostname, "127.0.0.1");
   assert.equal(url.pathname, "/ryanai_test");
   assert.equal(url.searchParams.get("schema"), "public");
