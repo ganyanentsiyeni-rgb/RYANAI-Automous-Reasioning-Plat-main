@@ -32,9 +32,9 @@ RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0' 'libxml2>=2.13.9-r3' \
     && update-ca-certificates
 ENV PORT=8080 \
-    API_HOST=ryanai-api-u2eb.onrender.com \
-    API_PORT=443 \
-    API_SCHEME=https
+    API_HOST=api \
+    API_PORT=3000 \
+    API_SCHEME=http
 COPY --from=web-builder /app/dist /usr/share/nginx/html
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY docker-entrypoint.sh /usr/local/bin/ryanai-web-entrypoint.sh
