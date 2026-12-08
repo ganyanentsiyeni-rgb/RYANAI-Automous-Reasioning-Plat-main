@@ -48,7 +48,7 @@ function sanitizeMessage(value: unknown): unknown {
   const fields = value.toDict().data;
   return new value.constructor({
     ...fields,
-    content: sanitizeProviderPrompt(value.content),
+    content: value.content.trim() ? sanitizeProviderPrompt(value.content) : value.content,
     ...(fields.additional_kwargs === undefined ? {} : {
       additional_kwargs: sanitizeNestedText(fields.additional_kwargs),
     }),
@@ -61,6 +61,9 @@ function sanitizeMessage(value: unknown): unknown {
     ...(fields.artifact === undefined ? {} : {
       artifact: sanitizeNestedText(fields.artifact),
     }),
+    ...(typeof fields.name === 'string' && fields.name.trim() ? {
+      name: sanitizeProviderPrompt(fields.name),
+    } : {}),
   });
 }
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { guardBrainModel } from './brainPrivacyGuard.js';
 
 describe('RyanAI direct brain privacy boundary', () => {
@@ -64,7 +64,7 @@ describe('RyanAI direct brain privacy boundary', () => {
           }],
         },
       }),
-      new HumanMessage('Tool result included phone +27 82 123 4567'),
+      new ToolMessage({ content: 'Tool result included phone +27 82 123 4567', tool_call_id: 'call-123' }),
     ];
 
     await guarded.invoke(messages);
