@@ -1,3 +1,4 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { invokeConfiguredProvider } from '../src/agent/providerInvocation.ts';
 import { resolveProviderRuntime } from '../src/agent/providerRegistry.ts';
@@ -46,7 +47,9 @@ try {
   if (!persisted || persisted.brain !== evidenceKey || persisted.model !== record.model || persisted.status !== record.status || persisted.lastError !== record.lastError) {
     throw new Error('Persisted Ollama evaluation evidence did not match the probe result.');
   }
-  const evidence = { provider: 'ollama', evidenceKey, model: persisted.model, status: persisted.status, modelAvailable: record.status === 'HEALTHY', responseValidated: record.status === 'HEALTHY', latencyMs: persisted.latencyMs, checkedAt: persisted.checkedAt.toISOString(), diagnostic: persisted.lastError, persistenceVerified: true };
+  const evidence = { provider: 'ollama', evidenceKey, model: persisted.model, status: persisted.status, modelAvailable: record.status === 'HEALTHY', responseValidated: record.status === 'HEALTHY', latencyMs: persisted.latencyMs, checkedAt: persisted.checkedAt.toISOString(), diagnostic: persisted.lastError, persistenceVerified: true, commitSha: process.env.GITHUB_SHA || null, workflowRunId: process.env.GITHUB_RUN_ID || null };
+  mkdirSync('provider-evidence', { recursive: true });
+  writeFileSync('provider-evidence/ollama-evaluation.json', JSON.stringify(evidence, null, 2) + '\n', { mode: 0o600 });
   console.log(JSON.stringify(evidence));
   if (process.env.GITHUB_STEP_SUMMARY) {
     const fs = await import('node:fs');
