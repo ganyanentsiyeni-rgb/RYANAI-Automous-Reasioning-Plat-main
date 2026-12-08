@@ -33,6 +33,22 @@ test("Vercel, Render, and Railway deployment failures are isolated from CI", () 
   assert.deepEqual(validateCommitStatuses(statuses, required), []);
 });
 
+test("legacy required inventories cannot re-introduce Vercel, Render, or Railway deployment gates", () => {
+  const legacyRequired = [
+    "Vercel – ryanai-web",
+    "Render – ryanai-api-u2eb",
+    "Railway – ryanai-api",
+    "RyanAI required CI"
+  ];
+  const statuses = [
+    status(1, legacyRequired[0], "2026-11-29T10:00:00Z", "failure"),
+    status(2, legacyRequired[1], "2026-11-29T10:00:00Z", "failure"),
+    status(3, legacyRequired[2], "2026-11-29T10:00:00Z", "error"),
+    status(4, legacyRequired[3], "2026-11-29T10:00:00Z", "success")
+  ];
+  assert.deepEqual(validateCommitStatuses(statuses, legacyRequired), []);
+});
+
 test("unknown additional provider failure remains blocking", () => {
   const statuses = [
     status(1, required[0], "2026-11-29T10:00:00Z", "success"),
