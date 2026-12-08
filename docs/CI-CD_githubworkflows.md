@@ -255,7 +255,7 @@ GitHub Actions builds Dockerfile.web from that same SHA and publishes the GHCR i
 Existing API Docker image /health + /readyz, then web image digest /health + / smoke verification
 ```
 
-GHCR image publication remains a separate optional registry path. The U2EB Render services are Git-backed Docker services, so Render builds from the exact gated source SHA; do not claim that they pull the GHCR digest. The existing static web service remains a fallback until Docker web is accepted.
+GHCR publication is required for the U2EB image-backed web service. Render pulls the immutable image digest and does not build the web image. The existing API remains a Git-backed Docker service; its last successful image is restarted with `deploy_only` to apply CORS without using Render build minutes. This does not advance the API source SHA. The existing static web service remains a fallback until Docker web is accepted.
 
 The broader multi-provider target architecture is:
 
@@ -272,13 +272,13 @@ Dockerfile.api + Dockerfile.web build from the same SHA
 Container vulnerability scan + SBOM + provenance
         |
         v
-Optional GHCR immutable image publication (separate artifact path)
+GHCR immutable web image publication (required for U2EB image-backed runtime)
         |
         v
 Exact-SHA release gate + explicit PUSH DEPLOY authorization
         |
         v
-Render API + Docker web source-backed runtime deployment
+Existing Render API Docker image `deploy_only` restart + image-backed web digest deployment
         |
         +---- Railway fallback only after canonical repo binding
         |
@@ -288,7 +288,7 @@ Render API + Docker web source-backed runtime deployment
 Health/readiness + web smoke tests + deployed SHA/digest evidence
 ```
 
-The U2EB web service is image-backed: GitHub Actions builds and publishes the exact-SHA image to GHCR, and Render pulls the immutable digest. This deliberately avoids Render's exhausted build-pipeline quota. The existing API remains the Dockerfile.api runtime; its existing image is restarted with `deploy_only` to apply the additive CORS configuration without a Render build.
+The U2EB web service is image-backed: GitHub Actions builds and publishes the exact-SHA image to GHCR, and Render pulls the immutable digest. This deliberately avoids Render's exhausted build-pipeline quota. The existing API remains the Dockerfile.api runtime; its last successful image is restarted with `deploy_only` to apply the additive CORS configuration without a Render build. The API source revision is not updated by that restart.
 
 ### Docker runtime modes
 
