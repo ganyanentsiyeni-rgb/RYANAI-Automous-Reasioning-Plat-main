@@ -58,7 +58,7 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 `Dockerfile.ryanai_artifact` is the canonical export build for the complete container-topology artifact set. It builds API/server and Studio worker outputs, the static web output, and validates the standalone MCP package, then packages:
 
 - API/Comms/Studio worker build outputs and runtime source assets.
-- Netlify-ready static web files.
+- Vite static web build output using reserved `.invalid` API/Comms/Supabase endpoints; it must be rebuilt with authorized production environment values before any Netlify deployment.
 - MCP server sources, package manifests and lockfile.
 - All committed primary Prisma, Audiobook Prisma and Supabase SQL migration files.
 - Dockerfiles, Compose, Netlify static-site configuration and the canonical stack manifest.
