@@ -1,3 +1,5 @@
+> **Owner policy update — 8 December 2026:** Netlify is the only active deployment target (static web). The API and persistent-workload host remain unselected. Render, Railway and Vercel deployment errors are historical provider outcomes, not Docker/application CI failures. Their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are archived with a `.disabled` suffix and are not executable GitHub Actions workflows. External provider status contexts are not required release contexts. Legacy provider instructions below are retained for audit history only; do not use them as execution runbooks.
+
 # RyanAI Docker CI, CI/CD and GitHub Workflows Inventory
 
 **Repository:** `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`  
@@ -12,7 +14,7 @@
 2. The repository has distinct application CI, database validation, Docker image build, container security, image publication, release gating, and provider deployment workflows. They are not interchangeable.
 3. `.github/workflows/docker-build.yml` and `.github/workflows/docker.yml` include build/validation paths. The Docker build workflow deliberately uses reserved `.invalid` endpoints for CI builds. Those builds validate packaging/build contracts, **not live host connectivity**.
 4. `.github/workflows/docker-publish.yml` is a separately gated manual image-publish path. `.github/workflows/ci-cd.yml` also has a build/publish job and is reusable by the governed deployment workflow. Publishing an image is not the same as deploying it or proving it is running.
-5. `.github/workflows/deploy-platforms.yml` is the explicit multi-provider Push Deploy orchestrator. It requires a full candidate SHA and the explicit `PUSH DEPLOY` selection, then runs exact-SHA CI/security gates and provider jobs. It is not an automatic deployment merely because CI passed.
+5. `.github/workflows/deploy-platforms.yml` is the explicit Netlify-only Push Deploy orchestrator. It requires a full candidate SHA and the explicit `PUSH DEPLOY` selection, then runs exact-SHA CI/security gates and provider jobs. It is not an automatic deployment merely because CI passed.
 6. The local `docker-compose.yml` contract is for local containers and local database/cache services. It must remain isolated from hosted production databases. Hosted API/web URLs must be configured explicitly in a hosted deployment/build contract; do not replace local database URLs with production URLs.
 7. Vite frontend values such as `VITE_API_BASE_URL` are compiled into the web bundle at build time. Passing the API URL only when starting a static web container will not rewrite an already-built bundle unless a runtime-config mechanism is implemented.
 8. Docker CI must be run on the same candidate SHA as the release candidate, and its outputs must be tied to an immutable image digest. A green Docker build using placeholder endpoints is not evidence that the new API and web deployment is configured correctly.
@@ -57,7 +59,7 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 
 ### A. Application validation pipeline
 
-`push / pull_request / workflow_dispatch` → `ci.yml` → validation, standalone subprojects, disposable integration services, PostgreSQL compatibility, Supabase/Prisma checks, Render configuration audit → exact-SHA checks.
+`push / pull_request / workflow_dispatch` → `ci.yml` → validation, standalone subprojects, disposable integration services, PostgreSQL compatibility, Supabase/Prisma checks, provider-neutral Docker/Netlify validation → exact-SHA checks.
 
 The main CI workflow includes:
 - Typecheck, lint, test, build, application validation.
@@ -124,7 +126,7 @@ The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platf
 The list below is the repository's indexed `.github/workflows/` inventory at the date above. The group labels describe primary purpose; some workflows span multiple categories.
 
 ### Core application CI, build, and verification
-- `ci.yml` — main application CI: validation, typecheck/lint/test/build, integration, database contracts, frontend contracts, and read-only Render config audit.
+- `ci.yml` — main application CI: validation, typecheck/lint/test/build, integration, database contracts, frontend contracts, and provider-neutral Docker/Netlify checks.
 - `ci-execution-completeness.yml` — checks that required CI contexts actually execute on the exact candidate SHA.
 - `ci-cd.yml` — reusable/manual container build and publish pipeline.
 - `main.yml` — manual CI/CD pipeline wrapper.
@@ -191,7 +193,7 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 - `ryanai-self-patch-audit.yml` — scheduled/manual read-only RyanAI self-patch CI/CD audit.
 
 ### Hosting, deployment, and release orchestration
-- `deploy-platforms.yml` — governed Push Deploy orchestrator for Render, Railway, and Netlify, including exact-SHA gates and release manifest flow.
+- `deploy-platforms.yml` — governed Netlify-only Push Deploy orchestrator, including exact-SHA gates and release manifest flow.
 - `deploy-render.yml` — manually dispatched Render staging API deployment.
 - `deploy-render-u2eb-docker.yml` — exact-SHA, explicit `PUSH DEPLOY` workflow for the U2EB Docker API and web services.
 - `deploy-railway.yml` — manually dispatched Railway staging API deployment.
