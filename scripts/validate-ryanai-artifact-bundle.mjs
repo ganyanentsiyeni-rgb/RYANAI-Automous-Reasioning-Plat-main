@@ -76,7 +76,7 @@ assert.ok(activeDockerWorkflow.includes('target: artifact-export'));
 assert.ok(activeDockerWorkflow.includes('node scripts/validate-ryanai-artifact-bundle.mjs'));
 assert.ok(activeDockerWorkflow.includes('ryanai-artifact-bundle-${{ github.sha }}'));
 assert.ok(activeDockerWorkflow.includes('          - image: migrate'));
-assert.ok(activeDockerWorkflow.includes('push:\\n    branches: [main, master]'));
+assert.ok(activeDockerWorkflow.includes('push:\n    branches: [main, master]'));
 assert.ok(activeDockerWorkflow.includes("github.event_name == 'push'"));
 assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact-export'));
 assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
