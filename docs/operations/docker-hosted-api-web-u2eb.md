@@ -1,69 +1,74 @@
-# RyanAI U2EB hosted API and web — Docker deployment
+# RyanAI U2EB hosted API and web — Docker image release
 
-## Target topology
+## Objective
 
-- API: existing Render web service `ryanai-api-u2eb`, built from `Dockerfile.api`.
-- Web: additive Render Docker web service `ryanai-web-docker-u2eb` (Render may append a unique suffix), a source-built Docker service using `runtime: docker`, `dockerfilePath: ./Dockerfile.web`, and build context `.`.
-- Static web service `ryanai-web-u2eb` remains available as a fallback until the Docker web service passes runtime verification and an explicit cutover decision is made.
-- The existing API remains linked to the canonical repository and `main`. The new web service is source-backed and Render builds `Dockerfile.web` from the canonical repository. A separate GHCR image-backed manifest/workflow remains an optional fallback when Render build minutes are unavailable.
-- Both services remain in Oregon and use the existing U2EB environment. No production service or hosted database is replaced.
+Run the new U2EB API and web services as Docker containers built from the same exact, CI/security-approved RyanAI commit. GitHub Actions builds and scans the images, publishes them to GHCR, and Render pulls immutable image digests. Render does not build either new image, avoiding the exhausted Render build-pipeline quota.
 
-## Docker image contracts
+The existing Git-backed API and static web services remain untouched fallbacks until the image-backed canaries pass verification. The existing Comms service remains separate.
 
-### API
+## Runtime topology
 
-`Dockerfile.api` is the API service's Dockerfile. It builds the server and starts the Fastify launcher on the Render-provided `PORT`. The service must retain the existing runtime environment, health check `/health`, strict Supabase TLS, and no automatic Prisma migrations.
+- New API: image-backed Render web service, GHCR api:u2eb-latest, built from Dockerfile.api.
+- New web: image-backed Render web service, GHCR web:u2eb-latest, built from Dockerfile.web.
+- Existing API fallback: ryanai-api-u2eb, still the source of inherited database, Supabase, Redis, MCP and CORS environment variables.
+- Existing static web fallback: ryanai-web-u2eb.
+- Existing Comms service: unchanged; the new API canary has COMMUNICATIONS_ENABLED=false so it does not duplicate Comms processing.
+- Local Compose: remains a local development stack and never points its Postgres volume at U2EB, staging or production.
 
-### Web
+## Why the API is a canary
 
-`Dockerfile.web` is a dedicated, unambiguous Dockerfile for Render. It:
-- Builds the Vite application with Node 24 and locked npm dependencies.
-- Requires the hosted API URL and browser-safe Supabase project URL/key at build time.
-- Serves the SPA through nginx as the non-root `nginx` user.
-- Defaults to port `8080` (Render and Railway may override `PORT`) and exposes `/health`.
-- Proxies `/api/` and `/ws` to the API using a configurable `API_SCHEME`, host and port.
-- Verifies TLS certificates when the API upstream uses HTTPS.
-- Does not contain server-side credentials.
+The live existing API currently returns HTTP 200 from /health, but its runtime observer reports agentWorker=false: PostgreSQL reports that relation agent_runs does not exist. The connected Supabase project inspected read-only has public.agent_runs, but the Render API's actual DATABASE_URL host/database cannot be read through the Render connector, so its binding to that project is not proven. The connected Neon project inspected is an audiobook project and is not configured as the API's audiobook database.
 
-The Docker entrypoint accepts only `http` or `https` for `API_SCHEME` and validates the upstream host and ports before rendering the nginx configuration.
+The new API image includes the repository's database-target startup guard. Its Blueprint inherits DATABASE_URL, SUPABASE_URL, SUPABASE_SESSION_POOLER_HOST, Redis and required service secrets from the existing U2EB API without copying secret values into Git. If the binding is wrong or required schema is absent, the new service must fail readiness; the web deployment is blocked. No startup migration or DDL is run.
 
-## Build and release flow
+The API canary keeps Comms, scheduler, alerts and attachment scanning disabled. It runs one API instance and must prove a successful durable AgentRun queue claim before the web image is released.
 
-1. Commit the Dockerfile, nginx, Compose, Blueprint and workflow changes to the canonical repository.
-2. Pull request CI builds the API image and the dedicated web image from the exact candidate SHA.
-3. Container security scans the API and web images. The deployment-contract validator checks that Render's Docker web Blueprint, local Compose web target, CORS origin, and nginx TLS proxy agree.
-4. The owner reviews and merges only after the exact SHA's required checks pass.
-5. Render's source-backed Blueprint builds the new web service directly from `Dockerfile.web`. Its Vite build inputs are configured as Render service environment variables; Render passes Docker-service environment variables through as Docker build arguments. The optional GHCR workflow is a separate no-Render-build fallback and must not be confused with the source-backed service. The API uses `Dockerfile.api`; the new web service uses `Dockerfile.web`. Both are Docker runtime services, not static-site deployments.
-6. Verify the web image digest and its OCI source-revision label match the approved SHA; verify the API `/health`, `/readyz`, web `/health`, frontend API connectivity, authentication and WebSocket behavior before considering cutover. The API `deploy_only` restart deliberately reuses its last successful Docker image; it does not build or advance the API source SHA.
+## Two-phase release
 
-Render Blueprint auto-deploy is disabled for the new web service. CI success alone does not deploy it; the governed release action remains the deployment trigger.
+### 1. PREPARE IMAGE
 
-## Railway web service
+The manual workflow requires the exact current 40-character main SHA, all canonical CI/security and required commit-status checks passing on that SHA, and the PREPARE IMAGE selection.
 
-Railway must use a separate web service attached to the canonical repository and `main`, with the service's Dockerfile path set to `Dockerfile.web` (or its config file set to `railway.web.json`). Set `PORT=8080`, `VITE_APP_ENV=production`, `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` on the web service. Railway makes declared Dockerfile `ARG` values available at build time; the `ARG` declarations must remain in the `web-builder` stage. Do not repoint the existing API service at the web Dockerfile.
+It then:
+1. Checks whether Render already has the private GHCR credential ryanai-ghcr-read.
+2. If missing, creates it using the GitHub Actions secret GHCR_READ_TOKEN (a GitHub PAT with read:packages); the token is never printed or committed.
+3. Builds Dockerfile.api and Dockerfile.web for linux/amd64.
+4. Publishes the U2EB tag and immutable SHA tag for both images.
 
-## Static-host separation
+### 2. Provision and approve the Render Blueprint
 
-Netlify and Vercel continue to use `npm run build:web` and publish `dist`; they do not use `Dockerfile.web`. Keep their environment variables configured as build-time public Vite values.
+After PREPARE IMAGE succeeds, plan render.docker-web.yaml against the canonical repository and U2EB environment. Review the exact two new image-backed services and their environment references. Applying the plan requires explicit approval. Existing services and databases must remain intact.
 
-## Environment and data boundaries
+The Render workspace currently has no ryanai-ghcr-read registry credential; the initial Blueprint plan was rejected for that reason. The preparation workflow must create the credential before the plan is retried. Render's credential API may also require payment information to be configured; this is not a request to upgrade to a paid service plan.
 
-- `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` are browser build-time values. Only the browser-safe publishable/anon key is permitted.
-- Render's Docker service receives `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` as service environment variables, which are passed as Docker build args by Render. Railway receives the same three values as service variables; the Dockerfile declares them as `ARG` in the web-builder stage. These values are browser-visible; no server-side credentials are passed to the web build.
-- The existing API remains the Docker service built from `Dockerfile.api`. Its `CORS_ORIGINS` value now includes both the static fallback and planned Docker web origin; the value was saved with deployment disabled. The workflow uses Render's `deploy_only` mode to restart the existing API image and apply the environment change without consuming Render build minutes.
-- API runtime variables and database/cache connections remain on the existing U2EB service. No database URLs, hosted data stores, or migration commands are changed by the web image.
-- `docker-compose.yml` remains the local development stack. It now builds the web service from `Dockerfile.web` and keeps its API upstream on the local HTTP service name. Its local PostgreSQL volumes are not used by hosted Render services.
-- No production migration, hosted database write, paid upgrade, gate bypass, or deployment is performed by this change.
+### 3. PUSH DEPLOY
 
-## Verification evidence required
+After the Blueprint is applied, select PUSH DEPLOY and provide the same current main SHA. The workflow repeats the exact-SHA gate, then:
+1. Deploys the API image by immutable digest.
+2. Waits for Render to report the exact digest live.
+3. Requires /health and /readyz to pass.
+4. Parses /readyz and requires database, Redis, checkpointer, AgentRun contract, PA runtime, queue listener, running worker state, queueClaimState=ready, and a non-null successful claim timestamp.
+5. Only after API readiness passes, rebuilds the web image with the new API service URL, deploys its immutable digest, and verifies web /health and /.
 
-- PR exact-SHA CI and security checks: all required contexts successful.
-- Docker build: API and web images built successfully from the candidate SHA.
-- Container scans: no blocking HIGH/CRITICAL findings under the configured Trivy policy.
-- Render deploys: API and Docker web services report the approved commit SHA and a live status.
-- Runtime: both health endpoints return success; web auth, API requests and WebSocket paths work.
-- Fallback: the existing static site remains intact until the Docker web service is accepted.
+If the database binding is wrong or agent_runs is missing, the API readiness step fails and the web deploy is not attempted.
 
-## Important artifact distinction
+## CORS and upstream
 
-Render's existing API is a Git-backed Docker service built from `Dockerfile.api`. The primary web configuration is also Git-backed and builds `Dockerfile.web` directly. Render's build-pipeline quota was exhausted at the last check, so a source build cannot complete until quota is available; no paid upgrade or bypass is authorized. The separate GHCR workflow can be used as an explicitly selected fallback to move the build to GitHub Actions, after its exact-SHA checks pass. The existing API `deploy_only` restart reuses its last successful image and does not update its source revision.
+The existing U2EB API's CORS_ORIGINS was additively updated (deployment disabled) to include the existing static fallback and planned Docker web origin. The new API inherits that allowlist. After Render creates the image-backed web service, verify its generated hostname; if it differs from the planned tf9o hostname, update the allowlist before PUSH DEPLOY.
+
+The web Blueprint's nginx upstream references the new API's RENDER_EXTERNAL_HOSTNAME over HTTPS on port 443. The browser API base URL is compiled into the web image using the new API service URL after the API canary is live.
+
+## Quota and credentials
+
+Render's build-pipeline minutes are exhausted. The image-backed path avoids Render builds; it does not bypass GitHub CI/security gates. No paid plan upgrade is requested.
+
+The Render registry credential is confirmed absent. If GHCR_READ_TOKEN is not already present in repository Actions secrets, add it at GitHub repository Settings → Secrets and variables → Actions. Do not paste the token into chat. The workflow fails closed if the credential cannot be created.
+
+## Safety boundaries
+
+- No database migration, DDL, seed, or data write is part of this release.
+- The new API service inherits existing database configuration but validates it; it does not silently substitute another database.
+- Existing API, static web, Comms service, Redis and hosted databases remain intact.
+- No traffic cutover or deletion of fallback services occurs in this phase.
+- No Render build quota bypass, paid upgrade, or release-gate bypass is used.
+- The required Vercel commit-status contexts remain part of the exact-SHA release gate; current rate-limit failures must clear before merge or deployment.
