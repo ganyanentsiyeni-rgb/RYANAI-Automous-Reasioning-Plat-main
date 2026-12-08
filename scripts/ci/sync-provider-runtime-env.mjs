@@ -3,6 +3,12 @@ import process from 'node:process';
 const SECRET_KEY = /^(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_KEY|AUTH_TOKEN)$/;
 const VARIABLE_KEY = /^(?:(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_ENDPOINT|BASE_URL|URL|MODEL|DEFAULT_MODEL|REASONING_MODEL|MODEL_ALLOWLIST|MODE)|(?:PRIMARY|SECONDARY|LOGIC)_REASONING_PROVIDER|RYANAI_INFERENCE_MODE)$/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const EXPECTED_RAILWAY_PROJECT_ID = 'df65d6c5-077a-4779-bb99-c6f520e8ee35';
+const EXPECTED_RAILWAY_API_SERVICE_ID = '70b6b93a-ba13-41c9-acf9-9b440c0cb06c';
+const NON_U2EB_RAILWAY_ENVIRONMENT_IDS = new Set([
+  '418d4fcb-2040-4536-9faf-3c4db7dd9031', // staging
+  '9e27f37e-d342-4dc9-b83c-382e4b226fb1', // production
+]);
 
 function parseObject(value, label) {
   try {
@@ -15,13 +21,12 @@ function parseObject(value, label) {
 }
 
 function runtimeValues() {
-  const secrets = parseObject(process.env.RUNTIME_SECRETS_JSON, 'GitHub secrets context');
   const variables = parseObject(process.env.RUNTIME_VARS_JSON, 'GitHub variables context');
   const selected = {};
   for (const [key, value] of Object.entries(variables)) {
     if (VARIABLE_KEY.test(key) && typeof value === 'string' && value.trim()) selected[key] = value;
   }
-  for (const [key, value] of Object.entries(secrets)) {
+  for (const [key, value] of Object.entries(process.env)) {
     if (SECRET_KEY.test(key) && typeof value === 'string' && value.trim()) selected[key] = value;
   }
   return selected;
@@ -56,7 +61,7 @@ async function verifyHealth(url, provider) {
   throw lastError || new Error(provider + ' health verification failed.');
 }
 
-async function renderSync(values, sha) {
+async function renderSync(values, sha, dryRun = false) {
   const token = process.env.RENDER_API_KEY?.trim();
   const serviceId = process.env.RENDER_SERVICE_ID?.trim();
   if (!token || !serviceId) throw new Error('Render API credential or U2EB API service ID is not configured.');
@@ -77,7 +82,7 @@ async function renderSync(values, sha) {
   } while (cursor);
 
   const changed = Object.entries(values).filter(([key, value]) => current.get(key) !== value);
-  for (const [key, value] of changed) {
+  if (!dryRun) for (const [key, value] of changed) {
     await request(base + '/env-vars/' + encodeURIComponent(key), {
       method: 'PUT',
       headers: { ...headers, 'content-type': 'application/json' },
@@ -86,7 +91,7 @@ async function renderSync(values, sha) {
   }
 
   let deployId = null;
-  if (changed.length) {
+  if (changed.length && !dryRun) {
     const deploy = await request(base + '/deploys', {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
@@ -128,7 +133,7 @@ async function railwayGraphql(token, query, variables) {
   return result?.data;
 }
 
-async function railwaySync(values, sha) {
+async function railwaySync(values, sha, dryRun = false) {
   const token = process.env.RAILWAY_TOKEN?.trim();
   const projectId = process.env.RAILWAY_PROJECT_ID?.trim();
   const environmentId = process.env.RAILWAY_ENVIRONMENT_ID?.trim();
@@ -142,7 +147,7 @@ async function railwaySync(values, sha) {
   const changed = Object.fromEntries(Object.entries(values).filter(([key, value]) => current[key] !== value));
   const keys = Object.keys(changed);
   let deploymentId = null;
-  if (keys.length) {
+  if (keys.length && !dryRun) {
     const upsert = 'mutation UpsertVariables($input: VariableCollectionUpsertInput!) { variableCollectionUpsert(input: $input) }';
     await railwayGraphql(token, upsert, {
       input: { projectId, environmentId, serviceId, variables: changed },
@@ -172,21 +177,50 @@ async function railwaySync(values, sha) {
   return { changed: keys.length, deploymentTriggered: Boolean(deploymentId), deploymentId };
 }
 
+
+async function preflightProviders() {
+  const required = ['RENDER_API_KEY','RENDER_SERVICE_ID','RENDER_HEALTH_URL','RAILWAY_TOKEN','RAILWAY_PROJECT_ID','RAILWAY_ENVIRONMENT_ID','RAILWAY_SERVICE_ID','RAILWAY_HEALTH_URL'];
+  for (const key of required) {
+    if (!process.env[key]?.trim()) throw new Error('Missing required sync configuration: ' + key);
+  }
+  if (process.env.RENDER_SERVICE_ID.trim() !== 'srv-dbu9f1afngtc73e5fii0') {
+    throw new Error('Render target is not the verified U2EB API service.');
+  }
+  if (process.env.RAILWAY_PROJECT_ID.trim() !== EXPECTED_RAILWAY_PROJECT_ID ||
+      process.env.RAILWAY_SERVICE_ID.trim() !== EXPECTED_RAILWAY_API_SERVICE_ID) {
+    throw new Error('Railway project or API service does not match the verified RyanAI target.');
+  }
+  if (NON_U2EB_RAILWAY_ENVIRONMENT_IDS.has(process.env.RAILWAY_ENVIRONMENT_ID.trim())) {
+    throw new Error('Railway target is staging or production; a dedicated U2EB environment is required.');
+  }
+  for (const key of ['RENDER_HEALTH_URL','RAILWAY_HEALTH_URL']) {
+    if (!process.env[key].startsWith('https://')) throw new Error(key + ' must use HTTPS.');
+  }
+  const renderUrl = 'https://api.render.com/v1/services/' + encodeURIComponent(process.env.RENDER_SERVICE_ID.trim()) + '/env-vars?limit=1';
+  await request(renderUrl, { headers: { authorization: 'Bearer ' + process.env.RENDER_API_KEY.trim(), accept: 'application/json' } }, 'Render');
+  await railwayGraphql(process.env.RAILWAY_TOKEN.trim(),
+    'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }',
+    { projectId: process.env.RAILWAY_PROJECT_ID.trim(), environmentId: process.env.RAILWAY_ENVIRONMENT_ID.trim(), serviceId: process.env.RAILWAY_SERVICE_ID.trim() });
+}
+
 async function main() {
   const sha = process.env.GITHUB_SHA || '';
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('A full 40-character GitHub commit SHA is required.');
   const values = runtimeValues();
   if (!Object.keys(values).length) throw new Error('No approved brain-provider runtime values were found in GitHub Secrets or Variables.');
 
+  const dryRun = process.env.GITHUB_EVENT_NAME === 'schedule';
+  await preflightProviders();
   const outcomes = {};
   const failures = [];
   for (const [provider, sync] of [['Render', renderSync], ['Railway', railwaySync]]) {
     try {
-      const result = await sync(values, sha);
-      outcomes[provider] = { status: 'verified', changed: result.changed, deploymentTriggered: result.deploymentTriggered };
+      const result = await sync(values, sha, dryRun);
+      outcomes[provider] = { status: 'host-health-ok', changed: result.changed, deploymentTriggered: result.deploymentTriggered };
     } catch (error) {
       outcomes[provider] = { status: 'failed' };
       failures.push(provider + ': ' + (error instanceof Error ? error.message : 'runtime sync failed'));
+      break;
     }
   }
 
@@ -194,6 +228,7 @@ async function main() {
   console.log(JSON.stringify({
     sourceSha: sha,
     target: 'U2EB',
+    mode: dryRun ? 'scheduled-read-only-drift-audit' : 'explicitly-authorized-sync',
     providerKeysSelected: Object.keys(values).length,
     outcomes,
     gigachatIncluded: false,

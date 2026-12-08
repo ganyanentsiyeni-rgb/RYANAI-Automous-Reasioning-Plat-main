@@ -42,3 +42,40 @@ test('workflow does not run sync unless canonical check inventory passes', () =>
   assert.ok(workflow.indexOf('Require canonical exact-SHA CI') < workflow.indexOf('Synchronize approved brain-provider keys'));
   assert.match(workflow, /All canonical required check producers passed/);
 });
+
+
+test('scheduled reconciliation is read-only and cannot deploy or mutate provider variables', () => {
+  assert.match(script, /process\.env\.GITHUB_EVENT_NAME === 'schedule'/);
+  assert.match(script, /if \(!dryRun\) for \(const \[key, value\] of changed\)/);
+  assert.match(script, /if \(changed\.length && !dryRun\)/);
+  assert.match(script, /if \(keys\.length && !dryRun\)/);
+});
+
+test('sync preflights both provider credentials, targets, and HTTPS health URLs before writes', () => {
+  assert.match(script, /async function preflightProviders\(\)/);
+  assert.match(script, /await preflightProviders\(\)/);
+  assert.match(script, /RENDER_SERVICE_ID/);
+  assert.match(script, /RAILWAY_ENVIRONMENT_ID/);
+  assert.match(script, /RAILWAY_SERVICE_ID/);
+  assert.match(script, /startsWith\('https:\/\/'\)/);
+});
+
+test('workflow passes only named provider secrets and requires explicit release authorization for writes', () => {
+  assert.doesNotMatch(workflow, /toJSON\(secrets\)/);
+  assert.match(workflow, /OPENAI_API_KEY: \$\{\{ secrets\.OPENAI_API_KEY \}\}/);
+  assert.match(workflow, /inputs\.release_authorization == 'PUSH DEPLOY'/);
+  assert.match(workflow, /github\.event_name == 'schedule'/);
+});
+
+
+test('provider processing stops after the first provider failure', () => {
+  assert.match(script, /failures\.push\(provider \+ ':'[\s\S]*?break;/);
+});
+
+
+test('sync refuses known Railway staging and production environment IDs', () => {
+  assert.match(script, /418d4fcb-2040-4536-9faf-3c4db7dd9031/);
+  assert.match(script, /9e27f37e-d342-4dc9-b83c-382e4b226fb1/);
+  assert.match(script, /dedicated U2EB environment is required/);
+  assert.match(script, /70b6b93a-ba13-41c9-acf9-9b440c0cb06c/);
+});
