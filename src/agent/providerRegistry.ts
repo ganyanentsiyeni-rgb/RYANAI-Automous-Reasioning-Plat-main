@@ -61,7 +61,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialFallbackEnv: 'LOGIC_API_KEY',
     modelEnv: 'OPENAI_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OPENAI_MODEL',
-    defaultModels: ['gpt-4o-mini', 'gpt-4o'],,
+    defaultModels: ['gpt-4o-mini', 'gpt-4o'],
     allowLoopbackHttp: true
   },
   deepseek: {
@@ -101,7 +101,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialEnv: 'NVIDIA_API_KEY',
     modelEnv: 'NVIDIA_MODEL_ALLOWLIST',
     modelFallbackEnv: 'NVIDIA_MODEL',
-    defaultModels: ['nvidia/nemotron-3-ultra-550b-a55b'],,
+    defaultModels: ['nvidia/nemotron-3-ultra-550b-a55b'],
     allowLoopbackHttp: true
   },
   qwen: {
@@ -112,7 +112,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialEnv: 'QWEN_API_KEY',
     modelEnv: 'QWEN_MODEL_ALLOWLIST',
     modelFallbackEnv: 'QWEN_MODEL',
-    defaultModels: ['Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],,
+    defaultModels: ['Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],
     allowLoopbackHttp: true
   },
   xai: {
