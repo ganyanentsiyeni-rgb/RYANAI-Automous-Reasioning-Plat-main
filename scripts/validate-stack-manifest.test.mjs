@@ -50,7 +50,10 @@ function fixture(t) {
     '    image: redis',
     'volumes:',
     '  postgres_data:',
+    '  audiobook_data:',
+    '  mongodb_data:',
     '  redis_data:',
+    '  mcpjungle_data:',
     '',
   ].join('\n'));
 
