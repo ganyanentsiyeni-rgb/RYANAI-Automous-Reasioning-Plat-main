@@ -119,6 +119,9 @@ test("Studio worker uses its dedicated runtime image across Compose, build and s
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    const canonicalWorker = workflow.split("- image: studio-worker\n")[1]?.split(/\n\s*- image: /)[0] ?? "";
+    assert.ok(canonicalWorker.includes("file: Dockerfile.studio-worker"));
+    assert.ok(canonicalWorker.includes("target: studio-worker"));
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
