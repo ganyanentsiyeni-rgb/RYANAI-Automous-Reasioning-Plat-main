@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
