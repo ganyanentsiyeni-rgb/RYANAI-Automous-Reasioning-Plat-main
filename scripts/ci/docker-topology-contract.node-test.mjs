@@ -118,7 +118,10 @@ test("Studio worker uses its dedicated runtime image across Compose, build and s
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
+  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
+  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
+  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
@@ -154,7 +157,10 @@ test("Studio worker uses its dedicated runtime image and waits for local Prisma 
   assert.ok(worker.includes("condition: service_healthy"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
+  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
+  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
+  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
@@ -174,11 +180,11 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
     "COPY Caddyfile /bundle/topology/Caddyfile",
-assert.equal((artifactDockerfile.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1);
     "FROM scratch AS artifact-export",
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
     "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
+  assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddyfile must be packaged exactly once");
   assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
   assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
   assert.ok(dockerBuildWorkflow.includes("push: false"));
