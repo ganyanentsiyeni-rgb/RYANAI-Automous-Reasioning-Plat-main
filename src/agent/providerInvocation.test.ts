@@ -125,7 +125,7 @@ describe('API-owned provider invocation adapter', () => {
     }));
 
     const result = await invokeConfiguredProvider({
-      providerId: 'gigachat', model: 'GigaChat-2-Max', prompt: 'safe test prompt',
+      providerId: 'gigachat', model: 'GigaChat-2-Max', prompt: 'safe test prompt person@example.com',
     }, AbortSignal.timeout(5_000));
 
     expect(result).toEqual({ response: 'GigaChat response', usage: { inputTokens: 9, outputTokens: 4 } });
@@ -135,6 +135,9 @@ describe('API-owned provider invocation adapter', () => {
     expect((calls[0].init.headers as Record<string, string>).RqUID).toMatch(/^[0-9a-f-]{36}$/i);
     expect(String(calls[0].init.body)).toContain('scope=GIGACHAT_API_PERS');
     expect(calls[1].url).toBe('https://api.giga.chat/v1/chat/completions');
+    const gigaChatPayload = JSON.parse(String(calls[1].init.body)) as { messages: Array<{ content: string }> };
+    expect(gigaChatPayload.messages[0].content).toContain('[REDACTED_EMAIL]');
+    expect(gigaChatPayload.messages[0].content).not.toContain('person@example.com');
     expect((calls[1].init.headers as Record<string, string>).authorization).toBe('Bearer short-lived-gigachat-access-token');
     expect(JSON.stringify(result)).not.toContain('gigachat');
     expect((calls[1].init.headers as Record<string, string>).authorization).not.toContain('server-only-gigachat-auth-key');
@@ -167,6 +170,7 @@ describe('API-owned provider invocation adapter', () => {
         'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.signature',
         'database: postgres://analyst:supersecret@db.example.test:5432/app',
         'api_key=sk-abcdefghijklmnopqrstuvwxyz123456',
+        'github_pat_abcdefghijklmnopqrstuvwxyz1234567890',
         '"fullName": "Ada Lovelace"',
       ].join(' '),
     }, AbortSignal.timeout(5_000));
@@ -177,6 +181,7 @@ describe('API-owned provider invocation adapter', () => {
     expect(outboundBody).toContain('[REDACTED_TOKEN]');
     expect(outboundBody).toContain('[REDACTED_CONNECTION_STRING]');
     expect(outboundBody).toContain('[REDACTED_CREDENTIAL]');
+    expect(outboundBody).toContain('[REDACTED_SECRET]');
     expect(outboundBody).toContain('[REDACTED_IDENTIFIER]');
     expect(outboundBody).not.toContain('person@example.com');
     expect(outboundBody).not.toContain('8001015009087');
