@@ -40,6 +40,8 @@ Render Blueprint auto-deploy is disabled for the new web service. CI success alo
 
 ## Railway web service
 
+The current Railway API service is still connected to the retired `RyanAI-Automated/RYANAI-Automous-Reasioning-Plat` repository and its live build configuration is Railpack, not Docker. Do not treat that service as the canonical Docker API until it is rebound to `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main` and configured with `Dockerfile.api` plus `/readyz`. The Railway account currently reports its trial expired, so no source or service changes were made.
+
 Railway must use a separate web service attached to the canonical repository and `main`, with the service's Dockerfile path set to `Dockerfile.web` (or its config file set to `railway.web.json`). Set `PORT=8080`, `VITE_APP_ENV=production`, `VITE_API_BASE_URL`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_PUBLISHABLE_KEY` on the web service. Railway makes declared Dockerfile `ARG` values available at build time; the `ARG` declarations must remain in the `web-builder` stage. Do not repoint the existing API service at the web Dockerfile.
 
 ## Static-host separation
