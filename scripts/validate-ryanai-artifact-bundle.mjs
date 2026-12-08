@@ -50,6 +50,7 @@ assert.deepEqual(
 );
 assert.ok(manifest.docker_build_targets.every((item) => item.publish === false));
 const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
+const activeDockerWorkflow = await readFile(path.join(root, 'topology/.github/workflows/docker.yml'), 'utf8');
 for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0] !== 'artifact-export')) {
   const block = workflow.split('- image: ' + name)[1]?.split(/\n\s*- image: /)[0] ?? '';
   assert.ok(block.includes('file: ' + dockerfile), 'Docker CI must build ' + name + ' from ' + dockerfile);
@@ -59,6 +60,12 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
 assert.ok(workflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(activeDockerWorkflow.includes('  artifact-bundle:'));
+assert.ok(activeDockerWorkflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(activeDockerWorkflow.includes('target: artifact-export'));
+assert.ok(activeDockerWorkflow.includes('node scripts/validate-ryanai-artifact-bundle.mjs'));
+assert.ok(activeDockerWorkflow.includes('ryanai-artifact-bundle-${{ github.sha }}'));
+assert.ok(activeDockerWorkflow.includes('          - image: migrate'));
 assert.ok(workflow.includes('target: artifact-export'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
@@ -88,12 +95,18 @@ for (const required of [
   'mcp/mcp-server/http.js',
   'database/prisma/schema.prisma',
   'database/prisma/audiobook/schema.prisma',
+  'topology/Dockerfile',
+  'topology/Dockerfile.ryanai_artifact',
   'topology/Dockerfile.api',
   'topology/Dockerfile.web',
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
   'topology/.github/workflows/docker-build.yml',
+  'topology/.github/workflows/docker.yml',
+  'topology/.github/workflows/ci.yml',
+  'topology/.github/workflows/ci-cd.yml',
+  'topology/.github/workflows/deploy-platforms.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
   'topology/.github/workflows/docker-publish.yml',
