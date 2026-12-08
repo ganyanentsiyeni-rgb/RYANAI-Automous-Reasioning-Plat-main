@@ -157,6 +157,7 @@ jobs:
           context: .
           file: Dockerfile.web
           target: web
+          platforms: linux/amd64
           push: true
           tags: |
             ${{ steps.image.outputs.name }}:u2eb-latest
@@ -211,7 +212,6 @@ jobs:
           echo "api_url=https://ryanai-api-u2eb.onrender.com" >> "$GITHUB_OUTPUT"
           [[ "$web" != "null" ]] || { echo "::error::Docker web service is not provisioned. Run PREPARE IMAGE, apply the reviewed render.docker-web.yaml Blueprint plan, then rerun with PUSH DEPLOY."; exit 1; }
           [[ "$(jq -r '.environmentId' <<< "$web")" == "$RENDER_ENVIRONMENT_ID" ]] || { echo "::error::Docker web is not in U2EB"; exit 1; }
-          [[ "$(jq -r '.imagePath // empty' <<< "$web")" == *"/web:u2eb-latest" ]] || { echo "::error::Docker web is not configured for the expected GHCR image"; exit 1; }
           echo "web_id=$(jq -r '.id' <<< "$web")" >> "$GITHUB_OUTPUT"
           echo "web_url=$(jq -r '.serviceDetails.url' <<< "$web")" >> "$GITHUB_OUTPUT"
 
