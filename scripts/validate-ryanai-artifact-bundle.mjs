@@ -52,8 +52,8 @@ assert.equal(stackManifest.jobs[0].migrationPolicy, 'local-compose-only-explicit
 assert.equal(manifest.topology.migration_job.execution, 'not-run-by-artifact-export');
 assert.equal(stackSchema.properties.jobs.type, 'array');
 const composeText = await readFile(path.join(root, 'topology/docker-compose.yml'), 'utf8');
-const composeServicesBlock = composeText.split(/^services:\\s*$/m)[1]?.split(/^(?:networks|volumes):\\s*$/m)[0] ?? '';
-const actualComposeNames = [...composeServicesBlock.matchAll(/^  ([A-Za-z0-9_-]+):\\s*$/gm)].map((match) => match[1]).sort();
+const composeServicesBlock = composeText.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
+const actualComposeNames = [...composeServicesBlock.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)].map((match) => match[1]).sort();
 assert.deepEqual(
   [...composeServiceNames, ...composeJobNames].sort(),
   actualComposeNames,
