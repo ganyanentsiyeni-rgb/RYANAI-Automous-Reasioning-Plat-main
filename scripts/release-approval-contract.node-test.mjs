@@ -7,6 +7,8 @@ const migration = await readFile(new URL("../prisma/migrations/20261202170000_re
 const dispatchMigration = await readFile(new URL("../prisma/migrations/20261205210000_operator_dispatch_release_manifest/migration.sql", import.meta.url), "utf8");
 const securityMigration = await readFile(new URL("../prisma/migrations/20261106000000_security_centre_core/migration.sql", import.meta.url), "utf8");
 const ownerMigration = await readFile(new URL("../prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql", import.meta.url), "utf8");
+const netlifyMigration = await readFile(new URL("../prisma/migrations/20261208120000_netlify_release_provider_contract/migration.sql", import.meta.url), "utf8");
+const approvalVerifier = await readFile(new URL("./verify-release-approval.mjs", import.meta.url), "utf8");
 
 test("legacy provider approval records remain auditable but are not required by operator dispatch", () => {
   assert.match(schema, /model ReleaseApproval \{/);
@@ -23,7 +25,7 @@ test("legacy provider approval records remain auditable but are not required by 
   assert.doesNotMatch(securityMigration, /'production'/);
 });
 
-test("legacy release approval decisions remain owner-authorized, time-limited, and single-use", () => {
+test("legacy release approval decisions retain single-owner, time-limited, single-use authorization", () => {
   assert.match(migration, /decided_by <> requested_by/);
   assert.match(ownerMigration, /DROP CONSTRAINT IF EXISTS release_approval_separation_of_duties/);
   assert.match(migration, /expires_at > requested_at/);
@@ -40,4 +42,15 @@ test("legacy release approval rows remain server-only and retained for audit", (
   assert.match(migration, /ENABLE ROW LEVEL SECURITY/);
   assert.match(migration, /REVOKE ALL ON TABLE public\.release_approvals FROM PUBLIC/);
   assert.match(migration, /GRANT ALL ON TABLE public\.release_approvals TO service_role/);
+});
+
+test("Netlify is accepted for new release candidates without invalidating legacy Vercel history", () => {
+  assert.match(netlifyMigration, /provider_order = ARRAY\['render','railway','vercel'\]::TEXT\[\]/);
+  assert.match(netlifyMigration, /provider_order = ARRAY\['render','railway','netlify'\]::TEXT\[\]/);
+  assert.match(netlifyMigration, /release_approvals_provider_order_check/);
+  assert.match(netlifyMigration, /release_evidence_provider_check/);
+  assert.match(netlifyMigration, /'control-plane','render','railway','vercel','netlify'/);
+  assert.match(approvalVerifier, /render,railway,netlify/);
+  assert.match(approvalVerifier, /\["render", "railway", "netlify"\]/);
+  assert.doesNotMatch(approvalVerifier, /render,railway,vercel/);
 });
