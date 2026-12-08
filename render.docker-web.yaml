@@ -37,8 +37,17 @@ projects:
               - key: VITE_APP_ENV
                 value: production
               - key: VITE_API_BASE_URL
-                sync: false
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_API_BASE_URL
               - key: VITE_SUPABASE_URL
-                sync: false
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_URL
               - key: VITE_SUPABASE_PUBLISHABLE_KEY
-                sync: false
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_PUBLISHABLE_KEY
