@@ -30,6 +30,8 @@ function fixture(t) {
   put('Dockerfile.api');
   put('Dockerfile.database');
   put('Dockerfile.mcp');
+  put('Dockerfile.web');
+  put('Dockerfile.studio-worker');
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
@@ -69,6 +71,20 @@ function validate(dir) {
     env: { ...process.env },
   });
 }
+
+test('declares the full Compose service topology and an isolated migration job', () => {
+  const names = new Set(sourceManifest.services.map((service) => service.name));
+  for (const name of [
+    'api', 'web', 'mcp-server', 'comms', 'studio-worker',
+    'postgres', 'audiobook-postgres', 'mongodb', 'redis',
+    'mcp-proxy', 'mcpjungle-db', 'mcpjungle', 'cloudflared',
+  ]) assert.ok(names.has(name), 'missing Compose topology service: ' + name);
+  assert.equal(sourceManifest.services.find((service) => service.name === 'web')?.dockerfile, 'Dockerfile.web');
+  assert.equal(sourceManifest.services.find((service) => service.name === 'studio-worker')?.dockerfile, 'Dockerfile.studio-worker');
+  assert.equal(sourceManifest.jobs.find((job) => job.name === 'migrate')?.databaseScope, 'local-compose-only');
+  assert.equal(sourceManifest.jobs.find((job) => job.name === 'migrate')?.migrationPolicy, 'local-compose-only-explicit-profile');
+  assert.deepEqual(Object.keys(sourceManifest.deploymentTargets).sort(), ['dockerCompose', 'kubernetes', 'netlify']);
+});
 
 test('accepts the repository stack manifest and schema', (t) => {
   const f = fixture(t);
@@ -125,7 +141,7 @@ test('rejects absolute and traversal deployment targets', (t) => {
   const unsafeTargets = ['../outside.yaml', '/tmp/outside.yaml', 'C:\\outside.yaml'];
   for (const target of unsafeTargets) {
     const f = fixture(t);
-    f.manifest.deploymentTargets.render = target;
+    f.manifest.deploymentTargets.kubernetes[0] = target;
     f.saveManifest(f.manifest);
 
     const result = validate(f.dir);
