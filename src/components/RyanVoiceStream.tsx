@@ -318,6 +318,7 @@ export const RyanVoiceStream = ({ language, voice, anniversaryEvolution }: RyanV
 
   return (
     <div aria-label="RyanAI live voice conversation" className="fixed bottom-4 right-4 z-50 flex max-h-[min(70dvh,32rem)] w-80 max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-hidden rounded-lg border border-cyan-500/60 bg-black/90 p-3 shadow-[0_0_15px_#0ff]">
+      <p id="ryanai-live-voice-disclosure" className="text-[11px] leading-relaxed text-slate-200">Before starting: selecting Start requests microphone access and sends captured audio through RyanAI to OpenAI’s live voice service for processing. Live transcript text may appear in this panel. You can stop the session at any time. This notice does not make claims about provider retention or deletion.</p>
       <div className="flex items-center gap-3">
         <span className={`h-3 w-3 shrink-0 rounded-full ${
           status === 'listening' ? 'bg-green-500 animate-pulse' :
@@ -327,12 +328,13 @@ export const RyanVoiceStream = ({ language, voice, anniversaryEvolution }: RyanV
         <div className="min-w-0">
           <button
             type="button"
+            aria-describedby="ryanai-live-voice-disclosure"
             onClick={toggleVoiceLink}
             className="text-left font-mono text-xs uppercase tracking-wider text-cyan-300 hover:text-white"
           >
             {status === 'listening' ? 'Terminate live voice' :
               status === 'connecting' ? 'Cancel voice connection' :
-              status === 'error' ? 'Retry live voice' : 'Initialize live voice'}
+              status === 'error' ? 'I understand — start live voice' : 'I understand — start live voice'}
           </button>
           {error && <p role="status" className="mt-1 max-w-56 text-[10px] text-rose-300">{error}</p>}
         </div>
