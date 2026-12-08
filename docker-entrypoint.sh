@@ -6,7 +6,8 @@ set -eu
 : "${PORT:=80}"
 : "${API_HOST:=api}"
 : "${API_PORT:=3000}"
-export PORT API_HOST API_PORT
+: "${API_SCHEME:=http}"
+export PORT API_HOST API_PORT API_SCHEME
 
 validate_port() {
   name="$1"
@@ -25,6 +26,14 @@ validate_port() {
 
 validate_port PORT "$PORT"
 validate_port API_PORT "$API_PORT"
+
+case "$API_SCHEME" in
+  http|https) ;;
+  *)
+    echo "Invalid API_SCHEME: expected http or https" >&2
+    exit 64
+    ;;
+esac
 
 case "$API_HOST" in
   ""|*[!A-Za-z0-9._-]*)
@@ -47,7 +56,7 @@ fi
 umask 077
 temporary_output="$(mktemp "${output}.XXXXXX")"
 trap 'rm -f "$temporary_output"' EXIT HUP INT TERM
-envsubst '${PORT} ${API_HOST} ${API_PORT}' < "$template" > "$temporary_output"
+envsubst '${PORT} ${API_HOST} ${API_PORT} ${API_SCHEME}' < "$template" > "$temporary_output"
 mv "$temporary_output" "$output"
 trap - EXIT HUP INT TERM
 

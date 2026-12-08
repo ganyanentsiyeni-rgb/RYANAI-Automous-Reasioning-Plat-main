@@ -43,6 +43,9 @@ jobs:
           - image: migrate
             file: Dockerfile
             target: migrate
+          - image: web-runtime
+            file: Dockerfile.web
+            target: web
 
     steps:
       - name: Checkout
@@ -58,6 +61,11 @@ jobs:
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
           load: true
+          build-args: |
+            VITE_APP_ENV=staging
+            VITE_API_BASE_URL=https://api.ryanai.invalid
+            VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
+            VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
           tags: ryanai-${{ matrix.image }}:scan
           cache-from: type=gha,scope=${{ matrix.image }}
 
@@ -134,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [standalone-api, mcp, comms, studio-worker, migrate]
+        image: [standalone-api, mcp, comms, studio-worker, migrate, web-runtime]
     steps:
       # The artifact is absent when the image failed to build, in which case
       # there is nothing to upload and the scan job already reports the failure.

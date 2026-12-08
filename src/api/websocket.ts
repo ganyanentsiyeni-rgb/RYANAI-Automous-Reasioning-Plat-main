@@ -48,7 +48,7 @@ function isAllowedRealtimeOrigin(origin: string | undefined): boolean {
   const developmentOrigins = process.env.NODE_ENV !== 'production'
     ? ['http://localhost:1420', 'http://127.0.0.1:1420', 'http://localhost:9090', 'http://127.0.0.1:9090']
     : [];
-  return parseCorsOrigins(process.env.CORS_ORIGINS, ...developmentOrigins).has(origin);
+  return parseCorsOrigins(process.env.CORS_ORIGINS, process.env.CORS_ORIGINS_EXTRA, ...developmentOrigins).has(origin);
 }
 
 function scopedChannelKey(userId: string, channel: string): string {

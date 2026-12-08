@@ -8,7 +8,7 @@
 
 ## 1. Executive findings
 
-1. The indexed workflow inventory contains **77 workflow files** under `.github/workflows/`.
+1. The indexed workflow inventory contains **78 workflow files** under `.github/workflows/`.
 2. The repository has distinct application CI, database validation, Docker image build, container security, image publication, release gating, and provider deployment workflows. They are not interchangeable.
 3. `.github/workflows/docker-build.yml` and `.github/workflows/docker.yml` include build/validation paths. The Docker build workflow deliberately uses reserved `.invalid` endpoints for CI builds. Those builds validate packaging/build contracts, **not live host connectivity**.
 4. `.github/workflows/docker-publish.yml` is a separately gated manual image-publish path. `.github/workflows/ci-cd.yml` also has a build/publish job and is reusable by the governed deployment workflow. Publishing an image is not the same as deploying it or proving it is running.
@@ -108,18 +108,18 @@ Provider jobs represented in the repository include:
 - Optional Azure AKS
 - Optional Google Kubernetes Engine
 
-The explicit deployment workflows `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. They must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
+The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and the explicit `PUSH DEPLOY` selection, then deploys `Dockerfile.api` and `Dockerfile.web` to the U2EB Render services and verifies API readiness plus web health. They must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
 
 ### E. Web/API host configuration
 
 - API image: `Dockerfile.api`; Render API service is the current primary host target recorded in operations context.
-- Web: Vite/static web build; API base URL is a build-time public configuration value.
+- Web: the legacy `ryanai-web-u2eb` static site remains a fallback; the new U2EB web runtime is an nginx container built from `Dockerfile.web`. Its API base URL and public Supabase settings are injected at build time.
 - Docker Compose: local developer stack; local Postgres/Redis/Mongo services and local named volumes remain local.
 - Railway: fallback only after its service source is bound to the canonical repository and its deployment is verified.
 - Netlify: represented in the governed provider workflow and repository configuration; verify the site/build settings and deploy evidence before calling it active.
 - Never bake API keys, database credentials, Supabase service-role keys, or private provider tokens into Docker build args or image layers. Only public browser-safe values belong in frontend build args.
 
-## 4. Complete GitHub workflow inventory (77 files)
+## 4. Complete GitHub workflow inventory (78 files)
 
 The list below is the repository's indexed `.github/workflows/` inventory at the date above. The group labels describe primary purpose; some workflows span multiple categories.
 
@@ -193,6 +193,7 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 ### Hosting, deployment, and release orchestration
 - `deploy-platforms.yml` — governed Push Deploy orchestrator for Render, Railway, and Netlify, including exact-SHA gates and release manifest flow.
 - `deploy-render.yml` — manually dispatched Render staging API deployment.
+- `deploy-render-u2eb-docker.yml` — exact-SHA, explicit `PUSH DEPLOY` workflow for the U2EB Docker API and web services.
 - `deploy-railway.yml` — manually dispatched Railway staging API deployment.
 - `deploy-aws-ecs.yml` — manually dispatched AWS ECS staging deployment.
 - `deploy-azure-aks.yml` — manually dispatched Azure AKS staging deployment.
@@ -212,7 +213,7 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 - `copilot-setup-steps.yml` — Copilot environment setup steps.
 - `ryanai-30m-health-monitor.yml` — scheduled/manual 30-minute health monitor.
 
-**Inventory note:** the 77 filenames above are the indexed workflow set discovered for this snapshot. Re-run a repository tree inventory in CI to detect newly added or renamed workflows; this document is a snapshot and must be updated when workflow files change.
+**Inventory note:** the 78 filenames above are the indexed workflow set discovered for this snapshot. Re-run a repository tree inventory in CI to detect newly added or renamed workflows; this document is a snapshot and must be updated when workflow files change.
 
 ## 5. Deployment truth table and evidence required
 
@@ -239,7 +240,24 @@ For a real API/web release, retain all of:
 
 ## 6. Required Docker-to-host release alignment
 
-The intended continuous path is:
+For U2EB, the governed source-backed Docker path is:
+
+```text
+Canonical main candidate SHA
+        |
+        v
+Exact-SHA CI + security gate + explicit PUSH DEPLOY
+        |
+        v
+Render builds Dockerfile.api and Dockerfile.web from that same SHA
+        |
+        v
+API /health + /readyz, then web /health + / smoke verification
+```
+
+GHCR image publication remains a separate optional registry path. The U2EB Render services are Git-backed Docker services, so Render builds from the exact gated source SHA; do not claim that they pull the GHCR digest. The existing static web service remains a fallback until Docker web is accepted.
+
+The broader multi-provider target architecture is:
 
 ```text
 Canonical main candidate SHA
@@ -248,19 +266,19 @@ Canonical main candidate SHA
 GitHub application CI + database CI + security CI
         |
         v
-Dockerfile.api + web image/build from the same SHA
+Dockerfile.api + Dockerfile.web build from the same SHA
         |
         v
 Container vulnerability scan + SBOM + provenance
         |
         v
-Publish immutable image digest(s)
+Optional GHCR immutable image publication (separate artifact path)
         |
         v
 Exact-SHA release gate + explicit PUSH DEPLOY authorization
         |
         v
-Render API + web deployment (primary target)
+Render API + Docker web source-backed runtime deployment
         |
         +---- Railway fallback only after canonical repo binding
         |
@@ -270,7 +288,7 @@ Render API + web deployment (primary target)
 Health/readiness + web smoke tests + deployed SHA/digest evidence
 ```
 
-This is the target architecture, not a claim that every stage is currently operational. The existing workflows must be reconciled to ensure the provider deploy consumes the same built artifact digest instead of rebuilding unrelated source per provider.
+The U2EB Docker workflow is designed to build the configured Dockerfiles at Render from the exact gated source SHA. This is a source-backed Docker deploy, not a prebuilt GHCR image deployment. GHCR digest publication is separate until Render services are explicitly converted to image-backed services with verified registry credentials.
 
 ### Docker runtime modes
 

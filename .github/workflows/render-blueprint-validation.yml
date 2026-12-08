@@ -6,6 +6,7 @@ on:
       - "render.yaml"
       - "render.staging.yaml"
       - "render.u2eb.yaml"
+      - "render.docker-web.yaml"
       - "scripts/validate-deployment-contracts.mjs"
       - ".github/workflows/render-blueprint-validation.yml"
   push:
@@ -16,6 +17,7 @@ on:
       - "render.yaml"
       - "render.staging.yaml"
       - "render.u2eb.yaml"
+      - "render.docker-web.yaml"
       - "scripts/validate-deployment-contracts.mjs"
       - ".github/workflows/render-blueprint-validation.yml"
   workflow_dispatch:
@@ -38,7 +40,7 @@ jobs:
           cache: npm
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
-      - name: Validate production, staging, and U2EB Blueprint contracts
+      - name: Validate production, staging, U2EB, and Docker web Blueprint contracts
         run: npm run deploy:validate
 
   render-schema:
@@ -49,7 +51,7 @@ jobs:
     steps:
       - name: Check out Blueprints
         uses: actions/checkout@v7
-      - name: Validate all three Blueprints against the RyanAI Render workspace
+      - name: Validate all four Blueprints against the RyanAI Render workspace
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           # Confirmed from the connected Render workspace inventory (RyanAI-2).
@@ -67,7 +69,7 @@ jobs:
             exit 1
           fi
 
-          for blueprint in render.yaml render.staging.yaml render.u2eb.yaml; do
+          for blueprint in render.yaml render.staging.yaml render.u2eb.yaml render.docker-web.yaml; do
             response_file="render-validation-${blueprint//./-}.json"
             echo "::group::Render validation: ${blueprint}"
             curl --fail-with-body --silent --show-error \
