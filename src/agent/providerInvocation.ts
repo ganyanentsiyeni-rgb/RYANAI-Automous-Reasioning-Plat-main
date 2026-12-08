@@ -7,6 +7,7 @@ export interface ProviderInvocationRequest {
   model: string;
   prompt: string;
   responseFormat?: 'text' | 'json_object';
+  temperature?: number;
 }
 
 export interface ProviderInvocationResult {
@@ -102,6 +103,9 @@ export async function invokeConfiguredProvider(
   // Run before any provider/OAuth network request. Rejection blocks dispatch;
   // this boundary never retries through an alternate provider.
   const safePrompt = sanitizeProviderPrompt(body.prompt);
+  if (body.temperature !== undefined && (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2)) {
+    throw new Error('Provider temperature must be a finite value between 0 and 2.');
+  }
   const runtime = resolveProviderRuntime(body.providerId, body.model);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   let url: URL;
@@ -116,6 +120,7 @@ export async function invokeConfiguredProvider(
     payload = {
       model: runtime.model,
       messages: [{ role: 'user', content: safePrompt }],
+      ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   } else if (runtime.adapter === 'anthropic-messages') {

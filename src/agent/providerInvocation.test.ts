@@ -39,6 +39,31 @@ describe('API-owned provider invocation adapter', () => {
     expect(JSON.stringify(result)).not.toContain('server-only-openrouter-secret');
   });
 
+  it('preserves the canonical brain temperature in the provider request', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    let outbound: Record<string, unknown> | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'temperature preserved' } }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    await invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-4o-mini', prompt: 'safe prompt', temperature: 0.2,
+    }, AbortSignal.timeout(5_000));
+    expect(outbound?.temperature).toBe(0.2);
+  });
+
+  it('rejects invalid temperatures before any provider network request', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-4o-mini', prompt: 'safe prompt', temperature: 3,
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/temperature/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('fails closed for missing credentials and unallowlisted models before fetch', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

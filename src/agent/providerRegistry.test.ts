@@ -148,6 +148,15 @@ describe('API-owned provider registry', () => {
     }).adapter).toBe('anthropic-messages');
   });
 
+  it('allowlists each explicitly configured canonical role model for the shared Ollama adapter', () => {
+    const env = {
+      SECONDARY_REASONING_MODEL: 'qwen-local-secondary',
+      LOGIC_REASONING_MODEL: 'logic-local',
+    };
+    expect(resolveProviderRuntime('ollama', 'qwen-local-secondary', env).model).toBe('qwen-local-secondary');
+    expect(resolveProviderRuntime('ollama', 'logic-local', env).model).toBe('logic-local');
+  });
+
   it('requires OLLAMA_AUTH_TOKEN for remote Ollama and permits local loopback without it', () => {
     expect(() => resolveProviderRuntime('ollama', 'remote-model', {
       OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_MODEL_ALLOWLIST: 'remote-model',

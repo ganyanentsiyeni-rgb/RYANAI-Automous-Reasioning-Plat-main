@@ -163,6 +163,7 @@ async function invokeWithRecovery(
       let output: string;
       let rawInputTokens: unknown;
       let rawOutputTokens: unknown;
+      const brainTemperature = brain === 'primary' ? 0.2 : brain === 'secondary' ? 0.4 : 0.1;
       const target = selectedModel
         ? { providerId: selectedModel.providerId, model: selectedModel.model }
         : { ...resolveBrainProviderTarget(brain, config), model: config.model };
@@ -176,6 +177,7 @@ async function invokeWithRecovery(
           providerId: target.providerId,
           model: target.model,
           prompt: systemPrompt + '\n\n' + prompt,
+          temperature: brainTemperature,
         }, invocationSignal)),
         aborted,
       ]);

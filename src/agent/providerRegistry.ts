@@ -175,7 +175,8 @@ function providerModels(providerId: ProviderId, env: ProviderEnvironment): strin
     : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
       : providerId === 'openai' ? env.LOGIC_REASONING_MODEL
         : providerId === 'ollama'
-          ? env.OLLAMA_MODEL || env.PRIMARY_REASONING_MODEL || env.SECONDARY_REASONING_MODEL || env.LOGIC_REASONING_MODEL
+          ? [env.OLLAMA_MODEL, env.PRIMARY_REASONING_MODEL, env.SECONDARY_REASONING_MODEL, env.LOGIC_REASONING_MODEL]
+              .map((model) => model?.trim()).filter(Boolean).join(',')
           : undefined;
   const lmStudioModel = ['openai', 'nvidia', 'qwen'].includes(providerId)
     && providerEndpoint(providerId, env) === env.LM_STUDIO_URL
