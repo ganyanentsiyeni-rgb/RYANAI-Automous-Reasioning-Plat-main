@@ -259,7 +259,6 @@ jobs:
           echo "- API /health and /readyz: passed" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy the exact GHCR web image digest
-        if: ${{ always() && needs.prepare-image.result == 'success' }}
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_ID: ${{ steps.services.outputs.web_id }}
