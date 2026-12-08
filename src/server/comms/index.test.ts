@@ -945,6 +945,7 @@ describe('private RyanAI in-app Comms chat', () => {
     prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'in-app-message-1' });
     prismaMock.communicationMessage.findUnique
       .mockResolvedValueOnce({ metadata: { source: 'comms_in_app' }, conversationId: 'conversation-1' })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: 'in-app-reply-1',
         body: 'Certainly, Sir G. Your Comms chat is working.',
@@ -977,8 +978,12 @@ describe('private RyanAI in-app Comms chat', () => {
       providerMessageId: 'inapp:11111111-1111-4111-8111-111111111111:in-app-chat-request-0001',
     });
     expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('in-app-run-1', '11111111-1111-4111-8111-111111111111', 8_000);
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'inapp-reply:in-app-message-1' },
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        providerMessageId: 'inapp-reply:in-app-message-1',
+        direction: 'outbound',
+        status: 'response_generated',
+      }),
     }));
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: 'in-app-message-1' },
@@ -1008,6 +1013,17 @@ describe('private RyanAI in-app Comms chat', () => {
       .mockResolvedValueOnce({
         metadata: { source: 'comms_in_app', agentRunId: 'in-app-run-existing' },
         conversationId: 'conversation-existing',
+      })
+      .mockResolvedValueOnce({
+        id: 'in-app-reply-existing',
+        direction: 'outbound',
+        body: 'The persisted answer.',
+        conversation: {
+          id: 'conversation-existing',
+          channel: 'in_app',
+          externalAddress: 'owner:11111111-1111-4111-8111-111111111111',
+          ownerUserId: '11111111-1111-4111-8111-111111111111',
+        },
       })
       .mockResolvedValueOnce({
         id: 'in-app-reply-existing',
@@ -1105,6 +1121,7 @@ describe('private RyanAI in-app Comms chat', () => {
         conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       })
       .mockResolvedValueOnce({ conversationId: 'conversation-poll' })
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: 'in-app-reply-poll',
         body: 'The persisted polling reply.',
