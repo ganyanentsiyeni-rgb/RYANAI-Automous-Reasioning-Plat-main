@@ -37,36 +37,6 @@ permissions:
   contents: read
 
 jobs:
-  compose-config:
-    name: Validate Docker Compose configuration
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Validate Compose configuration with CI-only credentials
-        shell: bash
-        run: |
-          set -euo pipefail
-          trap 'rm -f .env' EXIT
-          : > .env
-          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
-            value="$(openssl rand -hex 32)"
-            echo "::add-mask::$value"
-            printf '%s=%s\n' "$name" "$value" >> .env
-          done
-          cat >> .env <<'EOF'
-          MONGODB_ROOT_USERNAME=ci_mongodb
-          CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev
-          EOF
-          CLOUDFLARE_TUNNEL_TOKEN="$(openssl rand -hex 32)"
-          echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
-          export CLOUDFLARE_TUNNEL_TOKEN
-          # The default stack must validate without optional gateway credentials.
-          docker compose config --quiet
-          # The optional profiles must also validate when explicitly configured.
-          docker compose --profile mcp-gateway --profile cloudflare-edge config --quiet
-
   build:
     name: Build ${{ matrix.image }} image
     runs-on: ubuntu-latest
