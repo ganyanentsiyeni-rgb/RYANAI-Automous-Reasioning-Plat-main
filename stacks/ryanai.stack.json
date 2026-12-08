@@ -94,7 +94,7 @@
   },
   "deploymentDefaults": {
     "frontend": "netlify",
-    "api": "render",
-    "persistentWorkloads": "railway"
+    "api": "netlify-server-compatibility-assessment",
+    "persistentWorkloads": "pending-host-selection"
   }
 }
