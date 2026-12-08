@@ -63,6 +63,20 @@ describe('independent brain provider credentials', () => {
     }).model).toBe('Qwen/Qwen3-235B-A22B-Instruct-2507');
   });
 
+  it('uses OLLAMA_AUTH_TOKEN for remote Ollama while allowing local unauthenticated inference', () => {
+    const remote = resolveBrainProviderConfig('primary', {
+      PRIMARY_REASONING_PROVIDER: 'ollama', OLLAMA_BASE_URL: 'https://ollama.example/v1',
+      OLLAMA_MODEL: 'qwen3:8b', OLLAMA_AUTH_TOKEN: 'private-ollama-token',
+    });
+    expect(remote.credential).toBe(true);
+    expect(resolveBrainApiKey('primary', remote, { OLLAMA_AUTH_TOKEN: 'private-ollama-token' })).toBe('private-ollama-token');
+    const local = resolveBrainProviderConfig('primary', {
+      PRIMARY_REASONING_PROVIDER: 'ollama', OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL: 'qwen3:8b',
+    });
+    expect(local.credential).toBe(true);
+    expect(resolveBrainApiKey('primary', local, {})).toBe('ollama');
+  });
+
   it('uses the provider-specific key for the configured Qwen endpoint', () => {
     const cases = [
       ['https://api.together.xyz/v1', 'TOGETHER_API_KEY', 'together-test'],

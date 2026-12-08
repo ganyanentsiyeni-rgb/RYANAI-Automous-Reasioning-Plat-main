@@ -175,11 +175,11 @@ services:
       NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
       NVIDIA_API_ENDPOINT: ${NVIDIA_API_ENDPOINT:-https://integrate.api.nvidia.com/v1}
       NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/nemotron-3-ultra-550b-a55b}
+      RYANAI_INFERENCE_MODE: ${RYANAI_INFERENCE_MODE:-cloud}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434/v1}
-      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434/v1}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:1.5b}
-      OLLAMA_MODE: ${OLLAMA_MODE:-local}
-      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      OLLAMA_AUTH_TOKEN: ${OLLAMA_AUTH_TOKEN:-}
       QWEN_API_KEY: ${QWEN_API_KEY:-}
       QWEN_API_ENDPOINT: ${QWEN_API_ENDPOINT:-https://api.together.xyz/v1}
       QWEN_MODEL: ${QWEN_MODEL:-Qwen/Qwen3-235B-A22B-Instruct-2507-tput}
@@ -191,6 +191,7 @@ services:
       GIGACHAT_SCOPE: ${GIGACHAT_SCOPE:-GIGACHAT_API_PERS}
       GIGACHAT_MODEL: ${GIGACHAT_MODEL:-GigaChat}
       GIGACHAT_MODEL_ALLOWLIST: ${GIGACHAT_MODEL_ALLOWLIST:-GigaChat}
+      GIGACHAT_EVAL_APPROVED: ${GIGACHAT_EVAL_APPROVED:-false}
       GROK_API_KEY: ${GROK_API_KEY:-}
       GROK_API_ENDPOINT: ${GROK_API_ENDPOINT:-https://api.x.ai/v1}
       GROK_MODEL: ${GROK_MODEL:-}

@@ -128,7 +128,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointEnv: 'OLLAMA_BASE_URL',
     endpointFallbackEnv: 'OLLAMA_URL',
     defaultEndpoint: 'http://127.0.0.1:11434/v1',
-    credentialEnv: null,
+    credentialEnv: 'OLLAMA_AUTH_TOKEN',
     modelEnv: 'OLLAMA_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OLLAMA_MODEL',
     defaultModels: [],
@@ -189,6 +189,13 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
   return { value: '', ref: definition.credentialEnv };
 }
 
+function isLocalOllamaEndpoint(endpoint: string): boolean {
+  try {
+    const hostname = new URL(endpoint).hostname.toLowerCase();
+    return ['localhost', '127.0.0.1', '::1', '[::1]', 'host.docker.internal'].includes(hostname);
+  } catch { return false; }
+}
+
 function isLoopbackEndpoint(endpoint: string): boolean {
   try {
     const hostname = new URL(endpoint).hostname.toLowerCase();
@@ -236,8 +243,8 @@ export function listProviderRegistry(
     const selectedCredential = providerCredential(providerId, endpoint, env);
     const genericKeySelected = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
       && Boolean(env[genericKeyName]?.trim());
-    const configured = providerId === 'ollama' || (definition.allowLoopbackHttp && isLoopbackEndpoint(endpoint))
-      ? modelAllowlist.length > 0
+    const configured = providerId === 'ollama'
+      ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
       : Boolean(selectedCredential.value || genericKeySelected);
 
     return {
@@ -287,8 +294,10 @@ export function resolveProviderRuntime(
     : null;
   const selectedCredential = providerCredential(providerId, endpoint, env);
   const credential = selectedCredential.value || genericKey || null;
-  const localUnauthenticated = definition.allowLoopbackHttp === true && isLoopbackEndpoint(endpoint);
-  if (providerId !== 'ollama' && !localUnauthenticated && !credential) {
+  const localUnauthenticated = providerId === 'ollama'
+    ? isLocalOllamaEndpoint(endpoint)
+    : definition.allowLoopbackHttp === true && isLoopbackEndpoint(endpoint);
+  if (!localUnauthenticated && !credential) {
     throw new Error('Provider ' + providerId + ' is unconfigured; no provider request was made.');
   }
 
