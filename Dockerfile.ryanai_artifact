@@ -127,7 +127,6 @@ COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docke
 COPY .github/workflows/docker.yml /bundle/topology/.github/workflows/docker.yml
 COPY .github/workflows/ci.yml /bundle/topology/.github/workflows/ci.yml
 COPY .github/workflows/ci-cd.yml /bundle/topology/.github/workflows/ci-cd.yml
-COPY .github/workflows/deploy-platforms.yml /bundle/topology/.github/workflows/deploy-platforms.yml
 COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/workflows/supply-chain-provenance.yml
 COPY .github/workflows/sbom.yml /bundle/topology/.github/workflows/sbom.yml
 COPY .github/workflows/docker-publish.yml /bundle/topology/.github/workflows/docker-publish.yml

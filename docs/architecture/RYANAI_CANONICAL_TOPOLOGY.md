@@ -86,7 +86,7 @@ The following describes checked-in contracts, not live provider health:
 
 - `netlify.toml` defines the static frontend build/publish contract. The governed release workflow has Netlify as its only active provider job and requires the exact candidate SHA, the explicit `PUSH DEPLOY` phrase, CI/security gates, an immutable manifest and health verification.
 - `Dockerfile.api`, `Dockerfile.web`, `Dockerfile.database`, `Dockerfile.mcp`, `Dockerfile.studio-worker`, the root `Dockerfile` migration target and `Dockerfile.ryanai_artifact` are validated as Docker build contracts independently of provider deployment.
-- `stacks/ryanai.stack.json` describes the local Compose-oriented logical service topology. Its deployment defaults select Netlify for the static frontend, leave API runtime compatibility under assessment and leave persistent workload hosting pending.
+- `stacks/ryanai.stack.json` and its schema enumerate every local Compose service plus the separate profile-gated `migrate` job. Its deployment defaults select Netlify for the static frontend, leave API runtime compatibility under assessment and leave persistent workload hosting pending.
 - `.github/workflows/deploy-platforms.yml` contains the Netlify static-web release path only. Render, Railway and Vercel deployment/repair/migration/secret-sync workflows are archived with a `.disabled` suffix; historical resources and outcomes are preserved, not modified.
 - `scripts/validate-stack-manifest.mjs` validates the local stack manifest, the artifact-export target and package-only migration policy. `scripts/validate-deployment-contracts.mjs` validates the provider-neutral Docker and Netlify release contracts.
 
@@ -321,6 +321,8 @@ The artifact bundle includes the API/server and Studio worker build outputs, sta
 ### 11.3 Migration safety
 
 The bundle **packages** every committed migration chain and reports its inventory. Its migration policy is `package-only-no-apply`: it does not connect to a database, execute SQL, alter a migration ledger, copy hosted rows, or mutate any hosted data.
+
+The full Compose manifest includes the long-running services and a separate `migrate` job with `profile-gated-one-shot`, `local-compose-only` and `local-compose-only-explicit-profile` constraints. The artifact bundle records those service/job names and validates them against the packaged Compose file. The artifact build does not run that job.
 
 The existing topology remains:
 - Supabase PostgreSQL/pgvector is the authoritative application and memory store.

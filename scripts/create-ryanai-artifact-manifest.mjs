@@ -38,12 +38,12 @@ const requiredFiles = [
   'topology/.github/workflows/docker.yml',
   'topology/.github/workflows/ci.yml',
   'topology/.github/workflows/ci-cd.yml',
-  'topology/.github/workflows/deploy-platforms.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
   'topology/.github/workflows/docker-publish.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
+  'topology/stacks/ryanai.stack.schema.json',
   'governance/docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md',
   'governance/docs/architecture/TOPOLOGY_INTEGRATION_BACKLOG.md',
   'governance/docs/governance/DATA_PROTECTION_AND_DR_POLICY.md',
@@ -86,6 +86,21 @@ const audiobookMigrations = files.filter((file) => /^database\/prisma\/audiobook
 const supabaseMigrations = files.filter((file) => /^database\/supabase\/migrations\/[^/]+\.sql$/.test(file.path));
 if (!primaryMigrations.length || !audiobookMigrations.length || !supabaseMigrations.length) {
   throw new Error('All three committed migration chains must be present in the artifact bundle.');
+}
+
+const stackManifest = JSON.parse(await readFile(path.join(bundle, 'topology/stacks/ryanai.stack.json'), 'utf8'));
+const composeServiceNames = stackManifest.services.map((service) => service.name).sort();
+const composeJobNames = stackManifest.jobs.map((job) => job.name).sort();
+const migrationJob = stackManifest.jobs.find((job) => job.name === 'migrate');
+if (!composeServiceNames.length || !composeJobNames.includes('migrate')) {
+  throw new Error('The complete Compose service inventory and local migration job must be included in the artifact bundle.');
+}
+if (
+  migrationJob?.executionPolicy !== 'profile-gated-one-shot' ||
+  migrationJob?.databaseScope !== 'local-compose-only' ||
+  migrationJob?.migrationPolicy !== 'local-compose-only-explicit-profile'
+) {
+  throw new Error('The packaged migration job must remain an explicit local Compose-only one-shot.');
 }
 
 const dockerBuildTargets = [
@@ -244,6 +259,14 @@ const manifest = {
     mcp: 'Dockerfile.mcp standalone HTTP runtime',
     studio_worker: 'Dockerfile.studio-worker runtime',
     databases: ['Supabase PostgreSQL/pgvector', 'Audiobook PostgreSQL', 'MongoDB documents', 'Redis ephemeral coordination'],
+    compose_service_names: composeServiceNames,
+    compose_job_names: composeJobNames,
+    migration_job: {
+      execution_policy: migrationJob.executionPolicy,
+      database_scope: migrationJob.databaseScope,
+      migration_policy: migrationJob.migrationPolicy,
+      execution: 'not-run-by-artifact-export',
+    },
   },
   web_build_config: { endpoint_policy: 'reserved-invalid-placeholders', production_deployable: false },
   database_migrations: {
