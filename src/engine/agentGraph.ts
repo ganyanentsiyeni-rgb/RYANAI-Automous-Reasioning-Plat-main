@@ -40,7 +40,7 @@ const diagnosticsToolWrapper = tool(
   }
 );
 
-export const stackOverflowTool = new DynamicStructuredTool({
+const stackOverflowTool = new DynamicStructuredTool({
   name: "query_stackoverflow_agents",
   description: "Search technical solutions and documentation via Stack Overflow for Agents",
   schema: z.object({
