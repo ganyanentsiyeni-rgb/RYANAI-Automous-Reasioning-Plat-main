@@ -30,7 +30,7 @@ function fixture(t) {
   put('Dockerfile.api');
   put('Dockerfile.database');
   put('Dockerfile.mcp');
-  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
+  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
   put('k8s/kustomization.yaml');
@@ -91,6 +91,17 @@ test('requires a non-published topology artifact bundle with package-only migrat
   assert.match(unsafe.stderr, /Stack manifest does not conform to schema/);
 });
 
+test('rejects an artifact export that does not materialize the canonical bundle path', (t) => {
+  const f = fixture(t);
+  const invalidDockerfile = [
+    'FROM scratch AS artifact-export',
+    'COPY --from=artifact-packager /out/ /',
+  ].join(String.fromCharCode(10));
+  writeFileSync(path.join(f.dir, 'Dockerfile.ryanai_artifact'), invalidDockerfile, 'utf8');
+  const result = validate(f.dir);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /canonical ryanai-artifact-bundle path/);
+});
 test('rejects a stale repository source-of-truth reference', (t) => {
   const f = fixture(t);
   f.manifest.repository = 'RyanAI-Automated/RYANAI-Automous-Reasioning-Plat';

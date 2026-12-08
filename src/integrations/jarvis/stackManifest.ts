@@ -33,13 +33,12 @@ interface StackTemplate {
   deploymentTargets: {
     dockerCompose: string;
     kubernetes: string[];
-    render: string;
-    railway: string;
+    netlify: string;
   };
   deploymentDefaults: {
-    frontend: 'render';
-    api: 'render';
-    persistentWorkloads: 'railway';
+    frontend: 'netlify';
+    api: 'netlify-server-compatibility-assessment';
+    persistentWorkloads: 'pending-host-selection';
   };
   integrations: {
     jarvis: {

@@ -137,8 +137,14 @@ if (manifest !== undefined) {
         if (!dockerfile.includes('FROM scratch AS artifact-export')) {
           fail('Artifact bundle Dockerfile must expose the artifact-export stage');
         }
-        if (!dockerfile.includes('COPY --from=artifact-packager /out/ /')) {
-          fail('Artifact bundle Dockerfile must export the assembled bundle without publishing an image');
+        if (!dockerfile.includes('COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/')) {
+          fail('Artifact bundle Dockerfile must export the complete bundle at the canonical ryanai-artifact-bundle path');
+        }
+        if (!dockerfile.includes('COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt')) {
+          fail('Artifact bundle Dockerfile must export its build-completion marker');
+        }
+        if (!dockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile')) {
+          fail('Artifact bundle Dockerfile must include the Caddy topology contract');
         }
       }
       if (artifactBundle.target !== 'artifact-export') fail('Artifact bundle target must be artifact-export');
