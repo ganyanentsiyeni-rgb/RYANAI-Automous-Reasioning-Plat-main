@@ -101,7 +101,8 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   const source = await readFile(dockerfilePath, 'utf8');
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
-assert.ok(workflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(!workflow.includes('artifact-bundle:'), 'Docker image validation workflow must not duplicate the canonical artifact export');
+assert.ok(!workflow.includes('file: Dockerfile.ryanai_artifact'));
 assert.ok(activeDockerWorkflow.includes('  artifact-bundle:'));
 assert.ok(activeDockerWorkflow.includes('file: Dockerfile.ryanai_artifact'));
 assert.ok(activeDockerWorkflow.includes('target: artifact-export'));
@@ -112,7 +113,7 @@ assert.ok(activeDockerWorkflow.includes('push:\n    branches: [main, master]'));
 assert.ok(activeDockerWorkflow.includes("github.event_name == 'push'"));
 assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact-export'));
 assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
-assert.ok(workflow.includes('target: artifact-export'));
+assert.ok(activeDockerWorkflow.includes('Upload immutable exact-SHA artifact bundle'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/.github/workflows/deploy-platforms.yml'), 'retired multi-provider deployment workflow must not be packaged');
