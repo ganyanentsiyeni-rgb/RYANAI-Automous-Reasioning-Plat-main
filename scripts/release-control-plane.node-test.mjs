@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildEvidenceEnvelope, buildManifestEnvelope, canonicalizeJson, sha256,
-  validateReleaseManifest, verifyEvidenceChain, PROVIDER_ORDER,
+  validateReleaseManifest, verifyEvidenceChain, PROVIDER_ORDER, EVIDENCE_PROVIDERS,
 } from "./release-control-plane.mjs";
 
 const digest = "a".repeat(64);
@@ -97,8 +97,21 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   );
 });
 
-test("release provider order is Render, Railway, then Netlify", () => {
-  assert.deepEqual(PROVIDER_ORDER, ["render", "railway", "netlify"]);
+test("new release provider order is Netlify-only while legacy evidence remains auditable", () => {
+  assert.deepEqual(PROVIDER_ORDER, ["netlify"]);
+  assert.deepEqual(EVIDENCE_PROVIDERS, ["control-plane", "render", "railway", "vercel", "netlify"]);
+  for (const provider of ["render", "railway", "vercel", "netlify"]) {
+    assert.doesNotThrow(() => buildEvidenceEnvelope({
+      release_id: "rel-test-001",
+      manifest_sha256: digest,
+      commit_sha: commit,
+      provider,
+      event_type: "deploy_started",
+      actor: "historical-evidence-test",
+      recorded_at: "2026-12-02T12:00:00.000Z",
+      details: { provider_history: true },
+    }, null));
+  }
 });
 
 test("manifest rejects missing operator dispatch mode, noncanonical provider order and invalid timestamp", () => {
