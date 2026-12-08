@@ -24,6 +24,7 @@ This repository's Compose stack is a local development and integration-test topo
 - `Dockerfile.mcp_server`: legacy alternate build file retained for compatibility; it is not the canonical Compose or hosted deployment entrypoint. Do not update deployment references to it.
 - `docker-entrypoint.sh`: validates proxy inputs, renders the nginx template with a strict envsubst allowlist, validates the rendered nginx config, then execs nginx.
 - `docker-compose.yml`: local-only Postgres/Redis, API, web, MCP and optional MCPJungle services. The local migration service is profile-gated.
+- Compose's required local application path is PostgreSQL + Redis + API + MCP + web. The local audiobook PostgreSQL and MongoDB containers are opt-in under the `optional-stores` profile; the API only connects to them when explicit `AUDIOBOOK_DATABASE_URL` / `MONGODB_URI` values are configured. They never replace hosted Neon or MongoDB Atlas.
 
 ## Railway isolation requirements
 
