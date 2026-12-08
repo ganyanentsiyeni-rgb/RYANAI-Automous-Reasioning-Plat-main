@@ -106,7 +106,7 @@ describe('RyanAI audio intelligence routes', () => {
 
   it('redacts identifiers from narration text and style before provider dispatch', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'test-key');
-    const provider = vi.fn(async () => new Response(new Uint8Array(Buffer.from('mp3-audio')), { status: 200, headers: { 'content-type': 'audio/mpeg' } }));
+    const provider = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(new Uint8Array(Buffer.from('mp3-audio')), { status: 200, headers: { 'content-type': 'audio/mpeg' } }));
     vi.stubGlobal('fetch', provider);
     const app = await createApp();
     const response = await app.inject({
