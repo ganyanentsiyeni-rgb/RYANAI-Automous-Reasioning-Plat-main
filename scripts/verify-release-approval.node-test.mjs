@@ -4,14 +4,14 @@ import { readFile } from 'node:fs/promises';
 
 const source = await readFile(new URL('./verify-release-approval.mjs', import.meta.url), 'utf8');
 
-test('workflow approval verifier binds exact candidate and provider order', () => {
+test('workflow approval verifier binds exact candidate and Netlify-only provider order', () => {
   for (const contract of [
     'approval.status !== "approved"',
     'approval.consumed_at !== null',
     'String(approval.commit_sha).trim() !== commitSha',
     'approval.branch !== "main"',
     'approval.target_environment !== targetEnvironment',
-    'render,railway,netlify',
+    'netlify',
     'String(approval.request_hash).trim() !== expectedHash',
     'if (!approval.decided_by) problems.push("owner decision is missing");',
   ]) assert.ok(source.includes(contract), contract);

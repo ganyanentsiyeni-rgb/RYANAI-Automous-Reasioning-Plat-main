@@ -1,3 +1,5 @@
+> **Historical provider plan — 8 December 2026:** The Render U2EB Docker deployment path is archived and must not be executed. Keep `Dockerfile.api`, `Dockerfile.web`, `Dockerfile.database`, `Dockerfile.mcp` and the Studio Worker build contracts in CI-only validation; the Netlify static web path is the only active deployment target, while API/persistent runtime host selection is pending.
+
 # RyanAI U2EB hosted API and web — Docker image release
 
 ## Objective
@@ -33,7 +35,7 @@ The API canary keeps Comms, scheduler, alerts and attachment scanning disabled. 
 2. Pull request CI builds the API image and the dedicated web image from the exact candidate SHA.
 3. Container security scans the API and web images. The deployment-contract validator checks that Render's Docker web Blueprint, local Compose web target, CORS origin, and nginx TLS proxy agree.
 4. The owner reviews and merges only after the exact SHA's required checks pass.
-5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml` workflow requires the explicit `PUSH DEPLOY` phrase, rechecks the exact current `main` SHA and all required checks, verifies the existing API uses `Dockerfile.api` and the new web service uses `Dockerfile.web`, triggers the Render source build, and verifies the deployed commit SHA plus `/health`. The Blueprint sets `autoDeployTrigger: off`; CI alone never deploys. Render passes service environment variables through as Docker build arguments.
+5. The dedicated `.github/workflows/deploy-render-u2eb-docker.yml.disabled` workflow requires the explicit `PUSH DEPLOY` phrase, rechecks the exact current `main` SHA and all required checks, verifies the existing API uses `Dockerfile.api` and the new web service uses `Dockerfile.web`, triggers the Render source build, and verifies the deployed commit SHA plus `/health`. The Blueprint sets `autoDeployTrigger: off`; CI alone never deploys. Render passes service environment variables through as Docker build arguments.
 6. Verify the web image digest and its OCI source-revision label match the approved SHA; verify the API `/health`, `/readyz`, web `/health`, frontend API connectivity, authentication and WebSocket behavior before considering cutover. The API `deploy_only` restart deliberately reuses its last successful Docker image; it does not build or advance the API source SHA.
 
 ### 1. PREPARE IMAGE

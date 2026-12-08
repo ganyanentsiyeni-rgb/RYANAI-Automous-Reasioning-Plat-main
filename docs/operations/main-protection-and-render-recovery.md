@@ -1,3 +1,5 @@
+> **Archived recovery note — 8 December 2026:** Render/Railway/Vercel deployment and recovery workflows are disabled. Do not trigger or repair those provider pipelines. Preserve their historical outcomes and keep Docker/application CI independent.
+
 # Main-branch protection and Render recovery evidence
 
 Last authenticated infrastructure inspection: **2026-11-04**.
@@ -52,7 +54,7 @@ The checked-in `render.yaml` describes the intended API contract (`Dockerfile.ap
 
 ## Deployment workflow safeguards
 
-The current `.github/workflows/deploy-render.yml` is gated on all of the following:
+The current `.github/workflows/deploy-render.yml.disabled` is gated on all of the following:
 
 - A successful `CI - Build, Test, and Integrate` push run on `main`.
 - The workflow run SHA matching the current `main` SHA.

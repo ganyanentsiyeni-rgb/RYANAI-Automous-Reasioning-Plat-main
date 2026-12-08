@@ -1,0 +1,157 @@
+# syntax=docker/dockerfile:1
+# Reproducible, exact-SHA RyanAI release artifact bundle.
+# This is an export target, not a runtime service and not a database migrator.
+ARG NODE_IMAGE=node:24-alpine
+
+FROM ${NODE_IMAGE} AS root-deps
+WORKDIR /app
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --legacy-peer-deps
+
+# API, Comms and Studio worker share the canonical server build and dependency tree.
+FROM root-deps AS api-builder
+COPY database.yml ./database.yml
+COPY tsconfig*.json ./
+COPY src ./src
+COPY scripts ./scripts
+COPY models/catalog.json ./models/catalog.json
+COPY app/routes.json ./app/routes.json
+COPY prisma ./prisma
+COPY stacks ./stacks
+COPY quant-engine ./quant-engine
+RUN npm run db:generate \
+    && npm run build:server
+
+# Web is built independently so Vite's emptyOutDir cannot erase server outputs.
+FROM root-deps AS web-builder
+COPY tsconfig*.json ./
+COPY vite.config.ts postcss.config.js tailwind.config.js index.html ./
+COPY src ./src
+COPY app/page.tsx app/routes.json ./app/
+COPY store/useLogStore.ts ./store/useLogStore.ts
+COPY models/catalog.json ./models/catalog.json
+ARG VITE_APP_ENV=production
+ARG VITE_API_BASE_URL=https://api.ryanai.invalid
+ARG VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
+ARG VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
+ARG VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+ARG VITE_SUPABASE_ANON_KEY=
+ENV VITE_APP_ENV=${VITE_APP_ENV} \
+    VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_COMMS_BASE_URL=${VITE_COMMS_BASE_URL} \
+    VITE_SUPABASE_URL=${VITE_SUPABASE_URL} \
+    VITE_SUPABASE_PUBLISHABLE_KEY=${VITE_SUPABASE_PUBLISHABLE_KEY} \
+    VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
+RUN npm run build:web
+
+# Dedicated MCP package; preserve its own lockfile and production dependency tree.
+FROM ${NODE_IMAGE} AS mcp-builder
+ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
+WORKDIR /app/mcp-server
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0'
+COPY package.json package-lock.json /app/
+COPY mcp-server/package.json mcp-server/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    && npm cache clean --force \
+    && rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
+COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
+COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
+RUN node --check index.js \
+    && node --check http.js \
+    && node --check provider-router.js \
+    && node --check stdio.js \
+    && node --check health-url.js \
+    && node --check tool-registry.js \
+    && node --check delegation.js \
+    && node --check http-guard.js \
+    && test -s /app/package.json \
+    && test -s /app/src/mcp/canonical-tool-registry.json \
+    && test -s /app/stacks/ryanai.stack.json
+
+# Assemble the release payload from the same build stages used by the runtime images.
+FROM ${NODE_IMAGE} AS artifact-packager
+WORKDIR /bundle
+ARG RYANAI_SOURCE_SHA=local-unverified
+ENV RYANAI_SOURCE_SHA=${RYANAI_SOURCE_SHA}
+RUN mkdir -p api web mcp database/prisma database/supabase/migrations topology governance/config governance/policies
+COPY --from=api-builder /app/package.json /bundle/api/package.json
+COPY --from=api-builder /app/package-lock.json /bundle/api/package-lock.json
+COPY --from=api-builder /app/database.yml /bundle/api/database.yml
+COPY --from=api-builder /app/dist/server /bundle/api/dist/server
+COPY --from=api-builder /app/dist/app /bundle/api/dist/app
+COPY --from=api-builder /app/dist/models /bundle/api/dist/models
+COPY --from=api-builder /app/dist/stacks /bundle/api/dist/stacks
+COPY --from=api-builder /app/src /bundle/api/src
+COPY --from=api-builder /app/scripts /bundle/api/scripts
+COPY --from=api-builder /app/quant-engine /bundle/api/quant-engine
+
+COPY --from=web-builder /app/dist /bundle/web
+
+COPY --from=mcp-builder /app/package.json /bundle/mcp/package.json
+COPY --from=mcp-builder /app/package-lock.json /bundle/mcp/package-lock.json
+COPY --from=mcp-builder /app/mcp-server/package.json /bundle/mcp/mcp-server/package.json
+COPY --from=mcp-builder /app/mcp-server/package-lock.json /bundle/mcp/mcp-server/package-lock.json
+COPY --from=mcp-builder /app/mcp-server/index.js /bundle/mcp/mcp-server/index.js
+COPY --from=mcp-builder /app/mcp-server/http.js /bundle/mcp/mcp-server/http.js
+COPY --from=mcp-builder /app/mcp-server/http-guard.js /bundle/mcp/mcp-server/http-guard.js
+COPY --from=mcp-builder /app/mcp-server/provider-router.js /bundle/mcp/mcp-server/provider-router.js
+COPY --from=mcp-builder /app/mcp-server/stdio.js /bundle/mcp/mcp-server/stdio.js
+COPY --from=mcp-builder /app/mcp-server/health-url.js /bundle/mcp/mcp-server/health-url.js
+COPY --from=mcp-builder /app/mcp-server/tool-registry.js /bundle/mcp/mcp-server/tool-registry.js
+COPY --from=mcp-builder /app/mcp-server/delegation.js /bundle/mcp/mcp-server/delegation.js
+COPY --from=mcp-builder /app/src/mcp/canonical-tool-registry.json /bundle/mcp/src/mcp/canonical-tool-registry.json
+COPY --from=mcp-builder /app/stacks/ryanai.stack.json /bundle/mcp/stacks/ryanai.stack.json
+
+# Preserve every committed migration chain; packaging never executes these migrations.
+COPY prisma /bundle/database/prisma
+COPY supabase/migrations /bundle/database/supabase/migrations
+COPY scripts/docker-init /bundle/database/docker-init
+COPY database.yml /bundle/database/database.yml
+COPY database.yml /bundle/topology/database.yml
+COPY certs/supabase/prod-ca-2021.crt /bundle/topology/certs/supabase/prod-ca-2021.crt
+
+# The topology payload records build/runtime contracts without activating old hosts.
+COPY Dockerfile /bundle/topology/Dockerfile
+COPY Dockerfile.ryanai_artifact /bundle/topology/Dockerfile.ryanai_artifact
+COPY Dockerfile.api /bundle/topology/Dockerfile.api
+COPY Dockerfile.web /bundle/topology/Dockerfile.web
+COPY Dockerfile.database /bundle/topology/Dockerfile.database
+COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
+COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
+COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
+COPY Caddyfile /bundle/topology/Caddyfile
+COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
+COPY .github/workflows/docker.yml /bundle/topology/.github/workflows/docker.yml
+COPY .github/workflows/ci.yml /bundle/topology/.github/workflows/ci.yml
+COPY .github/workflows/ci-cd.yml /bundle/topology/.github/workflows/ci-cd.yml
+COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/workflows/supply-chain-provenance.yml
+COPY .github/workflows/sbom.yml /bundle/topology/.github/workflows/sbom.yml
+COPY .github/workflows/docker-publish.yml /bundle/topology/.github/workflows/docker-publish.yml
+COPY docker-compose.yml /bundle/topology/docker-compose.yml
+COPY Caddyfile /bundle/topology/Caddyfile
+COPY netlify.toml /bundle/topology/netlify.toml
+COPY nginx.conf.template /bundle/topology/nginx.conf.template
+COPY docker-entrypoint.sh /bundle/topology/docker-entrypoint.sh
+COPY stacks /bundle/topology/stacks
+
+COPY docs/architecture /bundle/governance/docs/architecture
+COPY docs/governance /bundle/governance/docs/governance
+COPY docs/security/WORKLOAD_IDENTITY_REGISTRY.md /bundle/governance/docs/security/WORKLOAD_IDENTITY_REGISTRY.md
+COPY docs/studio/NATIVE_CORE.md docs/studio/WORKER_SERVICE.md /bundle/governance/docs/studio/
+COPY docs/compliance/RYANAI_ARTIFACT_REGISTER.md /bundle/governance/RYANAI_ARTIFACT_REGISTER.md
+COPY docs/CI-CD_githubworkflows.md /bundle/governance/CI-CD_githubworkflows.md
+COPY config/providers /bundle/governance/config/providers
+COPY policies/rego /bundle/governance/policies/rego
+
+COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs
+RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out
+
+# Buildx local exporter materializes this directory as a GitHub Actions artifact.
+# No image is pushed and no deployment or database migration is run.
+FROM scratch AS artifact-export
+# Export the verified bundle itself at the exact path consumed by CI upload.
+COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/
+COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt

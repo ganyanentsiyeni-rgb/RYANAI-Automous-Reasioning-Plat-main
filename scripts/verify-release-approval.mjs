@@ -30,7 +30,7 @@ try {
       String(commitSha).toLowerCase(),
       "main",
       targetEnvironment,
-      "render,railway,netlify",
+      "netlify",
     ].join("\n"), "utf8")
     .digest("hex");
   const problems = [];
@@ -40,7 +40,7 @@ try {
   if (String(approval.commit_sha).trim() !== commitSha) problems.push("source SHA does not match");
   if (approval.branch !== "main") problems.push("branch is not main");
   if (approval.target_environment !== targetEnvironment) problems.push("target environment does not match");
-  if (JSON.stringify(approval.provider_order) !== JSON.stringify(["render", "railway", "netlify"])) problems.push("provider order does not match");
+  if (JSON.stringify(approval.provider_order) !== JSON.stringify(["netlify"])) problems.push("Netlify-only provider order does not match");
   if (String(approval.request_hash).trim() !== expectedHash) problems.push("canonical request hash does not match");
   if (!approval.decided_by) problems.push("owner decision is missing");
   if (problems.length) fail(problems.join("; "));

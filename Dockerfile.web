@@ -1,5 +1,8 @@
 # syntax=docker/dockerfile:1
 
+# Dedicated RyanAI web image for the private Compose topology.
+# Netlify's static deployment consumes the web build output separately; this
+# container serves the built assets and proxies API traffic to the API service.
 # Provider-neutral Docker/Compose web image. Keep build inputs aligned with the
 # canonical web target in Dockerfile; Netlify consumes the same built dist/ output.
 FROM node:24-alpine AS web-builder

@@ -1,37 +1,13 @@
 #!/usr/bin/env node
 import process from 'node:process';
 
-const targets = [
-  {
-    name: 'Render',
-    role: 'priority-1-production-deployment',
-    default: true,
-    gate: 'RENDER_STAGING_DEPLOY_ENABLED',
-    required: ['RENDER_API_KEY','RENDER_STAGING_SERVICE_ID','RENDER_STAGING_API_URL','RENDER_STAGING_ISOLATION_CONFIRMED'],
-  },
-  {
-    name: 'Railway',
-    role: 'priority-2-production-deployment',
-    default: true,
-    gate: 'RAILWAY_STAGING_DEPLOY_ENABLED',
-    required: ['RAILWAY_STAGING_TOKEN','RAILWAY_STAGING_PROJECT_ID','RAILWAY_STAGING_SERVICE_ID','RAILWAY_STAGING_ENVIRONMENT_ID','RAILWAY_STAGING_ISOLATION_CONFIRMED'],
-  },
-  {
-    name: 'Netlify',
-    role: 'priority-3-production-deployment',
-    default: true,
-    gate: 'NETLIFY_DEPLOY_ENABLED',
-    required: ['NETLIFY_AUTH_TOKEN','NETLIFY_SITE_ID','NETLIFY_HEALTH_URL','NETLIFY_CLI_VERSION'],
-  },
-];
-
-const targetNames = targets.map(({ name }) => name);
-if (new Set(targetNames).size !== targetNames.length) {
-  throw new Error('Deployment readiness target names must be unique.');
-}
-if (targets.length !== 3 || targetNames.join(',') !== 'Render,Railway,Netlify') {
-  throw new Error('RyanAI deployment readiness must contain exactly Render, Railway, and Netlify.');
-}
+const targets = [{
+  name: 'Netlify',
+  role: 'priority-1-static-web-delivery',
+  default: true,
+  gate: 'NETLIFY_DEPLOY_ENABLED',
+  required: ['NETLIFY_AUTH_TOKEN','NETLIFY_SITE_ID','NETLIFY_HEALTH_URL','NETLIFY_CLI_VERSION'],
+}];
 
 function isConfigured(value) {
   if (typeof value === 'boolean') return value;
@@ -45,13 +21,9 @@ export function auditDeploymentTargets(env = process.env) {
     const enabled = env[gate] === 'true';
     const missing = enabled ? required.filter((key) => !isConfigured(env[key])) : [];
     return {
-      name,
-      role,
-      default: isDefault,
-      gate,
+      name, role, default: isDefault, gate,
       status: !enabled ? 'DISABLED' : missing.length ? 'BLOCKED' : 'READY',
-      missing,
-      deploymentAttempted: false,
+      missing, deploymentAttempted: false,
     };
   });
 }

@@ -1,7 +1,7 @@
 # RyanAI canonical topology and deployment contract
 
 **Status:** Approved target architecture; documentation-only contract.
-**Baseline inspected:** official `main` at `350c635b7904e0e5379f09987ace9995f0b0212c` (7 November 2026).
+**Baseline inspected:** canonical `main` and governed deployment policy as of 8 December 2026.
 **Authority:** This document defines service ownership and migration gates. It does not assert that target hosting is already implemented or healthy.
 
 ## 1. Architectural objective
@@ -68,39 +68,41 @@ Models are untrusted service dependencies, not principals. They cannot grant per
 
 ### 4.1 Approved target responsibility map
 
-| Provider | Target responsibility | Explicit exclusions |
+| Runtime / provider | Target responsibility | Explicit exclusions |
 | --- | --- | --- |
-| Render | Static RyanAI frontend delivery | No second authoritative API or worker implementation |
-| Vercel | Stateless backend/API edge execution after API compatibility is proven | No durable worker ownership, database ownership, or duplicate full API |
-| Railway | Persistent Docker workloads: supervised workers, MCP runtime where persistent execution is required, and isolated specialist runtimes | No competing production database or duplicate API |
-| Supabase | Auth and authoritative managed PostgreSQL/pgvector | No parallel authoritative memory store |
-| Existing Redis / Valkey resource | Ephemeral cache/coordination, subject to verified connectivity and availability | No durable memory or sole record of task state |
+| Netlify | Static RyanAI frontend delivery from the Vite `dist/` output, gated by exact-SHA CI and explicit `PUSH DEPLOY` authorization | No assumption that arbitrary Docker images, the existing Fastify API, MCP, or durable workers can run as static hosting |
+| API runtime | Host selection pending compatibility and cost review; Netlify Server runtime remains an assessment, not an approved production dependency | No unverified server runtime, duplicate API, or fallback to Render/Railway/Vercel |
+| Persistent workloads | Host selection pending; Comms, Studio Worker, MCP and other resident workloads remain build-validated but not assigned to a new host | No deployment to a provider whose CI/workflows the owner has excluded |
+| Supabase | Auth and authoritative managed PostgreSQL/pgvector | No parallel authoritative memory store or replacement by a Docker database image |
+| Redis / Valkey | Ephemeral cache and coordination, subject to verified connectivity and availability | No durable memory or sole record of task state |
 
-A provider assignment is not evidence of deployment, connectivity, capacity, or health. Provider changes require a separate implementation and acceptance review.
+Render, Railway and Vercel remain historical provider records only. Their deployment errors are not Docker/application build errors, and their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are excluded from the active CI/release path.
+
+A provider assignment is not evidence of deployment, connectivity, capacity, or health. Any future host selection requires a separately reviewed implementation and acceptance review.
 
 ### 4.2 Repository-observed state at the inspected baseline
 
-The following is what the checked-in contracts declare, not a live provider health assessment:
+The following describes checked-in contracts, not live provider health:
 
-- `render.yaml` defines `ryanai-web` as a Render static site and `ryanai-api` as a Render Docker web service using `Dockerfile.api`; the frontend points to `https://ryanai-api.onrender.com`.
-- `render.yaml` also defines `ryanai-redis` as a Render Key Value resource.
-- `railway.json` declares a Docker deployment using `Dockerfile.api` and `/health`. It does not by itself establish which Railway service is deployed or whether it is a worker.
-- `stacks/ryanai.stack.json` describes a Compose-oriented API, web, MCP, PostgreSQL and Redis stack. Its defaults currently name Render for both frontend and API and Railway for persistent workloads.
-- `scripts/validate-deployment-contracts.mjs` currently asserts Render ownership of frontend and API and rejects legacy Vercel integration.
-- `scripts/validate-stack-manifest.mjs` validates the separate stack manifest and its existing provider defaults.
+- `netlify.toml` defines the static frontend build/publish contract. The governed release workflow has Netlify as its only active provider job and requires the exact candidate SHA, the explicit `PUSH DEPLOY` phrase, CI/security gates, an immutable manifest and health verification.
+- `Dockerfile.api`, `Dockerfile.web`, `Dockerfile.database`, `Dockerfile.mcp`, `Dockerfile.studio-worker`, the root `Dockerfile` migration target and `Dockerfile.ryanai_artifact` are validated as Docker build contracts independently of provider deployment.
+- `stacks/ryanai.stack.json` and its schema enumerate every local Compose service plus the separate profile-gated `migrate` job. Its deployment defaults select Netlify for the static frontend, leave API runtime compatibility under assessment and leave persistent workload hosting pending.
+- `.github/workflows/deploy-platforms.yml` contains the Netlify static-web release path only. Render, Railway and Vercel deployment/repair/migration/secret-sync workflows are archived with a `.disabled` suffix; historical resources and outcomes are preserved, not modified.
+- `scripts/validate-stack-manifest.mjs` validates the local stack manifest, the artifact-export target and package-only migration policy. `scripts/validate-deployment-contracts.mjs` validates the provider-neutral Docker and Netlify release contracts.
 
-Consequently, the target map in section 4.1 is **not yet the implemented deployment contract**. The current Render API remains the transition API until a separately reviewed Vercel-compatible API entrypoint, routing, runtime limits, connection pooling, observability, and rollback are demonstrated. Do not repoint the frontend or disable the Render API as part of this documentation PR.
+The API runtime and persistent workload host are intentionally unselected. A Docker build pass proves that an image can be built; it does not prove that a selected host can run it or that the hosted service is healthy.
 
 ### 4.3 Migration sequence and safety
 
-1. Keep the currently declared Render frontend/API route unchanged while establishing a passing exact-head baseline.
-2. Inventory API routes, streaming/websocket needs, background tasks, filesystem assumptions, timeouts, and Node runtime dependencies.
-3. Design and test a stateless Vercel adapter only for request/response API workloads that meet Vercel runtime constraints. Preserve one canonical API contract and avoid dual-write/dual-authority operation.
-4. Move persistent queues, scheduled work, MCP processes that need a resident runtime, and specialist inference workers to Railway only after worker lifecycle and health evidence pass.
-5. Change the frontend API origin only after staging end-to-end tests, auth/cookie/CORS checks, observability correlation, and a tested rollback.
-6. Retire a previous route only after traffic and task-drain evidence, explicit owner approval, and a rollback window.
+1. Keep Docker build validation independent of all hosting-provider pipelines. Build `Dockerfile.api`, `Dockerfile.web`, `Dockerfile.database`, `Dockerfile.mcp`, `Dockerfile.studio-worker`, and the explicit migration target on the exact candidate SHA.
+2. Build `Dockerfile.ryanai_artifact` as a non-published export. Include API, web, Comms, MCP, Studio Worker, topology/configuration, governance and all committed migration chains; bind the manifest and SHA-256 checksums to the exact source SHA.
+3. Package primary Prisma, Audiobook Prisma and Supabase SQL migrations with an explicit `package-only-no-apply` policy. Building or exporting the artifact must never execute migrations or write to hosted databases.
+4. Use Netlify only for the static frontend after the exact-SHA CI/security gates pass and the owner explicitly supplies `PUSH DEPLOY`. Rebuild with authorized production frontend values; CI placeholder endpoints are not production-deployable.
+5. Select an API host only after a compatibility assessment of Fastify routes, streaming, WebSockets, runtime limits, connection pooling, filesystem assumptions, observability and rollback. The API host remains pending until the owner confirms the additional provider previously used.
+6. Select persistent workload hosting separately for Comms, MCP and Studio Worker. Verify service identity, network reachability, health, durable state and secret handling before any deployment.
+7. Reconcile hosted database schemas only through the approved commit → CI → deployment process for each environment. Preserve existing data; do not apply migrations, run a restore, or write to U2EB/staging/production without explicit authorization for that operation.
 
-No provider switch, production deployment, resource provisioning, paid upgrade, secret edit, or production database change is authorised by this document.
+No Render, Railway or Vercel deployment, repair, migration, auto-deploy setting change or secret synchronization is authorized by this topology contract. No provider switch, resource provisioning, paid upgrade, gate bypass or production database change is authorized.
 
 ## 5. Data and memory contract
 
@@ -288,3 +290,51 @@ The current `mcp-server/http.js` defaults to loopback (`127.0.0.1`) and port `87
 5. **PR E — acceptance:** exact-head CI/security, contract, auth-negative, tool allow/deny, API↔MCP, provider failure/fallback, worker recovery, observability and staging E2E evidence.
 
 No PR merges itself, and no passing status may be inferred from missing, queued, skipped, cancelled, stale, or provider-blocked checks.
+
+
+## 11. Updated hosting and artifact topology — 8 December 2026
+
+This amendment supersedes the provider assignment and migration sequencing in sections 4.1–4.3 wherever they conflict with the current owner-approved policy.
+
+### 11.1 Hosting boundaries
+
+- **Netlify is the priority web delivery target.** The canonical web artifact is the Vite static output from `npm run build:web`; the repository's `netlify.toml` defines the static publish contract.
+- **The API host remains unselected.** `Dockerfile.api` is the canonical container build contract and remains independently build- and security-validated. Netlify static hosting does not execute that Docker image. Netlify Server compatibility is an assessment only, not a production runtime assumption.
+- **Persistent workloads remain host-pending.** MCP, Comms, Studio workers, model runtimes and other long-running processes retain their Docker boundaries until a compatible host is explicitly selected and verified.
+- **Render, Railway and Vercel are excluded from new deployment execution.** Their prior failures remain historical provider outcomes and must not be reported as application or Docker build failures. No workflow in the artifact build path calls those providers.
+- No paid upgrade, deployment quota bypass, manual provider deployment or provider secret synchronization is authorized by this topology amendment.
+
+### 11.2 Canonical Docker and migration topology
+
+| Component | Build contract | Role in the topology |
+| --- | --- | --- |
+| API and Comms | `Dockerfile.api` targets `api` and `comms` | Canonical API runtime; Comms remains a separately profiled, human-approval-gated process |
+| Web container | `Dockerfile.web` target `web` | Containerized web parity/build validation; Netlify uses the static `dist/` output |
+| Databases and gateway dependencies | `Dockerfile.database` targets `supabase-postgres`, `neon-postgres`, `mongodb`, `mcpjungle`, `mcp-proxy`, and `mcpjungle-db` | Local/test compatibility services and optional gateway dependencies; never replacements for hosted data |
+| MCP | `Dockerfile.mcp` target `mcp-server` | Dedicated HTTP MCP process, sharing canonical identity, tool registry and network contracts |
+| Studio worker | `Dockerfile.studio-worker` target `studio-worker` (or the compatible API target) | Independently supervised worker process |
+| Migration runner | Root `Dockerfile` target `migrate` | Explicit migration execution in a separately authorized environment; never API startup |
+| Complete artifact export | `Dockerfile.ryanai_artifact` target `artifact-export` | Builds and exports the exact-SHA topology artifact bundle; not a runtime service and does not publish an image |
+
+The artifact bundle includes the API/server and Studio worker build outputs, static web output built with reserved CI-only `.invalid` endpoints (not production-deployable until rebuilt with authorized values), MCP source/lockfile, the primary Prisma migration chain, the Audiobook Prisma migration chain, Supabase SQL migrations, the stack manifest, Docker build contracts, provider matrix and zero-trust policy artifacts. It emits a per-file SHA-256 manifest and checksum list bound to the exact source SHA in CI.
+
+### 11.3 Migration safety
+
+The bundle **packages** every committed migration chain and reports its inventory. Its migration policy is `package-only-no-apply`: it does not connect to a database, execute SQL, alter a migration ledger, copy hosted rows, or mutate any hosted data.
+
+The full Compose manifest includes the long-running services and a separate `migrate` job with `profile-gated-one-shot`, `local-compose-only` and `local-compose-only-explicit-profile` constraints. The artifact bundle records those service/job names and validates them against the packaged Compose file. The artifact build does not run that job.
+
+The existing topology remains:
+- Supabase PostgreSQL/pgvector is the authoritative application and memory store.
+- The separate Audiobook PostgreSQL store remains configured through its own database contract.
+- MongoDB remains the documents store where configured.
+- Redis remains ephemeral coordination/cache, not authoritative memory.
+- Local Compose volumes are disposable local/test resources and are not mounted as hosted U2EB, staging or production databases.
+
+A hosted migration, data transfer, restore or schema write still requires a separately reviewed, environment-specific procedure and explicit authorization for that operation. No migration is run by artifact packaging, Docker image build, Compose startup, or API startup.
+
+
+### 11.4 Complete Docker target inventory
+
+The Docker CI matrix builds each canonical runtime and database target without publishing it. The artifact manifest records the exact Dockerfile/target pair for every component: migration runner (`Dockerfile:migrate`, build-only), API and API default runtime, API MCP target, Comms, Studio Worker (shared API target and standalone Dockerfile), web, primary PostgreSQL, Audiobook PostgreSQL, MongoDB, MCPJungle, MCP proxy, MCPJungle database, standalone MCP, and the unified artifact export. The obsolete `Dockerfile.mcp_server` path is retired in favor of `Dockerfile.mcp`.
+

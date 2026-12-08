@@ -4,8 +4,9 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const PROVIDER_ORDER = Object.freeze(["render", "railway", "netlify"]);
-export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...PROVIDER_ORDER]);
+export const PROVIDER_ORDER = Object.freeze(["netlify"]);
+export const LEGACY_EVIDENCE_PROVIDERS = Object.freeze(["render", "railway", "vercel"]);
+export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...LEGACY_EVIDENCE_PROVIDERS, ...PROVIDER_ORDER]);
 export const EVIDENCE_EVENTS = Object.freeze([
   "gate_evaluated", "artifact_built", "artifact_scanned",
   "deploy_started", "health_verified", "deploy_failed", "rollback_triggered", "comms_notified",
@@ -62,7 +63,7 @@ export function validateReleaseManifest(manifest) {
   }
   if (!Array.isArray(manifest.governance?.provider_order) ||
       canonicalizeJson(manifest.governance.provider_order) !== canonicalizeJson(PROVIDER_ORDER)) {
-    errors.push("provider_order must be render, railway, netlify");
+    errors.push("provider_order must be netlify");
   }
   const images = manifest.artifacts?.images;
   if (!images || typeof images !== "object" || Array.isArray(images) || Object.keys(images).length === 0) {

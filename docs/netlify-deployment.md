@@ -1,6 +1,6 @@
 # Netlify production web deployment
 
-Netlify is the canonical static frontend target for RyanAI. Render remains the API/runtime platform and Railway remains a persistent-workload target. The release order is Render, Railway, then Netlify.
+Netlify is the sole active deployment target in the governed RyanAI release path for its static web frontend. The API runtime host and persistent-workload host remain unselected. Render, Railway and Vercel deployment outcomes are historical, non-blocking provider records and are excluded from new deployment execution. The release order is Netlify only.
 
 The production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from `main`, supply the exact current 40-character `main` SHA, and select the exact confirmation phrase `PUSH DEPLOY`. The workflow re-runs the reusable exact-SHA CI/CD validation, checks every required CI/security producer, creates the immutable release manifest, then deploys providers in the declared order.
 
@@ -22,8 +22,8 @@ The workflow checks out the exact SHA from the immutable release manifest, insta
 
 ## Safety and billing
 
-- No Netlify site is created, linked, or deployed by this repository change.
+- No Netlify site is created, linked, or deployed by this repository change. The API and persistent workloads remain host-pending.
 - No token, site ID, domain, or public environment value is invented or committed.
 - No deploy occurs on pull requests or ordinary pushes.
 - Netlify's Free plan remains the intended no-subscription target; monitor its monthly credit allowance and pause behavior. No paid upgrade or auto-recharge is authorized.
-- Render's existing U2EB static site is not deleted by this change. It remains a separate legacy/test resource with auto-deploy disabled; it is not the canonical web target.
+- Legacy Render, Railway and Vercel resources are left untouched. Their workflows are archived; no deployment, repair, migration or secret sync is triggered.

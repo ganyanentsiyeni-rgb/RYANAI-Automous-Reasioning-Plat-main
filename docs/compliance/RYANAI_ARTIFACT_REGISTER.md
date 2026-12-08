@@ -30,6 +30,8 @@ Tracking: #1319, #1330. Status is repository/evidence state, not a production ce
 
 Completion requires exact commit SHA, CI run URL, workflow/job, environment, timestamp, result and immutable evidence digest. Do not substitute sample JSON or mocked probes for live evidence. No production DB writes, migrations, provider probes or deployments are authorized by this register.
 
+| Build artifacts | ART-801 | Exact-SHA topology artifact bundle and migration inventory | Dockerfile.ryanai_artifact; scripts/create-ryanai-artifact-manifest.mjs; scripts/validate-ryanai-artifact-bundle.mjs; stacks/ryanai.stack.json; stacks/ryanai.stack.schema.json; .github/workflows/docker.yml | Export-path/Caddyfile correction merged in PR #1708; full Compose service and local migration-job manifest merged in PR #1709; current PR adds bundle-level topology/schema/migration-job verification; exact-SHA bundle, checksum and migration-inventory CI evidence pending; no hosted migration executed |
+
 ## ART-102 evidence contract
 
 The provider probe route can append one `system_telemetry` row per provider using

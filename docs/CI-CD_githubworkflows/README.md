@@ -1,3 +1,5 @@
+> **Policy update — 8 December 2026:** Netlify-only static web deployment is active in the governed RyanAI release path; optional AWS/Azure definitions are separate and not selected. Render/Railway/Vercel workflows are archived as `.yml.disabled` and retained for history only. The API and persistent-workload host remain pending.
+
 # RyanAI CI/CD and GitHub Workflows — Consolidated Document Hub
 
 **Canonical repository:** `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`  
@@ -82,9 +84,9 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`deploy-aws-ecs.yml`](../../.github/workflows/deploy-aws-ecs.yml)
 - [`deploy-azure-aks.yml`](../../.github/workflows/deploy-azure-aks.yml)
 - [`deploy-platforms.yml`](../../.github/workflows/deploy-platforms.yml)
-- [`deploy-railway.yml`](../../.github/workflows/deploy-railway.yml)
-- [`deploy-render.yml`](../../.github/workflows/deploy-render.yml)
-- [`deploy-render-u2eb-docker.yml`](../../.github/workflows/deploy-render-u2eb-docker.yml)
+- [`deploy-railway.yml.disabled`](../../.github/workflows/deploy-railway.yml.disabled)
+- [`deploy-render.yml.disabled`](../../.github/workflows/deploy-render.yml.disabled)
+- [`deploy-render-u2eb-docker.yml.disabled`](../../.github/workflows/deploy-render-u2eb-docker.yml.disabled)
 - [`desktop-build.yml`](../../.github/workflows/desktop-build.yml)
 - [`docker-build.yml`](../../.github/workflows/docker-build.yml)
 - [`docker-publish.yml`](../../.github/workflows/docker-publish.yml)
@@ -99,7 +101,7 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`github-workflow-maintainer.yml`](../../.github/workflows/github-workflow-maintainer.yml)
 - [`google.yml`](../../.github/workflows/google.yml)
 - [`greetings.yml`](../../.github/workflows/greetings.yml)
-- [`guarded-render-api-source-repair.yml`](../../.github/workflows/guarded-render-api-source-repair.yml)
+- [`guarded-render-api-source-repair.yml.disabled`](../../.github/workflows/guarded-render-api-source-repair.yml.disabled)
 - [`human-pr-approval.yml`](../../.github/workflows/human-pr-approval.yml)
 - [`jarvis-staging-smoke.yml`](../../.github/workflows/jarvis-staging-smoke.yml)
 - [`main.yml`](../../.github/workflows/main.yml)
@@ -119,9 +121,9 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`quant-paper-reconciliation-db.yml`](../../.github/workflows/quant-paper-reconciliation-db.yml)
 - [`realtime-voice-live.yml`](../../.github/workflows/realtime-voice-live.yml)
 - [`release.yml`](../../.github/workflows/release.yml)
-- [`render-autodeploy-lockdown.yml`](../../.github/workflows/render-autodeploy-lockdown.yml)
-- [`render-blueprint-validation.yml`](../../.github/workflows/render-blueprint-validation.yml)
-- [`render-staging-db-migration.yml`](../../.github/workflows/render-staging-db-migration.yml)
+- [`render-autodeploy-lockdown.yml.disabled`](../../.github/workflows/render-autodeploy-lockdown.yml.disabled)
+- [`render-blueprint-validation.yml.disabled`](../../.github/workflows/render-blueprint-validation.yml.disabled)
+- [`render-staging-db-migration.yml.disabled`](../../.github/workflows/render-staging-db-migration.yml.disabled)
 - [`ryanai-30m-health-monitor.yml`](../../.github/workflows/ryanai-30m-health-monitor.yml)
 - [`ryanai-self-patch-audit.yml`](../../.github/workflows/ryanai-self-patch-audit.yml)
 - [`sbom.yml`](../../.github/workflows/sbom.yml)

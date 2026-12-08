@@ -72,25 +72,42 @@ if (manifest !== undefined) {
     if (validServices.length !== services.length) fail('Each stack service must be an object');
     const names = validServices.map((service) => service.name);
     if (new Set(names).size !== names.length) fail('Stack service names must be unique');
-    const knownServices = new Set(names);
-    for (const service of validServices) {
-      if (Array.isArray(service.dependsOn)) {
-        for (const dependency of service.dependsOn) {
-          if (!knownServices.has(dependency)) {
-            fail(`Unknown dependency ${String(dependency)} declared by stack service ${String(service.name)}`);
+
+    const jobs = Array.isArray(manifest.jobs) ? manifest.jobs : [];
+    if (!Array.isArray(manifest.jobs)) fail('Stack jobs must be an array');
+    const validJobs = jobs.filter((job) => job && typeof job === 'object' && !Array.isArray(job));
+    if (validJobs.length !== jobs.length) fail('Each stack job must be an object');
+    const jobNames = validJobs.map((job) => job.name);
+    const allNames = [...names, ...jobNames];
+    if (new Set(allNames).size !== allNames.length) fail('Stack service and job names must be unique');
+    const knownComponents = new Set(allNames);
+
+    for (const component of [...validServices, ...validJobs]) {
+      if (Array.isArray(component.dependsOn)) {
+        for (const dependency of component.dependsOn) {
+          if (!knownComponents.has(dependency)) {
+            fail(`Unknown dependency ${String(dependency)} declared by stack component ${String(component.name)}`);
           }
         }
-      } else if (service.dependsOn !== undefined) {
-        fail('Service dependencies must be an array for ' + String(service.name));
+      } else if (component.dependsOn !== undefined) {
+        fail('Component dependencies must be an array for ' + String(component.name));
+      }
+      if (component.network !== 'ryanai-net') {
+        fail('Every Compose component must join the private ryanai-net network: ' + String(component.name));
       }
     }
 
-    for (const name of ['api', 'comms', 'web', 'mcp-server', 'postgres', 'redis']) {
+    for (const name of [
+      'api', 'web', 'mcp-server', 'comms', 'studio-worker',
+      'postgres', 'audiobook-postgres', 'mongodb', 'redis',
+      'mcp-proxy', 'mcpjungle-db', 'mcpjungle', 'cloudflared',
+    ]) {
       if (!names.includes(name)) fail('Missing required stack service: ' + name);
     }
+    if (!jobNames.includes('migrate')) fail('Missing required local migration job: migrate');
 
     for (const service of validServices) {
-      if (!Number.isInteger(service.port) || service.port < 1 || service.port > 65535) {
+      if (service.port !== undefined && (!Number.isInteger(service.port) || service.port < 1 || service.port > 65535)) {
         fail('Invalid port for stack service: ' + String(service.name));
       }
       if (typeof service.dockerfile === 'string') {
@@ -100,6 +117,21 @@ if (manifest !== undefined) {
         } else if (!existsSync(dockerfilePath)) {
           fail('Missing Dockerfile for ' + String(service.name) + ': ' + service.dockerfile);
         }
+      }
+    }
+    for (const job of validJobs) {
+      const dockerfilePath = resolveRepoPath(job.dockerfile);
+      if (!dockerfilePath) {
+        fail('Job Dockerfile path must stay inside the repository for ' + String(job.name));
+      } else if (!existsSync(dockerfilePath)) {
+        fail('Missing Dockerfile for stack job ' + String(job.name) + ': ' + job.dockerfile);
+      }
+      if (job.name === 'migrate' && (
+        job.executionPolicy !== 'profile-gated-one-shot' ||
+        job.databaseScope !== 'local-compose-only' ||
+        job.migrationPolicy !== 'local-compose-only-explicit-profile'
+      )) {
+        fail('Migration job must remain a profile-gated local Compose-only one-shot');
       }
     }
 
@@ -123,10 +155,44 @@ if (manifest !== undefined) {
       fail('docker-compose.yml is missing');
     }
 
+    const artifactBundle = manifest.artifacts?.bundle;
+    if (!artifactBundle || typeof artifactBundle !== 'object') {
+      fail('A canonical RyanAI artifact bundle contract is required');
+    } else {
+      const artifactDockerfile = resolveRepoPath(artifactBundle.dockerfile);
+      if (!artifactDockerfile) {
+        fail('Artifact bundle Dockerfile path must stay inside the repository');
+      } else if (!existsSync(artifactDockerfile)) {
+        fail('Artifact bundle Dockerfile is missing: ' + artifactBundle.dockerfile);
+      } else {
+        const dockerfile = readFileSync(artifactDockerfile, 'utf8');
+        if (!dockerfile.includes('FROM scratch AS artifact-export')) {
+          fail('Artifact bundle Dockerfile must expose the artifact-export stage');
+        }
+        if (!dockerfile.includes('COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/')) {
+          fail('Artifact bundle Dockerfile must export the complete bundle at the canonical ryanai-artifact-bundle path');
+        }
+        if (!dockerfile.includes('COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt')) {
+          fail('Artifact bundle Dockerfile must export its build-completion marker');
+        }
+        if (!dockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile')) {
+          fail('Artifact bundle Dockerfile must include the Caddy topology contract');
+        }
+      }
+      if (artifactBundle.target !== 'artifact-export') fail('Artifact bundle target must be artifact-export');
+      if (artifactBundle.output !== 'ryanai-artifact-bundle') fail('Artifact bundle output name is not canonical');
+      if (artifactBundle.migrationPolicy !== 'package-only-no-apply') {
+        fail('Artifact bundle must package migrations without applying them');
+      }
+      if (artifactBundle.publish !== false) fail('Artifact bundle must remain a non-published build artifact');
+      if (!Array.isArray(artifactBundle.components) || artifactBundle.components.length < 10) {
+        fail('Artifact bundle must enumerate all topology and migration components');
+      }
+    }
+
     const targets = [
       manifest.deploymentTargets?.dockerCompose,
-      manifest.deploymentTargets?.render,
-      manifest.deploymentTargets?.railway,
+      manifest.deploymentTargets?.netlify,
       ...(Array.isArray(manifest.deploymentTargets?.kubernetes) ? manifest.deploymentTargets.kubernetes : []),
     ];
     for (const target of targets) {

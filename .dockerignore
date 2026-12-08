@@ -34,6 +34,16 @@ coverage
 test
 coverage
 
+# Explicit Docker inputs needed by the unified artifact export Dockerfile.
+!Dockerfile
+!Dockerfile.api
+!Dockerfile.web
+!Dockerfile.database
+!Dockerfile.mcp
+!Dockerfile.studio-worker
+!Dockerfile.ryanai_artifact
+!docker-compose.yml
+
 # Exceptions for the dedicated local CI toolchain image.
 !Dockerfile.CI
 !.github/

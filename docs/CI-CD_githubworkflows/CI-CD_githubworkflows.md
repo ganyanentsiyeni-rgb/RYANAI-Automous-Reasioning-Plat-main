@@ -1,3 +1,5 @@
+> **Owner policy update — 8 December 2026:** Netlify is the only active target in the governed RyanAI release path (static web); optional AWS/Azure workflow definitions are separate and not selected. The API and persistent-workload host remain unselected. Render, Railway and Vercel deployment errors are historical provider outcomes, not Docker/application CI failures. Their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are archived with a `.disabled` suffix and are not executable GitHub Actions workflows. External provider status contexts are not required release contexts. Legacy provider instructions below are retained for audit history only; do not use them as execution runbooks.
+
 # RyanAI Docker CI, CI/CD and GitHub Workflows Inventory
 
 **Repository:** `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`  
@@ -12,7 +14,7 @@
 2. The repository has distinct application CI, database validation, Docker image build, container security, image publication, release gating, and provider deployment workflows. They are not interchangeable.
 3. `.github/workflows/docker-build.yml` and `.github/workflows/docker.yml` include build/validation paths. The Docker build workflow deliberately uses reserved `.invalid` endpoints for CI builds. Those builds validate packaging/build contracts, **not live host connectivity**.
 4. `.github/workflows/docker-publish.yml` is a separately gated manual image-publish path. `.github/workflows/ci-cd.yml` also has a build/publish job and is reusable by the governed deployment workflow. Publishing an image is not the same as deploying it or proving it is running.
-5. `.github/workflows/deploy-platforms.yml` is the explicit multi-provider Push Deploy orchestrator. It requires a full candidate SHA and the explicit `PUSH DEPLOY` selection, then runs exact-SHA CI/security gates and provider jobs. It is not an automatic deployment merely because CI passed.
+5. `.github/workflows/deploy-platforms.yml` is the explicit Netlify-only Push Deploy orchestrator. It requires a full candidate SHA and the explicit `PUSH DEPLOY` selection, then runs exact-SHA CI/security gates and the Netlify job only. It is not an automatic deployment merely because CI passed.
 6. The local `docker-compose.yml` contract is for local containers and local database/cache services. It must remain isolated from hosted production databases. Hosted API/web URLs must be configured explicitly in a hosted deployment/build contract; do not replace local database URLs with production URLs.
 7. Vite frontend values such as `VITE_API_BASE_URL` are compiled into the web bundle at build time. Passing the API URL only when starting a static web container will not rewrite an already-built bundle unless a runtime-config mechanism is implemented.
 8. Docker CI must be run on the same candidate SHA as the release candidate, and its outputs must be tied to an immutable image digest. A green Docker build using placeholder endpoints is not evidence that the new API and web deployment is configured correctly.
@@ -57,7 +59,7 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 
 ### A. Application validation pipeline
 
-`push / pull_request / workflow_dispatch` → `ci.yml` → validation, standalone subprojects, disposable integration services, PostgreSQL compatibility, Supabase/Prisma checks, Render configuration audit → exact-SHA checks.
+`push / pull_request / workflow_dispatch` → `ci.yml` → validation, standalone subprojects, disposable integration services, PostgreSQL compatibility, Supabase/Prisma checks, provider-neutral Docker/Netlify validation → exact-SHA checks.
 
 The main CI workflow includes:
 - Typecheck, lint, test, build, application validation.
@@ -75,7 +77,7 @@ The main CI workflow includes:
 - `database.yml`
 - `supabase-migrations.yml`
 - `staging-migration-validation.yml`
-- `render-staging-db-migration.yml`
+- `render-staging-db-migration.yml.disabled`
 - `prisma-breaking-changes-check.yml`
 - `prisma-pgvector-upgrade.yml`
 - `migrate-production.yml` (manual, production migration workflow)
@@ -108,7 +110,7 @@ Provider jobs represented in the repository include:
 - Optional Azure AKS
 - Optional Google Kubernetes Engine
 
-The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` builds and publishes both API and web Docker images to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` deploys the new API by immutable digest, requires `/readyz` to confirm a successful durable AgentRun queue claim, then rebuilds the web image with the new API URL and deploys its immutable digest. The existing Git-backed API and static web remain fallbacks. It must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
+The active governed RyanAI release workflow is `deploy-platforms.yml`, which now contains only the Netlify static-web job. It requires the exact current `main` SHA, the exact `PUSH DEPLOY` phrase, reusable CI/security validation, an immutable release manifest and HTTPS health verification. Render, Railway and Vercel jobs are removed from this workflow; their separate deployment, repair, migration, auto-deploy and provider-secret-sync workflows are archived as `.yml.disabled`. The API and persistent-workload host remain unselected. Optional AWS/Azure workflow definitions are separate and are not part of the RyanAI governed release order.
 
 ### E. Web/API host configuration
 
@@ -124,7 +126,7 @@ The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platf
 The list below is the repository's indexed `.github/workflows/` inventory at the date above. The group labels describe primary purpose; some workflows span multiple categories.
 
 ### Core application CI, build, and verification
-- `ci.yml` — main application CI: validation, typecheck/lint/test/build, integration, database contracts, frontend contracts, and read-only Render config audit.
+- `ci.yml` — main application CI: validation, typecheck/lint/test/build, integration, database contracts, frontend contracts, and provider-neutral Docker/Netlify checks.
 - `ci-execution-completeness.yml` — checks that required CI contexts actually execute on the exact candidate SHA.
 - `ci-cd.yml` — reusable/manual container build and publish pipeline.
 - `main.yml` — manual CI/CD pipeline wrapper.
@@ -157,7 +159,7 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 - `database.yml` — database schema and migration validation.
 - `supabase-migrations.yml` — disposable Supabase migration replay and authorization checks.
 - `staging-migration-validation.yml` — staging Prisma fresh-install migration validation.
-- `render-staging-db-migration.yml` — guarded Render staging database migration.
+- `render-staging-db-migration.yml.disabled` — archived Render staging migration workflow; not executable.
 - `migrate-production.yml` — manually dispatched production database migration workflow.
 - `prisma-breaking-changes-check.yml` — Prisma schema breaking-change guard.
 - `prisma-pgvector-upgrade.yml` — disposable Prisma/pgvector upgrade test.
@@ -191,18 +193,18 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 - `ryanai-self-patch-audit.yml` — scheduled/manual read-only RyanAI self-patch CI/CD audit.
 
 ### Hosting, deployment, and release orchestration
-- `deploy-platforms.yml` — governed Push Deploy orchestrator for Render, Railway, and Netlify, including exact-SHA gates and release manifest flow.
-- `deploy-render.yml` — manually dispatched Render staging API deployment.
-- `deploy-render-u2eb-docker.yml` — exact-SHA, explicit `PUSH DEPLOY` workflow for the U2EB Docker API and web services.
-- `deploy-railway.yml` — manually dispatched Railway staging API deployment.
+- `deploy-platforms.yml` — governed Netlify-only Push Deploy orchestrator, including exact-SHA gates and release manifest flow.
+- `deploy-render.yml.disabled` — archived Render staging API deployment workflow; not executable.
+- `deploy-render-u2eb-docker.yml.disabled` — archived U2EB Docker deployment workflow; not executable.
+- `deploy-railway.yml.disabled` — archived Railway staging API deployment workflow; not executable.
 - `deploy-aws-ecs.yml` — manually dispatched AWS ECS staging deployment.
 - `deploy-azure-aks.yml` — manually dispatched Azure AKS staging deployment.
 - `aws.yml` — optional AWS ECS deployment.
 - `azure-kubernetes-service-kustomize.yml` — optional Azure Kubernetes Service deployment.
 - `google.yml` — Google Kubernetes Engine build/deploy workflow.
 - `production-release.yml` — governed production release workflow.
-- `render-blueprint-validation.yml` — Render Blueprint static/schema validation.
-- `guarded-render-api-source-repair.yml` — guarded, manual Render API source repair workflow.
+- `render-blueprint-validation.yml.disabled` — Render Blueprint static/schema validation.
+- `guarded-render-api-source-repair.yml.disabled` — guarded, manual Render API source repair workflow.
 
 ### Repository automation and issue/project maintenance
 - `stale.yml` — scheduled/manual stale issue and PR cleaner.
@@ -323,4 +325,4 @@ The U2EB API and web services are image-backed: GitHub Actions builds both Docke
 
 ## 9. Render auto-deploy lockdown workflow
 
-`.github/workflows/render-autodeploy-lockdown.yml` is a manual, settings-only control-plane workflow. It requires the exact current `main` SHA and an explicit `DISABLE AUTO DEPLOY` selection, then sets `autoDeployTrigger: off` on the nine inventoried RyanAI Render services and reads each service back to verify the setting. It does not call the Render deploy endpoint, build images, deploy services, change environment variables, or modify databases. Run it only after the PR is merged and its exact-SHA CI/security checks have passed. The explicit GitHub Actions release workflows remain responsible for deployments.
+`.github/workflows/render-autodeploy-lockdown.yml.disabled` is retained as historical source only. Its former settings mutation is not authorized under the current policy and the `.disabled` suffix prevents GitHub Actions execution. No Render service settings are changed by this repository update.
