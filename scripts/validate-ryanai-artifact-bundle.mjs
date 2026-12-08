@@ -53,6 +53,7 @@ for (const required of [
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
   'topology/Dockerfile.ryanai_artifact',
+  'topology/.github/workflows/docker-build.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
 ]) assert.ok(expectedFiles.has(required), 'missing required artifact: ' + required);
