@@ -201,6 +201,7 @@ jobs:
           - api-mcp
           - comms
           - studio-worker
+          - studio-worker-standalone
           - web
           - postgres
           - audiobook
