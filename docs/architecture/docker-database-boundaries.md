@@ -21,7 +21,7 @@ This repository's Compose stack is a local development and integration-test topo
 - `Dockerfile.api`: standalone API image for platforms that need a dedicated API Dockerfile.
 - `Dockerfile.mcp`: canonical standalone, non-root MCP HTTP image used by Docker Compose, the RyanAI stack manifest, Docker build CI, and container security CI. Compose probes `/health`.
 - `mcp-server/Dockerfile`: legacy provider-specific build path, excluded from the active RyanAI topology and Docker CI matrix.
-- `Dockerfile.studio-worker`: standalone Studio Worker image; Docker CI builds it alongside the shared API Dockerfile target.
+- `Dockerfile.studio-worker`: canonical standalone Studio Worker image used by Compose, PR Docker builds, main Docker builds, container security scans, and the artifact manifest. Legacy worker stages in the root `Dockerfile` and `Dockerfile.api` are compatibility-only.
 - `Dockerfile.ryanai_artifact`: exact-SHA export target for the topology-wide build and migration artifact bundle; it never publishes an image or applies migrations.
 - The root `Dockerfile` `migrate` target is built as an explicit-only migration runner. Building the image does not execute migrations.
 - `docker-entrypoint.sh`: validates proxy inputs, renders the nginx template with a strict envsubst allowlist, validates the rendered nginx config, then execs nginx.
