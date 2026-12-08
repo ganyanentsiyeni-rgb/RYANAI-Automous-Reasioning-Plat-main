@@ -945,6 +945,8 @@ describe('private RyanAI in-app Comms chat', () => {
     prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'in-app-message-1' });
     prismaMock.communicationMessage.findUnique
       .mockResolvedValueOnce({ metadata: { source: 'comms_in_app' }, conversationId: 'conversation-1' })
+      // recordCommunication first checks for an existing reply; a new reply is absent.
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: 'in-app-reply-1',
         body: 'Certainly, Sir G. Your Comms chat is working.',
@@ -977,8 +979,12 @@ describe('private RyanAI in-app Comms chat', () => {
       providerMessageId: 'inapp:11111111-1111-4111-8111-111111111111:in-app-chat-request-0001',
     });
     expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('in-app-run-1', '11111111-1111-4111-8111-111111111111', 8_000);
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { providerMessageId: 'inapp-reply:in-app-message-1' },
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        direction: 'outbound',
+        providerMessageId: 'inapp-reply:in-app-message-1',
+        body: 'Certainly, Sir G. Your Comms chat is working.',
+      }),
     }));
     expect(prismaMock.communicationMessage.update).toHaveBeenCalledExactlyOnceWith({
       where: { id: 'in-app-message-1' },
@@ -1009,6 +1015,8 @@ describe('private RyanAI in-app Comms chat', () => {
         metadata: { source: 'comms_in_app', agentRunId: 'in-app-run-existing' },
         conversationId: 'conversation-existing',
       })
+      // No persisted reply exists yet; recordCommunication creates it.
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: 'in-app-reply-existing',
         body: 'The persisted answer.',
@@ -1038,8 +1046,12 @@ describe('private RyanAI in-app Comms chat', () => {
     expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith(
       'in-app-run-existing', '11111111-1111-4111-8111-111111111111', 8_000,
     );
-    expect(prismaMock.communicationMessage.upsert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      where: { providerMessageId: 'inapp-reply:in-app-message-existing' },
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        direction: 'outbound',
+        providerMessageId: 'inapp-reply:in-app-message-existing',
+        body: 'Certainly, Sir G. The persisted answer.',
+      }),
     }));
   });
 
@@ -1105,6 +1117,8 @@ describe('private RyanAI in-app Comms chat', () => {
         conversation: { channel: 'in_app', ownerUserId: '11111111-1111-4111-8111-111111111111' },
       })
       .mockResolvedValueOnce({ conversationId: 'conversation-poll' })
+      // The idempotency lookup misses before the reply row is inserted.
+      .mockResolvedValueOnce(null)
       .mockResolvedValueOnce({
         id: 'in-app-reply-poll',
         body: 'The persisted polling reply.',
