@@ -69,7 +69,7 @@ async function sendWebhook(signature?: string, payload = body, host?: string, pa
 beforeEach(() => {
   vi.stubEnv('COMMUNICATIONS_ENABLED', 'true');
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
-  prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
+  prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' });
   prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationMessage.findUnique.mockResolvedValue(null);
   prismaMock.communicationMessage.upsert.mockResolvedValue({});
