@@ -21,8 +21,7 @@ COPY prisma ./prisma
 COPY stacks ./stacks
 COPY quant-engine ./quant-engine
 RUN npm run db:generate \
-    && npm run build:server \
-    && npm prune --omit=dev --legacy-peer-deps
+    && npm run build:server
 
 # Web is built independently so Vite's emptyOutDir cannot erase server outputs.
 FROM root-deps AS web-builder
@@ -78,7 +77,6 @@ ENV RYANAI_SOURCE_SHA=${RYANAI_SOURCE_SHA}
 RUN mkdir -p api web mcp database/prisma database/supabase/migrations topology governance/config governance/policies
 COPY --from=api-builder /app/package.json /bundle/api/package.json
 COPY --from=api-builder /app/package-lock.json /bundle/api/package-lock.json
-COPY --from=api-builder /app/node_modules /bundle/api/node_modules
 COPY --from=api-builder /app/database.yml /bundle/api/database.yml
 COPY --from=api-builder /app/dist/server /bundle/api/dist/server
 COPY --from=api-builder /app/dist/app /bundle/api/dist/app
@@ -92,7 +90,16 @@ COPY --from=web-builder /app/dist /bundle/web
 
 COPY --from=mcp-builder /app/package.json /bundle/mcp/package.json
 COPY --from=mcp-builder /app/package-lock.json /bundle/mcp/package-lock.json
-COPY --from=mcp-builder /app/mcp-server /bundle/mcp/mcp-server
+COPY --from=mcp-builder /app/mcp-server/package.json /bundle/mcp/mcp-server/package.json
+COPY --from=mcp-builder /app/mcp-server/package-lock.json /bundle/mcp/mcp-server/package-lock.json
+COPY --from=mcp-builder /app/mcp-server/index.js /bundle/mcp/mcp-server/index.js
+COPY --from=mcp-builder /app/mcp-server/http.js /bundle/mcp/mcp-server/http.js
+COPY --from=mcp-builder /app/mcp-server/http-guard.js /bundle/mcp/mcp-server/http-guard.js
+COPY --from=mcp-builder /app/mcp-server/provider-router.js /bundle/mcp/mcp-server/provider-router.js
+COPY --from=mcp-builder /app/mcp-server/stdio.js /bundle/mcp/mcp-server/stdio.js
+COPY --from=mcp-builder /app/mcp-server/health-url.js /bundle/mcp/mcp-server/health-url.js
+COPY --from=mcp-builder /app/mcp-server/tool-registry.js /bundle/mcp/mcp-server/tool-registry.js
+COPY --from=mcp-builder /app/mcp-server/delegation.js /bundle/mcp/mcp-server/delegation.js
 COPY --from=mcp-builder /app/src/mcp/canonical-tool-registry.json /bundle/mcp/src/mcp/canonical-tool-registry.json
 COPY --from=mcp-builder /app/stacks/ryanai.stack.json /bundle/mcp/stacks/ryanai.stack.json
 
@@ -111,6 +118,7 @@ COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
 COPY Dockerfile.ryanai_artifact /bundle/topology/Dockerfile.ryanai_artifact
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
+COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
 COPY docker-compose.yml /bundle/topology/docker-compose.yml
 COPY netlify.toml /bundle/topology/netlify.toml
 COPY nginx.conf.template /bundle/topology/nginx.conf.template
@@ -120,6 +128,7 @@ COPY stacks /bundle/topology/stacks
 COPY docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md /bundle/governance/RYANAI_CANONICAL_TOPOLOGY.md
 COPY docs/architecture/TOPOLOGY_INTEGRATION_BACKLOG.md /bundle/governance/TOPOLOGY_INTEGRATION_BACKLOG.md
 COPY docs/compliance/RYANAI_ARTIFACT_REGISTER.md /bundle/governance/RYANAI_ARTIFACT_REGISTER.md
+COPY docs/CI-CD_githubworkflows.md /bundle/governance/CI-CD_githubworkflows.md
 COPY config/providers /bundle/governance/config/providers
 COPY policies/rego /bundle/governance/policies/rego
 
