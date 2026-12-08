@@ -79,6 +79,30 @@ describe('registered provider health probes', () => {
     );
   });
 
+  it('sends OLLAMA_AUTH_TOKEN when checking a remote Ollama model inventory', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'qwen3:8b' }] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_AUTH_TOKEN: 'private-ollama-token',
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, invoke, ['ollama']);
+    expect(fetchMock).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({
+      headers: { authorization: 'Bearer private-ollama-token' },
+    }));
+    expect(results[0]).toMatchObject({ providerId: 'ollama', status: 'HEALTHY', modelAvailable: true });
+  });
+
+  it('does not probe remote Ollama without its required authentication token', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const results = await probeConfiguredProviders({
+      OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+    }, vi.fn(), ['ollama']);
+    expect(results[0]).toMatchObject({ providerId: 'ollama', status: 'UNCONFIGURED' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('reports reachable Ollama without an allowlisted model without attempting inference', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       models: [{ name: 'qwen3:8b' }],
