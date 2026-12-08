@@ -36,7 +36,10 @@ services:
     restart: unless-stopped
     stop_grace_period: 1m
 
+  # Optional local counterpart for the hosted Neon audiobook database.
+  # Enable with: docker compose --profile optional-stores up -d audiobook-postgres
   audiobook-postgres:
+    profiles: [optional-stores]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -56,7 +59,10 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Optional local document-store sandbox; the hosted MongoDB URI remains external.
+  # Enable with: docker compose --profile optional-stores up -d mongodb
   mongodb:
+    profiles: [optional-stores]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -144,9 +150,10 @@ services:
       LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-openai}
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
-      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
-      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/ryanai?authSource=admin
+      # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
+      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-}
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
+      MONGODB_URI: ${MONGODB_URI:-}
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       RYANAI_OPENAI_GATEWAY_TOKEN: ${RYANAI_OPENAI_GATEWAY_TOKEN:-}
@@ -220,10 +227,6 @@ services:
     networks: [ryanai-net]
     depends_on:
       postgres:
-        condition: service_healthy
-      audiobook-postgres:
-        condition: service_healthy
-      mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -327,9 +330,7 @@ services:
   mcp-server:
     build:
       context: .
-      # Use the dedicated standalone MCP image; API and MCP remain separate processes.
-      dockerfile: Dockerfile.mcp_server
-      # Dedicated MCP image; shares the API/database network and canonical registry.
+      # Dedicated MCP image; API and MCP remain separate processes.
       dockerfile: Dockerfile.mcp
       target: mcp-server
     container_name: ryanai-mcp
@@ -344,8 +345,9 @@ services:
       # Optional unless communications MCP tools are explicitly enabled.
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       RYANAI_API_BASE_URL: http://api:3000
-      RYANAI_MCP_SERVICE_TOKEN: ${RYANAI_MCP_SERVICE_TOKEN:-}
-      RYANAI_MCP_DELEGATION_SECRET: ${RYANAI_MCP_DELEGATION_SECRET:-}
+      # These must be the same private credentials supplied to the API.
+      RYANAI_MCP_SERVICE_TOKEN: ${RYANAI_MCP_SERVICE_TOKEN:?Set RYANAI_MCP_SERVICE_TOKEN in .env (minimum 32 characters)}
+      RYANAI_MCP_DELEGATION_SECRET: ${RYANAI_MCP_DELEGATION_SECRET:?Set RYANAI_MCP_DELEGATION_SECRET in .env (minimum 32 characters)}
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],mcp-server}
       # Keep the default allowlist read-only; reasoning_route requires an explicit operator opt-in.
       RYANAI_MCP_ENABLED_TOOLS: ${RYANAI_MCP_ENABLED_TOOLS:-platform_health,repository_status,ryanai_stack_manifest}
