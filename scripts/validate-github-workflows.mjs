@@ -189,18 +189,23 @@ assertPermissionsWorkflow('docker-publish.yml', (filePath, text, document) => {
   }
 });
 
-// preview.yml was intentionally removed; validate the supported staging/deployment
-// contracts instead of requiring a deleted workflow.
-assertPermissionsWorkflow('render-blueprint-validation.yml', (filePath, _text, document) => {
-  if (document.permissions?.contents !== 'read') {
-    fail(filePath, 'Render Blueprint validation must use read-only repository permissions');
-  }
-});
-assertPermissionsWorkflow('deploy-railway.yml', (filePath, _text, document) => {
-  if (document.permissions?.contents !== 'read' || document.permissions?.checks !== 'read') {
-    fail(filePath, 'Railway staging validation must use read-only repository/check permissions');
-  }
-});
+// Provider deployment, repair, migration and secret-sync workflows are archived
+// with a non-YAML suffix. They remain readable for audit but cannot be executed.
+for (const name of [
+  'deploy-render.yml',
+  'deploy-railway.yml',
+  'deploy-render-u2eb-docker.yml',
+  'guarded-render-api-source-repair.yml',
+  'provider-runtime-env-sync.yml',
+  'render-autodeploy-lockdown.yml',
+  'render-blueprint-validation.yml',
+  'render-staging-db-migration.yml',
+]) {
+  const archived = join(workflowDir, name + '.disabled');
+  const active = join(workflowDir, name);
+  if (!statSafe(archived)) fail(archived, 'legacy provider workflow must remain archived for history');
+  if (statSafe(active)) fail(active, 'provider workflow must not be executable from .github/workflows');
+}
 if (statSafe(join(workflowDir, 'preview.yml'))) {
   assertPermissionsWorkflow('preview.yml', (filePath, _text, document) => {
     if (document.permissions?.contents !== 'read') {
