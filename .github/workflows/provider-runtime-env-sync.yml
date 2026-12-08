@@ -64,7 +64,18 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Verify scheduled audit targets current main SHA
+        if: github.event_name == 'schedule'
+        shell: bash
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [[ "$SHA" == "$main_sha" ]] || { echo "::error::Scheduled audit SHA is not the current main SHA"; exit 1; }
+
       - name: Require canonical exact-SHA CI, security, and status gates
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         env:
           SHA: ${{ github.sha }}
