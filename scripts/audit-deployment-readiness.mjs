@@ -30,7 +30,7 @@ if (new Set(targetNames).size !== targetNames.length) {
   throw new Error('Deployment readiness target names must be unique.');
 }
 if (targets.length !== 3 || targetNames.join(',') !== 'Render,Railway,Netlify') {
-  throw new Error('RyanAI deployment readiness must contain exactly Render, Railway, and Vercel.');
+  throw new Error('RyanAI deployment readiness must contain exactly Render, Railway, and Netlify.');
 }
 
 function isConfigured(value) {
