@@ -91,7 +91,7 @@ test('requires a non-published topology artifact bundle with package-only migrat
   assert.match(unsafe.stderr, /Stack manifest does not conform to schema/);
 });
 
-test('rejects a stale repository source-of-truth reference', (t) => {
+test('rejects an artifact export that does not materialize the canonical bundle path', (t) => {\n  const f = fixture(t);\n  putInvalidArtifactDockerfile(f.dir);\n  const result = validate(f.dir);\n  assert.equal(result.status, 1);\n  assert.match(result.stderr, /canonical ryanai-artifact-bundle path/);\n});\n\nfunction putInvalidArtifactDockerfile(dir) {\n  writeFileSync(path.join(dir, 'Dockerfile.ryanai_artifact'), 'FROM scratch AS artifact-export\\nCOPY --from=artifact-packager /out/ /\\n', 'utf8');\n}\n\ntest('rejects a stale repository source-of-truth reference', (t) => {
   const f = fixture(t);
   f.manifest.repository = 'RyanAI-Automated/RYANAI-Automous-Reasioning-Plat';
   f.saveManifest(f.manifest);
