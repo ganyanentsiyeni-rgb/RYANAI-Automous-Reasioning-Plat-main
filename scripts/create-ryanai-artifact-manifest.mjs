@@ -82,6 +82,8 @@ const componentPrefixes = {
   api: ['api/'],
   web: ['web/'],
   mcp: ['mcp/'],
+  comms: ['api/dist/server/server/launcher.js'],
+  studio_worker: ['api/dist/server/server/engineering/studioWorker.js'],
   primary_database_migrations: ['database/prisma/migrations/'],
   audiobook_database_migrations: ['database/prisma/audiobook/'],
   supabase_sql_migrations: ['database/supabase/migrations/'],
