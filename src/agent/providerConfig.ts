@@ -179,7 +179,12 @@ export function resolveBrainProviderConfig(
       adapter: 'ollama',
       model: env.OLLAMA_MODEL || roleModel || '',
       endpoint: validateEndpoint(env.OLLAMA_BASE_URL || env.OLLAMA_URL || OLLAMA_DEFAULT_ENDPOINT, role, true),
-      credential: false,
+      credential: Boolean(resolveBrainApiKey(brain, {
+        role,
+        adapter: 'ollama',
+        model: env.OLLAMA_MODEL || roleModel || '',
+        endpoint: validateEndpoint(env.OLLAMA_BASE_URL || env.OLLAMA_URL || OLLAMA_DEFAULT_ENDPOINT, role, true),
+      }, env)),
     };
   }
 
