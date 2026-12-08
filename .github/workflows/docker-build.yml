@@ -107,7 +107,7 @@ jobs:
             file: Dockerfile.database
             target: mcpjungle-db
           - image: mcp-server
-            file: Dockerfile.api
+            file: Dockerfile.mcp
             target: mcp-server
           - image: comms
             file: Dockerfile.api
