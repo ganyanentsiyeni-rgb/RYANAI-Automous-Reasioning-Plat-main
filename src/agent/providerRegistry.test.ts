@@ -149,6 +149,13 @@ describe('API-owned provider registry', () => {
     }).credential).toBe('ollama-private-token');
   });
 
+  it('accepts the existing OLLAMA_API_KEY as a compatibility fallback for remote Ollama', () => {
+    expect(resolveProviderRuntime('ollama', 'remote-model', {
+      OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_MODEL_ALLOWLIST: 'remote-model',
+      OLLAMA_API_KEY: 'legacy-ollama-token',
+    }).credential).toBe('legacy-ollama-token');
+  });
+
   it('allows HTTP only for supported loopback providers', () => {
     expect(resolveProviderRuntime('ollama', 'qwen-local', {
       OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
