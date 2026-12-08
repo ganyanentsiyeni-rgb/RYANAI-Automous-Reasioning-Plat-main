@@ -9,7 +9,7 @@ import { createPADelegation, listPADelegations, getPADelegation, approvePADelega
 import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from '../../agent/paJarvisHandshake.js';
 import { PA_WORKER_IMPLEMENTED_CAPABILITIES } from '../../agent/agentRunExecution.js';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
-import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
+import { appendRunEvidence, verifyEvidenceChain } from '../../agent/engineeringEvidence.js';
 import { approveRyanAIEvaluationRun } from '../../agent/evaluationApproval.js';
 import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from '../comms/agentRuns.js';
 import { linkPACommsRun } from '../../agent/paDelegationService.js';
@@ -628,6 +628,53 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       globalQueue,
     };
   });
+  // A mission detail read is always scoped to the authenticated owner. The evidence
+  // chain is verified server-side, while raw payloads stay private; the timeline exposes
+  // only a small metadata allowlist suitable for the phone-first mission surface.
+  fastify.get<{ Params: { id: string } }>('/api/agent/ops/tasks/:id', async (request, reply) => {
+    const user = request.authUser;
+    if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (!PA_DELEGATION_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid mission reference.' });
+    const run = await fastify.prisma.agentRun.findFirst({
+      where: { id: request.params.id, userId: user.id },
+      select: {
+        id: true, objective: true, status: true, approvalStatus: true, result: true, error: true,
+        attempts: true, maxAttempts: true, createdAt: true, updatedAt: true, completedAt: true,
+      },
+    });
+    if (!run) return reply.code(404).send({ error: 'Mission not found.' });
+    const evidence = await fastify.prisma.agentRunEvidence.findMany({
+      where: { runId: run.id },
+      orderBy: { sequence: 'asc' },
+      take: 501,
+      select: { runId: true, sequence: true, eventType: true, actorId: true, payload: true, previousHash: true, hash: true, createdAt: true },
+    });
+    const truncated = evidence.length > 500;
+    const integrity = verifyEvidenceChain(evidence);
+    const summaryKeys = ['status', 'attempt', 'outcome', 'brain', 'provider', 'model', 'latencyMs', 'capability', 'childRunId', 'internalOnly', 'outboundDispatch'];
+    const timeline = evidence.slice(0, 500).map((event) => {
+      const payload = event.payload && typeof event.payload === 'object' && !Array.isArray(event.payload)
+        ? event.payload as Record<string, unknown> : {};
+      const summary: Record<string, string | number | boolean> = {};
+      for (const key of summaryKeys) {
+        const value = payload[key];
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') summary[key] = value;
+      }
+      return { sequence: event.sequence, eventType: event.eventType, occurredAt: event.createdAt, summary };
+    });
+    return {
+      mission: run,
+      timeline,
+      integrity: {
+        valid: truncated ? null : integrity.valid,
+        complete: !truncated,
+        eventCount: timeline.length,
+        firstInvalidSequence: integrity.firstInvalidSequence,
+        finalHash: truncated ? null : integrity.finalHash,
+      },
+    };
+  });
+
   fastify.get('/api/agent/ops/tasks', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     return { tasks: await listAgentRuns(request.authUser.id) };
