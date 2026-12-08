@@ -119,6 +119,7 @@ The following links point to the actual source workflow files in `.github/workfl
 - [`quant-paper-reconciliation-db.yml`](../../.github/workflows/quant-paper-reconciliation-db.yml)
 - [`realtime-voice-live.yml`](../../.github/workflows/realtime-voice-live.yml)
 - [`release.yml`](../../.github/workflows/release.yml)
+- [`render-autodeploy-lockdown.yml`](../../.github/workflows/render-autodeploy-lockdown.yml)
 - [`render-blueprint-validation.yml`](../../.github/workflows/render-blueprint-validation.yml)
 - [`render-staging-db-migration.yml`](../../.github/workflows/render-staging-db-migration.yml)
 - [`ryanai-30m-health-monitor.yml`](../../.github/workflows/ryanai-30m-health-monitor.yml)
@@ -149,7 +150,7 @@ The following links point to the actual source workflow files in `.github/workfl
 
 ## Inventory counts
 
-- 78 indexed GitHub workflow YAML files linked above.
+- 79 indexed GitHub workflow YAML files linked above.
 - 1 Docker CI toolchain Dockerfile at repository root.
 - 1 workflow inventory document, also available as [CI-CD_githubworkflows.md](CI-CD_githubworkflows.md).
 - 30+ consolidated system, architecture, patch, artifact, database, release, and deployment documents in this hub.
