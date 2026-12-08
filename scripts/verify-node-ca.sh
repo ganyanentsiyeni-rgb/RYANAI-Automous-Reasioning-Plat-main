@@ -13,6 +13,7 @@ if [ -n "${NODE_EXTRA_CA_CERTS:-}" ]; then
     echo "NODE_EXTRA_CA_CERTS must reference a PEM-encoded certificate bundle; refusing to start." >&2
     exit 1
   fi
+  fi
 fi
 
 exec "$@"
