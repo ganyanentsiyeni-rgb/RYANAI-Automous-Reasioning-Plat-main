@@ -62,8 +62,6 @@ projects:
                 value: https://ryanai-mcp-u2eb-u2eb.onrender.com/health
               - key: CORS_ORIGINS
                 sync: false
-              - key: CORS_ORIGINS_EXTRA
-                value: https://ryanai-web-docker-u2eb-tf9o.onrender.com
               - key: SCHEDULER_ENABLED
                 value: "false"
               - key: ALERTS_ENABLED

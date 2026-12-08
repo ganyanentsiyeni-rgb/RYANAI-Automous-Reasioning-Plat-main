@@ -8,7 +8,7 @@
 
 ## 1. Executive findings
 
-1. The indexed workflow inventory contains **78 workflow files** under `.github/workflows/`.
+1. The indexed workflow inventory contains **79 workflow files** under `.github/workflows/`.
 2. The repository has distinct application CI, database validation, Docker image build, container security, image publication, release gating, and provider deployment workflows. They are not interchangeable.
 3. `.github/workflows/docker-build.yml` and `.github/workflows/docker.yml` include build/validation paths. The Docker build workflow deliberately uses reserved `.invalid` endpoints for CI builds. Those builds validate packaging/build contracts, **not live host connectivity**.
 4. `.github/workflows/docker-publish.yml` is a separately gated manual image-publish path. `.github/workflows/ci-cd.yml` also has a build/publish job and is reusable by the governed deployment workflow. Publishing an image is not the same as deploying it or proving it is running.
@@ -319,3 +319,8 @@ The U2EB API and web services are image-backed: GitHub Actions builds both Docke
 - No database migration or write as a side effect of Docker startup, CI image build, or a documentation inventory.
 - Never expose secrets in logs, image layers, build args, artifacts, or this inventory.
 - Keep local Compose databases separate from U2EB, staging, and production hosted databases.
+
+
+## 9. Render auto-deploy lockdown workflow
+
+`.github/workflows/render-autodeploy-lockdown.yml` is a manual, settings-only control-plane workflow. It requires the exact current `main` SHA and an explicit `DISABLE AUTO DEPLOY` selection, then sets `autoDeployTrigger: off` on the nine inventoried RyanAI Render services and reads each service back to verify the setting. It does not call the Render deploy endpoint, build images, deploy services, change environment variables, or modify databases. Run it only after the PR is merged and its exact-SHA CI/security checks have passed. The explicit GitHub Actions release workflows remain responsible for deployments.
