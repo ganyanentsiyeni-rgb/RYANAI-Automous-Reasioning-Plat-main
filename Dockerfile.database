@@ -23,7 +23,7 @@ LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
 FROM neon-postgres AS audiobook
 
 # Local MongoDB documents store; hosted environments continue to use MONGODB_URI.
-FROM mongo:7 AS mongodb
+FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
 FROM mongodb AS documents
 
