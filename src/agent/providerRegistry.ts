@@ -129,6 +129,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointFallbackEnv: 'OLLAMA_URL',
     defaultEndpoint: 'http://127.0.0.1:11434/v1',
     credentialEnv: 'OLLAMA_AUTH_TOKEN',
+    credentialFallbackEnv: 'OLLAMA_API_KEY',
     modelEnv: 'OLLAMA_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OLLAMA_MODEL',
     defaultModels: [],
