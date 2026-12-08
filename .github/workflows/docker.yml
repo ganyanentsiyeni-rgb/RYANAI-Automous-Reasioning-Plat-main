@@ -42,8 +42,7 @@ jobs:
             file: Dockerfile.api
             target: api
           - image: studio-worker
-            file: Dockerfile.api
-            target: studio-worker
+            file: Dockerfile.studio-worker
           - image: web
             file: Dockerfile.web
             target: web
