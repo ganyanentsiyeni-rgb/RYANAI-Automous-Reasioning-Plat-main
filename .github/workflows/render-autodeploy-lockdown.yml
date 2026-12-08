@@ -54,6 +54,8 @@ jobs:
           set -euo pipefail
           [[ -n "${RENDER_API_KEY:-}" ]] || { echo "::error::RENDER_API_KEY is missing"; exit 1; }
           services=(
+            "srv-dcbumk8jo6nc73coq80g" # ryanai-web-u2eb PR #1660 (preview service)
+            "srv-dcbumk0jo6nc73coq6sg" # ryanai-api-u2eb PR #1660 (preview service)
             "srv-dcbuhp6k1f9s73evl70g" # ryanai-web-docker-u2eb-njk2 (already off)
             "srv-dbu9f1afngtc73e5fii0" # ryanai-api-u2eb
             "srv-dbu9euqfngtc73e5fdcg" # ryanai-web-u2eb
@@ -85,7 +87,7 @@ jobs:
           done
           {
             echo "### Render auto-deploy lockdown"
-            echo "- Updated and read-back verified all 10 inventoried RyanAI Render services."
+            echo "- Updated and read-back verified all 12 inventoried RyanAI Render services."
             echo "- No deploy endpoint was called; this operation changes settings only."
             echo "- Subsequent releases remain controlled by explicit GitHub Actions release authorization."
           } >> "$GITHUB_STEP_SUMMARY"
