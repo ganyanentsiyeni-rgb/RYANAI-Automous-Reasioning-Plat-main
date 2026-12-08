@@ -23,7 +23,7 @@ LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
 FROM neon-postgres AS audiobook
 
 # Local MongoDB documents store; hosted environments continue to use MONGODB_URI.
-FROM mongo:7 AS mongodb
+FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
 FROM mongodb AS documents
 
@@ -34,6 +34,6 @@ FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle
 FROM caddy:2-alpine AS mcp-proxy
 COPY Caddyfile /etc/caddy/Caddyfile
 
-FROM postgres:17-alpine AS mcpjungle-db
+FROM postgres:19-alpine AS mcpjungle-db
 
 # API, MCP and Studio Worker targets are defined only in Dockerfile.api.
