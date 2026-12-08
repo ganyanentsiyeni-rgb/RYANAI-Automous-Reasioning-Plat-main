@@ -12,7 +12,7 @@ test("deployment readiness reports exactly Render, Railway, and Netlify", () => 
       ...process.env,
       RENDER_STAGING_DEPLOY_ENABLED: "false",
       RAILWAY_STAGING_DEPLOY_ENABLED: "false",
-      VERCEL_DEPLOY_ENABLED: "false",
+      NETLIFY_DEPLOY_ENABLED: "false",
     },
   });
 
