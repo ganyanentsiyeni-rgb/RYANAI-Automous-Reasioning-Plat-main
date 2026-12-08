@@ -7,12 +7,13 @@ on:
         description: Exact current main SHA to release to U2EB.
         required: true
         type: string
-      push_deploy:
-        description: Explicitly authorize U2EB Docker deployment after all required checks pass.
+      release_action:
+        description: PREPARE IMAGE creates the private GHCR credential and publishes the checked image; PUSH DEPLOY deploys it after the Render image-backed service is provisioned.
         required: true
         type: choice
         options:
           - NO
+          - PREPARE IMAGE
           - PUSH DEPLOY
         default: NO
 
@@ -31,7 +32,7 @@ jobs:
     name: Re-run exact-SHA application CI validation
     if: >-
       ${{
-        inputs.push_deploy == 'PUSH DEPLOY' &&
+        inputs.release_action != 'NO' &&
         github.ref == 'refs/heads/main' &&
         github.sha == inputs.commit_sha
       }}
@@ -184,7 +185,7 @@ jobs:
   deploy:
     name: Deploy immutable web image and verify Docker API
     needs: [gate, prepare-image]
-    if: ${{ needs.prepare-image.result == 'success' }}
+    if: ${{ inputs.release_action == 'PUSH DEPLOY' && needs.prepare-image.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -208,18 +209,11 @@ jobs:
           web="$(jq -c '[.[] | .service | select((.name | startswith("ryanai-web-docker-u2eb")) and .serviceDetails.runtime == "image")] | if length == 1 then .[0] else null end' <<< "$response")"
           echo "api_id=$(jq -r '.id' <<< "$api")" >> "$GITHUB_OUTPUT"
           echo "api_url=https://ryanai-api-u2eb.onrender.com" >> "$GITHUB_OUTPUT"
-          if [[ "$web" == "null" ]]; then
-            echo "web_found=false" >> "$GITHUB_OUTPUT"
-            echo "### U2EB web service not provisioned yet" >> "$GITHUB_STEP_SUMMARY"
-            echo "- GHCR image and Render pull credential are ready." >> "$GITHUB_STEP_SUMMARY"
-            echo "- Apply the reviewed `render.docker-web.yaml` Blueprint plan, then rerun this workflow to deploy the immutable digest." >> "$GITHUB_STEP_SUMMARY"
-          else
-            [[ "$(jq -r '.environmentId' <<< "$web")" == "$RENDER_ENVIRONMENT_ID" ]] || { echo "::error::Docker web is not in U2EB"; exit 1; }
-            [[ "$(jq -r '.imagePath // empty' <<< "$web")" == *"/web:u2eb-latest" ]] || { echo "::error::Docker web is not configured for the expected GHCR image"; exit 1; }
-            echo "web_found=true" >> "$GITHUB_OUTPUT"
-            echo "web_id=$(jq -r '.id' <<< "$web")" >> "$GITHUB_OUTPUT"
-            echo "web_url=$(jq -r '.serviceDetails.url' <<< "$web")" >> "$GITHUB_OUTPUT"
-          fi
+          [[ "$web" != "null" ]] || { echo "::error::Docker web service is not provisioned. Run PREPARE IMAGE, apply the reviewed render.docker-web.yaml Blueprint plan, then rerun with PUSH DEPLOY."; exit 1; }
+          [[ "$(jq -r '.environmentId' <<< "$web")" == "$RENDER_ENVIRONMENT_ID" ]] || { echo "::error::Docker web is not in U2EB"; exit 1; }
+          [[ "$(jq -r '.imagePath // empty' <<< "$web")" == *"/web:u2eb-latest" ]] || { echo "::error::Docker web is not configured for the expected GHCR image"; exit 1; }
+          echo "web_id=$(jq -r '.id' <<< "$web")" >> "$GITHUB_OUTPUT"
+          echo "web_url=$(jq -r '.serviceDetails.url' <<< "$web")" >> "$GITHUB_OUTPUT"
 
       - name: Disable API autodeploy and redeploy its existing Docker image without a Render build
         env:
@@ -265,7 +259,7 @@ jobs:
           echo "- API /health and /readyz: passed" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Deploy the exact GHCR web image digest
-        if: ${{ steps.services.outputs.web_found == 'true' }}
+        if: ${{ always() && needs.prepare-image.result == 'success' }}
         env:
           RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
           SERVICE_ID: ${{ steps.services.outputs.web_id }}
