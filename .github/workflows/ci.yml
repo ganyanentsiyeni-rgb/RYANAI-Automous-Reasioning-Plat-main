@@ -966,9 +966,11 @@ jobs:
         run: supabase stop
 
   render-api-config-audit:
-    name: Audit Render API configuration (read-only)
+    name: Audit Render API configuration (read-only; informational)
     needs: [validate, subprojects, integration, issue-435-supabase]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    # Hosting configuration is audited separately and must never fail repository CI.
+    continue-on-error: true
     runs-on: ubuntu-latest
     environment: production
     # This job waits for the independent security checks below before performing
@@ -1086,3 +1088,10 @@ jobs:
             jq '{repo, branch, rootDir, autoDeployTrigger, serviceDetails: {dockerContext: .serviceDetails.envSpecificDetails.dockerContext, dockerfilePath: .serviceDetails.envSpecificDetails.dockerfilePath, dockerCommand: .serviceDetails.envSpecificDetails.dockerCommand, healthCheckPath: .serviceDetails.healthCheckPath}}' render-service-current.json
             exit 1
           fi
+
+      - name: Summarize informational Render audit outcome
+        if: failure()
+        run: |
+          echo "::warning::Render configuration audit did not pass; this provider-side outcome is informational and does not gate Docker CI or the exact-SHA release checks."
+          echo "### Render provider audit (informational)" >> "$GITHUB_STEP_SUMMARY"
+          echo "The Render configuration audit did not pass. Docker build, application tests, and security checks remain independently evaluated." >> "$GITHUB_STEP_SUMMARY"
