@@ -32,7 +32,7 @@
     {
       "name": "mcp-server",
       "runtime": "docker",
-      "dockerfile": "Dockerfile.api",
+      "dockerfile": "Dockerfile.mcp",
       "target": "mcp-server",
       "port": 8765,
       "healthPath": "/health",
