@@ -67,15 +67,15 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
 });
 
 test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
-  assert.match(serviceBlock("studio-worker"), /dockerfile:\\s*Dockerfile\\.studio-worker/);
-  assert.doesNotMatch(serviceBlock("studio-worker"), /Dockerfile\\.api/);
-  assert.match(studioWorkerDocker, /dist\\/server\\/server\\/engineering\\/studioWorker\\.js/);
-  assert.match(studioWorkerDocker, /HEALTHCHECK NONE/);
-  assert.match(dockerWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
-  assert.match(containerSecurityWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
-  assert.match(dockerBuildWorkflow, /- image: studio-worker\\n\\s+file: Dockerfile\\.studio-worker/);
+  assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.studio-worker"));
+  assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
+  assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
+  assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
+  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    assert.ok(workflow.includes("- image: studio-worker\n            file: Dockerfile.studio-worker"));
+    assert.ok(!workflow.includes("- image: studio-worker\n            file: Dockerfile.api"));
+  }
 });
-
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
   assert.equal((dockerWorkflow.match(/file: Dockerfile\.mcp/g) || []).length, 2);
   assert.match(containerSecurityWorkflow, /- image: mcp\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
