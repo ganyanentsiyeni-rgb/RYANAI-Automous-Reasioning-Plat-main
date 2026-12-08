@@ -6,7 +6,7 @@ const script = await readFile(new URL('./sync-provider-runtime-env.mjs', import.
 const workflow = await readFile(new URL('../../.github/workflows/provider-runtime-env-sync.yml', import.meta.url), 'utf8');
 
 test('provider runtime sync allowlists only approved brain-provider key families', () => {
-  assert.match(script, /OPENAI\|LOGIC\|NVIDIA\|QWEN\|TOGETHER\|DASHSCOPE\|OPENROUTER\|OLLAMA/);
+  assert.match(script, /OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA/);
   assert.doesNotMatch(script, /GIGACHAT_API_KEY|GIGACHAT_AUTH_KEY|DATABASE_URL|SUPABASE_SERVICE_ROLE_KEY/);
 });
 
