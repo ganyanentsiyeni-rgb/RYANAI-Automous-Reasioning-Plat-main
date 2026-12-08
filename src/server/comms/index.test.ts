@@ -981,6 +981,9 @@ describe('private RyanAI in-app Comms chat', () => {
     expect(waitForInboundCommunicationRun).toHaveBeenCalledExactlyOnceWith('in-app-run-1', '11111111-1111-4111-8111-111111111111', 8_000);
     expect(prismaMock.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
+        providerMessageId: 'inapp-reply:in-app-message-1',
+        direction: 'outbound',
+        status: 'response_generated',
         direction: 'outbound',
         providerMessageId: 'inapp-reply:in-app-message-1',
         body: 'Certainly, Sir G. Your Comms chat is working.',
@@ -1017,6 +1020,17 @@ describe('private RyanAI in-app Comms chat', () => {
       })
       // No persisted reply exists yet; recordCommunication creates it.
       .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'in-app-reply-existing',
+        direction: 'outbound',
+        body: 'The persisted answer.',
+        conversation: {
+          id: 'conversation-existing',
+          channel: 'in_app',
+          externalAddress: 'owner:11111111-1111-4111-8111-111111111111',
+          ownerUserId: '11111111-1111-4111-8111-111111111111',
+        },
+      })
       .mockResolvedValueOnce({
         id: 'in-app-reply-existing',
         body: 'The persisted answer.',
