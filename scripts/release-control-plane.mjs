@@ -5,7 +5,8 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const PROVIDER_ORDER = Object.freeze(["netlify"]);
-export const LEGACY_EVIDENCE_PROVIDERS = Object.freeze(["render", "railway", "vercel"]);\nexport const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...LEGACY_EVIDENCE_PROVIDERS, ...PROVIDER_ORDER]);
+export const LEGACY_EVIDENCE_PROVIDERS = Object.freeze(["render", "railway", "vercel"]);
+export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...LEGACY_EVIDENCE_PROVIDERS, ...PROVIDER_ORDER]);
 export const EVIDENCE_EVENTS = Object.freeze([
   "gate_evaluated", "artifact_built", "artifact_scanned",
   "deploy_started", "health_verified", "deploy_failed", "rollback_triggered", "comms_notified",
