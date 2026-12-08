@@ -40,6 +40,8 @@ test("API and MCP health/delegation endpoints use Compose service DNS", () => {
 
 test("Compose builds MCP from its dedicated Dockerfile and keeps database targets in Dockerfile.database", () => {
   assert.match(serviceBlock("mcp-server"), /dockerfile:\s*Dockerfile\.mcp/);
+  assert.equal((serviceBlock("mcp-server").match(/^\s+dockerfile:/gm) || []).length, 1, "MCP service must declare exactly one Dockerfile");
+  assert.doesNotMatch(serviceBlock("mcp-server"), /Dockerfile\.mcp_server/);
   assert.match(serviceBlock("postgres"), /dockerfile:\s*Dockerfile\.database/);
   assert.match(serviceBlock("audiobook-postgres"), /dockerfile:\s*Dockerfile\.database/);
   assert.match(serviceBlock("mongodb"), /dockerfile:\s*Dockerfile\.database/);
