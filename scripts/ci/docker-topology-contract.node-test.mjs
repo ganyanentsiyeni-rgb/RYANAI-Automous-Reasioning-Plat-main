@@ -2,13 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, mcpDocker, databaseDocker, dockerWorkflow, containerSecurityWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, mcpDocker, databaseDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
+  readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../../stacks/ryanai.stack.json", import.meta.url), "utf8"),
 ]);
 
@@ -67,6 +68,7 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
   assert.equal((dockerWorkflow.match(/file: Dockerfile\.mcp/g) || []).length, 2);
   assert.match(containerSecurityWorkflow, /- image: mcp\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
+  assert.match(dockerBuildWorkflow, /- image: mcp-server\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
   assert.match(dockerWorkflow, /- image: database\n\s+file: Dockerfile\.database/);
   assert.match(dockerWorkflow, /- image: mcpjungle\n\s+file: Dockerfile\.database/);
 });
