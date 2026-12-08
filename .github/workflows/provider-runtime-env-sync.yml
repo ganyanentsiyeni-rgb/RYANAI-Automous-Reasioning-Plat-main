@@ -33,7 +33,7 @@ jobs:
         ((github.event_name == 'schedule' && vars.RAILWAY_U2EB_ENVIRONMENT_ID != '' && vars.RAILWAY_U2EB_SERVICE_ID != '') || inputs.confirm_sync == 'SYNC U2EB')
       }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
