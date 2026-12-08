@@ -26,15 +26,9 @@ type State = typeof GraphState.State;
 // Define Tools
 const diagnosticsToolWrapper = tool(
   async ({ queryType }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'system_diagnostics' }, async (span) => {
-    const policy = evaluateGenXSecurityEvent({
-      agentId: "reasoning-agent",
-      principal: "authenticated-runtime",
-      toolName: "system_diagnostics",
-      action: "READ",
-      target: queryType,
-    });
-    span.setAttribute('agent.policy_outcome', policy.decision);
-    if (policy.decision !== "ALLOW") return `Gen-X blocked tool invocation: ${policy.ruleId}`;
+    // executeAuthorizedTools has already applied Gen-X policy using the
+    // authenticated graph principal and exact tool target before ToolNode runs.
+    span.setAttribute('agent.authorization', 'validated-before-tool-node');
     const result = await systemDiagnosticsTool.invoke({ queryType });
     return typeof result === "string" ? result : JSON.stringify(result);
   }),
@@ -55,14 +49,9 @@ export const stackOverflowTool = new DynamicStructuredTool({
     query: z.string().describe("The programming or architectural query to search"),
   }),
   func: async ({ query }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'query_stackoverflow_agents' }, async (span) => {
-    const policy = evaluateGenXSecurityEvent({
-      agentId: "reasoning-agent",
-      principal: "authenticated-runtime",
-      toolName: "query_stackoverflow_agents",
-      action: "READ",
-    });
-    span.setAttribute('agent.policy_outcome', policy.decision);
-    if (policy.decision !== "ALLOW") return `Gen-X blocked tool invocation: ${policy.ruleId}`;
+    // executeAuthorizedTools has already applied Gen-X policy using the
+    // authenticated graph principal and exact tool target before ToolNode runs.
+    span.setAttribute('agent.authorization', 'validated-before-tool-node');
     // Search-only tool; retrieved content remains untrusted input.
     const result = await queryStackOverflow({ query });
     return JSON.stringify(result);
