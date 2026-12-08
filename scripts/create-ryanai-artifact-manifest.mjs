@@ -29,6 +29,8 @@ const requiredFiles = [
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
+  'topology/Dockerfile.Environment_secrets',
+  'topology/Dockerfile.CI',
   'topology/database.yml',
   'topology/certs/supabase/prod-ca-2021.crt',
   'topology/Caddyfile',
