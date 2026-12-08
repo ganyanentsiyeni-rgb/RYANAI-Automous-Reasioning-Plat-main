@@ -60,3 +60,11 @@ jobs:
           npx prisma db push --accept-data-loss
       - name: Run isolated authenticated GigaChat challenge and verify persisted evidence
         run: node --import tsx scripts/gigachat-evaluation-probe.mjs
+      - name: Upload sanitized GigaChat evaluation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryanai-gigachat-evidence-${{ github.run_id }}
+          path: provider-evidence/gigachat-evaluation.json
+          if-no-files-found: ignore
+          retention-days: 30
