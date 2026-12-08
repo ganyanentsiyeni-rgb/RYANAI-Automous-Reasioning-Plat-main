@@ -13,7 +13,7 @@ const database = vi.hoisted(() => ({
   systemTelemetry: { create: vi.fn() },
   $transaction: vi.fn(),
 }));
-const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn() }));
+const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn(), verifyEvidenceChain: vi.fn() }));
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const providerHealth = vi.hoisted(() => ({
   probeConfiguredProviders: vi.fn(),
@@ -60,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   database.$transaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({ agentRun: { updateMany: database.agentRun.updateMany } }));
   evidence.appendRunEvidence.mockResolvedValue({ id: 'evidence-1' });
+  evidence.verifyEvidenceChain.mockReturnValue({ valid: true, eventCount: 1, firstInvalidSequence: null, finalHash: 'verified-hash' });
   genx.evaluateGenXSecurityEvent.mockImplementation((event: { action: string; toolName: string }) => {
     if (event.action === 'EXECUTE') return { decision: 'DENY', ruleId: 'GX-EXEC-001', reason: 'Execution is denied.', severity: 'CRITICAL' };
     if (event.action === 'CREATE' || event.action === 'UPDATE') return { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001', reason: 'Human approval required.', severity: 'HIGH' };
@@ -226,6 +227,56 @@ describe('agent operations routes', () => {
       where: { runId, eventType: { in: ['provider.attempt.completed', 'provider.attempt.failed', 'reasoning.degraded'] } },
     }));
     expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('requires authentication before reading mission detail', async () => {
+    const response = await app.inject({ method: 'GET', url: '/api/agent/ops/tasks/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101' });
+    expect(response.statusCode).toBe(401);
+    expect(database.agentRun.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('does not disclose another owner mission or its evidence', async () => {
+    database.agentRun.findFirst.mockResolvedValue(null);
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/agent/ops/tasks/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(database.agentRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', userId: 'user-2' },
+    }));
+    expect(database.agentRunEvidence.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns a redacted, integrity-checked mission timeline for its owner', async () => {
+    const runId = '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101';
+    const createdAt = new Date('2026-12-08T20:00:00.000Z');
+    database.agentRun.findFirst.mockResolvedValue({
+      id: runId, objective: 'Inspect the API', status: 'completed', approvalStatus: 'approved',
+      result: { synthesis: 'Verified result' }, error: null, attempts: 1, maxAttempts: 3,
+      createdAt, updatedAt: createdAt, completedAt: createdAt,
+    });
+    database.agentRunEvidence.findMany.mockResolvedValue([{
+      runId, sequence: 1, eventType: 'task.completed', actorId: 'user-1',
+      payload: { status: 'completed', attempt: 1, output: 'private raw output', secret: 'must-not-leak' },
+      previousHash: null, hash: 'event-hash', createdAt,
+    }]);
+    const response = await app.inject({
+      method: 'GET', url: '/api/agent/ops/tasks/' + runId,
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      mission: { id: runId, objective: 'Inspect the API', status: 'completed', approvalStatus: 'approved' },
+      timeline: [{ sequence: 1, eventType: 'task.completed', summary: { status: 'completed', attempt: 1 } }],
+      integrity: { valid: true, complete: true, eventCount: 1, finalHash: 'verified-hash' },
+    });
+    expect(JSON.stringify(response.json())).not.toContain('private raw output');
+    expect(JSON.stringify(response.json())).not.toContain('must-not-leak');
+    expect(evidence.verifyEvidenceChain).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ runId, sequence: 1, hash: 'event-hash' }),
+    ]));
   });
 
   it('requires authentication before dispatch', async () => {
