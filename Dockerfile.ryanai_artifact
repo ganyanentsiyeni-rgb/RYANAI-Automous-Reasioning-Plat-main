@@ -118,7 +118,6 @@ COPY Dockerfile.web /bundle/topology/Dockerfile.web
 COPY Dockerfile.database /bundle/topology/Dockerfile.database
 COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
-COPY Dockerfile.ryanai_artifact /bundle/topology/Dockerfile.ryanai_artifact
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
 COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
 COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/workflows/supply-chain-provenance.yml
