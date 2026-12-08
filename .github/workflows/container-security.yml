@@ -38,7 +38,7 @@ jobs:
             file: Dockerfile.api
             target: comms
           - image: studio-worker
-            file: Dockerfile.studio-worker
+            file: Dockerfile.ryanai_artifact
           - image: migrate
             file: Dockerfile
             target: migrate
