@@ -83,7 +83,7 @@ jobs:
             file: Dockerfile.api
             target: mcp-server
           - image: studio-worker
-            file: Dockerfile.studio-worker
+            file: Dockerfile.ryanai_artifact
           - image: web
             file: Dockerfile.web
             target: web
