@@ -39,8 +39,8 @@ test('workflow checks out exact SHA and uses canonical required release inventor
 });
 
 test('scheduled read-only audit checks current main SHA without the Vercel release gate', () => {
-  assert.match(workflow, /name: Verify scheduled audit targets current main SHA[\\s\\S]*?if: github\\.event_name == 'schedule'/);
-  assert.match(workflow, /name: Require canonical exact-SHA CI, security, and status gates[\\s\\S]*?if: github\\.event_name == 'workflow_dispatch'/);
+  assert.ok(workflow.includes("- name: Verify scheduled audit targets current main SHA\\n        if: github.event_name == 'schedule'"));
+  assert.ok(workflow.includes("- name: Require canonical exact-SHA CI, security, and status gates\\n        if: github.event_name == 'workflow_dispatch'"));
   assert.ok(workflow.indexOf('Require canonical exact-SHA CI') < workflow.indexOf('Synchronize approved brain-provider keys'));
   assert.match(workflow, /All canonical required check producers passed/);
 });
