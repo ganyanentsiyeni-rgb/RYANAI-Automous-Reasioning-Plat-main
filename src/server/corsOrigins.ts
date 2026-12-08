@@ -1,12 +1,9 @@
 /**
- * Parse explicit browser origins for the API CORS allowlist.
- *
- * Operators sometimes paste a full site URL (including a trailing slash) or a
- * Render hostname without a scheme. CORS compares the browser's origin, so
- * normalize those values to URL.origin. Never turn an empty or wildcard value
- * into an allow-all policy.
+ * Production browser origins must be configured explicitly through the API
+ * environment. Do not silently trust a retired hosting-provider hostname.
+ * Local development origins are added by the launcher outside production.
  */
-export const DEFAULT_CORS_ORIGINS = ['https://ryanai-web-u2eb.onrender.com'] as const;
+export const DEFAULT_CORS_ORIGINS = [] as const;
 
 export function normalizeCorsOrigin(value: string): string | null {
   const candidate = value.trim();
