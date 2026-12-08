@@ -58,9 +58,11 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointFallbackEnv: 'OPENAI_BASE_URL',
     defaultEndpoint: 'https://api.openai.com/v1',
     credentialEnv: 'OPENAI_API_KEY',
+    credentialFallbackEnv: 'LOGIC_API_KEY',
     modelEnv: 'OPENAI_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OPENAI_MODEL',
     defaultModels: ['gpt-4o-mini', 'gpt-4o'],
+    allowLoopbackHttp: true
   },
   deepseek: {
     adapter: 'openai-compatible',
@@ -100,6 +102,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     modelEnv: 'NVIDIA_MODEL_ALLOWLIST',
     modelFallbackEnv: 'NVIDIA_MODEL',
     defaultModels: ['nvidia/nemotron-3-ultra-550b-a55b'],
+    allowLoopbackHttp: true
   },
   qwen: {
     adapter: 'openai-compatible',
@@ -110,6 +113,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     modelEnv: 'QWEN_MODEL_ALLOWLIST',
     modelFallbackEnv: 'QWEN_MODEL',
     defaultModels: ['Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],
+    allowLoopbackHttp: true
   },
   xai: {
     adapter: 'openai-compatible',
@@ -154,18 +158,46 @@ function parseModels(value: string | undefined, fallback: string | undefined, de
 
 function providerEndpoint(providerId: ProviderId, env: ProviderEnvironment): string {
   const definition = DEFINITIONS[providerId];
+  const sharedLocalEndpoint = ['openai', 'nvidia', 'qwen'].includes(providerId)
+    ? env.LM_STUDIO_URL?.trim()
+    : '';
   return validateEndpoint(providerId,
+    (providerId === 'openai' ? env.LOGIC_API_ENDPOINT?.trim() : '') ||
     env[definition.endpointEnv]?.trim() ||
     (definition.endpointFallbackEnv ? env[definition.endpointFallbackEnv]?.trim() : '') ||
+    sharedLocalEndpoint ||
     definition.defaultEndpoint);
 }
 
 function providerModels(providerId: ProviderId, env: ProviderEnvironment): string[] {
   const definition = DEFINITIONS[providerId];
-  return parseModels(env[definition.modelEnv],
-    (definition.modelFallbackEnv ? env[definition.modelFallbackEnv] : undefined)
-      || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv] : undefined),
-    definition.defaultModels);
+  const roleModel = providerId === 'nvidia' ? env.PRIMARY_REASONING_MODEL
+    : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
+      : providerId === 'openai' ? env.LOGIC_REASONING_MODEL
+        : providerId === 'ollama'
+          ? [env.OLLAMA_MODEL, env.PRIMARY_REASONING_MODEL, env.SECONDARY_REASONING_MODEL, env.LOGIC_REASONING_MODEL]
+              .map((model) => model?.trim()).filter(Boolean).join(',')
+          : undefined;
+  const lmStudioModel = ['openai', 'nvidia', 'qwen'].includes(providerId)
+    && providerEndpoint(providerId, env) === env.LM_STUDIO_URL
+    ? env.LM_STUDIO_MODEL
+    : undefined;
+  const qwenDefault = providerId === 'qwen'
+    ? (() => {
+      const hostname = (() => { try { return new URL(providerEndpoint(providerId, env)).hostname.toLowerCase(); } catch { return ''; } })();
+      if (hostname === 'openrouter.ai' || hostname.endsWith('.openrouter.ai')) return 'qwen/qwen3-235b-a22b-2507';
+      if (hostname.includes('dashscope') || hostname.includes('.maas.')) return 'qwen3-235b-a22b-instruct-2507';
+      if (hostname === 'siliconflow.com' || hostname.endsWith('.siliconflow.com')
+          || hostname === 'siliconflow.cn' || hostname.endsWith('.siliconflow.cn')) return 'Qwen/Qwen3-235B-A22B-Instruct-2507';
+      return 'Qwen/Qwen3-235B-A22B-Instruct-2507-tput';
+    })()
+    : undefined;
+  const fallback = roleModel?.trim()
+    || lmStudioModel?.trim()
+    || (definition.modelFallbackEnv ? env[definition.modelFallbackEnv]?.trim() : '')
+    || (definition.modelFallbackAliasEnv ? env[definition.modelFallbackAliasEnv]?.trim() : '')
+    || qwenDefault;
+  return parseModels(env[definition.modelEnv], fallback, definition.defaultModels);
 }
 
 function providerCredential(providerId: ProviderId, endpoint: string, env: ProviderEnvironment): { value: string; ref: string | null } {
@@ -187,6 +219,11 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
   if (direct) return { value: direct, ref: definition.credentialEnv };
   const fallback = definition.credentialFallbackEnv ? env[definition.credentialFallbackEnv]?.trim() : '';
   if (fallback) return { value: fallback, ref: definition.credentialFallbackEnv ?? null };
+  if (['openai', 'nvidia', 'qwen'].includes(providerId)
+      && endpoint === env.LM_STUDIO_URL?.trim()
+      && env.LM_STUDIO_API_KEY?.trim()) {
+    return { value: env.LM_STUDIO_API_KEY.trim(), ref: 'LM_STUDIO_API_KEY' };
+  }
   return { value: '', ref: definition.credentialEnv };
 }
 

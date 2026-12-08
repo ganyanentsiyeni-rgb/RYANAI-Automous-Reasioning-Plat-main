@@ -71,6 +71,15 @@ describe('API-owned provider registry', () => {
     })).toThrow(/unconfigured/);
   });
 
+  it('honours the Logic-specific endpoint ahead of shared OpenAI endpoint aliases', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      LOGIC_API_ENDPOINT: 'https://logic.example.test/v1',
+      OPENAI_BASE_URL: 'https://shared-openai.example.test/v1',
+      OPENAI_API_KEY: 'logic-endpoint-key',
+    });
+    expect(runtime.endpoint).toBe('https://logic.example.test/v1');
+  });
+
   it('preserves existing OpenAI base URL and model environment names', () => {
     const runtime = resolveProviderRuntime('openai', 'gpt-4o', {
       OPENAI_API_KEY: 'openai-only',
@@ -137,6 +146,15 @@ describe('API-owned provider registry', () => {
       ANTHROPIC_API_KEY: 'anthropic-only',
       ANTHROPIC_MODEL_ALLOWLIST: 'claude-sonnet-4-5',
     }).adapter).toBe('anthropic-messages');
+  });
+
+  it('allowlists each explicitly configured canonical role model for the shared Ollama adapter', () => {
+    const env = {
+      SECONDARY_REASONING_MODEL: 'qwen-local-secondary',
+      LOGIC_REASONING_MODEL: 'logic-local',
+    };
+    expect(resolveProviderRuntime('ollama', 'qwen-local-secondary', env).model).toBe('qwen-local-secondary');
+    expect(resolveProviderRuntime('ollama', 'logic-local', env).model).toBe('logic-local');
   });
 
   it('requires OLLAMA_AUTH_TOKEN for remote Ollama and permits local loopback without it', () => {
@@ -208,6 +226,37 @@ describe('API-owned provider registry', () => {
     })).toThrow(/HTTPS/);
   });
 
+  it('keeps the shared LM Studio endpoint, model and credential aligned with canonical brain configuration', () => {
+    const cases = [
+      ['nvidia', 'PRIMARY_REASONING_MODEL', 'primary-local-model'],
+      ['qwen', 'SECONDARY_REASONING_MODEL', 'secondary-local-model'],
+      ['openai', 'LOGIC_REASONING_MODEL', 'logic-local-model'],
+    ] as const;
+    for (const [providerId, modelEnv, model] of cases) {
+      const env = {
+        LM_STUDIO_URL: 'http://localhost:1234/v1',
+        LM_STUDIO_API_KEY: 'lm-studio-local-key',
+        [modelEnv]: model,
+      };
+      const runtime = resolveProviderRuntime(providerId, model, env);
+      expect(runtime).toMatchObject({
+        endpoint: 'http://localhost:1234/v1',
+        model,
+        credential: 'lm-studio-local-key',
+      });
+    }
+  });
+
+  it('accepts LOGIC_API_KEY as the canonical Logic credential without borrowing it for other providers', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      LOGIC_API_KEY: 'logic-only-key',
+    });
+    expect(runtime.credential).toBe('logic-only-key');
+    expect(() => resolveProviderRuntime('nvidia', 'nvidia/nemotron-3-ultra-550b-a55b', {
+      LOGIC_API_KEY: 'logic-only-key',
+    })).toThrow(/unconfigured/);
+  });
+
   it('rejects embedded credentials, query strings and fragments', () => {
     expect(() => listProviderRegistry({
       OPENAI_API_ENDPOINT: 'https://user:pass@example.com/v1',
@@ -234,6 +283,18 @@ describe('API-owned provider registry', () => {
       const runtime = resolveProviderRuntime('qwen', 'qwen-test-model', env);
       expect(entry).toMatchObject({ configured: true, credentialRef: keyName, endpoint });
       expect(runtime.credential).toBe(keyValue);
+    }
+  });
+
+  it('matches Qwen model defaults to the selected provider endpoint', () => {
+    const cases = [
+      ['https://openrouter.ai/api/v1', 'qwen/qwen3-235b-a22b-2507'],
+      ['https://dashscope-intl.aliyuncs.com/compatible-mode/v1', 'qwen3-235b-a22b-instruct-2507'],
+      ['https://api.siliconflow.com/v1', 'Qwen/Qwen3-235B-A22B-Instruct-2507'],
+      ['https://api.together.xyz/v1', 'Qwen/Qwen3-235B-A22B-Instruct-2507-tput'],
+    ] as const;
+    for (const [endpoint, model] of cases) {
+      expect(resolveProviderRuntime('qwen', model, { QWEN_API_ENDPOINT: endpoint, QWEN_API_KEY: 'qwen-test-key' }).model).toBe(model);
     }
   });
 
