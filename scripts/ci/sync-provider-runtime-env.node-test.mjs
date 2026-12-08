@@ -38,7 +38,9 @@ test('workflow checks out exact SHA and uses canonical required release inventor
   assert.match(workflow, /RAILWAY_U2EB_API_HEALTH_URL/);
 });
 
-test('workflow does not run sync unless canonical check inventory passes', () => {
+test('scheduled read-only audit checks current main SHA without the Vercel release gate', () => {
+  assert.match(workflow, /name: Verify scheduled audit targets current main SHA[\\s\\S]*?if: github\\.event_name == 'schedule'/);
+  assert.match(workflow, /name: Require canonical exact-SHA CI, security, and status gates[\\s\\S]*?if: github\\.event_name == 'workflow_dispatch'/);
   assert.ok(workflow.indexOf('Require canonical exact-SHA CI') < workflow.indexOf('Synchronize approved brain-provider keys'));
   assert.match(workflow, /All canonical required check producers passed/);
 });
