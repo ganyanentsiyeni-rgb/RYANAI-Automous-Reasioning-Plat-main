@@ -335,7 +335,10 @@ jobs:
           - image: mcpjungle-db
             file: Dockerfile.database
             target: mcpjungle-db
-          - image: mcp
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: mcp-server
             file: Dockerfile.mcp
             target: mcp-server
     steps:
