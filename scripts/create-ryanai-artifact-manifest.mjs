@@ -103,20 +103,21 @@ const components = Object.fromEntries(Object.entries(componentPrefixes).map(([na
 
 const manifest = {
   schema_version: 'ryanai.artifact-bundle/v1',
-  artifact_type: 'ryanai-topology-release-bundle',
+  artifact_type: 'ryanai-topology-ci-artifact-bundle',
   source: {
     repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
     commit_sha: exactSha ? sourceSha : null,
     provenance_status: exactSha ? 'exact-source-sha' : 'local-unverified',
   },
   topology: {
-    frontend: 'Netlify static web artifact',
-    api: 'Dockerfile.api runtime artifact; host selection remains pending',
+    frontend: 'Vite static web CI artifact; reserved .invalid endpoints, rebuild with approved production values before deployment',
+    api: 'Dockerfile.api build output; host selection remains pending',
     comms: 'Dockerfile.api comms target; RyanAI-only and human approval gated',
     mcp: 'Dockerfile.mcp standalone HTTP runtime',
     studio_worker: 'Dockerfile.studio-worker runtime',
     databases: ['Supabase PostgreSQL/pgvector', 'Audiobook PostgreSQL', 'MongoDB documents', 'Redis ephemeral coordination'],
   },
+  web_build_config: { endpoint_policy: 'reserved-invalid-placeholders', production_deployable: false },
   database_migrations: {
     primary_prisma_count: primaryMigrations.length,
     audiobook_prisma_count: audiobookMigrations.length,
