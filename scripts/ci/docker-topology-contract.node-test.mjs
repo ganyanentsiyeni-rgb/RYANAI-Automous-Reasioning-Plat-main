@@ -131,9 +131,11 @@ test("Studio worker uses its dedicated runtime image across Compose, build and s
     const canonicalWorker = workflow.split("- image: studio-worker\n")[1]?.split(/\n\s*- image: /)[0] ?? "";
     assert.ok(canonicalWorker.includes("file: Dockerfile.studio-worker"));
     assert.ok(canonicalWorker.includes("target: studio-worker"));
+  }
   const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
   assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
-  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
+  assert.match(buildPr, /- image: studio-worker-standalone\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
+  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 2, "both canonical Studio Worker build targets must be covered in the active PR matrix");
   for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
