@@ -78,13 +78,11 @@ test('provider processing stops after the first provider failure', () => {
 
 
 test('runtime sync includes canonical Ollama auth and SiliconFlow Qwen credentials', () => {
-  assert.match(script, /SILICONFLOW/);
-  assert.match(script, /OLLAMA\)_\(\?:API_KEY\|AUTH_TOKEN/);
-  assert.match(workflow, /SILICONFLOW_API_KEY: \\$\\{\\{ secrets\\.SILICONFLOW_API_KEY \\}\\}/);
-  assert.match(workflow, /OLLAMA_AUTH_TOKEN: \\$\\{\\{ secrets\\.OLLAMA_AUTH_TOKEN \\}\\}/);
+  assert.ok(script.includes('SILICONFLOW|OLLAMA)_(?:API_KEY|AUTH_TOKEN)'));
+  assert.ok(workflow.includes('SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}'));
+  assert.ok(workflow.includes('OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN }}'));
   assert.doesNotMatch(workflow, /GIGACHAT_AUTH_KEY/);
 });
-
 test('sync refuses known Railway staging and production environment IDs', () => {
   assert.match(script, /418d4fcb-2040-4536-9faf-3c4db7dd9031/);
   assert.match(script, /9e27f37e-d342-4dc9-b83c-382e4b226fb1/);
