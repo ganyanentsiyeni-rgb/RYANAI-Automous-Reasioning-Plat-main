@@ -88,6 +88,7 @@ assert.ok(manifest.docker_build_targets.every((item) => item.publish === false))
 const artifactDockerfile = await readFile(path.join(root, 'topology/Dockerfile.ryanai_artifact'), 'utf8');
 assert.ok(artifactDockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile'));
 assert.equal(artifactDockerfile.split('COPY Caddyfile /bundle/topology/Caddyfile').length - 1, 1, 'Caddy topology copy must appear exactly once');
+assert.ok(artifactDockerfile.includes('COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets'));
 assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/'));
 assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt'));
 const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
@@ -154,6 +155,8 @@ for (const required of [
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
+  'topology/Dockerfile.Environment_secrets',
+  'topology/Dockerfile.CI',
   'topology/database.yml',
   'topology/certs/supabase/prod-ca-2021.crt',
   'topology/Caddyfile',
