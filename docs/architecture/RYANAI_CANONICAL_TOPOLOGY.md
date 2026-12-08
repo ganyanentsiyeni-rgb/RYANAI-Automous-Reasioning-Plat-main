@@ -288,3 +288,49 @@ The current `mcp-server/http.js` defaults to loopback (`127.0.0.1`) and port `87
 5. **PR E — acceptance:** exact-head CI/security, contract, auth-negative, tool allow/deny, API↔MCP, provider failure/fallback, worker recovery, observability and staging E2E evidence.
 
 No PR merges itself, and no passing status may be inferred from missing, queued, skipped, cancelled, stale, or provider-blocked checks.
+
+
+## 11. Updated hosting and artifact topology — 8 December 2026
+
+This amendment supersedes the provider assignment and migration sequencing in sections 4.1–4.3 wherever they conflict with the current owner-approved policy.
+
+### 11.1 Hosting boundaries
+
+- **Netlify is the priority web delivery target.** The canonical web artifact is the Vite static output from `npm run build:web`; the repository's `netlify.toml` defines the static publish contract.
+- **The API host remains unselected.** `Dockerfile.api` is the canonical container build contract and remains independently build- and security-validated. Netlify static hosting does not execute that Docker image. Netlify Server compatibility is an assessment only, not a production runtime assumption.
+- **Persistent workloads remain host-pending.** MCP, Comms, Studio workers, model runtimes and other long-running processes retain their Docker boundaries until a compatible host is explicitly selected and verified.
+- **Render, Railway and Vercel are excluded from new deployment execution.** Their prior failures remain historical provider outcomes and must not be reported as application or Docker build failures. No workflow in the artifact build path calls those providers.
+- No paid upgrade, deployment quota bypass, manual provider deployment or provider secret synchronization is authorized by this topology amendment.
+
+### 11.2 Canonical Docker and migration topology
+
+| Component | Build contract | Role in the topology |
+| --- | --- | --- |
+| API and Comms | `Dockerfile.api` targets `api` and `comms` | Canonical API runtime; Comms remains a separately profiled, human-approval-gated process |
+| Web container | `Dockerfile.web` target `web` | Containerized web parity/build validation; Netlify uses the static `dist/` output |
+| Databases and gateway dependencies | `Dockerfile.database` targets `supabase-postgres`, `neon-postgres`, `mongodb`, `mcpjungle`, `mcp-proxy`, and `mcpjungle-db` | Local/test compatibility services and optional gateway dependencies; never replacements for hosted data |
+| MCP | `Dockerfile.mcp` target `mcp-server` | Dedicated HTTP MCP process, sharing canonical identity, tool registry and network contracts |
+| Studio worker | `Dockerfile.studio-worker` target `studio-worker` (or the compatible API target) | Independently supervised worker process |
+| Migration runner | Root `Dockerfile` target `migrate` | Explicit migration execution in a separately authorized environment; never API startup |
+| Complete artifact export | `Dockerfile.ryanai_artifact` target `artifact-export` | Builds and exports the exact-SHA topology artifact bundle; not a runtime service and does not publish an image |
+
+The artifact bundle includes the API/server and Studio worker build outputs, static web output built with reserved CI-only `.invalid` endpoints (not production-deployable until rebuilt with authorized values), MCP source/lockfile, the primary Prisma migration chain, the Audiobook Prisma migration chain, Supabase SQL migrations, the stack manifest, Docker build contracts, provider matrix and zero-trust policy artifacts. It emits a per-file SHA-256 manifest and checksum list bound to the exact source SHA in CI.
+
+### 11.3 Migration safety
+
+The bundle **packages** every committed migration chain and reports its inventory. Its migration policy is `package-only-no-apply`: it does not connect to a database, execute SQL, alter a migration ledger, copy hosted rows, or mutate any hosted data.
+
+The existing topology remains:
+- Supabase PostgreSQL/pgvector is the authoritative application and memory store.
+- The separate Audiobook PostgreSQL store remains configured through its own database contract.
+- MongoDB remains the documents store where configured.
+- Redis remains ephemeral coordination/cache, not authoritative memory.
+- Local Compose volumes are disposable local/test resources and are not mounted as hosted U2EB, staging or production databases.
+
+A hosted migration, data transfer, restore or schema write still requires a separately reviewed, environment-specific procedure and explicit authorization for that operation. No migration is run by artifact packaging, Docker image build, Compose startup, or API startup.
+
+
+### 11.4 Complete Docker target inventory
+
+The Docker CI matrix builds each canonical runtime and database target without publishing it. The artifact manifest records the exact Dockerfile/target pair for every component: migration runner (`Dockerfile:migrate`, build-only), API and API default runtime, API MCP target, Comms, Studio Worker (shared API target and standalone Dockerfile), web, primary PostgreSQL, Audiobook PostgreSQL, MongoDB, MCPJungle, MCP proxy, MCPJungle database, standalone MCP, and the unified artifact export. The obsolete `Dockerfile.mcp_server` path is retired in favor of `Dockerfile.mcp`.
+

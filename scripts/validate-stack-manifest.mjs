@@ -123,6 +123,35 @@ if (manifest !== undefined) {
       fail('docker-compose.yml is missing');
     }
 
+    const artifactBundle = manifest.artifacts?.bundle;
+    if (!artifactBundle || typeof artifactBundle !== 'object') {
+      fail('A canonical RyanAI artifact bundle contract is required');
+    } else {
+      const artifactDockerfile = resolveRepoPath(artifactBundle.dockerfile);
+      if (!artifactDockerfile) {
+        fail('Artifact bundle Dockerfile path must stay inside the repository');
+      } else if (!existsSync(artifactDockerfile)) {
+        fail('Artifact bundle Dockerfile is missing: ' + artifactBundle.dockerfile);
+      } else {
+        const dockerfile = readFileSync(artifactDockerfile, 'utf8');
+        if (!dockerfile.includes('FROM scratch AS artifact-export')) {
+          fail('Artifact bundle Dockerfile must expose the artifact-export stage');
+        }
+        if (!dockerfile.includes('COPY --from=artifact-packager /out/ /')) {
+          fail('Artifact bundle Dockerfile must export the assembled bundle without publishing an image');
+        }
+      }
+      if (artifactBundle.target !== 'artifact-export') fail('Artifact bundle target must be artifact-export');
+      if (artifactBundle.output !== 'ryanai-artifact-bundle') fail('Artifact bundle output name is not canonical');
+      if (artifactBundle.migrationPolicy !== 'package-only-no-apply') {
+        fail('Artifact bundle must package migrations without applying them');
+      }
+      if (artifactBundle.publish !== false) fail('Artifact bundle must remain a non-published build artifact');
+      if (!Array.isArray(artifactBundle.components) || artifactBundle.components.length < 10) {
+        fail('Artifact bundle must enumerate all topology and migration components');
+      }
+    }
+
     const targets = [
       manifest.deploymentTargets?.dockerCompose,
       manifest.deploymentTargets?.render,

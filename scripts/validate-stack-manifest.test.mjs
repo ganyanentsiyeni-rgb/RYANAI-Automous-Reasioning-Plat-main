@@ -30,6 +30,7 @@ function fixture(t) {
   put('Dockerfile.api');
   put('Dockerfile.database');
   put('Dockerfile.mcp');
+  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
   put('k8s/kustomization.yaml');
@@ -76,6 +77,19 @@ test('accepts the repository stack manifest and schema', (t) => {
   assert.match(result.stdout, /PASS RyanAI stack manifest, schema, path, and credential policy validated/);
 });
 
+
+test('requires a non-published topology artifact bundle with package-only migrations', (t) => {
+  const f = fixture(t);
+  const result = validate(f.dir);
+  assert.equal(result.status, 0, result.stdout + '\\n' + result.stderr);
+
+  f.manifest.artifacts.bundle.publish = true;
+  f.saveManifest(f.manifest);
+  const unsafe = validate(f.dir);
+  assert.equal(unsafe.status, 1);
+  assert.match(unsafe.stderr, /Artifact bundle must remain a non-published build artifact/);
+  assert.match(unsafe.stderr, /Stack manifest does not conform to schema/);
+});
 
 test('rejects a stale repository source-of-truth reference', (t) => {
   const f = fixture(t);

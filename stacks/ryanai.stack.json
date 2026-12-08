@@ -96,5 +96,30 @@
     "frontend": "netlify",
     "api": "netlify-server-compatibility-assessment",
     "persistentWorkloads": "pending-host-selection"
+  },
+  "artifacts": {
+    "bundle": {
+      "dockerfile": "Dockerfile.ryanai_artifact",
+      "target": "artifact-export",
+      "output": "ryanai-artifact-bundle",
+      "migrationPolicy": "package-only-no-apply",
+      "publish": false,
+      "components": [
+        "api",
+        "web",
+        "comms",
+        "mcp",
+        "studio_worker",
+        "primary_database_migrations",
+        "audiobook_database_migrations",
+        "supabase_sql_migrations",
+        "topology",
+        "supply_chain",
+        "identity_and_policy",
+        "privacy_and_incident",
+        "governance",
+        "docker_build_targets"
+      ]
+    }
   }
 }
