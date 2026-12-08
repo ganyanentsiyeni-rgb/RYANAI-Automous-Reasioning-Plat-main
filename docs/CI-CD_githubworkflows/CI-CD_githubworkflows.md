@@ -108,12 +108,12 @@ Provider jobs represented in the repository include:
 - Optional Azure AKS
 - Optional Google Kubernetes Engine
 
-The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` publishes the web container to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` redeploys the existing Docker API with `deploy_only` and deploys the web by immutable GHCR digest. It verifies API readiness and web health without using Render build minutes. They must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
+The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` builds and publishes both API and web Docker images to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` deploys the new API by immutable digest, requires `/readyz` to confirm a successful durable AgentRun queue claim, then rebuilds the web image with the new API URL and deploys its immutable digest. The existing Git-backed API and static web remain fallbacks. It must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
 
 ### E. Web/API host configuration
 
-- API image: `Dockerfile.api`; Render API service is the current primary host target recorded in operations context.
-- Web: the legacy `ryanai-web-u2eb` static site remains a fallback; the new U2EB web runtime is an nginx image-backed container. GitHub Actions builds `Dockerfile.web` and publishes an immutable GHCR digest; Render only pulls and runs that image. The existing API remains the Dockerfile.api service.
+- API: the new U2EB image-backed API canary is built from `Dockerfile.api` and pulled from GHCR by immutable digest; the existing Git-backed `ryanai-api-u2eb` remains a fallback.
+- Web: the new U2EB nginx web runtime is built from `Dockerfile.web` and pulled from GHCR by immutable digest; the existing `ryanai-web-u2eb` static site remains a fallback.
 - Docker Compose: local developer stack; local Postgres/Redis/Mongo services and local named volumes remain local.
 - Railway: fallback only after its service source is bound to the canonical repository and its deployment is verified.
 - Netlify: represented in the governed provider workflow and repository configuration; verify the site/build settings and deploy evidence before calling it active.
@@ -249,13 +249,13 @@ Canonical main candidate SHA
 Exact-SHA CI + security gate + explicit PUSH DEPLOY
         |
         v
-GitHub Actions builds Dockerfile.web from that same SHA and publishes the GHCR image
+GitHub Actions builds Dockerfile.api and Dockerfile.web from that same SHA and publishes both GHCR images
         |
         v
-Existing API Docker image /health + /readyz, then web image digest /health + / smoke verification
+Deploy API digest; require /readyz AgentRun claim; then deploy web digest and verify /health + /
 ```
 
-GHCR publication is required for the U2EB image-backed web service. Render pulls the immutable image digest and does not build the web image. The existing API remains a Git-backed Docker service; its last successful image is restarted with `deploy_only` to apply CORS without using Render build minutes. This does not advance the API source SHA. The existing static web service remains a fallback until Docker web is accepted.
+GHCR publication is required for both U2EB image-backed API and web services. Render pulls immutable digests and does not build either image. The new API inherits DATABASE_URL, Supabase, Redis, MCP and CORS settings from the existing API service, keeps Comms/scheduler/alerts disabled, and must pass /readyz with a successful durable AgentRun queue claim before web deploy. Existing Git-backed API and static web remain fallbacks. The startup database guard fails closed if the database binding or required schema is wrong; no migrations are run.
 
 The broader multi-provider target architecture is:
 
@@ -272,7 +272,7 @@ Dockerfile.api + Dockerfile.web build from the same SHA
 Container vulnerability scan + SBOM + provenance
         |
         v
-GHCR immutable web image publication (required for U2EB image-backed runtime)
+GHCR immutable API + web image publication (required for U2EB image-backed runtimes)
         |
         v
 Exact-SHA release gate + explicit PUSH DEPLOY authorization
@@ -288,7 +288,7 @@ Existing Render API Docker image `deploy_only` restart + image-backed web digest
 Health/readiness + web smoke tests + deployed SHA/digest evidence
 ```
 
-The U2EB web service is image-backed: GitHub Actions builds and publishes the exact-SHA image to GHCR, and Render pulls the immutable digest. This deliberately avoids Render's exhausted build-pipeline quota. The existing API remains the Dockerfile.api runtime; its last successful image is restarted with `deploy_only` to apply the additive CORS configuration without a Render build. The API source revision is not updated by that restart.
+The U2EB API and web services are image-backed: GitHub Actions builds both Dockerfiles from the exact SHA and Render pulls immutable digests. This avoids Render's exhausted build-pipeline quota. The API canary inherits the existing API's database and service environment, but the startup guard validates the database target; the workflow requires /readyz to confirm a successful AgentRun queue claim before deploying web. Comms, scheduler and alerts remain disabled on the canary; the existing API, static web and separate Comms service remain fallbacks. No migrations or data writes are part of this release.
 
 ### Docker runtime modes
 
