@@ -178,6 +178,9 @@ if (manifest !== undefined) {
         if (!dockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile')) {
           fail('Artifact bundle Dockerfile must include the Caddy topology contract');
         }
+        if (!dockerfile.includes('COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets')) {
+          fail('Artifact bundle Dockerfile must include the provider environment overlay contract');
+        }
       }
       if (artifactBundle.target !== 'artifact-export') fail('Artifact bundle target must be artifact-export');
       if (artifactBundle.output !== 'ryanai-artifact-bundle') fail('Artifact bundle output name is not canonical');

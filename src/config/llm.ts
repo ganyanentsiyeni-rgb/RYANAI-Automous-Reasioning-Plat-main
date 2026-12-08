@@ -1,5 +1,6 @@
 import { ChatOpenAI } from '@langchain/openai';
 import modelCatalog from '../../models/catalog.json' with { type: 'json' };
+import { guardBrainModel } from '../agent/brainPrivacyGuard.js';
 
 /** Model used when a caller names none. OPENAI_MODEL overrides the catalog default. */
 export const defaultModel = process.env.OPENAI_MODEL || modelCatalog.defaultModel;
@@ -72,17 +73,17 @@ export function createChatModel(model?: string) {
 
   if (inferenceMode === 'local') {
     const local = resolveLocalOllamaConfig();
-    return new ChatOpenAI({
+    return guardBrainModel(new ChatOpenAI({
       model: model ?? local.model,
       temperature: 0,
       // Ollama's OpenAI-compatible API requires a non-empty placeholder key.
       // This is not a secret and is never read from provider configuration.
       apiKey: 'ollama',
       configuration: { baseURL: local.baseURL },
-    });
+    }));
   }
 
-  return new ChatOpenAI({
+  return guardBrainModel(new ChatOpenAI({
     model: model ?? defaultModel,
     temperature: 0,
     ...(process.env.OPENAI_API_KEY
@@ -93,5 +94,5 @@ export function createChatModel(model?: string) {
         ? { baseURL: process.env.OPENAI_BASE_URL }
         : {}),
     },
-  });
+  }));
 }

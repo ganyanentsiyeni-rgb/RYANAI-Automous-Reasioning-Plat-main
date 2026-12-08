@@ -20,7 +20,7 @@ export interface ProviderCatalogMeta {
   credentialRef: string | null;
   modelIds: string[];
   discovery: 'explicit_allowlist_only' | 'local_endpoint_allowlist_only' | 'oauth_authenticated_explicit_allowlist_only';
-  status: 'configured_unverified' | 'runtime_unverified';
+  status: 'configured_unverified' | 'runtime_unverified' | 'evaluation_only';
 }
 
 export const DEFAULT_MODEL: ModelId = modelCatalog.defaultModel;
@@ -57,6 +57,7 @@ export const PROVIDER_CATALOG: ProviderCatalogMeta[] = modelCatalog.providers.ma
   status: catalogEnum(provider.status, [
     'configured_unverified',
     'runtime_unverified',
+    'evaluation_only',
   ] as const, 'status'),
 }));
 export const MODELS = Object.fromEntries(
