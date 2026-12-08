@@ -141,6 +141,15 @@ async function railwaySync(values, sha, dryRun = false) {
   if (!token || !projectId || !environmentId || !serviceId) {
     throw new Error('Railway token, project, U2EB environment, or API service ID is not configured.');
   }
+  const environmentQuery = 'query ProjectEnvironments($id: String!) { project(id: $id) { id environments { edges { node { id name } } } } }';
+  const projectData = await railwayGraphql(token, environmentQuery, { id: projectId });
+  const project = projectData?.project;
+  const environments = project?.environments?.edges?.map((edge) => edge?.node).filter(Boolean) || [];
+  const targetEnvironment = environments.find((environment) => environment.id === environmentId);
+  if (project?.id !== EXPECTED_RAILWAY_PROJECT_ID || !targetEnvironment || targetEnvironment.name !== 'U2EB') {
+    throw new Error('Railway environment ID must resolve to the exact U2EB environment in the verified RyanAI project.');
+  }
+
   const variablesQuery = 'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }';
   const currentData = await railwayGraphql(token, variablesQuery, { projectId, environmentId, serviceId });
   const current = currentData?.variables || {};
