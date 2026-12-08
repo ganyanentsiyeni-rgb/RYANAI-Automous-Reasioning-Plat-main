@@ -34,6 +34,32 @@ assert.deepEqual(actualMigrationCounts, {
 assert.ok(manifest.file_count > 0);
 assert.equal(manifest.files.length, manifest.file_count);
 
+const stackManifestPath = path.join(root, 'topology/stacks/ryanai.stack.json');
+const stackSchemaPath = path.join(root, 'topology/stacks/ryanai.stack.schema.json');
+const stackManifest = JSON.parse(await readFile(stackManifestPath, 'utf8'));
+const stackSchema = JSON.parse(await readFile(stackSchemaPath, 'utf8'));
+assert.equal(stackManifest.schemaVersion, 'ryanai.stack/v1');
+assert.ok(Array.isArray(stackManifest.services) && stackManifest.services.length > 0);
+assert.ok(Array.isArray(stackManifest.jobs));
+const composeServiceNames = stackManifest.services.map((service) => service.name).sort();
+const composeJobNames = stackManifest.jobs.map((job) => job.name).sort();
+assert.deepEqual(manifest.topology.compose_service_names, composeServiceNames);
+assert.deepEqual(manifest.topology.compose_job_names, composeJobNames);
+assert.deepEqual(composeJobNames, ['migrate'], 'the migration runner must be represented as the only explicit local Compose job');
+assert.equal(stackManifest.jobs[0].executionPolicy, 'profile-gated-one-shot');
+assert.equal(stackManifest.jobs[0].databaseScope, 'local-compose-only');
+assert.equal(stackManifest.jobs[0].migrationPolicy, 'local-compose-only-explicit-profile');
+assert.equal(manifest.topology.migration_job.execution, 'not-run-by-artifact-export');
+assert.equal(stackSchema.properties.jobs.type, 'array');
+const composeText = await readFile(path.join(root, 'topology/docker-compose.yml'), 'utf8');
+const composeServicesBlock = composeText.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
+const actualComposeNames = [...composeServicesBlock.matchAll(/^  ([A-Za-z0-9_-]+):\s*$/gm)].map((match) => match[1]).sort();
+assert.deepEqual(
+  [...composeServiceNames, ...composeJobNames].sort(),
+  actualComposeNames,
+  'the packaged stack manifest must cover every Compose service and the explicit migration job exactly once',
+);
+
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const expectedTargets = [
   ["migrate", "Dockerfile", "migrate"],
@@ -141,6 +167,7 @@ for (const required of [
   'topology/.github/workflows/docker-publish.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
+  'topology/stacks/ryanai.stack.schema.json',
   'governance/docs/governance/DATA_PROTECTION_AND_DR_POLICY.md',
   'governance/docs/security/WORKLOAD_IDENTITY_REGISTRY.md',
   'governance/docs/studio/NATIVE_CORE.md',
