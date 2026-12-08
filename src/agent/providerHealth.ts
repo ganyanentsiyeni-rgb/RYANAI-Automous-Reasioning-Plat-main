@@ -1,4 +1,4 @@
-import { listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
+import { isLocalOllamaEndpoint, listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 import { resolveProviderHealthTimeoutMs } from './providerHealthTimeout.js';
 
@@ -57,7 +57,7 @@ export async function probeConfiguredProviders(
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
     const isOllama = provider.providerId === 'ollama';
-    const localOllamaEndpoint = isOllama && ['localhost', '127.0.0.1', '::1', '[::1]', 'host.docker.internal'].includes(new URL(provider.endpoint).hostname.toLowerCase());
+    const localOllamaEndpoint = isOllama && isLocalOllamaEndpoint(provider.endpoint);
     if (!provider.configured && !localOllamaEndpoint) {
       return {
         providerId: provider.providerId,
