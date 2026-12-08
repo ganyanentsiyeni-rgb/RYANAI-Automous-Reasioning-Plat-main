@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { requireUser } from './auth.js';
 import { getLanguageName, isRyanLanguage } from '../../shared/languages.js';
+import { sanitizeProviderPrompt } from '../../agent/providerPayloadPrivacy.js';
 
 const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 4_000;
@@ -124,6 +125,14 @@ export const audioIntelligenceRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'Narration speed must be between 0.8 and 1.2.' });
     }
     if (style.length > 500) return reply.code(400).send({ error: 'Narration direction must be 500 characters or fewer.' });
+    let safeText: string;
+    let safeStyle: string;
+    try {
+      safeText = sanitizeProviderPrompt(text);
+      safeStyle = style ? sanitizeProviderPrompt(style) : '';
+    } catch {
+      return reply.code(400).send({ error: 'Narration content contains unsupported or invalid data.' });
+    }
 
     try {
       const response = await fetch('https://api.openai.com/v1/audio/speech', {
@@ -132,8 +141,8 @@ export const audioIntelligenceRoutes: FastifyPluginAsync = async (fastify) => {
         body: JSON.stringify({
           model: 'gpt-4o-mini-tts',
           voice,
-          input: text,
-          instructions: `Narrate in ${getLanguageName(language)} (${language}). ${style || 'Speak naturally and clearly, with expressive audiobook narration and appropriate pauses.'}`,
+          input: safeText,
+          instructions: `Narrate in ${getLanguageName(language)} (${language}). ${safeStyle || 'Speak naturally and clearly, with expressive audiobook narration and appropriate pauses.'}`,
           response_format: 'mp3',
           speed,
         }),
