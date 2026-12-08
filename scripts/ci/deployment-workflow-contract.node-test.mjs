@@ -47,7 +47,7 @@ test("provider jobs are independent and cannot gate one another", () => {
   for (const provider of ["render", "railway", "netlify"]) {
     const block = jobBlock(provider);
     assert.ok(block.includes("needs: manifest"));
-    assert.ok(!/needs:\s*.*(render|railway|vercel)/.test(block));
+    assert.ok(!/needs:\s*.*(render|railway|netlify)/.test(block));
   }
 });
 
