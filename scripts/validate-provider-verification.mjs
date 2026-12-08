@@ -98,7 +98,7 @@ export function validateProviderVerification(workflow, repositoryRoot = process.
   for (const selector of [
     'PRIMARY_REASONING_PROVIDER', 'SECONDARY_REASONING_PROVIDER', 'LOGIC_REASONING_PROVIDER',
     'NVIDIA_PROVIDER', 'QWEN_PROVIDER', 'LOGIC_PROVIDER',
-    'GROK_API_ENDPOINT', 'GROK_MODEL', 'OLLAMA_BASE_URL', 'OLLAMA_URL', 'OLLAMA_MODEL',
+    'GROK_API_ENDPOINT', 'GROK_MODEL', 'OLLAMA_BASE_URL', 'OLLAMA_URL', 'OLLAMA_MODEL', 'OLLAMA_PRIMARY_ENABLED',
   ]) {
     require(
       Object.prototype.hasOwnProperty.call(env, selector),

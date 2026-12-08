@@ -84,6 +84,7 @@ jobs:
       OLLAMA_BASE_URL: ${{ vars.OLLAMA_BASE_URL || secrets.OLLAMA_BASE_URL }}
       OLLAMA_URL: ${{ vars.OLLAMA_URL || secrets.OLLAMA_URL }}
       OLLAMA_MODEL: ${{ vars.OLLAMA_MODEL || secrets.OLLAMA_MODEL }}
+      OLLAMA_PRIMARY_ENABLED: ${{ vars.OLLAMA_PRIMARY_ENABLED || secrets.OLLAMA_PRIMARY_ENABLED }}
       # Remote Ollama credentials are exposed only to the brain explicitly routed to Ollama.
       # Local loopback Ollama remains credential-free through the runtime resolver.
       OLLAMA_AUTH_TOKEN: ${{ (matrix.provider == 'primary' && ((vars.PRIMARY_REASONING_PROVIDER || secrets.PRIMARY_REASONING_PROVIDER || vars.NVIDIA_PROVIDER || secrets.NVIDIA_PROVIDER) == 'ollama' || (!(vars.PRIMARY_REASONING_PROVIDER || secrets.PRIMARY_REASONING_PROVIDER || vars.NVIDIA_PROVIDER || secrets.NVIDIA_PROVIDER) && (vars.OLLAMA_PRIMARY_ENABLED || secrets.OLLAMA_PRIMARY_ENABLED) == 'true')) || (matrix.provider == 'secondary' && (vars.SECONDARY_REASONING_PROVIDER || secrets.SECONDARY_REASONING_PROVIDER || vars.QWEN_PROVIDER || secrets.QWEN_PROVIDER) == 'ollama') || (matrix.provider == 'logic' && (vars.LOGIC_REASONING_PROVIDER || secrets.LOGIC_REASONING_PROVIDER || vars.LOGIC_PROVIDER || secrets.LOGIC_PROVIDER) == 'ollama') ) && (secrets.OLLAMA_AUTH_TOKEN || secrets.OLLAMA_API_KEY) || '' }}
