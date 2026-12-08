@@ -189,6 +189,25 @@ describe('API-owned provider registry', () => {
     })).toThrow(/HTTPS/);
   });
 
+  it('allows the Docker Compose Ollama service alias only on its validated HTTP endpoint', () => {
+    const runtime = resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://ollama:11434/v1',
+    });
+    expect(runtime.endpoint).toBe('http://ollama:11434/v1');
+    expect(runtime.credential).toBeNull();
+
+    expect(() => resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://ollama:11435/v1',
+    })).toThrow(/HTTPS/);
+
+    expect(() => resolveProviderRuntime('ollama', 'qwen-local', {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
+      OLLAMA_BASE_URL: 'http://ollama:11434/admin',
+    })).toThrow(/HTTPS/);
+  });
+
   it('rejects embedded credentials, query strings and fragments', () => {
     expect(() => listProviderRegistry({
       OPENAI_API_ENDPOINT: 'https://user:pass@example.com/v1',
