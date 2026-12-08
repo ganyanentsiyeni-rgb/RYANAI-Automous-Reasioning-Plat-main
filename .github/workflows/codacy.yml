@@ -29,10 +29,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep only the newest push/PR scan active for its ref. Codacy's CLI can
-  # otherwise hold hosted runners while obsolete commit scans accumulate.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+  # Preserve every main-push scan: each exact commit SHA is independent release evidence.
+  # Only superseded runs for the same PR may be cancelled on synchronize/reopen.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   cancel-stale-closed-pr-scans:
