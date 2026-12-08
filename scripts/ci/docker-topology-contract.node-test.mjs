@@ -84,10 +84,11 @@ test("web image serves static output and routes to the Compose API service", () 
 });
 
 test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
-  assert.ok(migrationDocker.includes("COPY prisma ./prisma"));
-  assert.ok(migrationDocker.includes("COPY supabase/migrations ./supabase/migrations"));
-  assert.ok(migrationDocker.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
-  assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
+  const migrateStage = migrationDocker.slice(migrationDocker.indexOf("FROM node:24-alpine AS migrate"));
+  assert.ok(migrateStage.includes("COPY prisma ./prisma"));
+  assert.ok(migrateStage.includes("COPY supabase/migrations ./supabase/migrations"));
+  assert.ok(migrateStage.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
+  assert.ok(migrateStage.includes("dist/migrate/db/migrate.js"));
 });
 
 test("Studio worker waits for the local Prisma migration job to complete successfully", () => {
@@ -145,6 +146,7 @@ test("Studio worker uses its dedicated runtime image and waits for local Prisma 
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
 });
@@ -158,6 +160,8 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY supabase/migrations /bundle/database/supabase/migrations",
     "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
     "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
+    "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
+    "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
     "FROM scratch AS artifact-export",
@@ -165,6 +169,8 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
   assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
   assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerBuildWorkflow.includes("push: false"));
+  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
 });
 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
