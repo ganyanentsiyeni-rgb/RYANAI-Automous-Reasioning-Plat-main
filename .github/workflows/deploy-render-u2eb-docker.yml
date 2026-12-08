@@ -1,0 +1,228 @@
+name: Push Deploy — U2EB Docker API and Web
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact current main SHA to release to U2EB.
+        required: true
+        type: string
+      push_deploy:
+        description: Explicitly authorize U2EB Docker deployment after all required checks pass.
+        required: true
+        type: choice
+        options:
+          - NO
+          - PUSH DEPLOY
+        default: NO
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: ryanai-u2eb-docker-deploy-${{ inputs.commit_sha || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  ci_cd:
+    name: Re-run exact-SHA application CI validation
+    if: >-
+      ${{
+        inputs.push_deploy == 'PUSH DEPLOY' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
+    uses: ./.github/workflows/ci-cd.yml
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+
+  gate:
+    name: Exact-SHA CI and security release gate
+    needs: ci_cd
+    if: >-
+      ${{
+        inputs.push_deploy == 'PUSH DEPLOY' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - name: Check out the exact candidate SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Verify candidate is still the exact main SHA
+        id: sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_SHA: ${{ inputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::A full 40-character commit SHA is required"; exit 1; }
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$INPUT_SHA" == "$main_sha" && "$INPUT_SHA" == "$(git rev-parse HEAD)" ]] || {
+            echo "::error::Requested SHA is not the exact current main commit"; exit 1;
+          }
+          echo "sha=$INPUT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Require every latest release check to pass on the exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$SHA"
+          gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/status" --jq '.statuses' > commit-statuses.json
+          node --test scripts/ci/require-latest-successful-commit-statuses.node-test.mjs
+          node scripts/ci/require-latest-successful-commit-statuses.mjs commit-statuses.json scripts/ci/required-release-status-contexts.json "$SHA"
+          echo "All canonical CI/security checks passed for $SHA"
+
+  deploy:
+    name: Deploy and verify U2EB Docker API and web
+    needs: gate
+    if: ${{ needs.gate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the exact gated source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Resolve and verify the canonical Render Docker services
+        id: services
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_ENVIRONMENT_ID: evm-dbu9euifngtc73e5fc9g
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "${RENDER_API_KEY:-}" ]] || { echo "::error::RENDER_API_KEY is not configured"; exit 1; }
+          response="$(curl --silent --show-error --fail-with-body \
+            --url "https://api.render.com/v1/services?environmentId=${RENDER_ENVIRONMENT_ID}&limit=100" \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header "accept: application/json")"
+          api="$(jq -cer '[.[] | .service | select(.name == "ryanai-api-u2eb")] | if length == 1 then .[0] else error("Expected exactly one ryanai-api-u2eb service") end' <<< "$response")"
+          web="$(jq -cer '[.[] | .service | select(.name == "ryanai-web-docker-u2eb-tf9o")] | if length == 1 then .[0] else error("Expected exactly one ryanai-web-docker-u2eb-tf9o service") end' <<< "$response")"
+          check_service() {
+            local json="$1" expected_dockerfile="$2" label="$3"
+            [[ "$(jq -r '.type' <<< "$json")" == "web_service" ]] || { echo "::error::$label is not a Render web service"; exit 1; }
+            [[ "$(jq -r '.repo' <<< "$json")" == "https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main" ]] || { echo "::error::$label is linked to a non-canonical repository"; exit 1; }
+            [[ "$(jq -r '.branch' <<< "$json")" == "main" ]] || { echo "::error::$label is not linked to main"; exit 1; }
+            [[ "$(jq -r '.serviceDetails.runtime // empty' <<< "$json")" == "docker" ]] || { echo "::error::$label is not using the Docker runtime"; exit 1; }
+            [[ "$(jq -r '.serviceDetails.envSpecificDetails.dockerfilePath // empty' <<< "$json")" == "$expected_dockerfile" ]] || { echo "::error::$label Dockerfile path mismatch"; exit 1; }
+          }
+          check_service "$api" "./Dockerfile.api" "RyanAI API"
+          check_service "$web" "./Dockerfile.web" "RyanAI Docker web"
+          [[ "$(jq -r '.environmentId' <<< "$api")" == "$(jq -r '.environmentId' <<< "$web")" ]] || { echo "::error::API and web are not in the same Render U2EB environment"; exit 1; }
+          echo "api_id=$(jq -r '.id' <<< "$api")" >> "$GITHUB_OUTPUT"
+          echo "web_id=$(jq -r '.id' <<< "$web")" >> "$GITHUB_OUTPUT"
+          [[ "$(jq -r '.autoDeployTrigger' <<< "$web")" == "off" ]] || { echo "::error::Docker web autodeploy must remain off; only PUSH DEPLOY may release it"; exit 1; }
+          echo "api_url=https://ryanai-api-u2eb.onrender.com" >> "$GITHUB_OUTPUT"
+          echo "web_url=https://ryanai-web-docker-u2eb-tf9o.onrender.com" >> "$GITHUB_OUTPUT"
+
+      - name: Disable API autodeploy and enforce explicit release authorization
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_ID: ${{ steps.services.outputs.api_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --silent --show-error --fail-with-body --request PATCH \
+            --url "https://api.render.com/v1/services/${SERVICE_ID}" \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header "Content-Type: application/json" \
+            --data '{"autoDeployTrigger":"off"}' >/dev/null
+          service="$(curl --silent --show-error --fail-with-body \
+            --url "https://api.render.com/v1/services/${SERVICE_ID}" \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header "accept: application/json")"
+          [[ "$(jq -r '.autoDeployTrigger' <<< "$service")" == "off" ]] || {
+            echo "::error::Render API autodeploy could not be disabled"; exit 1;
+          }
+
+      - name: Deploy exact SHA to API, then require API readiness
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_ID: ${{ steps.services.outputs.api_id }}
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+          HEALTH_URL: ${{ steps.services.outputs.api_url }}/health
+          READY_URL: ${{ steps.services.outputs.api_url }}/readyz
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail-with-body --request POST \
+            --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header "Content-Type: application/json" \
+            --data "$(jq -n --arg commitId "$DEPLOY_SHA" --arg deployMode "build_and_deploy" '{commitId:$commitId,deployMode:$deployMode}')")"
+          deployment_id="$(jq -r '.id // empty' <<< "$response")"
+          [[ -n "$deployment_id" ]] || { echo "::error::Render did not return an API deployment ID"; exit 1; }
+          status=""
+          for attempt in $(seq 1 60); do
+            final="$(curl --silent --show-error --fail-with-body \
+              --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys/${deployment_id}" \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header "accept: application/json")"
+            status="$(jq -r '.status // empty' <<< "$final")"
+            deployed_sha="$(jq -r '.commit.id // .commitId // empty' <<< "$final")"
+            [[ "$deployed_sha" == "$DEPLOY_SHA" ]] || { echo "::error::API deployment SHA mismatch or unavailable"; exit 1; }
+            [[ "$status" == "live" ]] && break
+            [[ "$status" == "build_failed" || "$status" == "pre_deploy_failed" || "$status" == "update_failed" || "$status" == "deactivated" || "$status" == "canceled" ]] && break
+            sleep 10
+          done
+          [[ "$status" == "live" ]] || { echo "::error::API Docker deployment did not reach live"; exit 1; }
+          curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$HEALTH_URL" >/dev/null
+          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "$READY_URL" >/dev/null
+          echo "### U2EB API Docker deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Service: ${SERVICE_ID}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment: ${deployment_id}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Exact SHA: ${DEPLOY_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- /health and /readyz: passed" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy exact SHA to Docker web and verify runtime
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          SERVICE_ID: ${{ steps.services.outputs.web_id }}
+          DEPLOY_SHA: ${{ needs.gate.outputs.sha }}
+          WEB_URL: ${{ steps.services.outputs.web_url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail-with-body --request POST \
+            --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys" \
+            --header "Authorization: Bearer ${RENDER_API_KEY}" \
+            --header "Content-Type: application/json" \
+            --data "$(jq -n --arg commitId "$DEPLOY_SHA" --arg deployMode "build_and_deploy" '{commitId:$commitId,deployMode:$deployMode}')")"
+          deployment_id="$(jq -r '.id // empty' <<< "$response")"
+          [[ -n "$deployment_id" ]] || { echo "::error::Render did not return a Docker web deployment ID"; exit 1; }
+          status=""
+          for attempt in $(seq 1 60); do
+            final="$(curl --silent --show-error --fail-with-body \
+              --url "https://api.render.com/v1/services/${SERVICE_ID}/deploys/${deployment_id}" \
+              --header "Authorization: Bearer ${RENDER_API_KEY}" \
+              --header "accept: application/json")"
+            status="$(jq -r '.status // empty' <<< "$final")"
+            deployed_sha="$(jq -r '.commit.id // .commitId // empty' <<< "$final")"
+            [[ "$deployed_sha" == "$DEPLOY_SHA" ]] || { echo "::error::Docker web deployment SHA mismatch or unavailable"; exit 1; }
+            [[ "$status" == "live" ]] && break
+            [[ "$status" == "build_failed" || "$status" == "pre_deploy_failed" || "$status" == "update_failed" || "$status" == "deactivated" || "$status" == "canceled" ]] && break
+            sleep 10
+          done
+          [[ "$status" == "live" ]] || { echo "::error::Docker web deployment did not reach live"; exit 1; }
+          curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "${WEB_URL}/health" >/dev/null
+          curl --fail --silent --show-error --retry 6 --retry-all-errors --retry-delay 10 --retry-max-time 90 "${WEB_URL}/" >/dev/null
+          echo "### U2EB Docker web deployment" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Service: ${SERVICE_ID}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment: ${deployment_id}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Exact SHA: ${DEPLOY_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- /health and /: passed" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,48 @@
+# Additive U2EB Docker web service.
+# The existing static site remains untouched as a fallback until Docker web is verified.
+version: "1"
+
+projects:
+  - name: RyanAI
+    environments:
+      - name: U2EB
+        permissions:
+          protection: enabled
+        services:
+          - type: web
+            name: ryanai-web-docker-u2eb
+            runtime: docker
+            repo: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
+            branch: main
+            region: oregon
+            plan: free
+            rootDir: .
+            dockerContext: .
+            dockerfilePath: ./Dockerfile.web
+            healthCheckPath: /health
+            # Governed Push Deploy is the only deployment trigger for this service.
+            autoDeployTrigger: off
+            envVars:
+              - key: VITE_APP_ENV
+                value: staging
+              - key: VITE_API_BASE_URL
+                value: https://ryanai-api-u2eb.onrender.com
+              - key: VITE_SUPABASE_URL
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_URL
+              - key: VITE_SUPABASE_PUBLISHABLE_KEY
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_PUBLISHABLE_KEY
+              - key: API_HOST
+                fromService:
+                  name: ryanai-api-u2eb
+                  type: web
+                  envVarKey: RENDER_EXTERNAL_HOSTNAME
+              - key: API_PORT
+                value: "443"
+              - key: API_SCHEME
+                value: https
