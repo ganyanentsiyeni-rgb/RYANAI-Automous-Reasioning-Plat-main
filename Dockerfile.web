@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# Dedicated Render/Compose web image. Keep build inputs aligned with the
-# canonical web target in Dockerfile while giving Render an unambiguous
-# Dockerfile path (the root Dockerfile intentionally defaults to the API).
+# Dedicated RyanAI web image for the private Compose topology.
+# Netlify's static deployment consumes the web build output separately; this
+# container serves the built assets and proxies API traffic to the API service.
 FROM node:24-alpine AS web-builder
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
