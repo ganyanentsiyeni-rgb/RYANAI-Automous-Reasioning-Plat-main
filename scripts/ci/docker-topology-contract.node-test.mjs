@@ -191,6 +191,11 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
     "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
+  assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddy topology copy must appear exactly once");
+  assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
+  assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerBuildWorkflow.includes("push: false"));
+  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
   assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddyfile must be packaged exactly once");
   assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
   assert.ok(providerEnvDocker.includes("GIGACHAT_AUTH_KEY=\"\""));
