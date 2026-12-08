@@ -104,18 +104,31 @@ describe('RyanAI audio intelligence routes', () => {
     expect(provider).not.toHaveBeenCalled();
   });
 
-  it('returns an MP3 artifact from the speech provider without exposing provider credentials', async () => {
+  it('redacts identifiers from narration text and style before provider dispatch', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'test-key');
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(Buffer.from('mp3-audio')), { status: 200, headers: { 'content-type': 'audio/mpeg' } })));
+    const provider = vi.fn(async () => new Response(new Uint8Array(Buffer.from('mp3-audio')), { status: 200, headers: { 'content-type': 'audio/mpeg' } }));
+    vi.stubGlobal('fetch', provider);
     const app = await createApp();
     const response = await app.inject({
       method: 'POST', url: '/api/v1/audio/speech',
       headers: { authorization: 'Bearer test-user' },
-      payload: { text: 'A short sample.', voice: 'coral', speed: 1, style: 'Warm and clear.' },
+      payload: {
+        text: 'Please contact person@example.test at +27 82 123 4567.',
+        voice: 'coral',
+        speed: 1,
+        style: 'Use accountId: "acct-123456" and a warm, clear tone.',
+      },
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ mimeType: 'audio/mpeg', status: 'completed' });
     expect(response.json().audioBase64).toBe(Buffer.from('mp3-audio').toString('base64'));
     expect(response.body).not.toContain('test-key');
+    const init = provider.mock.calls[0]?.[1] as RequestInit | undefined;
+    const payload = JSON.parse(String(init?.body)) as { input: string; instructions: string };
+    expect(payload.input).toContain('[REDACTED_EMAIL]');
+    expect(payload.input).toContain('[REDACTED_PHONE]');
+    expect(payload.input).not.toContain('person@example.test');
+    expect(payload.instructions).toContain('[REDACTED_IDENTIFIER]');
+    expect(payload.instructions).not.toContain('acct-123456');
   });
 });
