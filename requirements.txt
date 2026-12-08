@@ -13,6 +13,9 @@
 
 openai>=3.63.0
 pydantic>=2.14.4
+langchain-core>=1.8.5
+langchain-openai>=1.8.7
+langgraph>=1.2.24
 langchain-core>=1.9.1
 langchain-openai>=1.8.5
 langgraph>=1.2.25
