@@ -9,6 +9,9 @@ assert.match(expectedSha, /^[0-9a-f]{40}$/, 'expected SHA must be a full lowerca
 const root = path.resolve(bundleArg);
 const manifest = JSON.parse(await readFile(path.join(root, 'ryanai-artifact-manifest.json'), 'utf8'));
 assert.equal(manifest.schema_version, 'ryanai.artifact-bundle/v1');
+assert.equal(manifest.artifact_type, 'ryanai-topology-ci-artifact-bundle');
+assert.equal(manifest.web_build_config.endpoint_policy, 'reserved-invalid-placeholders');
+assert.equal(manifest.web_build_config.production_deployable, false);
 assert.equal(manifest.source.repository, 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main');
 assert.equal(manifest.source.commit_sha, expectedSha, 'artifact bundle must bind to the exact checked-out SHA');
 assert.equal(manifest.source.provenance_status, 'exact-source-sha');
