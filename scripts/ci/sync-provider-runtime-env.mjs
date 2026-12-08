@@ -141,15 +141,6 @@ async function railwaySync(values, sha, dryRun = false) {
   if (!token || !projectId || !environmentId || !serviceId) {
     throw new Error('Railway token, project, U2EB environment, or API service ID is not configured.');
   }
-  const environmentQuery = 'query ProjectEnvironments($id: String!) { project(id: $id) { id environments { edges { node { id name } } } } }';
-  const projectData = await railwayGraphql(token, environmentQuery, { id: projectId });
-  const project = projectData?.project;
-  const environments = project?.environments?.edges?.map((edge) => edge?.node).filter(Boolean) || [];
-  const targetEnvironment = environments.find((environment) => environment.id === environmentId);
-  if (project?.id !== EXPECTED_RAILWAY_PROJECT_ID || !targetEnvironment || targetEnvironment.name !== 'U2EB') {
-    throw new Error('Railway environment ID must resolve to the exact U2EB environment in the verified RyanAI project.');
-  }
-
   const variablesQuery = 'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }';
   const currentData = await railwayGraphql(token, variablesQuery, { projectId, environmentId, serviceId });
   const current = currentData?.variables || {};
@@ -213,6 +204,15 @@ async function preflightProviders(dryRun) {
   if (!process.env.RAILWAY_HEALTH_URL.trim().startsWith('https://')) {
     throw new Error('RAILWAY_HEALTH_URL must use HTTPS.');
   }
+  const environmentQuery = 'query ProjectEnvironments($id: String!) { project(id: $id) { id environments { edges { node { id name } } } } }';
+  const projectData = await railwayGraphql(process.env.RAILWAY_TOKEN.trim(), environmentQuery, { id: process.env.RAILWAY_PROJECT_ID.trim() });
+  const project = projectData?.project;
+  const environments = project?.environments?.edges?.map((edge) => edge?.node).filter(Boolean) || [];
+  const targetEnvironment = environments.find((environment) => environment.id === process.env.RAILWAY_ENVIRONMENT_ID.trim());
+  if (project?.id !== EXPECTED_RAILWAY_PROJECT_ID || !targetEnvironment || targetEnvironment.name !== 'U2EB') {
+    throw new Error('Railway environment ID must resolve to the exact U2EB environment in the verified RyanAI project.');
+  }
+
   await railwayGraphql(process.env.RAILWAY_TOKEN.trim(),
     'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }',
     { projectId: process.env.RAILWAY_PROJECT_ID.trim(), environmentId: process.env.RAILWAY_ENVIRONMENT_ID.trim(), serviceId: process.env.RAILWAY_SERVICE_ID.trim() });
