@@ -152,12 +152,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for key in RENDER_API_KEY RENDER_SERVICE_ID RENDER_HEALTH_URL RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID RAILWAY_HEALTH_URL; do
+          required=(RENDER_API_KEY RENDER_SERVICE_ID RENDER_HEALTH_URL)
+          if [[ "$GITHUB_EVENT_NAME" != "schedule" ]]; then
+            required+=(RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID RAILWAY_HEALTH_URL)
+          fi
+          for key in "${required[@]}"; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing required sync configuration: $key"; exit 1; }
           done
-          [[ "$RENDER_HEALTH_URL" == https://* && "$RAILWAY_HEALTH_URL" == https://* ]] || {
-            echo "::error::Both U2EB health endpoints must use HTTPS"; exit 1;
-          }
+          [[ "$RENDER_HEALTH_URL" == https://* ]] || { echo "::error::Render U2EB health endpoint must use HTTPS"; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" != "schedule" ]]; then
+            [[ "$RAILWAY_HEALTH_URL" == https://* ]] || { echo "::error::Railway U2EB health endpoint must use HTTPS"; exit 1; }
+          fi
 
       - name: Synchronize approved brain-provider keys and verify U2EB runtimes
         run: node scripts/ci/sync-provider-runtime-env.mjs
