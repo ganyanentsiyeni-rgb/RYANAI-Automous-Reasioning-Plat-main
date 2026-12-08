@@ -101,10 +101,11 @@ services:
     restart: unless-stopped
     stop_grace_period: 1m
 
-  # Run committed Prisma migrations only when explicitly requested with --profile migrations.
+  # Run committed Prisma migrations with --profile migrations, or automatically as the
+  # local Studio worker profile's prerequisite. This target can only reach Compose Postgres.
   # API liveness and MCP diagnostics remain available while the database is repaired.
   migrate:
-    profiles: [migrations]
+    profiles: [migrations, workers]
     build:
       context: .
       dockerfile: Dockerfile
@@ -320,6 +321,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
     stop_grace_period: 1m
 
