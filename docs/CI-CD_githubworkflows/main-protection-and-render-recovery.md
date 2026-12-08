@@ -1,3 +1,5 @@
+> **Archived operational note — 8 December 2026:** This document describes a historical provider path. Render/Railway/Vercel deployment, repair, migration, auto-deploy and provider-secret-sync workflows are disabled and must not be run. Netlify is the only active static-web deployment target; API and persistent workloads remain host-pending. Preserve hosted data and use exact-SHA Docker artifact CI for build validation.
+
 <!-- Consolidated copy from `docs/operations/main-protection-and-render-recovery.md`; source remains authoritative. -->
 
 # Main-branch protection and Render recovery evidence
@@ -54,7 +56,7 @@ The checked-in `render.yaml` describes the intended API contract (`Dockerfile.ap
 
 ## Deployment workflow safeguards
 
-The current `.github/workflows/deploy-render.yml` is gated on all of the following:
+The current `.github/workflows/deploy-render.yml.disabled` is gated on all of the following:
 
 - A successful `CI - Build, Test, and Integrate` push run on `main`.
 - The workflow run SHA matching the current `main` SHA.

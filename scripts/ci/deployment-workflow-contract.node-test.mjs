@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 const deploy = readFileSync(".github/workflows/deploy-platforms.yml", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const ciCd = readFileSync(".github/workflows/ci-cd.yml", "utf8");
+const requiredExternalStatuses = JSON.parse(readFileSync("scripts/ci/required-release-status-contexts.json", "utf8"));
 
 function jobBlock(job) {
   const start = deploy.indexOf("\n  " + job + ":");
@@ -22,33 +23,31 @@ test("Push Deploy is an explicit manual action pinned to an exact main SHA", () 
   assert.ok(deploy.includes("Require exact current main SHA"));
 });
 
-test("one shared exact-SHA CI/security gate precedes manifest and provider jobs", () => {
+test("the shared exact-SHA gate precedes the manifest and Netlify deployment", () => {
   assert.ok(deploy.includes("uses: ./.github/workflows/ci-cd.yml"));
-  assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"), "release gate must depend only on exact-SHA CI");
+  assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"));
+  assert.ok(!deploy.slice(0, deploy.indexOf("\njobs:")).includes("packages: write"));
   const manifest = jobBlock("manifest");
-  assert.ok(manifest.includes("needs: gate"), "manifest and immutable artifacts must follow the shared gate");
+  assert.ok(manifest.includes("packages: write"));
+  assert.ok(manifest.includes("needs: gate"));
   assert.ok(manifest.includes("needs.gate.result == 'success'"));
-  assert.ok(manifest.includes("needs.gate.outputs.sha"), "manifest must be pinned to the gated SHA");
-  assert.ok(!deploy.includes("approval_id"));
-  assert.ok(!deploy.includes("verify-release-approval.mjs"));
-  assert.ok(!deploy.includes("needs: [ci_cd, approval]"));
-  assert.ok(deploy.includes('authorization_mode:"operator_dispatch"'));
-  assert.ok(deploy.includes("Wait for all required exact-SHA CI and security checks"));
-  for (const provider of ["render", "railway", "netlify"]) {
-    const block = jobBlock(provider);
-    assert.ok(block.includes("needs: manifest"), provider + " must depend on the immutable manifest");
-    assert.ok(block.includes("needs.manifest.result == 'success'"), provider + " must require a successful manifest");
-    assert.ok(block.includes("DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}"), provider + " must deploy the SHA recorded by the manifest");
-    assert.ok(block.includes("health") || block.includes("Health"), provider + " must verify health");
-  }
+  assert.ok(manifest.includes("needs.gate.outputs.sha"));
+  assert.ok(deploy.includes('provider_order:["netlify"]'));
+  const netlify = jobBlock("netlify");
+  assert.ok(!netlify.includes("packages: write"));
+  assert.ok(netlify.includes("needs: manifest"));
+  assert.ok(netlify.includes("needs.manifest.result == 'success'"));
+  assert.ok(netlify.includes("DEPLOY_SHA: \${{ needs.manifest.outputs.sha }}"));
+  assert.ok(netlify.includes("NETLIFY_HEALTH_URL"));
+  assert.ok(netlify.includes("Priority 1 — Netlify"));
 });
 
-test("provider jobs are independent and cannot gate one another", () => {
-  for (const provider of ["render", "railway", "netlify"]) {
-    const block = jobBlock(provider);
-    assert.ok(block.includes("needs: manifest"));
-    assert.ok(!/needs:\s*.*(render|railway|netlify)/.test(block));
-  }
+test("Render, Railway and Vercel deployment jobs are absent and external statuses are non-blocking", () => {
+  assert.ok(!deploy.includes("\n  render:"));
+  assert.ok(!deploy.includes("\n  railway:"));
+  assert.ok(!deploy.includes("\n  vercel:"));
+  assert.deepEqual(requiredExternalStatuses, []);
+  assert.ok(!ci.includes("render-api-config-audit:"));
 });
 
 test("CI runs the deployment workflow contract regression test", () => {
@@ -57,8 +56,8 @@ test("CI runs the deployment workflow contract regression test", () => {
 
 test("manual CI/CD image publishing uses the exact commit validated by the first job", () => {
   const publish = ciCd.slice(ciCd.indexOf("\n  publish:"));
-  assert.ok(publish.includes("ref: ${{ inputs.commit_sha || github.sha }}"), "publish job must checkout the validated source SHA");
-  assert.ok(publish.includes('git rev-parse HEAD'), "publish job must verify its checkout");
-  assert.ok(publish.includes("type=raw,value=sha-${{ inputs.commit_sha || github.sha }}"), "image tag must encode the validated full source SHA");
-  assert.ok(publish.includes("org.opencontainers.image.revision=${{ inputs.commit_sha || github.sha }}"), "image revision label must match the validated source SHA");
+  assert.ok(publish.includes("ref: \${{ inputs.commit_sha || github.sha }}"));
+  assert.ok(publish.includes("git rev-parse HEAD"));
+  assert.ok(publish.includes("type=raw,value=sha-\${{ inputs.commit_sha || github.sha }}"));
+  assert.ok(publish.includes("org.opencontainers.image.revision=\${{ inputs.commit_sha || github.sha }}"));
 });

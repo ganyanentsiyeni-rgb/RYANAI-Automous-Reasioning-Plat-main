@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 const script = await readFile(new URL('./sync-provider-runtime-env.mjs', import.meta.url), 'utf8');
-const workflow = await readFile(new URL('../../.github/workflows/provider-runtime-env-sync.yml', import.meta.url), 'utf8');
+const workflow = await readFile(new URL('../../.github/workflows/provider-runtime-env-sync.yml.disabled', import.meta.url), 'utf8');
 
 test('provider runtime sync allowlists only approved brain-provider key families', () => {
   assert.match(script, /OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA/);
@@ -55,7 +55,7 @@ test('scheduled reconciliation is read-only and cannot deploy or mutate provider
   assert.match(script, /if \(keys\.length && !dryRun\)/);
 });
 
-test('scheduled audit requires Render only; explicit sync preflights both targets before writes', () => {
+test('archived sync workflow retains its historical provider preflight contract', () => {
   assert.ok(script.includes('async function preflightProviders(dryRun)'));
   assert.ok(script.includes("if (!dryRun) required.push('RAILWAY_TOKEN'"));
   assert.ok(script.includes('await preflightProviders(dryRun)'));
