@@ -325,7 +325,7 @@ export default function PAAgentPage() {
         <Capability icon={BrainCircuit} title="Personal memory" description="Account-owned Memory Vault read/write capability is available through the governed memory API. The PA surface can use it only under the existing human authorization policy." state={memoryCount === null ? 'Checking' : `${memoryCount.toLocaleString()}+ entries`} />
         <Capability icon={CalendarDays} title="Daily planning" description="Planning is represented by the existing task-awareness and delegation surfaces. External calendar/reminder providers are integration-dependent and are not falsely reported as connected." state="Task-aware" />
         <Capability icon={MessageSquareText} title="Communications" description="RyanAI Comms provides owner-authorized drafting and delivery with destination verification, explicit approval and delivery evidence." state="Approval governed" />
-        <Capability icon={Workflow} title="Agent coordination" description="PA Agent can submit scoped delegations and monitor task awareness; execution remains bound to the existing AgentRun approval and authorization contracts." state="Operational" />
+        <Capability icon={Workflow} title="Agent coordination" description="PA Agent can submit scoped delegations and monitor task awareness; execution remains bound to the existing AgentRun approval and authorization contracts." state="Runtime verification pending" />
       </section>
       <section className="rounded-xl border border-white/10 bg-slate-950/40 p-4" aria-label="PA sourced skills">
         <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-emerald-300" /><h2 className="text-sm font-semibold text-white">Operational PA skills</h2></div>

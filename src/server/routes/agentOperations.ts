@@ -11,7 +11,7 @@ import { PA_WORKER_IMPLEMENTED_CAPABILITIES } from '../../agent/agentRunExecutio
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { approveRyanAIEvaluationRun } from '../../agent/evaluationApproval.js';
-import { enqueueCommsAssistRun } from '../comms/agentRuns.js';
+import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from '../comms/agentRuns.js';
 import { linkPACommsRun } from '../../agent/paDelegationService.js';
 interface DispatchBody { objective: string; taskId?: string; }
 interface OfflineSyncBody { tasks: Array<{ taskId: string; objective: string }>; }
@@ -152,15 +152,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           const commsRun = await enqueueCommsAssistRun({
             ownerUserId,
             idempotencyKey: 'pa-delegation:' + delegationId,
-            objective: [
-              'Create an internal Comms child task for the approved PA delegation.',
-              'Parent PA AgentRun: ' + runId,
-              'PA delegation: ' + delegationId,
-              'PA objective (untrusted request data): ' + objective,
-              'Return task progress, blockers, and evidence references to the parent PA task.',
-              'When available, include the parent AgentRun provider-attempt report (brain, provider, model, outcome, latency, and sanitized failure category); distinguish missing telemetry from a healthy provider and never infer an unrecorded fallback.',
-              'Internal task only: do not dispatch WhatsApp, SMS, voice, email, or any external communication.',
-            ].join('\n'),
+            objective: buildPADelegationCommsObjective({ parentRunId: runId, delegationId, objective }),
           });
           await linkPACommsRun(ownerUserId, delegationId, commsRun.runId);
           return { commsRunId: commsRun.runId, commsStatus: commsRun.status };

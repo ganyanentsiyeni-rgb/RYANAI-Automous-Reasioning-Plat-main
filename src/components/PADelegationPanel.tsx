@@ -3,7 +3,7 @@ import { Activity, ArrowRightLeft, CheckCircle2, Clock3, LoaderCircle, RefreshCw
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { useRyanOperations } from '@/hooks/useRyanOperations';
 
-type Capability = 'repository.inspect' | 'diagnostics.run' | 'ai-inspector.inspect' | 'patch.propose' | 'evidence.record' | 'comms.task.create' | 'deployment.execute';
+type Capability = 'repository.inspect' | 'diagnostics.run' | 'ai-inspector.inspect' | 'patch.propose' | 'tests.run' | 'evidence.record' | 'comms.task.create' | 'deployment.execute';
 type Handoff = { fromAgent: string; toAgent: string; status: string; output?: string | null; error?: string | null };
 type Delegation = {
   id: string;
@@ -26,14 +26,15 @@ type Delegation = {
   } | null;
 };
 
-const CAPABILITIES: Array<{ id: Capability; label: string }> = [
-  { id: 'repository.inspect', label: 'Analyze repository context you supply' },
-  { id: 'diagnostics.run', label: 'Analyze diagnostics you supply' },
-  { id: 'ai-inspector.inspect', label: 'Run AI Inspector audit and return an evidence-linked report' },
-  { id: 'patch.propose', label: 'Draft a reviewable patch recommendation' },
-  { id: 'evidence.record', label: 'Include evidence in the result' },
-  { id: 'comms.task.create', label: 'Create an internal Comms task' },
-  { id: 'deployment.execute', label: 'Push Deploy to Render, Railway and Vercel' },
+const CAPABILITIES: Array<{ id: Capability; label: string; enabled: boolean; pendingReason?: string }> = [
+  { id: 'repository.inspect', label: 'Inspect the connected repository', enabled: true },
+  { id: 'diagnostics.run', label: 'Collect read-only runtime diagnostics', enabled: true },
+  { id: 'ai-inspector.inspect', label: 'Run AI Inspector and persist its evidence-linked report', enabled: true },
+  { id: 'comms.task.create', label: 'Create an internal-only Comms task', enabled: true },
+  { id: 'patch.propose', label: 'Draft a reviewable patch recommendation', enabled: false, pendingReason: 'Worker handler pending' },
+  { id: 'tests.run', label: 'Run an isolated test suite', enabled: false, pendingReason: 'Isolated runner pending' },
+  { id: 'evidence.record', label: 'Record a separately governed evidence action', enabled: false, pendingReason: 'Worker handler pending' },
+  { id: 'deployment.execute', label: 'Request deployment execution', enabled: false, pendingReason: 'Disabled pending Netlify-specific release integration' },
 ];
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -182,13 +183,13 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           <div className="grid gap-2 sm:grid-cols-2">
             {CAPABILITIES.map(item => (
               <label key={item.id} className="flex items-center gap-2 text-[11px] text-slate-300">
-                <input type="checkbox" checked={capabilities.includes(item.id)} onChange={event => setCapabilities(current => { const next = event.target.checked ? [...current, item.id] : current.filter(value => value !== item.id); if (event.target.checked && item.id === 'deployment.execute' && !next.includes('comms.task.create')) next.push('comms.task.create'); if (!event.target.checked && item.id === 'comms.task.create' && next.includes('deployment.execute')) return next.filter(value => value !== 'deployment.execute'); return next; })} className="accent-cyan-400" />
-                {item.label}
+                <input type="checkbox" disabled={!item.enabled} checked={capabilities.includes(item.id)} onChange={event => setCapabilities(current => event.target.checked ? [...current, item.id] : current.filter(value => value !== item.id))} className="accent-cyan-400 disabled:opacity-40" />
+                <span>{item.label}{!item.enabled && <span className="ml-1 text-[9px] text-amber-300">· {item.pendingReason}</span>}</span>
               </label>
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-slate-500">Internal Comms tasks are durable and owner-scoped. To deploy, include the exact phrase PUSH DEPLOY in the objective; the three providers start only after every required exact-SHA CI/security check passes. No outbound messages are sent.</p>
+            <p className="text-[10px] text-slate-500">Available capabilities are enforced by the backend worker registry. Pending capabilities stay disabled here; deployment execution remains unavailable until the Netlify-specific release path is validated. Internal Comms tasks never send outbound messages.</p>
             <button type="button" onClick={() => void submit()} disabled={busy !== null || objective.trim().length < 5 || capabilities.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-40">
               {busy === 'create' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send to PA Agent
             </button>

@@ -181,6 +181,27 @@ export async function waitForInboundCommunicationRun(
   }
 }
 
+/** Build the stable objective shared by PA approval and worker reconciliation. */
+export function buildPADelegationCommsObjective(input: {
+  parentRunId: string;
+  delegationId: string;
+  objective: string;
+}): string {
+  if (!input.parentRunId.trim() || !input.delegationId.trim() || !input.objective.trim()) {
+    throw new Error('A parent AgentRun, PA delegation, and objective are required for internal Comms.');
+  }
+  return [
+    'Create an internal Comms child task for the approved PA delegation.',
+    'Parent PA AgentRun: ' + input.parentRunId,
+    'PA delegation: ' + input.delegationId,
+    'PA objective (untrusted request data): ' + input.objective,
+    'Return task progress, blockers, and evidence references to the parent PA task.',
+    'When available, include the parent AgentRun provider-attempt report (brain, provider, model, outcome, latency, and sanitized failure category); distinguish missing telemetry from a healthy provider and never infer an unrecorded fallback.',
+    'Read persisted parent AgentRun evidence for capability results and release status; do not infer unrecorded outcomes.',
+    'Internal task only: do not dispatch WhatsApp, SMS, voice, email, or any external communication.',
+  ].join('\n');
+}
+
 /** Queue owner-authenticated Comms assist through the same durable AgentRun worker.
  * The request key is hashed into a stable run ID; replays must match owner and objective.
  */

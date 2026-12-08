@@ -2,17 +2,29 @@ import { createHash, randomUUID } from 'node:crypto';
 import { sanitizeProviderPrompt } from './providerPayloadPrivacy.js';
 import { resolveProviderRuntime, type ProviderId } from './providerRegistry.js';
 
+export interface ProviderToolDefinition {
+  type: 'function';
+  function: { name: string; description: string; parameters: Record<string, unknown> };
+}
+export interface ProviderToolCall { id: string; name: string; args: Record<string, unknown>; }
+export type ProviderChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
+  | { role: 'tool'; content: string; tool_call_id: string; name?: string };
+
 export interface ProviderInvocationRequest {
   providerId: ProviderId;
   model: string;
-  prompt: string;
+  prompt?: string;
   systemPrompt?: string;
+  messages?: ProviderChatMessage[];
+  tools?: ProviderToolDefinition[];
   responseFormat?: 'text' | 'json_object';
   temperature?: number;
 }
-
 export interface ProviderInvocationResult {
   response: string;
+  toolCalls?: ProviderToolCall[];
   usage: { inputTokens: number | null; outputTokens: number | null } | null;
 }
 
@@ -92,6 +104,66 @@ async function resolveGigaChatAccessToken(
   }
 }
 
+function sanitizeChatMessages(messages: ProviderChatMessage[]): ProviderChatMessage[] {
+  if (!Array.isArray(messages) || messages.length < 1 || messages.length > 40) {
+    throw new Error('Provider chat history must contain between 1 and 40 messages.');
+  }
+  return messages.map((message) => {
+    if (!message || typeof message !== 'object' || typeof message.content !== 'string') {
+      throw new Error('Provider chat history contains an invalid message.');
+    }
+    const content = message.content.trim() ? sanitizeProviderPrompt(message.content) : '';
+    if (message.role === 'system' || message.role === 'user') {
+      if (!content) throw new Error('Provider system and user messages cannot be empty.');
+      return { role: message.role, content };
+    }
+    if (message.role === 'tool') {
+      if (!message.tool_call_id || message.tool_call_id.length > 200) throw new Error('Provider tool result is missing its call identity.');
+      return { role: 'tool', content, tool_call_id: message.tool_call_id, ...(message.name ? { name: message.name } : {}) };
+    }
+    if (message.role === 'assistant') {
+      const toolCalls = message.tool_calls?.map((call) => {
+        if (!call.id || call.id.length > 200 || call.type !== 'function'
+            || !/^[A-Za-z0-9_-]{1,64}$/.test(call.function?.name ?? '')
+            || typeof call.function?.arguments !== 'string' || call.function.arguments.length > 32_000) {
+          throw new Error('Provider assistant history contains an invalid tool call.');
+        }
+        const safeArguments = sanitizeProviderPrompt(call.function.arguments);
+        let parsed: unknown;
+        try { parsed = JSON.parse(safeArguments); } catch { throw new Error('Provider assistant history contains malformed tool arguments.'); }
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Provider assistant tool arguments must be a JSON object.');
+        return { id: call.id, type: 'function' as const, function: { name: call.function.name, arguments: JSON.stringify(parsed) } };
+      });
+      if (!content && (!toolCalls || toolCalls.length === 0)) throw new Error('Provider assistant history cannot be empty without a tool call.');
+      return { role: 'assistant', content, ...(toolCalls?.length ? { tool_calls: toolCalls } : {}) };
+    }
+    throw new Error('Provider chat history contains an unsupported message role.');
+  });
+}
+
+function parseProviderToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 8) throw new Error('Provider returned an invalid tool-call list.');
+  const allowed = new Set((allowedTools ?? []).map((tool) => tool.function.name));
+  if (value.length > 0 && allowed.size === 0) throw new Error('Provider returned tool calls that were not declared for this request.');
+  return value.map((candidate) => {
+    if (!candidate || typeof candidate !== 'object') throw new Error('Provider returned a malformed tool call.');
+    const call = candidate as Record<string, unknown>;
+    const fn = call.function && typeof call.function === 'object' ? call.function as Record<string, unknown> : {};
+    if (typeof call.id !== 'string' || !call.id.trim() || call.id.length > 200
+        || (call.type !== undefined && call.type !== 'function')
+        || typeof fn.name !== 'string' || !allowed.has(fn.name)
+        || typeof fn.arguments !== 'string' || fn.arguments.length > 32_000) {
+      throw new Error('Provider returned a tool call outside the declared tool allowlist.');
+    }
+    const safeArguments = sanitizeProviderPrompt(fn.arguments);
+    let args: unknown;
+    try { args = JSON.parse(safeArguments); } catch { throw new Error('Provider returned malformed tool arguments.'); }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Provider tool arguments must be a JSON object.');
+    return { id: call.id, name: fn.name, args: args as Record<string, unknown> };
+  });
+}
+
 /**
  * Shared API-owned provider adapter used by authenticated API routes and
  * approved AgentRun workers after their respective Gen-X authorization.
@@ -103,8 +175,21 @@ export async function invokeConfiguredProvider(
 ): Promise<ProviderInvocationResult> {
   // Run before any provider/OAuth network request. Rejection blocks dispatch;
   // this boundary never retries through an alternate provider.
-  const safePrompt = sanitizeProviderPrompt(body.prompt);
+  if ((body.prompt !== undefined) === (body.messages !== undefined)) {
+    throw new Error('Provider invocation requires exactly one of prompt or chat messages.');
+  }
+  if (body.messages && body.systemPrompt) throw new Error('Use a system message in chat history instead of a separate systemPrompt.');
+  const safePrompt = body.prompt === undefined ? undefined : sanitizeProviderPrompt(body.prompt);
   const safeSystemPrompt = body.systemPrompt?.trim() ? sanitizeProviderPrompt(body.systemPrompt) : undefined;
+  const safeMessages = body.messages ? sanitizeChatMessages(body.messages) : undefined;
+  if (body.tools && (body.tools.length < 1 || body.tools.length > 8
+      || new Set(body.tools.map((tool) => tool.function.name)).size !== body.tools.length
+      || body.tools.some((tool) => tool.type !== 'function'
+        || !/^[A-Za-z0-9_-]{1,64}$/.test(tool.function.name)
+        || !tool.function.parameters || typeof tool.function.parameters !== 'object' || Array.isArray(tool.function.parameters)))) {
+    throw new Error('Provider tool definitions are invalid or exceed the bounded tool limit.');
+  }
+  if (body.tools && body.responseFormat === 'json_object') throw new Error('Tool calling and JSON response mode cannot be combined.');
   if (body.temperature !== undefined && (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2)) {
     throw new Error('Provider temperature must be a finite value between 0 and 2.');
   }
@@ -115,6 +200,7 @@ export async function invokeConfiguredProvider(
   let gigaChatAccessToken: string | null = null;
 
   if (runtime.adapter === 'gigachat-oauth') {
+    if (body.tools || safeMessages) throw new Error('GigaChat evaluation adapter does not expose tools or legacy graph chat history.');
     if (!runtime.credential) throw new Error('GigaChat is unconfigured; no provider request was made.');
     gigaChatAccessToken = await resolveGigaChatAccessToken(runtime.credential, signal);
     headers.authorization = 'Bearer ' + gigaChatAccessToken;
@@ -129,6 +215,7 @@ export async function invokeConfiguredProvider(
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   } else if (runtime.adapter === 'anthropic-messages') {
+    if (body.tools || safeMessages) throw new Error('Native Anthropic tool-call chat history is not enabled for this graph.');
     if (body.responseFormat === 'json_object') {
       throw new Error('Structured JSON response mode is not supported by the native Anthropic adapter yet.');
     }
@@ -147,12 +234,13 @@ export async function invokeConfiguredProvider(
     if (runtime.credential) headers.authorization = 'Bearer ' + runtime.credential;
     payload = {
       model: runtime.model,
-      messages: [
+      messages: safeMessages ?? [
         ...(safeSystemPrompt ? [{ role: 'system', content: safeSystemPrompt }] : []),
-        { role: 'user', content: safePrompt },
+        { role: 'user', content: safePrompt! },
       ],
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
+      ...(body.tools ? { tools: body.tools, tool_choice: 'auto' } : {}),
     };
   }
 
@@ -181,19 +269,22 @@ export async function invokeConfiguredProvider(
     content?: Array<{ type?: string; text?: string }>;
     usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number };
   };
+  const choiceMessage = result.choices?.[0]?.message;
+  const toolCalls = parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
   const text = runtime.adapter === 'anthropic-messages'
     ? result.content?.filter((item) => item.type === 'text').map((item) => item.text ?? '').join('')
-    : result.choices?.[0]?.message?.content;
-  if (typeof text !== 'string' || !text.trim()) {
-    throw new Error('Provider returned no text response; provider tool calls are not executed by this gateway.');
+    : choiceMessage?.content;
+  if ((typeof text !== 'string' || !text.trim()) && toolCalls.length === 0) {
+    throw new Error('Provider returned neither assistant text nor a declared tool call.');
   }
   if (body.responseFormat === 'json_object') {
-    try { JSON.parse(text); } catch { throw new Error('Provider did not return valid JSON.'); }
+    try { JSON.parse(text as string); } catch { throw new Error('Provider did not return valid JSON.'); }
   }
   const inputTokens = result.usage?.prompt_tokens ?? result.usage?.input_tokens;
   const outputTokens = result.usage?.completion_tokens ?? result.usage?.output_tokens;
   return {
-    response: text,
+    response: typeof text === 'string' ? text : '',
+    ...(toolCalls.length ? { toolCalls } : {}),
     usage: result.usage ? {
       inputTokens: typeof inputTokens === 'number' && Number.isFinite(inputTokens) && inputTokens >= 0 ? Math.floor(inputTokens) : null,
       outputTokens: typeof outputTokens === 'number' && Number.isFinite(outputTokens) && outputTokens >= 0 ? Math.floor(outputTokens) : null,
