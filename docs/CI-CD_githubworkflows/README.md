@@ -1,4 +1,4 @@
-> **Policy update — 8 December 2026:** Netlify-only static web deployment is active. Render/Railway/Vercel workflows are archived as `.yml.disabled` and retained for history only. The API and persistent-workload host remain pending.
+> **Policy update — 8 December 2026:** Netlify-only static web deployment is active in the governed RyanAI release path; optional AWS/Azure definitions are separate and not selected. Render/Railway/Vercel workflows are archived as `.yml.disabled` and retained for history only. The API and persistent-workload host remain pending.
 
 # RyanAI CI/CD and GitHub Workflows — Consolidated Document Hub
 
