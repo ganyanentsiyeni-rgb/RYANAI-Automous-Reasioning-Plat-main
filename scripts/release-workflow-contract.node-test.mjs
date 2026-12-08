@@ -16,13 +16,17 @@ test('production deployment requires the explicit PUSH DEPLOY dispatch and exact
   assert.doesNotMatch(workflow, /verify-release-approval\.mjs/);
 });
 
-test('exact-SHA gate is a mandatory ancestor of the manifest and all provider jobs', () => {
+test('exact-SHA gate is a mandatory ancestor of the manifest and Netlify deployment', () => {
   assert.match(job('ci_cd'), /inputs\.push_deploy == 'PUSH DEPLOY'/);
   assert.match(job('gate'), /needs: ci_cd/);
   assert.match(job('gate'), /inputs\.push_deploy == 'PUSH DEPLOY'/);
   assert.match(job('manifest'), /needs: gate/);
   assert.match(job('manifest'), /needs\.gate\.result == 'success'/);
-  for (const provider of ['render', 'railway', 'netlify']) {
+  assert.match(workflow, /provider_order:\[\"netlify\"\]/);
+  assert.doesNotMatch(workflow, /\n  render:/);
+  assert.doesNotMatch(workflow, /\n  railway:/);
+  assert.doesNotMatch(workflow, /\n  vercel:/);
+  for (const provider of ['netlify']) {
     const block = job(provider);
     assert.match(block, /needs: manifest/, provider + ' must depend on the manifest job');
     assert.match(block, /needs\.manifest\.result == 'success'/, provider + ' must require a successful manifest');
