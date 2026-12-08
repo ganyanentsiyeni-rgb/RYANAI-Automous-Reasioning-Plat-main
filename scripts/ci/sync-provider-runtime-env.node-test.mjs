@@ -66,3 +66,8 @@ test('workflow passes only named provider secrets and requires explicit release 
   assert.match(workflow, /inputs\.release_authorization == 'PUSH DEPLOY'/);
   assert.match(workflow, /github\.event_name == 'schedule'/);
 });
+
+
+test('provider processing stops after the first provider failure', () => {
+  assert.match(script, /failures\.push\(provider \+ ':'[\s\S]*?break;/);
+});
