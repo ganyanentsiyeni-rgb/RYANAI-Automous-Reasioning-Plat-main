@@ -134,6 +134,7 @@ export async function invokeConfiguredProvider(
       model: runtime.model,
       max_tokens: 1024,
       messages: [{ role: 'user', content: safePrompt }],
+      ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
     };
   } else {
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
@@ -141,6 +142,7 @@ export async function invokeConfiguredProvider(
     payload = {
       model: runtime.model,
       messages: [{ role: 'user', content: safePrompt }],
+      ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   }
