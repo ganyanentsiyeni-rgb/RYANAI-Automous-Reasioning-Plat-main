@@ -147,7 +147,10 @@ export async function invokeConfiguredProvider(
     if (runtime.credential) headers.authorization = 'Bearer ' + runtime.credential;
     payload = {
       model: runtime.model,
-      messages: [{ role: 'user', content: safePrompt }],
+      messages: [
+        ...(safeSystemPrompt ? [{ role: 'system', content: safeSystemPrompt }] : []),
+        { role: 'user', content: safePrompt },
+      ],
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
