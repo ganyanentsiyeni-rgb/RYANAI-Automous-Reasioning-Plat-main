@@ -38,8 +38,8 @@ jobs:
             file: Dockerfile.api
             target: comms
           - image: studio-worker
-  file: Dockerfile.studio-worker
-  target: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
           - image: migrate
             file: Dockerfile
             target: migrate
