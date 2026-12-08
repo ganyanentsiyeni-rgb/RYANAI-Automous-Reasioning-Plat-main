@@ -108,12 +108,12 @@ Provider jobs represented in the repository include:
 - Optional Azure AKS
 - Optional Google Kubernetes Engine
 
-The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and the explicit `PUSH DEPLOY` selection, then deploys `Dockerfile.api` and `Dockerfile.web` to the U2EB Render services and verifies API readiness plus web health. They must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
+The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` publishes the web container to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` redeploys the existing Docker API with `deploy_only` and deploys the web by immutable GHCR digest. It verifies API readiness and web health without using Render build minutes. They must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
 
 ### E. Web/API host configuration
 
 - API image: `Dockerfile.api`; Render API service is the current primary host target recorded in operations context.
-- Web: the legacy `ryanai-web-u2eb` static site remains a fallback; the new U2EB web runtime is an nginx container built from `Dockerfile.web`. Its API base URL and public Supabase settings are injected at build time.
+- Web: the legacy `ryanai-web-u2eb` static site remains a fallback; the new U2EB web runtime is an nginx image-backed container. GitHub Actions builds `Dockerfile.web` and publishes an immutable GHCR digest; Render only pulls and runs that image. The existing API remains the Dockerfile.api service.
 - Docker Compose: local developer stack; local Postgres/Redis/Mongo services and local named volumes remain local.
 - Railway: fallback only after its service source is bound to the canonical repository and its deployment is verified.
 - Netlify: represented in the governed provider workflow and repository configuration; verify the site/build settings and deploy evidence before calling it active.
@@ -240,7 +240,7 @@ For a real API/web release, retain all of:
 
 ## 6. Required Docker-to-host release alignment
 
-For U2EB, the governed source-backed Docker path is:
+For U2EB, the governed prebuilt Docker image path is:
 
 ```text
 Canonical main candidate SHA
@@ -249,10 +249,10 @@ Canonical main candidate SHA
 Exact-SHA CI + security gate + explicit PUSH DEPLOY
         |
         v
-Render builds Dockerfile.api and Dockerfile.web from that same SHA
+GitHub Actions builds Dockerfile.web from that same SHA and publishes the GHCR image
         |
         v
-API /health + /readyz, then web /health + / smoke verification
+Existing API Docker image /health + /readyz, then web image digest /health + / smoke verification
 ```
 
 GHCR image publication remains a separate optional registry path. The U2EB Render services are Git-backed Docker services, so Render builds from the exact gated source SHA; do not claim that they pull the GHCR digest. The existing static web service remains a fallback until Docker web is accepted.
@@ -288,7 +288,7 @@ Render API + Docker web source-backed runtime deployment
 Health/readiness + web smoke tests + deployed SHA/digest evidence
 ```
 
-The U2EB Docker workflow is designed to build the configured Dockerfiles at Render from the exact gated source SHA. This is a source-backed Docker deploy, not a prebuilt GHCR image deployment. GHCR digest publication is separate until Render services are explicitly converted to image-backed services with verified registry credentials.
+The U2EB web service is image-backed: GitHub Actions builds and publishes the exact-SHA image to GHCR, and Render pulls the immutable digest. This deliberately avoids Render's exhausted build-pipeline quota. The existing API remains the Dockerfile.api runtime; its existing image is restarted with `deploy_only` to apply the additive CORS configuration without a Render build.
 
 ### Docker runtime modes
 
