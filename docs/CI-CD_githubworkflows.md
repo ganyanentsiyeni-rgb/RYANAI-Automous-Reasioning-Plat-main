@@ -94,7 +94,7 @@ The main CI workflow includes:
 - `database.yml`
 - `supabase-migrations.yml`
 - `staging-migration-validation.yml`
-- `render-staging-db-migration.yml`
+- `render-staging-db-migration.yml.disabled`
 - `prisma-breaking-changes-check.yml`
 - `prisma-pgvector-upgrade.yml`
 - `migrate-production.yml` (manual, production migration workflow)
@@ -127,7 +127,7 @@ Provider jobs represented in the repository include:
 - Optional Azure AKS
 - Optional Google Kubernetes Engine
 
-The explicit deployment workflows `deploy-render-u2eb-docker.yml`, `deploy-platforms.yml`, `deploy-render.yml`, `deploy-railway.yml`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` builds and publishes both API and web Docker images to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` deploys the new API by immutable digest, requires `/readyz` to confirm a successful durable AgentRun queue claim, then rebuilds the web image with the new API URL and deploys its immutable digest. The existing Git-backed API and static web remain fallbacks. It must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
+The explicit deployment workflows `deploy-render-u2eb-docker.yml.disabled`, `deploy-platforms.yml`, `deploy-render.yml.disabled`, `deploy-railway.yml.disabled`, `deploy-aws-ecs.yml`, and `deploy-azure-aks.yml` are separate provider-specific entry points. The U2EB Docker workflow requires the exact current main SHA and all canonical checks. `PREPARE IMAGE` builds and publishes both API and web Docker images to private GHCR and ensures the Render pull credential exists; after the image-backed Blueprint is provisioned, `PUSH DEPLOY` deploys the new API by immutable digest, requires `/readyz` to confirm a successful durable AgentRun queue claim, then rebuilds the web image with the new API URL and deploys its immutable digest. The existing Git-backed API and static web remain fallbacks. It must not bypass the governed release path for production. Optional provider workflows are not proof that those providers are configured or currently deployed.
 
 ### E. Web/API host configuration
 
@@ -176,7 +176,7 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 - `database.yml` — database schema and migration validation.
 - `supabase-migrations.yml` — disposable Supabase migration replay and authorization checks.
 - `staging-migration-validation.yml` — staging Prisma fresh-install migration validation.
-- `render-staging-db-migration.yml` — guarded Render staging database migration.
+- `render-staging-db-migration.yml.disabled` — guarded Render staging database migration.
 - `migrate-production.yml` — manually dispatched production database migration workflow.
 - `prisma-breaking-changes-check.yml` — Prisma schema breaking-change guard.
 - `prisma-pgvector-upgrade.yml` — disposable Prisma/pgvector upgrade test.
@@ -211,17 +211,17 @@ The list below is the repository's indexed `.github/workflows/` inventory at the
 
 ### Hosting, deployment, and release orchestration
 - `deploy-platforms.yml` — governed Netlify-only Push Deploy orchestrator, including exact-SHA gates and release manifest flow.
-- `deploy-render.yml` — manually dispatched Render staging API deployment.
-- `deploy-render-u2eb-docker.yml` — exact-SHA, explicit `PUSH DEPLOY` workflow for the U2EB Docker API and web services.
-- `deploy-railway.yml` — manually dispatched Railway staging API deployment.
+- `deploy-render.yml.disabled` — manually dispatched Render staging API deployment.
+- `deploy-render-u2eb-docker.yml.disabled` — exact-SHA, explicit `PUSH DEPLOY` workflow for the U2EB Docker API and web services.
+- `deploy-railway.yml.disabled` — manually dispatched Railway staging API deployment.
 - `deploy-aws-ecs.yml` — manually dispatched AWS ECS staging deployment.
 - `deploy-azure-aks.yml` — manually dispatched Azure AKS staging deployment.
 - `aws.yml` — optional AWS ECS deployment.
 - `azure-kubernetes-service-kustomize.yml` — optional Azure Kubernetes Service deployment.
 - `google.yml` — Google Kubernetes Engine build/deploy workflow.
 - `production-release.yml` — governed production release workflow.
-- `render-blueprint-validation.yml` — Render Blueprint static/schema validation.
-- `guarded-render-api-source-repair.yml` — guarded, manual Render API source repair workflow.
+- `render-blueprint-validation.yml.disabled` — Render Blueprint static/schema validation.
+- `guarded-render-api-source-repair.yml.disabled` — guarded, manual Render API source repair workflow.
 
 ### Repository automation and issue/project maintenance
 - `stale.yml` — scheduled/manual stale issue and PR cleaner.
@@ -342,4 +342,4 @@ The U2EB API and web services are image-backed: GitHub Actions builds both Docke
 
 ## 9. Render auto-deploy lockdown workflow
 
-`.github/workflows/render-autodeploy-lockdown.yml` is a manual, settings-only control-plane workflow. It requires the exact current `main` SHA and an explicit `DISABLE AUTO DEPLOY` selection, then sets `autoDeployTrigger: off` on the nine inventoried RyanAI Render services and reads each service back to verify the setting. It does not call the Render deploy endpoint, build images, deploy services, change environment variables, or modify databases. Run it only after the PR is merged and its exact-SHA CI/security checks have passed. The explicit GitHub Actions release workflows remain responsible for deployments.
+`.github/workflows/render-autodeploy-lockdown.yml.disabled` is a manual, settings-only control-plane workflow. It requires the exact current `main` SHA and an explicit `DISABLE AUTO DEPLOY` selection, then sets `autoDeployTrigger: off` on the nine inventoried RyanAI Render services and reads each service back to verify the setting. It does not call the Render deploy endpoint, build images, deploy services, change environment variables, or modify databases. Run it only after the PR is merged and its exact-SHA CI/security checks have passed. The explicit GitHub Actions release workflows remain responsible for deployments.
