@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -10,6 +10,7 @@ const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDoc
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.Environment_secrets", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
@@ -175,6 +176,7 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY supabase/migrations /bundle/database/supabase/migrations",
     "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
     "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
+    "COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets",
     "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
     "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
@@ -185,6 +187,9 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
   assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddyfile must be packaged exactly once");
+  assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
+  assert.ok(providerEnvDocker.includes("GIGACHAT_AUTH_KEY=\"\""));
+  assert.ok(providerEnvDocker.includes("OLLAMA_AUTH_TOKEN=\"\""));
   assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
   assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
   assert.ok(dockerBuildWorkflow.includes("push: false"));
