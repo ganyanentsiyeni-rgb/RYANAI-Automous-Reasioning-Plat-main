@@ -310,7 +310,7 @@ services:
     profiles: [workers]
     build:
       context: .
-      dockerfile: Dockerfile.api
+      dockerfile: Dockerfile.studio-worker
       target: studio-worker
     container_name: ryanai-studio-worker
     env_file:
@@ -321,9 +321,12 @@ services:
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       STUDIO_WORKER_ENABLED: "true"
       RYANAI_STUDIO_WORKER_ID: ${RYANAI_STUDIO_WORKER_ID:-}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
     networks: [ryanai-net]
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
     stop_grace_period: 1m
