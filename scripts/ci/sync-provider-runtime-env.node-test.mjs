@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const script = await readFile(new URL('./sync-provider-runtime-env.mjs', import.meta.url), 'utf8');
+const workflow = await readFile(new URL('../../.github/workflows/provider-runtime-env-sync.yml', import.meta.url), 'utf8');
+
+test('provider runtime sync allowlists only approved brain-provider key families', () => {
+  assert.match(script, /OPENAI\|LOGIC\|NVIDIA\|QWEN\|TOGETHER\|DASHSCOPE\|OPENROUTER\|OLLAMA/);
+  assert.doesNotMatch(script, /GIGACHAT_API_KEY|GIGACHAT_AUTH_KEY|DATABASE_URL|SUPABASE_SERVICE_ROLE_KEY/);
+});
+
+test('Render deploy is polled to live and checked against the requested SHA', () => {
+  assert.match(script, /\/deploys\/' \+ encodeURIComponent\(deployId\)/);
+  assert.match(script, /status === 'live'/);
+  assert.match(script, /deployState\.commit\.id !== sha/);
+  assert.match(script, /Render_HEALTH_URL/);
+});
+
+test('Railway deployment is polled to SUCCESS before health verification', () => {
+  assert.match(script, /deployment\(id: \$id\) \{ id status \}/);
+  assert.match(script, /status === 'SUCCESS'/);
+  assert.match(script, /Railway_HEALTH_URL/);
+});
+
+test('both hosting targets report partial failure rather than false overall success', () => {
+  assert.match(script, /for \(const \[provider, sync\] of \[\['Render', renderSync\], \['Railway', railwaySync\]\]\)/);
+  assert.match(script, /Runtime environment sync is incomplete/);
+  assert.match(script, /outcomes/);
+});
+
+test('workflow checks out exact SHA and uses canonical required release inventories', () => {
+  assert.match(workflow, /actions\/checkout@/);
+  assert.match(workflow, /required-release-check-producers\.json/);
+  assert.match(workflow, /required-release-status-contexts\.json/);
+  assert.match(workflow, /github\.sha/);
+  assert.match(workflow, /RENDER_U2EB_API_HEALTH_URL/);
+  assert.match(workflow, /RAILWAY_U2EB_API_HEALTH_URL/);
+});
+
+test('workflow does not run sync unless canonical check inventory passes', () => {
+  assert.ok(workflow.indexOf('Require canonical exact-SHA CI') < workflow.indexOf('Synchronize approved brain-provider keys'));
+  assert.match(workflow, /All canonical required check producers passed/);
+});
