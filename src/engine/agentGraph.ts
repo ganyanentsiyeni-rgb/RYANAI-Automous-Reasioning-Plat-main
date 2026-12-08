@@ -6,6 +6,7 @@ import { z } from "zod";
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
 import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
+import { assertLegacyGraphToolCallsAuthorized } from "./graphToolAuthorization.js";
 import { withTelemetrySpan } from "../telemetry/core.js";
 import { resolveBrainProviderConfig } from "../agent/providerConfig.js";
 import { resolveBrainProviderTarget } from "../agent/brainProviderGateway.js";
@@ -71,6 +72,14 @@ export const stackOverflowTool = new DynamicStructuredTool({
 
 const tools = [diagnosticsToolWrapper, stackOverflowTool];
 const toolNode = new ToolNode(tools);
+
+async function executeAuthorizedTools(state: State) {
+  const authorization = state.authorization;
+  const lastMessage = state.messages[state.messages.length - 1];
+  const calls = lastMessage instanceof AIMessage ? lastMessage.tool_calls ?? [] : [];
+  assertLegacyGraphToolCallsAuthorized(authorization, calls.map((call) => ({ name: call.name })));
+  return toolNode.invoke({ messages: state.messages });
+}
 
 // Tool schemas are declared at the server boundary and provider-returned
 // tool names are checked against this exact allowlist before ToolNode can run.
@@ -163,7 +172,7 @@ async function callModel(state: State & { authorization?: GraphAuthorization | n
 // Build LangGraph State Machine
 export const workflow = new StateGraph(GraphState)
   .addNode("agent", callModel)
-  .addNode("tools", toolNode)
+  .addNode("tools", executeAuthorizedTools)
   .addEdge(START, "agent")
   .addConditionalEdges("agent", shouldContinue, {
     tools: "tools",
