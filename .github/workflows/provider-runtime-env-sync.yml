@@ -41,12 +41,12 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-      RENDER_SERVICE_ID: ${{ vars.RENDER_U2EB_API_SERVICE_ID || 'srv-dbu9f1afngtc73e5fii0' }}
+      RENDER_SERVICE_ID: srv-dbu9f1afngtc73e5fii0
       RENDER_HEALTH_URL: ${{ vars.RENDER_U2EB_API_HEALTH_URL }}
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
       RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
       RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_U2EB_ENVIRONMENT_ID }}
-      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_U2EB_SERVICE_ID }}
+      RAILWAY_SERVICE_ID: 70b6b93a-ba13-41c9-acf9-9b440c0cb06c
       RAILWAY_HEALTH_URL: ${{ vars.RAILWAY_U2EB_API_HEALTH_URL }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       LOGIC_API_KEY: ${{ secrets.LOGIC_API_KEY }}
