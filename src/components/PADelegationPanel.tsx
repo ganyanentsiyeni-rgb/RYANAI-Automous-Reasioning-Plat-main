@@ -30,7 +30,7 @@ const CAPABILITIES: Array<{ id: Capability; label: string; enabled: boolean; pen
   { id: 'repository.inspect', label: 'Inspect the connected repository', enabled: true },
   { id: 'diagnostics.run', label: 'Collect read-only runtime diagnostics', enabled: true },
   { id: 'ai-inspector.inspect', label: 'Run AI Inspector and persist its evidence-linked report', enabled: true },
-  { id: 'comms.task.create', label: 'Create an internal-only Comms task', enabled: true },
+  { id: 'comms.task.create', label: 'Create an internal-only Comms task (required)', enabled: true },
   { id: 'patch.propose', label: 'Draft a reviewable patch recommendation', enabled: false, pendingReason: 'Worker handler pending' },
   { id: 'tests.run', label: 'Run an isolated test suite', enabled: false, pendingReason: 'Isolated runner pending' },
   { id: 'evidence.record', label: 'Record a separately governed evidence action', enabled: false, pendingReason: 'Worker handler pending' },
@@ -183,7 +183,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           <div className="grid gap-2 sm:grid-cols-2">
             {CAPABILITIES.map(item => (
               <label key={item.id} className="flex items-center gap-2 text-[11px] text-slate-300">
-                <input type="checkbox" disabled={!item.enabled} checked={capabilities.includes(item.id)} onChange={event => setCapabilities(current => event.target.checked ? [...current, item.id] : current.filter(value => value !== item.id))} className="accent-cyan-400 disabled:opacity-40" />
+                <input type="checkbox" disabled={!item.enabled || item.id === 'comms.task.create'} checked={capabilities.includes(item.id)} onChange={event => setCapabilities(current => event.target.checked ? [...current, item.id] : current.filter(value => value !== item.id))} className="accent-cyan-400 disabled:opacity-40" />
                 <span>{item.label}{!item.enabled && <span className="ml-1 text-[9px] text-amber-300">· {item.pendingReason}</span>}</span>
               </label>
             ))}
