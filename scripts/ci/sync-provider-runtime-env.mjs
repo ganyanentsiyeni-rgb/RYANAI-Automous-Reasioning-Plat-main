@@ -99,7 +99,7 @@ async function renderSync(values, sha) {
       const deployState = await request(base + '/deploys/' + encodeURIComponent(deployId), { headers }, 'Render');
       status = deployState?.status || '';
       if (status === 'live') {
-        if (deployState?.commit?.id && deployState.commit.id !== sha) {
+        if (deployState?.commit?.id !== sha) {
           throw new Error('Render live deployment does not match the requested source SHA.');
         }
         break;
