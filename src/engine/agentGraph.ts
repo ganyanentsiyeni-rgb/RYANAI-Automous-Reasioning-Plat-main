@@ -6,7 +6,6 @@ import { z } from "zod";
 import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
-import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { assertLegacyGraphToolCallsAuthorized } from "./graphToolAuthorization.js";
 import { withTelemetrySpan } from "../telemetry/core.js";
 import { resolveBrainProviderConfig } from "../agent/providerConfig.js";
