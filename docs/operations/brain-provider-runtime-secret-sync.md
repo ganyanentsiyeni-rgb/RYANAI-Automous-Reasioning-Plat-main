@@ -6,7 +6,7 @@
 
 ## Purpose
 
-GitHub Actions is the source of truth for the approved brain-provider credentials and model configuration. The workflow `.github/workflows/provider-runtime-env-sync.yml` synchronizes the approved provider keys to the U2EB API service on Render and Railway, then requests a runtime refresh only when values differ.
+GitHub Actions is the source of truth for the approved brain-provider credentials and model configuration. The workflow `.github/workflows/provider-runtime-env-sync.yml.disabled` synchronizes the approved provider keys to the U2EB API service on Render and Railway, then requests a runtime refresh only when values differ.
 
 This replaces the older manual-copy rule for the brain-provider keys listed below. The older manual rule continues to apply to databases, Redis, communications, owner/contact data, storage credentials, and all other runtime settings.
 
