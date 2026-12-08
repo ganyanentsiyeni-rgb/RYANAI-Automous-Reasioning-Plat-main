@@ -24,4 +24,4 @@ The Docker workflow builds the API, web, dedicated MCP and every declared databa
 
 ## Data and deployment safety
 
-This Compose topology is a local container stack. Its named volumes are local and must never be pointed at hosted U2EB, staging or production data. No hosted schema migration or database write is part of image construction. Provider deployment outcomes are outside Docker build correctness; Netlify web hosting is a separate static-site path and does not execute these Docker images.
+This Compose topology is a local container stack. Its named volumes are local and must never be pointed at hosted U2EB, staging or production data. No hosted schema migration or database write is part of image construction. Provider deployment outcomes are outside Docker build correctness. Netlify is the priority for web hosting; the API is under Netlify Server compatibility assessment and must not be represented as a direct Dockerfile deployment. Persistent-workload hosting remains pending selection of the additional host. Netlify static hosting does not execute these Docker images.
