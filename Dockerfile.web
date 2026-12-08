@@ -31,7 +31,7 @@ LABEL org.opencontainers.image.description="RyanAI web runtime image"
 RUN apk upgrade --no-cache \
     && apk add --no-cache ca-certificates 'libexpat>=2.10.0-r0' 'libxml2>=2.13.9-r3' \
     && update-ca-certificates
-ENV PORT=10000 \
+ENV PORT=8080 \
     API_HOST=ryanai-api-u2eb.onrender.com \
     API_PORT=443 \
     API_SCHEME=https
@@ -44,7 +44,7 @@ RUN mkdir -p /etc/nginx/conf.d /var/cache/nginx /var/run /tmp \
     && chmod 0755 /usr/local/bin/ryanai-web-entrypoint.sh \
     && sh -n /usr/local/bin/ryanai-web-entrypoint.sh
 USER nginx
-EXPOSE 10000
+EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget --quiet --tries=1 --spider "http://127.0.0.1:${PORT}/health" || exit 1
 ENTRYPOINT ["/usr/local/bin/ryanai-web-entrypoint.sh"]
