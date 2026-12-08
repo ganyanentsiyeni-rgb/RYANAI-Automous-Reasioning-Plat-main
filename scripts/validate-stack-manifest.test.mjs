@@ -96,7 +96,7 @@ test('rejects an artifact export that does not materialize the canonical bundle 
   const invalidDockerfile = [
     'FROM scratch AS artifact-export',
     'COPY --from=artifact-packager /out/ /',
-  ].join('\\n');
+  ].join(String.fromCharCode(10));
   writeFileSync(path.join(f.dir, 'Dockerfile.ryanai_artifact'), invalidDockerfile, 'utf8');
   const result = validate(f.dir);
   assert.equal(result.status, 1);
