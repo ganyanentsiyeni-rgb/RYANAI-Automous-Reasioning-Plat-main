@@ -17,11 +17,11 @@ const targets = [
     required: ['RAILWAY_STAGING_TOKEN','RAILWAY_STAGING_PROJECT_ID','RAILWAY_STAGING_SERVICE_ID','RAILWAY_STAGING_ENVIRONMENT_ID','RAILWAY_STAGING_ISOLATION_CONFIRMED'],
   },
   {
-    name: 'Vercel',
-    role: 'priority-3-minimum-production-deployment',
+    name: 'Netlify',
+    role: 'priority-3-production-deployment',
     default: true,
-    gate: 'VERCEL_DEPLOY_ENABLED',
-    required: ['VERCEL_TOKEN','VERCEL_ORG_ID','VERCEL_PROJECT_ID','VERCEL_HEALTH_URL'],
+    gate: 'NETLIFY_DEPLOY_ENABLED',
+    required: ['NETLIFY_AUTH_TOKEN','NETLIFY_SITE_ID','NETLIFY_HEALTH_URL','NETLIFY_CLI_VERSION'],
   },
 ];
 
@@ -29,7 +29,7 @@ const targetNames = targets.map(({ name }) => name);
 if (new Set(targetNames).size !== targetNames.length) {
   throw new Error('Deployment readiness target names must be unique.');
 }
-if (targets.length !== 3 || targetNames.join(',') !== 'Render,Railway,Vercel') {
+if (targets.length !== 3 || targetNames.join(',') !== 'Render,Railway,Netlify') {
   throw new Error('RyanAI deployment readiness must contain exactly Render, Railway, and Vercel.');
 }
 
