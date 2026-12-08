@@ -53,6 +53,23 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 
 **Boundary:** `Dockerfile.CI` is a local CI toolchain, not a self-hosted GitHub Actions runner. GitHub Actions still owns workflow triggers, hosted runners, secrets, check contexts, approvals, artifacts, attestations, and deployment orchestration. It does not automatically run every GitHub workflow inside this image.
 
+## 3. Exact-SHA topology artifact bundle (ART-801)
+
+`Dockerfile.ryanai_artifact` is the canonical export build for the complete container-topology artifact set. It builds API/server and Studio worker outputs, the static web output, and validates the standalone MCP package, then packages:
+
+- API/Comms/Studio worker build outputs and runtime source assets.
+- Vite static web build output using reserved `.invalid` API/Comms/Supabase endpoints; it must be rebuilt with authorized production environment values before any Netlify deployment.
+- MCP server sources, package manifests and lockfile.
+- All committed primary Prisma, Audiobook Prisma and Supabase SQL migration files.
+- Dockerfiles, Compose, Netlify static-site configuration and the canonical stack manifest.
+- Architecture/topology documentation, artifact register, provider matrix, supply-chain workflows, workload identity registry, zero-trust policy, privacy and incident runbooks.
+
+The Docker CI matrix also builds each canonical Dockerfile target without publishing it, including the standalone Studio Worker and explicit migration-runner image. The obsolete duplicate `Dockerfile.mcp_server` image path is retired. The export emits `ryanai-artifact-manifest.json` and `SHA256SUMS`. The manifest binds every packaged file to the exact checked-out source SHA and records migration counts.
+
+The `artifact-bundle` job in `.github/workflows/docker-build.yml` uses Buildx local export and uploads the verified directory as a 14-day GitHub Actions artifact. It has read-only repository permissions, uses reserved `.invalid` frontend endpoints, does not publish an image, and does not invoke any hosting provider.
+
+**Migration boundary:** all migration files are packaged and inventoried with policy `package-only-no-apply`. No SQL is executed, no hosted migration ledger is modified, no hosted data is copied, and no database is mutated. The root `Dockerfile` `migrate` target remains a separate explicitly invoked migration runner; it is not part of the artifact export.
+
 ## 3. CI and CI/CD pipeline map
 
 ### A. Application validation pipeline
