@@ -76,6 +76,7 @@ const webDockerfile = read('Dockerfile.web');
 const nginxTemplate = read('nginx.conf.template');
 const webEntrypoint = read('docker-entrypoint.sh');
 const apiDockerfile = read('Dockerfile.api');
+const mcpDockerfile = read('Dockerfile.mcp');
 const databaseDockerfile = read('Dockerfile.database');
 const dockerBuildWorkflow = read('.github/workflows/docker.yml');
 const containerSecurityWorkflow = read('.github/workflows/container-security.yml');
@@ -372,10 +373,10 @@ checks.push(
 );
 
 checks.push(
-  ['docker-compose builds MCP from the unified Dockerfile.api MCP target', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && apiDockerfile.includes('FROM api-runtime AS mcp-server')],
+  ['docker-compose builds MCP from the dedicated Dockerfile.mcp image', composeConfig.services['mcp-server']?.build?.dockerfile === 'Dockerfile.mcp' && composeConfig.services['mcp-server']?.build?.target === 'mcp-server' && mcpDockerfile.includes('FROM node:24-alpine AS mcp-builder') && apiDockerfile.includes('FROM api-runtime AS mcp-server')],
   ['docker-compose Comms service uses the dedicated Dockerfile.api target with routes enabled and dispatch authorization disabled', composeConfig.services.comms?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services.comms?.build?.target === 'comms' && composeConfig.services.comms?.environment?.RYANAI_SERVICE_ROLE === 'comms' && composeConfig.services.comms?.environment?.COMMUNICATIONS_ENABLED === 'true' && composeConfig.services.comms?.environment?.RYANAI_COMMS_TEST_AUTHORIZED === 'false' && apiDockerfile.includes('FROM api-runtime AS comms')],
   ['docker-compose builds API and Studio Worker from Dockerfile.api targets', composeConfig.services.api?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services.api?.build?.target === 'api' && composeConfig.services['studio-worker']?.build?.dockerfile === 'Dockerfile.api' && composeConfig.services['studio-worker']?.build?.target === 'studio-worker'],
-  ['README standalone MCP build command uses the canonical mcp-server/Dockerfile', read('README.md').includes('docker build -f Dockerfile.api --target mcp-server -t ryanai-mcp:local .') && !read('README.md').includes('docker build -f Dockerfile.mcp_server')],
+  ['README standalone MCP build command uses Dockerfile.mcp', read('README.md').includes('docker build -f Dockerfile.mcp --target mcp-server -t ryanai-mcp:local .') && !read('README.md').includes('docker build -f Dockerfile.mcp_server')],
   ['Staging deploy guard accepts exactly the Blueprint staging API name', renderDeploy.includes('startswith("ryanai-api-staging")') && !renderDeploy.includes('startswith("ryanai-staging")') && stagingServiceNames.includes('ryanai-api-staging')],
 );
 

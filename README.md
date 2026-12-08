@@ -1523,7 +1523,7 @@ docker build -f Dockerfile --target studio-worker -t ryanai-studio-worker:local 
 
 # Build the standalone API and MCP images.
 docker build -f Dockerfile.api -t ryanai-api:local .
-docker build -f Dockerfile.api --target mcp-server -t ryanai-mcp:local .
+docker build -f Dockerfile.mcp --target mcp-server -t ryanai-mcp:local .
 docker build -f Dockerfile.api --target comms -t ryanai-comms:local .
 
 # Generic production Dockerfile example.
