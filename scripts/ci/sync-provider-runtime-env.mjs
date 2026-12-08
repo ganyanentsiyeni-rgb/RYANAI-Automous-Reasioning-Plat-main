@@ -178,14 +178,22 @@ async function railwaySync(values, sha, dryRun = false) {
 }
 
 
-async function preflightProviders() {
-  const required = ['RENDER_API_KEY','RENDER_SERVICE_ID','RENDER_HEALTH_URL','RAILWAY_TOKEN','RAILWAY_PROJECT_ID','RAILWAY_ENVIRONMENT_ID','RAILWAY_SERVICE_ID','RAILWAY_HEALTH_URL'];
+async function preflightProviders(dryRun) {
+  const required = ['RENDER_API_KEY', 'RENDER_SERVICE_ID', 'RENDER_HEALTH_URL'];
+  if (!dryRun) required.push('RAILWAY_TOKEN', 'RAILWAY_PROJECT_ID', 'RAILWAY_ENVIRONMENT_ID', 'RAILWAY_SERVICE_ID', 'RAILWAY_HEALTH_URL');
   for (const key of required) {
     if (!process.env[key]?.trim()) throw new Error('Missing required sync configuration: ' + key);
   }
   if (process.env.RENDER_SERVICE_ID.trim() !== 'srv-dbu9f1afngtc73e5fii0') {
     throw new Error('Render target is not the verified U2EB API service.');
   }
+  if (!process.env.RENDER_HEALTH_URL.trim().startsWith('https://')) {
+    throw new Error('RENDER_HEALTH_URL must use HTTPS.');
+  }
+  const renderUrl = 'https://api.render.com/v1/services/' + encodeURIComponent(process.env.RENDER_SERVICE_ID.trim()) + '/env-vars?limit=1';
+  await request(renderUrl, { headers: { authorization: 'Bearer ' + process.env.RENDER_API_KEY.trim(), accept: 'application/json' } }, 'Render');
+
+  if (dryRun) return;
   if (process.env.RAILWAY_PROJECT_ID.trim() !== EXPECTED_RAILWAY_PROJECT_ID ||
       process.env.RAILWAY_SERVICE_ID.trim() !== EXPECTED_RAILWAY_API_SERVICE_ID) {
     throw new Error('Railway project or API service does not match the verified RyanAI target.');
@@ -193,16 +201,13 @@ async function preflightProviders() {
   if (NON_U2EB_RAILWAY_ENVIRONMENT_IDS.has(process.env.RAILWAY_ENVIRONMENT_ID.trim())) {
     throw new Error('Railway target is staging or production; a dedicated U2EB environment is required.');
   }
-  for (const key of ['RENDER_HEALTH_URL','RAILWAY_HEALTH_URL']) {
-    if (!process.env[key].startsWith('https://')) throw new Error(key + ' must use HTTPS.');
+  if (!process.env.RAILWAY_HEALTH_URL.trim().startsWith('https://')) {
+    throw new Error('RAILWAY_HEALTH_URL must use HTTPS.');
   }
-  const renderUrl = 'https://api.render.com/v1/services/' + encodeURIComponent(process.env.RENDER_SERVICE_ID.trim()) + '/env-vars?limit=1';
-  await request(renderUrl, { headers: { authorization: 'Bearer ' + process.env.RENDER_API_KEY.trim(), accept: 'application/json' } }, 'Render');
   await railwayGraphql(process.env.RAILWAY_TOKEN.trim(),
     'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }',
     { projectId: process.env.RAILWAY_PROJECT_ID.trim(), environmentId: process.env.RAILWAY_ENVIRONMENT_ID.trim(), serviceId: process.env.RAILWAY_SERVICE_ID.trim() });
 }
-
 async function main() {
   const sha = process.env.GITHUB_SHA || '';
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('A full 40-character GitHub commit SHA is required.');
@@ -210,10 +215,12 @@ async function main() {
   if (!Object.keys(values).length) throw new Error('No approved brain-provider runtime values were found in GitHub Secrets or Variables.');
 
   const dryRun = process.env.GITHUB_EVENT_NAME === 'schedule';
-  await preflightProviders();
+  await preflightProviders(dryRun);
   const outcomes = {};
   const failures = [];
-  for (const [provider, sync] of [['Render', renderSync], ['Railway', railwaySync]]) {
+  const providers = dryRun ? [['Render', renderSync]] : [['Render', renderSync], ['Railway', railwaySync]];
+  if (dryRun) outcomes.Railway = { status: 'blocked-no-dedicated-u2eb-environment', changed: null, deploymentTriggered: false };
+  for (const [provider, sync] of providers) {
     try {
       const result = await sync(values, sha, dryRun);
       outcomes[provider] = { status: 'host-health-ok', changed: result.changed, deploymentTriggered: result.deploymentTriggered };
