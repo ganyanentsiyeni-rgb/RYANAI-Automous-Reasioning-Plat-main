@@ -29,8 +29,8 @@ RUN npm run db:generate \
 
 # Minimal runtime; npm is deliberately removed after production dependencies
 # are copied. pg_dump supports the optional, non-blocking startup backup.
-# Build the governed MCP HTTP service from the same repository revision and Dockerfile.
-# It has its own dependency tree and process target, while sharing the API image contract.
+# Legacy compatibility MCP build stage retained for consumers of Dockerfile.api.
+# Compose and current Docker CI use the dedicated Dockerfile.mcp instead.
 FROM node:24-alpine AS mcp-builder
 ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /app/mcp-server
