@@ -1,0 +1,69 @@
+name: RyanAI brain-provider runtime environment sync
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+    inputs:
+      confirm_sync:
+        description: Explicitly authorize an immediate U2EB provider-environment sync.
+        required: true
+        type: choice
+        options:
+          - NO
+          - SYNC U2EB
+        default: NO
+
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+
+concurrency:
+  group: ryanai-provider-runtime-env-sync-u2eb
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Gate exact main SHA, sync provider settings, and refresh runtimes
+    if: >-
+      ${{
+        github.ref == 'refs/heads/main' &&
+        ((github.event_name == 'schedule' && vars.RAILWAY_U2EB_ENVIRONMENT_ID != '' && vars.RAILWAY_U2EB_SERVICE_ID != '') || inputs.confirm_sync == 'SYNC U2EB')
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ vars.RENDER_U2EB_API_SERVICE_ID || 'srv-dbu9f1afngtc73e5fii0' }}
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+      RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+      RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_U2EB_ENVIRONMENT_ID }}
+      RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_U2EB_SERVICE_ID }}
+      RUNTIME_SECRETS_JSON: ${{ toJSON(secrets) }}
+      RUNTIME_VARS_JSON: ${{ toJSON(vars) }}
+    steps:
+      - name: Require current main SHA and successful exact-SHA checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$GITHUB_SHA"
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          [[ "$sha" == "$main_sha" ]] || { echo "::error::Workflow SHA is not the current main SHA"; exit 1; }
+          check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.[] | .check_runs[]] | length')"
+          [[ "$check_runs" -gt 0 ]] || { echo "::error::No exact-SHA check runs are available"; exit 1; }
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq -e 'all(.[] | .check_runs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          state="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq .state)"
+          [[ "$state" == "success" ]] || { echo "::error::Exact-SHA commit statuses are not all successful"; exit 1; }
+
+      - name: Validate required host credentials and target identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in RENDER_API_KEY RENDER_SERVICE_ID RAILWAY_TOKEN RAILWAY_PROJECT_ID RAILWAY_ENVIRONMENT_ID RAILWAY_SERVICE_ID; do
+            [[ -n "${!key:-}" ]] || { echo "::error::Missing required sync configuration: $key"; exit 1; }
+          done
+
+      - name: Synchronize approved brain-provider keys and refresh U2EB runtimes
+        run: node scripts/ci/sync-provider-runtime-env.mjs
