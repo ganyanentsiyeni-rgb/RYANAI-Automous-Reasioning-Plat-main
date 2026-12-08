@@ -20,8 +20,6 @@ COPY scripts ./scripts
 COPY models/catalog.json ./models/catalog.json
 COPY app/routes.json ./app/routes.json
 COPY prisma ./prisma
-# Bundle Supabase SQL migrations for explicit, reviewed rollout; Prisma runner does not execute them.
-COPY supabase/migrations ./supabase/migrations
 # Bundle Supabase SQL migrations alongside Prisma migrations for explicit, reviewed rollout.
 # The Prisma runner below applies only prisma/migrations; Supabase SQL is not auto-executed here.
 COPY supabase/migrations ./supabase/migrations
@@ -49,6 +47,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --legacy-peer-deps --cache=/tmp/npm-cache \
     && rm -rf /tmp/npm-cache /root/.npm
 COPY prisma ./prisma
+# Bundle Supabase SQL migrations for explicit, reviewed rollout; Prisma runner does not execute them.
+COPY supabase/migrations ./supabase/migrations
 # Install the pinned Prisma CLI in a clean temporary npm prefix. The root package marks
 # Prisma as a devDependency, so adding it to the production install in /app would omit it.
 # Copy only that isolated CLI dependency tree into the runtime image, then remove npm.
