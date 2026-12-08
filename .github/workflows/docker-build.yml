@@ -86,7 +86,7 @@ jobs:
             file: Dockerfile.api
             target: studio-worker
           - image: web
-            file: Dockerfile
+            file: Dockerfile.web
             target: web
           - image: postgres
             file: Dockerfile.database
