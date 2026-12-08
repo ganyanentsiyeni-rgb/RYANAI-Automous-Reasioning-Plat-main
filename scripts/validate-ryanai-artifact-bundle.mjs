@@ -87,6 +87,7 @@ assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
 assert.ok(workflow.includes('target: artifact-export'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
+assert.ok(!manifest.files.some((file) => file.path === 'topology/.github/workflows/deploy-platforms.yml'), 'retired multi-provider deployment workflow must not be packaged');
 
 const expectedFiles = new Set(manifest.files.map((file) => file.path));
 for (const file of manifest.files) {
@@ -135,7 +136,6 @@ for (const required of [
   'topology/.github/workflows/docker.yml',
   'topology/.github/workflows/ci.yml',
   'topology/.github/workflows/ci-cd.yml',
-  'topology/.github/workflows/deploy-platforms.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
   'topology/.github/workflows/docker-publish.yml',
