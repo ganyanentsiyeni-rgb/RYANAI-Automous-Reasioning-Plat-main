@@ -50,7 +50,7 @@ try {
   console.log(JSON.stringify(evidence));
   if (process.env.GITHUB_STEP_SUMMARY) {
     const fs = await import('node:fs');
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['## Ollama authenticated evaluation evidence', '', '| Field | Result |', '|---|---|', ...Object.entries(evidence).map(([key, value]) => '| ' + key + ' | ' + String(value ?? 'None') + ' |'), ''].join('\\n'));
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, ['## Ollama authenticated evaluation evidence', '', '| Field | Result |', '|---|---|', ...Object.entries(evidence).map(([key, value]) => '| ' + key + ' | ' + String(value ?? 'None') + ' |'), ''].join('\n'));
   }
 } finally {
   await prisma.$disconnect();
