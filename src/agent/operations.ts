@@ -9,6 +9,7 @@ import { resolveBrainProviderTarget } from './brainProviderGateway.js';
 import { buildBrainKnowledgeContext } from './knowledgeAgent.js';
 import { buildMemoryContext } from './memoryContext.js';
 import { parsePAExecutionScope } from './agentRunExecution.js';
+import { verifyAIInspectorEvidenceDigest } from './aiInspectorEvidence.js';
 import { getAgentRunRetryDelayMs, invokeWithCancellationRetry, shouldRetryAgentRun } from './agentRunRetry.js';
 import { persistAgentRunCompletion, requirePADelegationRecord } from './agentRunPersistence.js';
 import { publishAgentTaskNotification } from './queueNotifications.js';
@@ -1279,7 +1280,7 @@ export async function listAgentRunsByIds(userId: string, taskIds: string[]) {
 }
 
 export async function listAgentRuns(userId: string) {
-  return prisma.agentRun.findMany({
+  const runs = await prisma.agentRun.findMany({
     where: { userId },
     orderBy: { createdAt: 'desc' },
     take: 25,
@@ -1288,4 +1289,8 @@ export async function listAgentRuns(userId: string) {
       evidence: { orderBy: { sequence: 'desc' }, take: 100 },
     },
   });
+  return runs.map((run) => ({
+    ...run,
+    evidence: run.evidence.map((event) => verifyAIInspectorEvidenceDigest(event)),
+  }));
 }
