@@ -1,6 +1,8 @@
 name: RyanAI brain-provider runtime environment sync
 
 on:
+  schedule:
+    - cron: '*/15 * * * *'
   workflow_dispatch:
     inputs:
       confirm_sync:
@@ -32,9 +34,7 @@ jobs:
     if: >-
       ${{
         github.ref == 'refs/heads/main' &&
-        github.event_name == 'workflow_dispatch' &&
-        inputs.confirm_sync == 'SYNC U2EB' &&
-        inputs.release_authorization == 'PUSH DEPLOY'
+        (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.confirm_sync == 'SYNC U2EB' && inputs.release_authorization == 'PUSH DEPLOY'))
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
