@@ -174,6 +174,7 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
     "COPY Caddyfile /bundle/topology/Caddyfile",
+assert.equal((artifactDockerfile.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1);
     "FROM scratch AS artifact-export",
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
     "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
