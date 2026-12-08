@@ -1,5 +1,6 @@
 import { ChatOpenAI } from '@langchain/openai';
 import { resolveBrainApiKey, resolveBrainProviderConfig } from '../agent/providerConfig.js';
+import { guardBrainModel } from '../agent/brainPrivacyGuard.js';
 import type { BrainId } from '../agent/operationsCore.js';
 
 function createBrain(brain: BrainId, temperature: number) {
@@ -8,13 +9,13 @@ function createBrain(brain: BrainId, temperature: number) {
   if (!config.model.trim()) {
     throw new Error('The selected ' + config.adapter + ' adapter for the ' + config.role + ' brain requires a model ID.');
   }
-  return new ChatOpenAI({
+  return guardBrainModel(new ChatOpenAI({
     model: config.model,
     temperature,
     // Ollama's OpenAI-compatible endpoint does not require a cloud credential.
     apiKey,
     configuration: { baseURL: config.endpoint },
-  });
+  }));
 }
 
 /** Canonical NVIDIA reasoning role; Nemotron is a model implementation. */

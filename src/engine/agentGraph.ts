@@ -8,6 +8,7 @@ import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
 import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { withTelemetrySpan } from "../telemetry/core.js";
+import { guardBrainModel } from "../agent/brainPrivacyGuard.js";
 
 // Define LangGraph State Annotation
 const GraphState = Annotation.Root({
@@ -70,10 +71,10 @@ const tools = [diagnosticsToolWrapper, stackOverflowTool];
 const toolNode = new ToolNode(tools);
 
 // Initialize Model
-const model = new ChatOpenAI({
+const model = guardBrainModel(new ChatOpenAI({
   modelName: process.env.RYAN_MODEL_NAME || "gpt-4o",
   temperature: 0.2,
-}).bindTools(tools);
+}).bindTools(tools));
 
 // Agent Logic Functions
 function shouldContinue(state: State) {
