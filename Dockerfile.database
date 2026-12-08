@@ -36,4 +36,4 @@ COPY Caddyfile /etc/caddy/Caddyfile
 
 FROM postgres:19-alpine AS mcpjungle-db
 
-# API, MCP and Studio Worker targets are defined only in Dockerfile.api.
+# API, MCP and Comms targets are defined in Dockerfile.api; the dedicated Studio Worker image is Dockerfile.studio-worker.
