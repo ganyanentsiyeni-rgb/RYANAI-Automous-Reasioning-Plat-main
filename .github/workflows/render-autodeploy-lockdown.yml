@@ -71,7 +71,7 @@ jobs:
                   continue
               app = run.get("app") or {}
               app_id = str(app.get("id") or app.get("slug") or "unknown-app")
-              match = re.search(r"/actions/runs/(\\d+)", run.get("details_url") or "")
+              match = re.search(r"/actions/runs/(\d+)", run.get("details_url") or "")
               producer = ("workflow:" + by_id[match.group(1)]) if match and match.group(1) in by_id else ("unmapped:" + match.group(1) if match else "external:" + str(run.get("external_id") or run.get("details_url") or "unknown"))
               grouped[(name, app_id, producer)].append(run)
           pending, failed, missing = [], [], []
@@ -88,7 +88,7 @@ jobs:
           print(json.dumps({"pending": pending, "failed": failed, "missing": missing}))
           PY
             )"
-            printf '%s\\n' "$evaluation" | jq .
+            printf '%s\n' "$evaluation" | jq .
             failed="$(jq '.failed | length' <<< "$evaluation")"
             pending="$(jq '.pending | length' <<< "$evaluation")"
             missing="$(jq '.missing | length' <<< "$evaluation")"
