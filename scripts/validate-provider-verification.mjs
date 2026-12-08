@@ -55,6 +55,13 @@ export function validateProviderVerification(workflow, repositoryRoot = process.
       /ryanai_probe/.test(env.DATABASE_URL),
     'DATABASE_URL must target only the disposable local probe database',
   );
+  const ollamaBinding = String(env.OLLAMA_AUTH_TOKEN ?? '');
+  require(
+    ollamaBinding.includes('secrets.OLLAMA_AUTH_TOKEN') && ollamaBinding.includes('secrets.OLLAMA_API_KEY') &&
+      ["matrix.provider == 'primary'", "matrix.provider == 'secondary'", "matrix.provider == 'logic'"].every((brain) => ollamaBinding.includes(brain)) &&
+      ollamaBinding.includes("== 'ollama'"),
+    'OLLAMA_AUTH_TOKEN must support both approved secret names and only reach a brain explicitly routed to Ollama',
+  );
   const providerSecretBindings = {
     NVIDIA_API_KEY: 'NVIDIA_API_KEY',
     QWEN_API_KEY: 'QWEN_API_KEY',
