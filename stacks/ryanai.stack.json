@@ -78,9 +78,7 @@
       "k8s/kustomization.yaml",
       "k8s/ryanai-apps.yaml",
       "k8s/ryanai-databases.yaml"
-    ],
-    "render": "render.yaml",
-    "railway": "railway.json"
+    ]
   },
   "integrations": {
     "jarvis": {
