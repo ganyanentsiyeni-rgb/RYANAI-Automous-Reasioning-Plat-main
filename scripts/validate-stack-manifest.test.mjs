@@ -29,6 +29,7 @@ function fixture(t) {
   put('Dockerfile');
   put('Dockerfile.api');
   put('Dockerfile.database');
+  put('Dockerfile.mcp');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
   put('k8s/kustomization.yaml');

@@ -175,10 +175,10 @@
           "const": "netlify"
         },
         "api": {
-          "const": "render"
+          "const": "netlify-server-compatibility-assessment"
         },
         "persistentWorkloads": {
-          "const": "railway"
+          "const": "pending-host-selection"
         }
       },
       "additionalProperties": false
