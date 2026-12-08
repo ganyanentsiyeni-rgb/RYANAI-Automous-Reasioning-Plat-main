@@ -3,6 +3,12 @@ import process from 'node:process';
 const SECRET_KEY = /^(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_KEY|AUTH_TOKEN)$/;
 const VARIABLE_KEY = /^(?:(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_ENDPOINT|BASE_URL|URL|MODEL|DEFAULT_MODEL|REASONING_MODEL|MODEL_ALLOWLIST|MODE)|(?:PRIMARY|SECONDARY|LOGIC)_REASONING_PROVIDER|RYANAI_INFERENCE_MODE)$/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const EXPECTED_RAILWAY_PROJECT_ID = 'df65d6c5-077a-4779-bb99-c6f520e8ee35';
+const EXPECTED_RAILWAY_API_SERVICE_ID = '70b6b93a-ba13-41c9-acf9-9b440c0cb06c';
+const NON_U2EB_RAILWAY_ENVIRONMENT_IDS = new Set([
+  '418d4fcb-2040-4536-9faf-3c4db7dd9031', // staging
+  '9e27f37e-d342-4dc9-b83c-382e4b226fb1', // production
+]);
 
 function parseObject(value, label) {
   try {
@@ -176,6 +182,16 @@ async function preflightProviders() {
   const required = ['RENDER_API_KEY','RENDER_SERVICE_ID','RENDER_HEALTH_URL','RAILWAY_TOKEN','RAILWAY_PROJECT_ID','RAILWAY_ENVIRONMENT_ID','RAILWAY_SERVICE_ID','RAILWAY_HEALTH_URL'];
   for (const key of required) {
     if (!process.env[key]?.trim()) throw new Error('Missing required sync configuration: ' + key);
+  }
+  if (process.env.RENDER_SERVICE_ID.trim() !== 'srv-dbu9f1afngtc73e5fii0') {
+    throw new Error('Render target is not the verified U2EB API service.');
+  }
+  if (process.env.RAILWAY_PROJECT_ID.trim() !== EXPECTED_RAILWAY_PROJECT_ID ||
+      process.env.RAILWAY_SERVICE_ID.trim() !== EXPECTED_RAILWAY_API_SERVICE_ID) {
+    throw new Error('Railway project or API service does not match the verified RyanAI target.');
+  }
+  if (NON_U2EB_RAILWAY_ENVIRONMENT_IDS.has(process.env.RAILWAY_ENVIRONMENT_ID.trim())) {
+    throw new Error('Railway target is staging or production; a dedicated U2EB environment is required.');
   }
   for (const key of ['RENDER_HEALTH_URL','RAILWAY_HEALTH_URL']) {
     if (!process.env[key].startsWith('https://')) throw new Error(key + ' must use HTTPS.');
