@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, mcpDocker, databaseDocker, studioWorkerDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
@@ -65,6 +66,18 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.match(apiDocker, /FROM api-runtime AS mcp-server/);
   const stack = JSON.parse(stackManifest);
   assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
+});
+
+test("web image serves static output and routes to the Compose API service", () => {
+  const web = serviceBlock("web");
+  assert.ok(web.includes("dockerfile: Dockerfile.web"));
+  assert.ok(web.includes("API_HOST: api"));
+  assert.ok(web.includes("condition: service_healthy"));
+  assert.ok(webDocker.includes("COPY --from=web-builder /app/dist /usr/share/nginx/html"));
+  assert.ok(webDocker.includes("API_HOST=api"));
+  assert.ok(webDocker.includes("API_PORT=3000"));
+  assert.ok(webDocker.includes("API_SCHEME=http"));
+  assert.ok(webDocker.includes("/health"));
 });
 
 test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
