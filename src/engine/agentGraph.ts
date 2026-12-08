@@ -5,7 +5,6 @@ import { tool, DynamicStructuredTool } from "@langchain/core/tools";
 import { z } from "zod";
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
 import { queryStackOverflow } from "../tools/stackoverflow.js";
-import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 import { assertLegacyGraphToolCallsAuthorized } from "./graphToolAuthorization.js";
 import { withTelemetrySpan } from "../telemetry/core.js";
 import { resolveBrainProviderConfig } from "../agent/providerConfig.js";
@@ -29,6 +28,9 @@ const diagnosticsToolWrapper = tool(
     // executeAuthorizedTools has already applied Gen-X policy using the
     // authenticated graph principal and exact tool target before ToolNode runs.
     span.setAttribute('agent.authorization', 'validated-before-tool-node');
+    // executeAuthorizedTools has already enforced Gen-X against the trusted graph
+    // authorization context before ToolNode can invoke either registered tool.
+    span.setAttribute('agent.policy_outcome', 'ALLOW');
     const result = await systemDiagnosticsTool.invoke({ queryType });
     return typeof result === "string" ? result : JSON.stringify(result);
   }),
@@ -52,6 +54,9 @@ const stackOverflowTool = new DynamicStructuredTool({
     // executeAuthorizedTools has already applied Gen-X policy using the
     // authenticated graph principal and exact tool target before ToolNode runs.
     span.setAttribute('agent.authorization', 'validated-before-tool-node');
+    // executeAuthorizedTools has already enforced Gen-X against the trusted graph
+    // authorization context before ToolNode can invoke either registered tool.
+    span.setAttribute('agent.policy_outcome', 'ALLOW');
     // Search-only tool; retrieved content remains untrusted input.
     const result = await queryStackOverflow({ query });
     return JSON.stringify(result);
