@@ -19,6 +19,7 @@ on:
       - "render.staging.yaml"
       - "render.u2eb.yaml"
       - "render.docker-web.yaml"
+      - ".github/workflows/render-autodeploy-lockdown.yml"
       - "scripts/validate-deployment-contracts.mjs"
       - ".github/workflows/render-blueprint-validation.yml"
   workflow_dispatch:
