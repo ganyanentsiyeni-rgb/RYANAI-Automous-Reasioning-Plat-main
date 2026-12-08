@@ -258,6 +258,7 @@ const manifest = {
     comms: 'Dockerfile.api comms target; RyanAI-only and human approval gated',
     mcp: 'Dockerfile.mcp standalone HTTP runtime',
     studio_worker: 'Dockerfile.studio-worker runtime',
+    provider_environment_overlay: 'Dockerfile.Environment_secrets; runtime-only provider defaults; credentials injected through protected runtime secret storage',
     databases: ['Supabase PostgreSQL/pgvector', 'Audiobook PostgreSQL', 'MongoDB documents', 'Redis ephemeral coordination'],
     compose_service_names: composeServiceNames,
     compose_job_names: composeJobNames,
