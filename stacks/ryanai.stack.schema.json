@@ -11,7 +11,8 @@
     "services",
     "integrations",
     "deploymentTargets",
-    "deploymentDefaults"
+    "deploymentDefaults",
+    "artifacts"
   ],
   "properties": {
     "$schema": {
@@ -179,6 +180,69 @@
         },
         "persistentWorkloads": {
           "const": "pending-host-selection"
+        }
+      },
+      "additionalProperties": false
+    },
+    "artifacts": {
+      "type": "object",
+      "required": [
+        "bundle"
+      ],
+      "properties": {
+        "bundle": {
+          "type": "object",
+          "required": [
+            "dockerfile",
+            "target",
+            "output",
+            "migrationPolicy",
+            "publish",
+            "components"
+          ],
+          "properties": {
+            "dockerfile": {
+              "type": "string",
+              "const": "Dockerfile.ryanai_artifact"
+            },
+            "target": {
+              "type": "string",
+              "const": "artifact-export"
+            },
+            "output": {
+              "type": "string",
+              "const": "ryanai-artifact-bundle"
+            },
+            "migrationPolicy": {
+              "type": "string",
+              "const": "package-only-no-apply"
+            },
+            "publish": {
+              "type": "boolean",
+              "const": false
+            },
+            "components": {
+              "type": "array",
+              "minItems": 10,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "api",
+                  "web",
+                  "comms",
+                  "mcp",
+                  "studio-worker",
+                  "primary-prisma-migrations",
+                  "audiobook-prisma-migrations",
+                  "supabase-sql-migrations",
+                  "topology",
+                  "governance"
+                ]
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
