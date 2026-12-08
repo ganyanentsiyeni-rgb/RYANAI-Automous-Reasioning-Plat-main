@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildPAExecutionReceiptResult, requirePADelegationForCompletion, requirePADelegationRecord } from './agentRunPersistence.js';
+import {
+  buildPAExecutionReceiptResult,
+  buildPersistedBrainMetadata,
+  requirePADelegationForCompletion,
+  requirePADelegationRecord,
+} from './agentRunPersistence.js';
 
 describe('PA execution receipt upsert result parity', () => {
   it('preserves capability receipts and exact repository snapshot for both upsert branches', () => {
