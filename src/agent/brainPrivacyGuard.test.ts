@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
 import { guardBrainModel } from './brainPrivacyGuard.js';
 
 describe('RyanAI direct brain privacy boundary', () => {
@@ -49,6 +49,32 @@ describe('RyanAI direct brain privacy boundary', () => {
     });
     await expect(guarded.invoke([multimodal])).rejects.toThrow(/non-text or multimodal/);
     expect(model.invoke).not.toHaveBeenCalled();
+  });
+
+  it('sanitizes tool arguments and tool-result message content before inference', async () => {
+    const model = { invoke: vi.fn(async (input: unknown) => input) };
+    const guarded = guardBrainModel(model);
+    const messages = [
+      new AIMessage({
+        content: '',
+        additional_kwargs: {
+          tool_calls: [{
+            id: 'call-123',
+            function: { name: 'lookup', arguments: '{"email":"person@example.com"}' },
+          }],
+        },
+      }),
+      new HumanMessage('Tool result included phone +27 82 123 4567'),
+    ];
+
+    await guarded.invoke(messages);
+    const sent = model.invoke.mock.calls[0][0] as Array<{
+      content: string;
+      additional_kwargs?: { tool_calls?: Array<{ function: { arguments: string } }> };
+    }>;
+    expect(sent[0].additional_kwargs?.tool_calls?.[0].function.arguments).not.toContain('person@example.com');
+    expect(sent[0].additional_kwargs?.tool_calls?.[0].function.arguments).toContain('[REDACTED_EMAIL]');
+    expect(sent[1].content).toContain('[REDACTED_PHONE]');
   });
 
   it('keeps tool-bound Runnable models behind the same privacy boundary', async () => {

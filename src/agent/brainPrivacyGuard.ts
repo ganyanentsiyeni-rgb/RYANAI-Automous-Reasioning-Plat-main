@@ -15,6 +15,24 @@ function isMessageLike(value: unknown): value is MessageLike {
     && 'content' in candidate;
 }
 
+function sanitizeNestedText(value: unknown, depth = 0): unknown {
+  if (depth > 12) {
+    throw new Error('Brain privacy boundary rejected deeply nested message metadata; dispatch was blocked.');
+  }
+  if (typeof value === 'string') return value.trim() ? sanitizeProviderPrompt(value) : value;
+  if (Array.isArray(value)) return value.map((item) => sanitizeNestedText(item, depth + 1));
+  if (value && typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new Error('Brain privacy boundary rejected unsupported message metadata; dispatch was blocked.');
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, sanitizeNestedText(item, depth + 1)]),
+    );
+  }
+  return value;
+}
+
 function sanitizeMessage(value: unknown): unknown {
   if (!isMessageLike(value)) {
     throw new Error('Brain privacy boundary rejected an unsupported message; dispatch was blocked.');
@@ -31,6 +49,18 @@ function sanitizeMessage(value: unknown): unknown {
   return new value.constructor({
     ...fields,
     content: sanitizeProviderPrompt(value.content),
+    ...(fields.additional_kwargs === undefined ? {} : {
+      additional_kwargs: sanitizeNestedText(fields.additional_kwargs),
+    }),
+    ...(fields.response_metadata === undefined ? {} : {
+      response_metadata: sanitizeNestedText(fields.response_metadata),
+    }),
+    ...(fields.tool_calls === undefined ? {} : {
+      tool_calls: sanitizeNestedText(fields.tool_calls),
+    }),
+    ...(fields.artifact === undefined ? {} : {
+      artifact: sanitizeNestedText(fields.artifact),
+    }),
   });
 }
 
