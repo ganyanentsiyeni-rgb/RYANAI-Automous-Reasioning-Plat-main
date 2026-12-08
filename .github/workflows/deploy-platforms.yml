@@ -26,7 +26,6 @@ permissions:
   contents: read
   actions: read
   checks: read
-  packages: write
 
 concurrency:
   group: ryanai-push-deploy-${{ inputs.commit_sha || github.ref_name }}
@@ -196,6 +195,11 @@ jobs:
   manifest:
     name: Immutable release manifest and artifact gate
     needs: gate
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      packages: write
     if: ${{ needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
@@ -361,6 +365,8 @@ jobs:
   netlify:
     name: Priority 1 — Netlify static web deploy and health verification
     needs: manifest
+    permissions:
+      contents: read
     if: ${{ needs.manifest.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
