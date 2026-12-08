@@ -98,9 +98,7 @@
       "required": [
         "dockerCompose",
         "netlify",
-        "kubernetes",
-        "render",
-        "railway"
+        "kubernetes"
       ],
       "properties": {
         "dockerCompose": {
@@ -114,12 +112,6 @@
           "items": {
             "type": "string"
           }
-        },
-        "render": {
-          "type": "string"
-        },
-        "railway": {
-          "type": "string"
         }
       },
       "additionalProperties": false

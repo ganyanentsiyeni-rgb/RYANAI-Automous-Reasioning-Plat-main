@@ -21,6 +21,16 @@ assert.equal(manifest.database_migrations.migration_execution, 'not-run');
 assert.ok(manifest.database_migrations.primary_prisma_count > 0);
 assert.ok(manifest.database_migrations.audiobook_prisma_count > 0);
 assert.ok(manifest.database_migrations.supabase_sql_count > 0);
+const actualMigrationCounts = {
+  primary_prisma_count: manifest.files.filter((file) => /^database\/prisma\/migrations\/[^/]+\/migration\.sql$/.test(file.path)).length,
+  audiobook_prisma_count: manifest.files.filter((file) => /^database\/prisma\/audiobook\/migrations\/[^/]+\/migration\.sql$/.test(file.path)).length,
+  supabase_sql_count: manifest.files.filter((file) => /^database\/supabase\/migrations\/[^/]+\.sql$/.test(file.path)).length,
+};
+assert.deepEqual(actualMigrationCounts, {
+  primary_prisma_count: manifest.database_migrations.primary_prisma_count,
+  audiobook_prisma_count: manifest.database_migrations.audiobook_prisma_count,
+  supabase_sql_count: manifest.database_migrations.supabase_sql_count,
+}, 'manifest migration inventory must match the actual packaged migration files');
 assert.ok(manifest.file_count > 0);
 assert.equal(manifest.files.length, manifest.file_count);
 
@@ -50,6 +60,7 @@ assert.deepEqual(
 );
 assert.ok(manifest.docker_build_targets.every((item) => item.publish === false));
 const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
+const activeDockerWorkflow = await readFile(path.join(root, 'topology/.github/workflows/docker.yml'), 'utf8');
 for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0] !== 'artifact-export')) {
   const block = workflow.split('- image: ' + name)[1]?.split(/\n\s*- image: /)[0] ?? '';
   assert.ok(block.includes('file: ' + dockerfile), 'Docker CI must build ' + name + ' from ' + dockerfile);
@@ -59,6 +70,16 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
 assert.ok(workflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(activeDockerWorkflow.includes('  artifact-bundle:'));
+assert.ok(activeDockerWorkflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(activeDockerWorkflow.includes('target: artifact-export'));
+assert.ok(activeDockerWorkflow.includes('node scripts/validate-ryanai-artifact-bundle.mjs'));
+assert.ok(activeDockerWorkflow.includes('ryanai-artifact-bundle-${{ github.sha }}'));
+assert.ok(activeDockerWorkflow.includes('          - image: migrate'));
+assert.ok(activeDockerWorkflow.includes('push:\n    branches: [main, master]'));
+assert.ok(activeDockerWorkflow.includes("github.event_name == 'push'"));
+assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact-export'));
+assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
 assert.ok(workflow.includes('target: artifact-export'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
@@ -73,14 +94,20 @@ for (const file of manifest.files) {
   assert.equal(digest(bytes), file.sha256, 'SHA-256 mismatch: ' + file.path);
 }
 const checksums = (await readFile(path.join(root, 'SHA256SUMS'), 'utf8')).trim().split('\n');
+const checksumMap = new Map();
 for (const line of checksums) {
   const match = /^([a-f0-9]{64})  (.+)$/.exec(line);
   assert.ok(match, 'invalid SHA256SUMS line');
   const [, expectedDigest, relative] = match;
+  assert.ok(!checksumMap.has(relative), 'duplicate SHA256SUMS entry: ' + relative);
   const bytes = await readFile(path.join(root, relative));
   assert.equal(digest(bytes), expectedDigest, 'SHA256SUMS mismatch: ' + relative);
   if (relative !== 'ryanai-artifact-manifest.json') assert.ok(expectedFiles.has(relative));
+  checksumMap.set(relative, expectedDigest);
 }
+assert.equal(checksumMap.size, manifest.files.length + 1, 'SHA256SUMS must cover every packaged file and the manifest');
+for (const file of manifest.files) assert.ok(checksumMap.has(file.path), 'missing checksum entry: ' + file.path);
+assert.ok(checksumMap.has('ryanai-artifact-manifest.json'), 'manifest checksum entry is required');
 for (const required of [
   'api/dist/server/server/launcher.js',
   'api/dist/server/server/engineering/studioWorker.js',
@@ -88,12 +115,23 @@ for (const required of [
   'mcp/mcp-server/http.js',
   'database/prisma/schema.prisma',
   'database/prisma/audiobook/schema.prisma',
+  'topology/Dockerfile',
+  'topology/Dockerfile.ryanai_artifact',
   'topology/Dockerfile.api',
   'topology/Dockerfile.web',
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
+  'topology/database.yml',
+  'topology/certs/supabase/prod-ca-2021.crt',
+  'topology/Caddyfile',
+  'topology/nginx.conf.template',
+  'topology/docker-entrypoint.sh',
   'topology/.github/workflows/docker-build.yml',
+  'topology/.github/workflows/docker.yml',
+  'topology/.github/workflows/ci.yml',
+  'topology/.github/workflows/ci-cd.yml',
+  'topology/.github/workflows/deploy-platforms.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
   'topology/.github/workflows/docker-publish.yml',
