@@ -1,6 +1,6 @@
 import process from 'node:process';
 
-const SECRET_KEY = /^(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_KEY|AUTH_TOKEN)$/;
+const SECRET_KEY = /^(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|SILICONFLOW|OLLAMA)_(?:API_KEY|AUTH_TOKEN)$/;
 const VARIABLE_KEY = /^(?:(?:OPENAI|LOGIC|NVIDIA|QWEN|TOGETHER|DASHSCOPE|OPENROUTER|OLLAMA)_(?:API_ENDPOINT|BASE_URL|URL|MODEL|DEFAULT_MODEL|REASONING_MODEL|MODEL_ALLOWLIST|MODE)|(?:PRIMARY|SECONDARY|LOGIC)_REASONING_PROVIDER|RYANAI_INFERENCE_MODE)$/;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const EXPECTED_RAILWAY_PROJECT_ID = 'df65d6c5-077a-4779-bb99-c6f520e8ee35';
@@ -204,6 +204,15 @@ async function preflightProviders(dryRun) {
   if (!process.env.RAILWAY_HEALTH_URL.trim().startsWith('https://')) {
     throw new Error('RAILWAY_HEALTH_URL must use HTTPS.');
   }
+  const environmentQuery = 'query ProjectEnvironments($id: String!) { project(id: $id) { id environments { edges { node { id name } } } } }';
+  const projectData = await railwayGraphql(process.env.RAILWAY_TOKEN.trim(), environmentQuery, { id: process.env.RAILWAY_PROJECT_ID.trim() });
+  const project = projectData?.project;
+  const environments = project?.environments?.edges?.map((edge) => edge?.node).filter(Boolean) || [];
+  const targetEnvironment = environments.find((environment) => environment.id === process.env.RAILWAY_ENVIRONMENT_ID.trim());
+  if (project?.id !== EXPECTED_RAILWAY_PROJECT_ID || !targetEnvironment || targetEnvironment.name !== 'U2EB') {
+    throw new Error('Railway environment ID must resolve to the exact U2EB environment in the verified RyanAI project.');
+  }
+
   await railwayGraphql(process.env.RAILWAY_TOKEN.trim(),
     'query Variables($projectId: String!, $environmentId: String!, $serviceId: String) { variables(projectId: $projectId, environmentId: $environmentId, serviceId: $serviceId) }',
     { projectId: process.env.RAILWAY_PROJECT_ID.trim(), environmentId: process.env.RAILWAY_ENVIRONMENT_ID.trim(), serviceId: process.env.RAILWAY_SERVICE_ID.trim() });

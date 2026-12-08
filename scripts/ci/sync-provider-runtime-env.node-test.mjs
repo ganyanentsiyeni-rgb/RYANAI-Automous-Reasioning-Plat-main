@@ -77,9 +77,23 @@ test('provider processing stops after the first provider failure', () => {
 });
 
 
+test('runtime sync includes canonical Ollama auth and SiliconFlow Qwen credentials', () => {
+  assert.ok(script.includes('SILICONFLOW|OLLAMA)_(?:API_KEY|AUTH_TOKEN)'));
+  assert.ok(workflow.includes('SILICONFLOW_API_KEY: ${{ secrets.SILICONFLOW_API_KEY }}'));
+  assert.ok(workflow.includes('OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN }}'));
+  assert.doesNotMatch(workflow, /GIGACHAT_AUTH_KEY/);
+});
 test('sync refuses known Railway staging and production environment IDs', () => {
   assert.match(script, /418d4fcb-2040-4536-9faf-3c4db7dd9031/);
   assert.match(script, /9e27f37e-d342-4dc9-b83c-382e4b226fb1/);
   assert.match(script, /dedicated U2EB environment is required/);
   assert.match(script, /70b6b93a-ba13-41c9-acf9-9b440c0cb06c/);
+});
+
+
+test('Railway manual sync positively resolves the configured environment as U2EB in the expected project', () => {
+  assert.match(script, /ProjectEnvironments/);
+  assert.match(script, /environment\.id === process\.env\.RAILWAY_ENVIRONMENT_ID\.trim\(\)/);
+  assert.match(script, /targetEnvironment\.name !== 'U2EB'/);
+  assert.match(script, /exact U2EB environment in the verified RyanAI project/);
 });
