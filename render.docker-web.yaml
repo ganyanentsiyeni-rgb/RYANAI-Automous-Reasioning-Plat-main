@@ -1,7 +1,7 @@
 # Additive U2EB prebuilt Docker web service.
-# CI publishes the image to GHCR; Render pulls the immutable digest.
-# The existing Git-backed API remains the Docker API runtime and the static
-# web service remains a fallback until this image-backed web passes verification.
+# GitHub Actions publishes the image to GHCR; Render pulls the immutable digest.
+# The existing API remains the Docker API runtime and the static web site remains
+# a fallback until this image-backed web service passes runtime verification.
 version: "1"
 
 projects:
@@ -15,7 +15,7 @@ projects:
             name: ryanai-web-docker-u2eb
             runtime: image
             image:
-              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/web:latest
+              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/web:u2eb-latest
               creds:
                 fromRegistryCreds:
                   name: ryanai-ghcr-read
