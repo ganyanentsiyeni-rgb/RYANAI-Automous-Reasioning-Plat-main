@@ -57,7 +57,7 @@ export async function probeConfiguredProviders(
     const checkedAt = new Date().toISOString();
     const model = provider.modelAllowlist[0] ?? null;
     const isOllama = provider.providerId === 'ollama';
-    if (!provider.configured && !isOllama) {
+    if (!provider.configured) {
       return {
         providerId: provider.providerId,
         status: 'UNCONFIGURED',
