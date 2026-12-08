@@ -33,11 +33,13 @@ COPY store/useLogStore.ts ./store/useLogStore.ts
 COPY models/catalog.json ./models/catalog.json
 ARG VITE_APP_ENV=production
 ARG VITE_API_BASE_URL=https://api.ryanai.invalid
+ARG VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
 ARG VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
 ARG VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
 ARG VITE_SUPABASE_ANON_KEY=
 ENV VITE_APP_ENV=${VITE_APP_ENV} \
     VITE_API_BASE_URL=${VITE_API_BASE_URL} \
+    VITE_COMMS_BASE_URL=${VITE_COMMS_BASE_URL} \
     VITE_SUPABASE_URL=${VITE_SUPABASE_URL} \
     VITE_SUPABASE_PUBLISHABLE_KEY=${VITE_SUPABASE_PUBLISHABLE_KEY} \
     VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
@@ -119,14 +121,19 @@ COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
 COPY Dockerfile.ryanai_artifact /bundle/topology/Dockerfile.ryanai_artifact
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
 COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
+COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/workflows/supply-chain-provenance.yml
+COPY .github/workflows/sbom.yml /bundle/topology/.github/workflows/sbom.yml
+COPY .github/workflows/docker-publish.yml /bundle/topology/.github/workflows/docker-publish.yml
 COPY docker-compose.yml /bundle/topology/docker-compose.yml
 COPY netlify.toml /bundle/topology/netlify.toml
 COPY nginx.conf.template /bundle/topology/nginx.conf.template
 COPY docker-entrypoint.sh /bundle/topology/docker-entrypoint.sh
 COPY stacks /bundle/topology/stacks
 
-COPY docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md /bundle/governance/RYANAI_CANONICAL_TOPOLOGY.md
-COPY docs/architecture/TOPOLOGY_INTEGRATION_BACKLOG.md /bundle/governance/TOPOLOGY_INTEGRATION_BACKLOG.md
+COPY docs/architecture /bundle/governance/docs/architecture
+COPY docs/governance /bundle/governance/docs/governance
+COPY docs/security/WORKLOAD_IDENTITY_REGISTRY.md /bundle/governance/docs/security/WORKLOAD_IDENTITY_REGISTRY.md
+COPY docs/studio/NATIVE_CORE.md docs/studio/WORKER_SERVICE.md /bundle/governance/docs/studio/
 COPY docs/compliance/RYANAI_ARTIFACT_REGISTER.md /bundle/governance/RYANAI_ARTIFACT_REGISTER.md
 COPY docs/CI-CD_githubworkflows.md /bundle/governance/CI-CD_githubworkflows.md
 COPY config/providers /bundle/governance/config/providers
