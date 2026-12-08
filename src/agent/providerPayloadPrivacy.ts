@@ -12,7 +12,7 @@ const REDACTION_RULES: ReadonlyArray<readonly [RegExp, string]> = [
   [/\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/[^\s/@:]+:[^\s/@]+@[^\s]+/gi, '[REDACTED_CONNECTION_STRING]'],
   [/\b[a-z][a-z0-9+.-]*:\/\/[^\s/@:]+:[^\s/@]+@[^\s]+/gi, '[REDACTED_CREDENTIAL_URL]'],
   [/\b(api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|secret|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1=[REDACTED_SECRET]'],
-  [/((["']?)(?:firstName|lastName|fullName|displayName|email|phone|mobile|address|nationalId|idNumber|accountId|userId)\2\s*:\s*)("[^"]*"|'[^']*'|[^,}\s]+)/gi, '$1"[REDACTED_IDENTIFIER]"'],
+  [/((["']?)(?:firstName|lastName|fullName|displayName|mobile|address|accountId|userId)\2\s*:\s*)("[^"]*"|'[^']*'|[^,}\s]+)/gi, '$1"[REDACTED_IDENTIFIER]"'],
   [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]'],
   [/\b\d{13}\b/g, '[REDACTED_ID_NUMBER]'],
   [/(?<!\w)(?:\+?27|0)\s?(?:\(\d{2,3}\)|\d{2,3})[\s.-]?\d{3}[\s.-]?\d{4}(?!\w)/g, '[REDACTED_PHONE]'],
