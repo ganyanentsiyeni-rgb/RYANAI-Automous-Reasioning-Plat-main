@@ -190,10 +190,15 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
   return { value: '', ref: definition.credentialEnv };
 }
 
-function isLocalOllamaEndpoint(endpoint: string): boolean {
+export function isLocalOllamaEndpoint(endpoint: string): boolean {
   try {
-    const hostname = new URL(endpoint).hostname.toLowerCase();
-    return ['localhost', '127.0.0.1', '::1', '[::1]', 'host.docker.internal'].includes(hostname);
+    const parsed = new URL(endpoint);
+    const hostname = parsed.hostname.toLowerCase();
+    if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname)) return true;
+    return parsed.protocol === 'http:'
+      && ['host.docker.internal', 'ollama'].includes(hostname)
+      && parsed.port === '11434'
+      && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
   } catch { return false; }
 }
 
@@ -215,9 +220,9 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   const hostname = parsed.hostname.toLowerCase();
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
   const allowLoopback = DEFINITIONS[providerId].allowLoopbackHttp === true;
-  const dockerHostGateway = providerId === 'ollama'
+  const dockerOllamaHost = providerId === 'ollama'
     && parsed.protocol === 'http:'
-    && hostname === 'host.docker.internal'
+    && ['host.docker.internal', 'ollama'].includes(hostname)
     && parsed.port === '11434'
     && ['', '/', '/v1', '/v1/'].includes(parsed.pathname);
   if (
@@ -226,9 +231,9 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
     parsed.password ||
     parsed.search ||
     parsed.hash ||
-    (parsed.protocol !== 'https:' && !(allowLoopback && loopback) && !dockerHostGateway)
+    (parsed.protocol !== 'https:' && !(allowLoopback && loopback) && !dockerOllamaHost)
   ) {
-    throw new Error('Provider ' + providerId + ' endpoint must use HTTPS, except for explicitly supported loopback adapters or the Ollama Docker host gateway, and cannot contain credentials, query strings, or fragments.');
+    throw new Error('Provider ' + providerId + ' endpoint must use HTTPS, except for explicitly supported loopback adapters or the Ollama Docker host or service alias, and cannot contain credentials, query strings, or fragments.');
   }
   return parsed.toString().replace(/\/$/, '');
 }
