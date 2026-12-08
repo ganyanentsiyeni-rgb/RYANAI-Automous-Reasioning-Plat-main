@@ -131,7 +131,6 @@ COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/work
 COPY .github/workflows/sbom.yml /bundle/topology/.github/workflows/sbom.yml
 COPY .github/workflows/docker-publish.yml /bundle/topology/.github/workflows/docker-publish.yml
 COPY docker-compose.yml /bundle/topology/docker-compose.yml
-COPY Caddyfile /bundle/topology/Caddyfile
 COPY netlify.toml /bundle/topology/netlify.toml
 COPY nginx.conf.template /bundle/topology/nginx.conf.template
 COPY docker-entrypoint.sh /bundle/topology/docker-entrypoint.sh
