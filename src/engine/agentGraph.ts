@@ -25,6 +25,8 @@ type State = typeof GraphState.State;
 // Define Tools
 const diagnosticsToolWrapper = tool(
   async ({ queryType }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'system_diagnostics' }, async (span) => {
+    // Trusted identity and tool allowlist are enforced in executeAuthorizedTools
+    // immediately before ToolNode invocation; do not invent a second principal here.
     // executeAuthorizedTools has already applied Gen-X policy using the
     // authenticated graph principal and exact tool target before ToolNode runs.
     span.setAttribute('agent.authorization', 'validated-before-tool-node');
@@ -51,6 +53,8 @@ const stackOverflowTool = new DynamicStructuredTool({
     query: z.string().describe("The programming or architectural query to search"),
   }),
   func: async ({ query }) => withTelemetrySpan('agent.tool.invoke', { 'agent.tool': 'query_stackoverflow_agents' }, async (span) => {
+    // Trusted identity and tool allowlist are enforced in executeAuthorizedTools
+    // immediately before ToolNode invocation; do not invent a second principal here.
     // executeAuthorizedTools has already applied Gen-X policy using the
     // authenticated graph principal and exact tool target before ToolNode runs.
     span.setAttribute('agent.authorization', 'validated-before-tool-node');
