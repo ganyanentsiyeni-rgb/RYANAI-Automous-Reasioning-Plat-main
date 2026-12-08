@@ -20,7 +20,7 @@ projects:
             plan: free
             dockerfilePath: ./Dockerfile.api
             healthCheckPath: /health
-            autoDeployTrigger: checksPass
+            autoDeployTrigger: off
             envVars:
               - key: NODE_ENV
                 value: staging
@@ -86,7 +86,7 @@ projects:
             dockerfilePath: ./Dockerfile.api
             dockerCommand: node dist/server/server/launcher.js
             healthCheckPath: /health
-            autoDeployTrigger: checksPass
+            autoDeployTrigger: off
             envVars:
               - key: NODE_ENV
                 value: staging
@@ -180,7 +180,7 @@ projects:
             dockerfilePath: ./Dockerfile.api
             dockerCommand: node mcp-server/http.js
             healthCheckPath: /health
-            autoDeployTrigger: checksPass
+            autoDeployTrigger: off
             envVars:
               - key: NODE_ENV
                 value: production
