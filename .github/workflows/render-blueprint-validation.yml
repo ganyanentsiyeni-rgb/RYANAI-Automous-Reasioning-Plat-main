@@ -64,7 +64,7 @@ jobs:
           grep -Fq '"autoDeployTrigger":"off"' "$file"
           grep -Fq 'jq -e' "$file"
           ! grep -Fq '/deploys' "$file"
-          [[ "$(grep -c '"srv-' "$file")" -eq 9 ]]
+          [[ "$(grep -c '"srv-' "$file")" -eq 10 ]]
 
   render-schema:
     name: Authenticated Render schema validation (read-only)
