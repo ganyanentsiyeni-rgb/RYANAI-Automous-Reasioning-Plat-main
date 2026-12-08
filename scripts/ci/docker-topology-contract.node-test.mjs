@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -10,6 +10,7 @@ const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDoc
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.Environment_secrets", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
@@ -118,7 +119,10 @@ test("Studio worker uses its dedicated runtime image across Compose, build and s
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
+  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
+  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
+  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
@@ -154,7 +158,10 @@ test("Studio worker uses its dedicated runtime image and waits for local Prisma 
   assert.ok(worker.includes("condition: service_healthy"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
+  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
+  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
+  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
     assert.ok(workflow.includes("- image: studio-worker-standalone"));
     assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
   }
@@ -169,20 +176,27 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY supabase/migrations /bundle/database/supabase/migrations",
     "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
     "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
+    "COPY Dockerfile.CI /bundle/topology/Dockerfile.CI",
+    "COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets",
     "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
     "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
     "COPY Caddyfile /bundle/topology/Caddyfile",
-assert.equal((artifactDockerfile.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1);
     "FROM scratch AS artifact-export",
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
     "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
-  assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
-  assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
-  assert.ok(dockerBuildWorkflow.includes("push: false"));
-  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
+  assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddyfile must be packaged exactly once");
+  assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
+  assert.ok(providerEnvDocker.includes("GIGACHAT_AUTH_KEY=\"\""));
+  assert.ok(providerEnvDocker.includes("OLLAMA_AUTH_TOKEN=\"\""));
+  assert.ok(!providerEnvDocker.includes("Render"));
+  assert.ok(!providerEnvDocker.includes("Railway"));
+  assert.ok(dockerWorkflow.includes("file: Dockerfile.ryanai_artifact"));
+  assert.ok(dockerWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerWorkflow.includes("Upload immutable exact-SHA artifact bundle"));
+  assert.ok(!dockerBuildWorkflow.includes("artifact-bundle:"), "Docker image validation must not export a duplicate artifact bundle");
 });
 
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
