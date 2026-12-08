@@ -7,7 +7,7 @@ const [compose, apiDocker, mcpDocker, databaseDocker, studioWorkerDocker, docker
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
-  readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
@@ -67,12 +67,12 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
 });
 
 test("Studio worker uses its dedicated image across Compose, build and security matrices", () => {
-  assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.studio-worker"));
+  assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.ryanai_artifact"));
   assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    assert.ok(workflow.includes("- image: studio-worker\n            file: Dockerfile.studio-worker"));
+    assert.ok(workflow.includes("- image: studio-worker\n            file: Dockerfile.ryanai_artifact"));
     assert.ok(!workflow.includes("- image: studio-worker\n            file: Dockerfile.api"));
   }
 });
