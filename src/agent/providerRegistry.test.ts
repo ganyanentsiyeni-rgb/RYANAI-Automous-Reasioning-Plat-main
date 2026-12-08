@@ -139,6 +139,16 @@ describe('API-owned provider registry', () => {
     }).adapter).toBe('anthropic-messages');
   });
 
+  it('requires OLLAMA_AUTH_TOKEN for remote Ollama and permits local loopback without it', () => {
+    expect(() => resolveProviderRuntime('ollama', 'remote-model', {
+      OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_MODEL_ALLOWLIST: 'remote-model',
+    })).toThrow(/unconfigured/);
+    expect(resolveProviderRuntime('ollama', 'remote-model', {
+      OLLAMA_BASE_URL: 'https://ollama.example/v1', OLLAMA_MODEL_ALLOWLIST: 'remote-model',
+      OLLAMA_AUTH_TOKEN: 'ollama-private-token',
+    }).credential).toBe('ollama-private-token');
+  });
+
   it('allows HTTP only for supported loopback providers', () => {
     expect(resolveProviderRuntime('ollama', 'qwen-local', {
       OLLAMA_MODEL_ALLOWLIST: 'qwen-local',
