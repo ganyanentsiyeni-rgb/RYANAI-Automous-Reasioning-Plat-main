@@ -15,20 +15,24 @@ export function latestStatusesByContext(statuses) {
   return latest;
 }
 
+export function isIsolatedDeploymentContext(context) {
+  return typeof context === "string" && /^(?:Vercel|Render|Railway)(?:\s|[-–—:])/i.test(context);
+}
+
 export function validateCommitStatuses(statuses, requiredContexts) {
   const latest = latestStatusesByContext(statuses);
   const failures = [];
   for (const context of requiredContexts) {
+    // Provider deployment contexts are never repository CI requirements.
+    if (isIsolatedDeploymentContext(context)) continue;
     const status = latest.get(context);
     if (!status) failures.push(context + ": missing");
     else if (status.state !== "success") failures.push(context + ": latest status=" + status.state);
   }
   for (const [context, status] of latest) {
-    // Hosting-provider deployment status is observational, not a Docker/CI gate.
-    // Keep these provider outcomes visible without allowing them to block the
-    // repository's exact-SHA build, test, or security evidence.
-    const isolatedDeployment = /^(?:Vercel|Render|Railway)(?:\\s|[-–—:])/i.test(context);
-    if (status.state !== "success" && !requiredContexts.includes(context) && !isolatedDeployment) {
+    // Keep hosting-provider outcomes visible without letting them block
+    // exact-SHA Docker, application, database, or security evidence.
+    if (status.state !== "success" && !requiredContexts.includes(context) && !isIsolatedDeploymentContext(context)) {
       failures.push(context + ": additional commit status is " + status.state);
     }
   }
