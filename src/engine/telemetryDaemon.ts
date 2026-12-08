@@ -1,7 +1,5 @@
 // src/engine/telemetryDaemon.ts
 import { systemDiagnosticsTool } from "../tools/systemTools.js";
-import { ryanAgentApp } from "./agentGraph.js";
-import { HumanMessage } from "@langchain/core/messages";
 
 export class TelemetryDaemon {
   private intervalId: NodeJS.Timeout | null = null;
@@ -23,15 +21,7 @@ export class TelemetryDaemon {
 
         // Example trigger condition: High memory pressure or error spike
         if (diagnostics?.memoryPressure || diagnostics?.hasUnresolvedErrors) {
-          console.warn("[Telemetry Daemon] Anomaly detected. Triggering a diagnostic-only agent review...");
-
-          await ryanAgentApp.invoke({
-            messages: [
-              new HumanMessage(
-                `System telemetry reported an anomaly: ${JSON.stringify(diagnostics)}. Diagnose the issue and return recommended remediation only. Do not edit files, apply patches, restart services, or deploy.`
-              ),
-            ],
-          });
+          console.warn("[Telemetry Daemon] Anomaly detected. No provider inference is dispatched from this unauthenticated background service; an authenticated operator review is required.");
         }
       } catch (error) {
         console.error("[Telemetry Daemon Error]:", error);
