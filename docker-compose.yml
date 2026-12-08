@@ -327,9 +327,8 @@ services:
   mcp-server:
     build:
       context: .
-      # Canonical MCP image, shared with render.yaml and the Docker CI workflows.
-      dockerfile: Dockerfile.api
-      target: mcp-server
+      # Use the dedicated standalone MCP image; API and MCP remain separate processes.
+      dockerfile: Dockerfile.mcp_server
     container_name: ryanai-mcp
     environment:
       NODE_ENV: production
