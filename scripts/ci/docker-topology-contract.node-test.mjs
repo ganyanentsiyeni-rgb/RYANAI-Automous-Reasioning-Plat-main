@@ -176,6 +176,7 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
     "COPY supabase/migrations /bundle/database/supabase/migrations",
     "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
     "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
+    "COPY Dockerfile.CI /bundle/topology/Dockerfile.CI",
     "COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets",
     "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
     "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
@@ -190,6 +191,8 @@ test("RyanAI release artifact exporter includes API, web, MCP, all migrations an
   assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
   assert.ok(providerEnvDocker.includes("GIGACHAT_AUTH_KEY=\"\""));
   assert.ok(providerEnvDocker.includes("OLLAMA_AUTH_TOKEN=\"\""));
+  assert.ok(!providerEnvDocker.includes("Render"));
+  assert.ok(!providerEnvDocker.includes("Railway"));
   assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
   assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
   assert.ok(dockerBuildWorkflow.includes("push: false"));
