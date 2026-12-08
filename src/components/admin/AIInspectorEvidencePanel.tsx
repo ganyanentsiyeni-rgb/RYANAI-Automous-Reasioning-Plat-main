@@ -15,6 +15,7 @@ type InspectorReport = {
   report: string;
   reportSource: string;
   reportDigest: string;
+  digestVerified: true;
   exitCode: 0 | 1;
   findings: Array<{ id: string; severity: string; message: string; evidenceFiles: string[] }>;
 };
@@ -28,6 +29,7 @@ function recordInspectorReport(value: unknown): InspectorReport | null {
   if (typeof record.id !== 'string' || typeof payload.report !== 'string'
     || typeof payload.reportSource !== 'string'
     || typeof payload.reportDigest !== 'string' || !/^[a-f0-9]{64}$/i.test(payload.reportDigest)
+    || payload.reportDigestVerified !== true
     || (payload.reportExitCode !== 0 && payload.reportExitCode !== 1)) return null;
   if (!Array.isArray(payload.findings)) return null;
   const findings: Array<{ id: string; severity: string; message: string; evidenceFiles: string[] }> = [];
@@ -50,6 +52,7 @@ function recordInspectorReport(value: unknown): InspectorReport | null {
     report: payload.report,
     reportSource: payload.reportSource,
     reportDigest: payload.reportDigest,
+    digestVerified: true,
     exitCode: payload.reportExitCode,
     findings,
   };
@@ -139,6 +142,7 @@ export default function AIInspectorEvidencePanel() {
                     </details>
                     <dl className="mt-2 grid gap-1 text-[10px] text-slate-500 sm:grid-cols-2">
                       <div><dt className="inline">Source: </dt><dd className="inline break-all">{report.reportSource}</dd></div>
+                      <div><dt className="inline">Digest: </dt><dd className="inline">SHA-256 verified</dd></div>
                       <div><dt className="inline">Evidence event: </dt><dd className="inline break-all">{report.evidenceId}{report.sequence !== null ? ` · sequence ${report.sequence}` : ''}</dd></div>
                       {report.recordedAt && <div><dt className="inline">Recorded: </dt><dd className="inline">{new Date(report.recordedAt).toLocaleString()}</dd></div>}
                       <div className="sm:col-span-2"><dt className="inline">SHA-256 recorded: </dt><dd className="inline break-all">{report.reportDigest}</dd></div>
