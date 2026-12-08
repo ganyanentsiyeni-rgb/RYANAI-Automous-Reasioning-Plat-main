@@ -16,7 +16,6 @@ import { publishRealtimeEvent } from '../api/websocket.js';
 
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
-import { providerIdentityForAttempt } from './providerIdentity.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
 import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
@@ -167,6 +166,8 @@ async function invokeWithRecovery(
       const target = selectedModel
         ? { providerId: selectedModel.providerId, model: selectedModel.model }
         : { ...resolveBrainProviderTarget(brain, config), model: config.model };
+      attemptProvider = target.providerId;
+      attemptModel = target.model;
       const response = await Promise.race([
         withTelemetrySpan('agent.model.invoke', {
           'agent.brain': brain,
