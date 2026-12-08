@@ -14,7 +14,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
   twilioSend: vi.fn(),
   prismaMock: {
     agentRun: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
-    communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
     commsDeliveryReceipt: { findMany: vi.fn().mockResolvedValue([]) },
@@ -92,7 +92,7 @@ async function send(path: string, url: string, payload: Record<string, string>, 
 beforeEach(() => {
   vi.stubEnv('COMMUNICATIONS_ENABLED', 'true');
   vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
-  prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1' });
+  prismaMock.communicationConversation.upsert.mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' });
   prismaMock.communicationConversation.findMany.mockResolvedValue([]);
   prismaMock.communicationConversation.updateMany.mockResolvedValue({ count: 1 });
   prismaMock.communicationConversation.findFirst.mockResolvedValue({ id: 'conversation-1', messages: [{ direction: 'inbound', body: 'Please confirm the delivery window.', status: 'received', createdAt: new Date('2026-11-05T10:00:00.000Z') }] });

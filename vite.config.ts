@@ -217,6 +217,8 @@ export default defineConfig(({ mode }) => {
         'scripts/ci/fetch-check-runs.test.mjs',
         // Uses node:test and is executed by the dedicated exact-SHA CI gate.
         'scripts/ci/fetch-check-provenance.test.mjs',
+        // PostgreSQL URL contracts use node:test and run via `npm run test:ci-postgres-url`.
+        'scripts/ci/postgres-url.test.mjs',
       ],
       env: {
         RYAN_PATCH_VERIFIER_IMAGE:
