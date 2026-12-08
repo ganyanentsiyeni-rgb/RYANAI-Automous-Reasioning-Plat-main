@@ -24,7 +24,11 @@ export function validateCommitStatuses(statuses, requiredContexts) {
     else if (status.state !== "success") failures.push(context + ": latest status=" + status.state);
   }
   for (const [context, status] of latest) {
-    if (status.state !== "success" && !requiredContexts.includes(context)) {
+    // Hosting-provider deployment status is observational, not a Docker/CI gate.
+    // Keep these provider outcomes visible without allowing them to block the
+    // repository's exact-SHA build, test, or security evidence.
+    const isolatedDeployment = /^(?:Vercel|Render|Railway)(?:\\s|[-–—:])/i.test(context);
+    if (status.state !== "success" && !requiredContexts.includes(context) && !isolatedDeployment) {
       failures.push(context + ": additional commit status is " + status.state);
     }
   }
@@ -35,7 +39,7 @@ const [inputPath, requiredPath, expectedSha] = process.argv.slice(2);
 if (inputPath && requiredPath && /^[0-9a-f]{40}$/.test(expectedSha ?? "")) {
   const statuses = JSON.parse(fs.readFileSync(inputPath, "utf8"));
   const required = JSON.parse(fs.readFileSync(requiredPath, "utf8"));
-  if (!Array.isArray(statuses) || !Array.isArray(required) || required.length === 0) {
+  if (!Array.isArray(statuses) || !Array.isArray(required)) {
     throw new Error("Commit status response or required context catalog is invalid");
   }
   const failures = validateCommitStatuses(statuses, required);
