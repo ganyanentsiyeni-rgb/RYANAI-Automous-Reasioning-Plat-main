@@ -32,7 +32,7 @@
     {
       "name": "mcp-server",
       "runtime": "docker",
-      "dockerfile": "Dockerfile.api",
+      "dockerfile": "Dockerfile.mcp",
       "target": "mcp-server",
       "port": 8765,
       "healthPath": "/health",
@@ -94,7 +94,7 @@
   },
   "deploymentDefaults": {
     "frontend": "netlify",
-    "api": "render",
-    "persistentWorkloads": "railway"
+    "api": "netlify-server-compatibility-assessment",
+    "persistentWorkloads": "pending-host-selection"
   }
 }
