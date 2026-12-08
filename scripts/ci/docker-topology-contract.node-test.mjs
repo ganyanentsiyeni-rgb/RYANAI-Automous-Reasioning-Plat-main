@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.ryanai_artifact", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker.yml", import.meta.url), "utf8"),
@@ -83,10 +84,11 @@ test("web image serves static output and routes to the Compose API service", () 
 });
 
 test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
-  assert.ok(migrationDocker.includes("COPY prisma ./prisma"));
-  assert.ok(migrationDocker.includes("COPY supabase/migrations ./supabase/migrations"));
-  assert.ok(migrationDocker.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
-  assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
+  const migrateStage = migrationDocker.slice(migrationDocker.indexOf("FROM node:24-alpine AS migrate"));
+  assert.ok(migrateStage.includes("COPY prisma ./prisma"));
+  assert.ok(migrateStage.includes("COPY supabase/migrations ./supabase/migrations"));
+  assert.ok(migrateStage.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
+  assert.ok(migrateStage.includes("dist/migrate/db/migrate.js"));
 });
 
 test("Studio worker waits for the local Prisma migration job to complete successfully", () => {
@@ -112,6 +114,65 @@ test("Studio worker uses its dedicated image across Compose, build and security 
     assert.ok(!workflow.includes("- image: studio-worker\n            file: Dockerfile.api"));
   }
 });
+test("web image serves static output and routes to the private Compose API service", () => {
+  const web = serviceBlock("web");
+  assert.ok(web.includes("dockerfile: Dockerfile.web"));
+  assert.ok(web.includes("API_HOST: api"));
+  assert.ok(web.includes("condition: service_healthy"));
+  assert.ok(webDocker.includes("COPY --from=web-builder /app/dist /usr/share/nginx/html"));
+  assert.ok(webDocker.includes("API_HOST=api"));
+  assert.ok(webDocker.includes("API_PORT=3000"));
+  assert.ok(webDocker.includes("API_SCHEME=http"));
+});
+
+test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
+  assert.ok(migrationDocker.includes("COPY prisma ./prisma"));
+  assert.ok(migrationDocker.includes("COPY supabase/migrations ./supabase/migrations"));
+  assert.ok(migrationDocker.includes("test -s supabase/migrations/20261108020000_studio_artifact_storage.sql"));
+  assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
+});
+
+test("Studio worker uses its dedicated runtime image and waits for local Prisma migrations", () => {
+  const migration = serviceBlock("migrate");
+  const worker = serviceBlock("studio-worker");
+  assert.ok(migration.includes("profiles: [migrations, workers]"));
+  assert.ok(migration.includes("target: migrate"));
+  assert.ok(migration.includes("postgres:5432/ryanai_db"));
+  assert.ok(worker.includes("dockerfile: Dockerfile.studio-worker"));
+  assert.ok(worker.includes("migrate:"));
+  assert.ok(worker.includes("condition: service_completed_successfully"));
+  assert.ok(worker.includes("postgres:"));
+  assert.ok(worker.includes("condition: service_healthy"));
+  assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
+  assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
+  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    assert.ok(workflow.includes("- image: studio-worker-standalone"));
+    assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
+  }
+});
+
+test("RyanAI release artifact exporter includes API, web, MCP, all migrations and topology", () => {
+  for (const item of [
+    "COPY --from=api-builder /app/dist/server /bundle/api/dist/server",
+    "COPY --from=web-builder /app/dist /bundle/web",
+    "COPY --from=mcp-builder /app/mcp-server/http.js /bundle/mcp/mcp-server/http.js",
+    "COPY prisma /bundle/database/prisma",
+    "COPY supabase/migrations /bundle/database/supabase/migrations",
+    "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
+    "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
+    "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
+    "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
+    "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
+    "COPY netlify.toml /bundle/topology/netlify.toml",
+    "FROM scratch AS artifact-export",
+    "COPY --from=artifact-packager /out/ /",
+  ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
+  assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
+  assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerBuildWorkflow.includes("push: false"));
+  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
+});
+
 test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
   assert.equal((dockerWorkflow.match(/file: Dockerfile\.mcp/g) || []).length, 2);
   assert.match(containerSecurityWorkflow, /- image: mcp\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);

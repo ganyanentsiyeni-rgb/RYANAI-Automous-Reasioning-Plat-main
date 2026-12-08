@@ -42,7 +42,11 @@ jobs:
             file: Dockerfile.api
             target: api
           - image: studio-worker
-            file: Dockerfile.ryanai_artifact
+            file: Dockerfile.api
+            target: studio-worker
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
