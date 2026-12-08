@@ -62,7 +62,7 @@ export function validateReleaseManifest(manifest) {
   }
   if (!Array.isArray(manifest.governance?.provider_order) ||
       canonicalizeJson(manifest.governance.provider_order) !== canonicalizeJson(PROVIDER_ORDER)) {
-    errors.push("provider_order must be render, railway, netlify");
+    errors.push("provider_order must be netlify");
   }
   const images = manifest.artifacts?.images;
   if (!images || typeof images !== "object" || Array.isArray(images) || Object.keys(images).length === 0) {
