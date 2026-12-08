@@ -1,7 +1,7 @@
-# U2EB image-backed API + web canary.
-# GitHub Actions builds both Docker images and publishes exact-SHA tags to GHCR.
-# Render pulls immutable image digests; no Render build minutes are consumed.
-# Existing Git-backed API and static web remain fallback services.
+# U2EB source-built Docker web service.
+# Render builds the web image from the canonical repository using Dockerfile.web.
+# Browser-safe VITE_* values are injected as Docker build arguments by Render.
+# The existing Docker API and static web fallback remain unchanged.
 version: "1"
 
 projects:
@@ -12,132 +12,12 @@ projects:
           protection: enabled
         services:
           - type: web
-            name: ryanai-api-docker-u2eb
-            runtime: image
-            image:
-              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/api:u2eb-latest
-              creds:
-                fromRegistryCreds:
-                  name: ryanai-ghcr-read
-            region: oregon
-            plan: free
-            healthCheckPath: /health
-            autoDeployTrigger: off
-            envVars:
-              - key: RYANAI_SERVICE_ROLE
-                value: api
-              - key: RYANAI_LOCAL_COMPOSE
-                value: "false"
-              - key: RYANAI_DATABASE_ENVIRONMENT
-                value: u2eb
-              - key: PORT
-                value: "3000"
-              - key: HOST
-                value: 0.0.0.0
-              - key: NODE_ENV
-                value: production
-              - key: DATABASE_URL
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: DATABASE_URL
-              - key: DATABASE_HOST
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: DATABASE_HOST
-              - key: DATABASE_NAME
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: DATABASE_NAME
-              - key: DATABASE_PORT
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: DATABASE_PORT
-              - key: DATABASE_USER
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: DATABASE_USER
-              - key: REDIS_URL
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: REDIS_URL
-              - key: SUPABASE_URL
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: SUPABASE_URL
-              - key: SUPABASE_SESSION_POOLER_HOST
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: SUPABASE_SESSION_POOLER_HOST
-              - key: SUPABASE_PUBLISHABLE_KEY
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: SUPABASE_PUBLISHABLE_KEY
-              - key: SUPABASE_SECRET_KEY
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: SUPABASE_SECRET_KEY
-              - key: RYANAI_MCP_SERVICE_TOKEN
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: RYANAI_MCP_SERVICE_TOKEN
-              - key: RYANAI_MCP_DELEGATION_SECRET
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: RYANAI_MCP_DELEGATION_SECRET
-              - key: RYANAI_MCP_HEALTH_URL
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: RYANAI_MCP_HEALTH_URL
-              - key: GOOGLE_API_KEY
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: GOOGLE_API_KEY
-              - key: CORS_ORIGINS
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: CORS_ORIGINS
-              - key: CORS_ORIGINS_EXTRA
-                fromService:
-                  name: ryanai-api-u2eb
-                  type: web
-                  envVarKey: CORS_ORIGINS_EXTRA
-              - key: COMMUNICATIONS_ENABLED
-                value: "false"
-              - key: RYANAI_COMMS_TEST_AUTHORIZED
-                value: "false"
-              - key: SCHEDULER_ENABLED
-                value: "false"
-              - key: ALERTS_ENABLED
-                value: "false"
-              - key: COMMUNICATION_ATTACHMENTS_ENABLED
-                value: "false"
-              - key: ATTACHMENT_SCANNER_ENABLED
-                value: "false"
-              - key: ATTACHMENT_ORPHAN_CLEANUP_ENABLED
-                value: "false"
-          - type: web
             name: ryanai-web-docker-u2eb
-            runtime: image
-            image:
-              url: ghcr.io/ganyanentsiyeni-rgb/ryanai-automous-reasioning-plat-main/web:u2eb-latest
-              creds:
-                fromRegistryCreds:
-                  name: ryanai-ghcr-read
+            runtime: docker
+            repo: https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main
+            branch: main
+            dockerfilePath: ./Dockerfile.web
+            dockerContext: .
             region: oregon
             plan: free
             healthCheckPath: /health
@@ -145,10 +25,29 @@ projects:
             envVars:
               - key: API_HOST
                 fromService:
-                  name: ryanai-api-docker-u2eb
+                  name: ryanai-api-u2eb
                   type: web
                   envVarKey: RENDER_EXTERNAL_HOSTNAME
               - key: API_PORT
                 value: "443"
               - key: API_SCHEME
                 value: https
+              - key: PORT
+                value: "8080"
+              - key: VITE_APP_ENV
+                value: production
+              - key: VITE_API_BASE_URL
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_API_BASE_URL
+              - key: VITE_SUPABASE_URL
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_URL
+              - key: VITE_SUPABASE_PUBLISHABLE_KEY
+                fromService:
+                  name: ryanai-web-u2eb
+                  type: web
+                  envVarKey: VITE_SUPABASE_PUBLISHABLE_KEY
