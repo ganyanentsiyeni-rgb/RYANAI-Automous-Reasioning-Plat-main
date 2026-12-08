@@ -29,7 +29,7 @@ jobs:
     if: >-
       ${{
         github.ref == 'refs/heads/main' &&
-        (github.event_name == 'schedule' || inputs.confirm_sync == 'SYNC U2EB')
+        ((github.event_name == 'schedule' && vars.RAILWAY_U2EB_ENVIRONMENT_ID != '' && vars.RAILWAY_U2EB_SERVICE_ID != '') || inputs.confirm_sync == 'SYNC U2EB')
       }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -51,9 +51,9 @@ jobs:
           sha="$GITHUB_SHA"
           main_sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
           [[ "$sha" == "$main_sha" ]] || { echo "::error::Workflow SHA is not the current main SHA"; exit 1; }
-          check_runs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.check_runs[]] | length')"
+          check_runs="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq '[.[] | .check_runs[]] | length')"
           [[ "$check_runs" -gt 0 ]] || { echo "::error::No exact-SHA check runs are available"; exit 1; }
-          gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq -e 'all(.check_runs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?per_page=100" --jq -e 'all(.[] | .check_runs[]; .status == "completed" and .conclusion == "success")' >/dev/null
           state="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/status" --jq .state)"
           [[ "$state" == "success" ]] || { echo "::error::Exact-SHA commit statuses are not all successful"; exit 1; }
 
