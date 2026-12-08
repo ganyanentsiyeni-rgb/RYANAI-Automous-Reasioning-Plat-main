@@ -117,7 +117,8 @@
         "supply_chain",
         "identity_and_policy",
         "privacy_and_incident",
-        "governance"
+        "governance",
+        "docker_build_targets"
       ]
     }
   }

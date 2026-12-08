@@ -77,6 +77,122 @@ if (!primaryMigrations.length || !audiobookMigrations.length || !supabaseMigrati
   throw new Error('All three committed migration chains must be present in the artifact bundle.');
 }
 
+const dockerBuildTargets = [
+  {
+    "name": "migrate",
+    "dockerfile": "Dockerfile",
+    "target": "migrate",
+    "build": "matrix",
+    "execution": "explicit-only",
+    "publish": false
+  },
+  {
+    "name": "api",
+    "dockerfile": "Dockerfile.api",
+    "target": "api",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "api-standalone",
+    "dockerfile": "Dockerfile.api",
+    "target": "default-api",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "api-mcp",
+    "dockerfile": "Dockerfile.api",
+    "target": "mcp-server",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "comms",
+    "dockerfile": "Dockerfile.api",
+    "target": "comms",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "studio-worker",
+    "dockerfile": "Dockerfile.api",
+    "target": "studio-worker",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "studio-worker-standalone",
+    "dockerfile": "Dockerfile.studio-worker",
+    "target": "studio-worker",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "web",
+    "dockerfile": "Dockerfile.web",
+    "target": "web",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "postgres",
+    "dockerfile": "Dockerfile.database",
+    "target": "supabase-postgres",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "audiobook",
+    "dockerfile": "Dockerfile.database",
+    "target": "neon-postgres",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "documents",
+    "dockerfile": "Dockerfile.database",
+    "target": "mongodb",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "mcpjungle",
+    "dockerfile": "Dockerfile.database",
+    "target": "mcpjungle",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "mcp-proxy",
+    "dockerfile": "Dockerfile.database",
+    "target": "mcp-proxy",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "mcpjungle-db",
+    "dockerfile": "Dockerfile.database",
+    "target": "mcpjungle-db",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "mcp-server",
+    "dockerfile": "Dockerfile.mcp",
+    "target": "mcp-server",
+    "build": "matrix",
+    "publish": false
+  },
+  {
+    "name": "artifact-export",
+    "dockerfile": "Dockerfile.ryanai_artifact",
+    "target": "artifact-export",
+    "build": "artifact-bundle",
+    "publish": false
+  }
+];
+
 const componentPrefixes = {
   api: ['api/'],
   web: ['web/'],
@@ -99,6 +215,8 @@ const components = Object.fromEntries(Object.entries(componentPrefixes).map(([na
     total_bytes: selected.reduce((sum, file) => sum + file.size_bytes, 0),
   }];
 }));
+
+components.docker_build_targets = { file_count: dockerBuildTargets.length, total_bytes: 0 };
 
 const manifest = {
   schema_version: 'ryanai.artifact-bundle/v1',
@@ -126,6 +244,7 @@ const manifest = {
     migration_execution: 'not-run',
   },
   components,
+  docker_build_targets: dockerBuildTargets,
   file_count: files.length,
   total_bytes: files.reduce((sum, file) => sum + file.size_bytes, 0),
   files,

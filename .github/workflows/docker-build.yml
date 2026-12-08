@@ -75,17 +75,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - image: migrate
+            file: Dockerfile
+            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
           - image: api-standalone
             file: Dockerfile.api
-            target: ''
+            target: default-api
           - image: api-mcp
             file: Dockerfile.api
             target: mcp-server
           - image: studio-worker
             file: Dockerfile.api
+            target: studio-worker
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
             target: studio-worker
           - image: web
             file: Dockerfile.web
@@ -111,9 +117,6 @@ jobs:
           - image: mcp-server
             file: Dockerfile.mcp
             target: mcp-server
-          - image: mcp-standalone
-            file: Dockerfile.mcp_server
-            target: ''
           - image: comms
             file: Dockerfile.api
             target: comms

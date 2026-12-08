@@ -328,3 +328,9 @@ The existing topology remains:
 - Local Compose volumes are disposable local/test resources and are not mounted as hosted U2EB, staging or production databases.
 
 A hosted migration, data transfer, restore or schema write still requires a separately reviewed, environment-specific procedure and explicit authorization for that operation. No migration is run by artifact packaging, Docker image build, Compose startup, or API startup.
+
+
+### 11.4 Complete Docker target inventory
+
+The Docker CI matrix builds each canonical runtime and database target without publishing it. The artifact manifest records the exact Dockerfile/target pair for every component: migration runner (`Dockerfile:migrate`, build-only), API and API default runtime, API MCP target, Comms, Studio Worker (shared API target and standalone Dockerfile), web, primary PostgreSQL, Audiobook PostgreSQL, MongoDB, MCPJungle, MCP proxy, MCPJungle database, standalone MCP, and the unified artifact export. The obsolete `Dockerfile.mcp_server` path is retired in favor of `Dockerfile.mcp`.
+

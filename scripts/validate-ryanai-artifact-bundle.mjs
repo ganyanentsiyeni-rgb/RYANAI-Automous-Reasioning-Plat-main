@@ -25,6 +25,44 @@ assert.ok(manifest.file_count > 0);
 assert.equal(manifest.files.length, manifest.file_count);
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const expectedTargets = [
+  ["migrate", "Dockerfile", "migrate"],
+  ["api", "Dockerfile.api", "api"],
+  ["api-standalone", "Dockerfile.api", "default-api"],
+  ["api-mcp", "Dockerfile.api", "mcp-server"],
+  ["comms", "Dockerfile.api", "comms"],
+  ["studio-worker", "Dockerfile.api", "studio-worker"],
+  ["studio-worker-standalone", "Dockerfile.studio-worker", "studio-worker"],
+  ["web", "Dockerfile.web", "web"],
+  ["postgres", "Dockerfile.database", "supabase-postgres"],
+  ["audiobook", "Dockerfile.database", "neon-postgres"],
+  ["documents", "Dockerfile.database", "mongodb"],
+  ["mcpjungle", "Dockerfile.database", "mcpjungle"],
+  ["mcp-proxy", "Dockerfile.database", "mcp-proxy"],
+  ["mcpjungle-db", "Dockerfile.database", "mcpjungle-db"],
+  ["mcp-server", "Dockerfile.mcp", "mcp-server"],
+  ["artifact-export", "Dockerfile.ryanai_artifact", "artifact-export"],
+];
+assert.deepEqual(
+  manifest.docker_build_targets.map(({ name, dockerfile, target }) => [name, dockerfile, target]),
+  expectedTargets,
+  'all canonical Dockerfile targets must be inventoried',
+);
+assert.ok(manifest.docker_build_targets.every((item) => item.publish === false));
+const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
+for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0] !== 'artifact-export')) {
+  const block = workflow.split('- image: ' + name)[1]?.split(/\n\s*- image: /)[0] ?? '';
+  assert.ok(block.includes('file: ' + dockerfile), 'Docker CI must build ' + name + ' from ' + dockerfile);
+  assert.ok(block.includes('target: ' + target), 'Docker CI must build ' + name + ' target ' + target);
+  const dockerfilePath = path.join(root, 'topology', dockerfile);
+  const source = await readFile(dockerfilePath, 'utf8');
+  assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
+}
+assert.ok(workflow.includes('file: Dockerfile.ryanai_artifact'));
+assert.ok(workflow.includes('target: artifact-export'));
+assert.ok(!workflow.includes('Dockerfile.mcp_server'));
+assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
+
 const expectedFiles = new Set(manifest.files.map((file) => file.path));
 for (const file of manifest.files) {
   const absolute = path.join(root, file.path);

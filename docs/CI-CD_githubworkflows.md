@@ -64,7 +64,7 @@ On Windows, use Docker Desktop's supported socket/pipe integration; do not assum
 - Dockerfiles, Compose, Netlify static-site configuration and the canonical stack manifest.
 - Architecture/topology documentation, artifact register, provider matrix, supply-chain workflows, workload identity registry, zero-trust policy, privacy and incident runbooks.
 
-The export emits `ryanai-artifact-manifest.json` and `SHA256SUMS`. The manifest binds every packaged file to the exact checked-out source SHA and records migration counts.
+The Docker CI matrix also builds each canonical Dockerfile target without publishing it, including the standalone Studio Worker and explicit migration-runner image. The obsolete duplicate `Dockerfile.mcp_server` image path is retired. The export emits `ryanai-artifact-manifest.json` and `SHA256SUMS`. The manifest binds every packaged file to the exact checked-out source SHA and records migration counts.
 
 The `artifact-bundle` job in `.github/workflows/docker-build.yml` uses Buildx local export and uploads the verified directory as a 14-day GitHub Actions artifact. It has read-only repository permissions, uses reserved `.invalid` frontend endpoints, does not publish an image, and does not invoke any hosting provider.
 
