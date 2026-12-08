@@ -1,9 +1,11 @@
+> **Policy supersession — 8 December 2026:** Provider assignments and provider-specific deployment tasks in this backlog are historical. Netlify is the only active static-web target. API and persistent-workload hosting remain pending selection. Render, Railway and Vercel deployment, repair, migration, auto-deploy and secret-sync workflows are archived; do not execute the old provider-specific steps below. Dockerfile build validation and package-only migration inventory remain active.
+
 <!-- Consolidated copy from `docs/architecture/TOPOLOGY_INTEGRATION_BACKLOG.md`; source remains authoritative. -->
 
 # RyanAI topology integration backlog
 
 **Parent:** Canonical topology and deployment contract.
-**Baseline:** `350c635b7904e0e5379f09987ace9995f0b0212c`.
+**Baseline:** canonical `main` and owner deployment policy as of 8 December 2026.
 **Sequencing:** PR A (this documentation contract) → PR B (API/data-plane integration) → PR C (workers/MCP/module execution).
 **Policy:** Separate branches and review; no auto-merge. Exact-head CI/security evidence required. No production deployment, production migration, secret changes, paid upgrades, or live outbound communications.
 
@@ -11,7 +13,7 @@
 
 ### Objective
 
-Prove one authenticated request path from the RyanAI client through the canonical API and Gen-X policy boundary to the authoritative Supabase PostgreSQL/pgvector store. Keep the existing Render API route as the transition route until a separate Vercel compatibility review passes.
+Prove one authenticated request path from the RyanAI client through the canonical API and Gen-X policy boundary to the authoritative Supabase PostgreSQL/pgvector store. Keep API hosting unselected until a reviewed compatibility assessment and explicit owner host selection are complete.
 
 ### Work packages
 
@@ -36,9 +38,9 @@ Prove one authenticated request path from the RyanAI client through the canonica
 
 4. **API contract and frontend integration**
    - Publish a versioned API contract for auth, errors, pagination, task creation/status, and correlation IDs.
-   - Verify the existing Render frontend's configured API origin and CORS/cookie/token behaviour in a non-production test environment.
+   - Verify the Netlify static frontend's configured API origin and CORS/cookie/token behaviour in a non-production test environment.
    - Add contract/integration tests for browser → API → auth → Gen-X → database.
-   - Record whether the API can be adapted to Vercel stateless execution; document blockers rather than changing providers in this PR.
+   - Record whether the API can run on the selected host, including any Netlify Server runtime constraints; document blockers rather than changing providers in this PR.
 
 5. **Operational evidence**
    - Distinguish liveness from readiness; readiness must report dependency state without leaking credentials.
@@ -54,12 +56,12 @@ Prove one authenticated request path from the RyanAI client through the canonica
 - Migration status is verified without production migration.
 - Frontend-to-API contract tests pass against the canonical route.
 - Startup performs no automatic production migration.
-- API route/runtime inventory explicitly records Vercel compatibility and remaining blockers.
+- API route/runtime inventory explicitly records candidate-host compatibility and remaining blockers; no API host is assumed.
 - Exact-head required CI and security checks pass; human review approves.
 
 ### Explicit exclusions
 
-No production API cutover, Vercel traffic switch, production migration, secret change, new database, new provider, paid plan, communications activation, or change to the owner identity system.
+No Render/Railway/Vercel deployment or traffic switch, production migration, secret change, new database, new provider, paid plan, communications activation, or change to the owner identity system.
 
 ## PR C — Durable workers, MCP gateway and product execution integration
 
@@ -78,9 +80,9 @@ Make background work and module execution real, recoverable, permission-checked,
 
 2. **Worker deployment contracts**
    - Inventory current worker scripts and runtime dependencies (including coding and audiobook workers).
-   - Assign persistent Docker worker processes to Railway only after a non-production deployment plan and service health/readiness contract are reviewed.
+   - Keep persistent Docker worker processes host-pending until the owner selects a provider and a non-production health/readiness plan is reviewed.
    - Ensure workers do not run migrations on startup and do not receive unnecessary production credentials.
-   - Keep Railway's current API Docker declaration classified as a transition/ambiguous deployment contract until its actual service use is reconciled; do not assume it is a worker.
+   - Treat legacy Railway API declarations as historical provider configuration only; do not assume an active deployment or worker assignment.
 
 3. **MCP and tool gateway**
    - Standardise tool registration, typed input/output schemas, capability scopes, timeout, audit, and error contracts.
@@ -131,9 +133,9 @@ PR B and PR C may have independent preparatory work, but PR C's integrated accep
 
 ---
 
-## 4. API + MCP Render convergence amendment — 7 November 2026
+## 4. Historical API + MCP Render convergence amendment — superseded 8 December 2026
 
-The hosting decision is updated: **Render is the common platform for both the canonical API and the MCP HTTP service**. They remain separate services and security boundaries, not duplicate APIs. Render web and API service declarations remain as-is until the separately reviewed deployment-contract PR. A proposed `ryanai-mcp` Render service is blocked until `mcp-server/http.js` supports Render's assigned port/interface and exact Host/Origin policy, and service-to-service delegated identity is implemented.
+Historical note only: the prior proposal to place API and MCP on Render is superseded. Render deployment workflows are archived and no Render service, blueprint, secret, or runtime setting is to be changed. API/MCP host selection remains pending; keep their Docker images and service-to-service security contracts validated independently.
 
 ### PR B — API/data-plane implementation (expanded)
 
@@ -153,14 +155,14 @@ The hosting decision is updated: **Render is the common platform for both the ca
 - Align public MCP brain enum with the four canonical role IDs; route provider calls through API-owned model gateway.
 - Verify MCPJungle server registration and Jarvis client effective grants at runtime; JSON declarations alone are not acceptance evidence.
 - Keep shell, arbitrary filesystem/network, GitHub write, deployment, private memory, comms dispatch and real trading tools unavailable by default.
-- Prove host/port binding, Host/Origin allowlist, bearer validation, request limits, shutdown, health and readiness for Render.
+- Prove host/port binding, Host/Origin allowlist, bearer validation, request limits, shutdown, health and readiness for the eventual selected runtime; do not use a provider deployment as a Docker build test.
 
 ### PR D — deployment/configuration reconciliation
 
-- Update Render Blueprint with a distinct MCP service only after its runtime contract and security tests pass. Preserve `autoDeployTrigger: off`; PR does not authorize Blueprint sync or deployment.
+- Do not update or sync Render blueprints. Any future MCP host assignment requires separate owner approval and exact-SHA validation.
 - Reconcile `Dockerfile.api`, `mcp-server/Dockerfile`, `railway.json`, `render.yaml`, `stacks/ryanai.stack.json`, its JSON Schema, Compose/Kubernetes declarations and validation scripts to one service ownership map.
 - Remove or mark unsupported duplicate/legacy topology declarations only after exact consumer inventory; do not delete working services or providers by inference.
-- Keep Supabase PostgreSQL/pgvector authoritative, Redis/Valkey ephemeral, and Railway persistent workloads unassigned until the Primary Railway project is verified.
+- Keep Supabase PostgreSQL/pgvector authoritative and Redis/Valkey ephemeral; all persistent workload hosting remains unassigned.
 
 ### PR E — verification and exit criteria
 
@@ -169,5 +171,5 @@ The hosting decision is updated: **Render is the common platform for both the ca
 - MCP tests cover one registry, schema validation, capability allow/deny, delegated identity, Gen-X re-check, digest-bound approval, request limits and audit.
 - API↔MCP integration proves denied calls have no side effects and every permitted call is correlated.
 - MCPJungle registration and per-client effective grants are observed from a running non-production gateway.
-- Render staging smoke test verifies web→API→auth→Gen-X→database and API→MCP→registry→policy→tool.
+- A controlled local/disposable integration test verifies web→API→auth→Gen-X→database and API→MCP→registry→policy→tool; no provider deployment is implied.
 - No production deploy, production migration, secret mutation, paid upgrade, live external communication, real trading or auto-merge.

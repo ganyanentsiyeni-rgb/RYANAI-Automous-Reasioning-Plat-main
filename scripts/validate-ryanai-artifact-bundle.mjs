@@ -59,6 +59,10 @@ assert.deepEqual(
   'all canonical Dockerfile targets must be inventoried',
 );
 assert.ok(manifest.docker_build_targets.every((item) => item.publish === false));
+const artifactDockerfile = await readFile(path.join(root, 'topology/Dockerfile.ryanai_artifact'), 'utf8');
+assert.ok(artifactDockerfile.includes('COPY Caddyfile /bundle/topology/Caddyfile'));
+assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/'));
+assert.ok(artifactDockerfile.includes('COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt'));
 const workflow = await readFile(path.join(root, 'topology/.github/workflows/docker-build.yml'), 'utf8');
 const activeDockerWorkflow = await readFile(path.join(root, 'topology/.github/workflows/docker.yml'), 'utf8');
 for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0] !== 'artifact-export')) {

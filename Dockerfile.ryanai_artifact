@@ -122,6 +122,7 @@ COPY Dockerfile.database /bundle/topology/Dockerfile.database
 COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
+COPY Caddyfile /bundle/topology/Caddyfile
 COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
 COPY .github/workflows/docker.yml /bundle/topology/.github/workflows/docker.yml
 COPY .github/workflows/ci.yml /bundle/topology/.github/workflows/ci.yml
@@ -131,6 +132,7 @@ COPY .github/workflows/supply-chain-provenance.yml /bundle/topology/.github/work
 COPY .github/workflows/sbom.yml /bundle/topology/.github/workflows/sbom.yml
 COPY .github/workflows/docker-publish.yml /bundle/topology/.github/workflows/docker-publish.yml
 COPY docker-compose.yml /bundle/topology/docker-compose.yml
+COPY Caddyfile /bundle/topology/Caddyfile
 COPY netlify.toml /bundle/topology/netlify.toml
 COPY nginx.conf.template /bundle/topology/nginx.conf.template
 COPY docker-entrypoint.sh /bundle/topology/docker-entrypoint.sh
@@ -151,4 +153,6 @@ RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out
 # Buildx local exporter materializes this directory as a GitHub Actions artifact.
 # No image is pushed and no deployment or database migration is run.
 FROM scratch AS artifact-export
-COPY --from=artifact-packager /out/ /
+# Export the verified bundle itself at the exact path consumed by CI upload.
+COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/
+COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt
