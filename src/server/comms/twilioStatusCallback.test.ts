@@ -132,6 +132,26 @@ describe('Twilio delivery status callback', () => {
     }
   });
 
+  it('does not update an owner approval for inbound automated replies without an approval binding', async () => {
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+      id: 'dispatch-inbound-reply',
+      communicationMessageId: 'message-inbound-reply',
+      approvalId: null,
+      providerMessageId: sid,
+      state: 'accepted',
+      agentRunId: 'run-inbound-reply',
+      channel: 'sms',
+    });
+    const response = await post({
+      AccountSid: 'AC' + 'c'.repeat(32),
+      MessageSid: sid,
+      MessageStatus: 'delivered',
+    });
+    expect(response.statusCode).toBe(202);
+    expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['queued', 'queued'],
     ['mystery', 'unknown'],
