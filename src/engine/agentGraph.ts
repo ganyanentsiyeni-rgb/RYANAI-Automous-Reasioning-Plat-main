@@ -10,6 +10,7 @@ import { withTelemetrySpan } from "../telemetry/core.js";
 import { resolveBrainProviderConfig } from "../agent/providerConfig.js";
 import { resolveBrainProviderTarget } from "../agent/brainProviderGateway.js";
 import { invokeConfiguredProvider, type ProviderChatMessage, type ProviderToolDefinition } from "../agent/providerInvocation.js";
+import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 
 // Define LangGraph State Annotation
 const GraphState = Annotation.Root({
