@@ -178,40 +178,36 @@ export async function beginOutboundCommunication(
     update: { updatedAt: new Date() },
     select: { id: true },
   });
-  try {
-    const created = await prisma.communicationMessage.create({
-      data: {
-        conversationId: conversation.id,
-        direction: 'outbound',
-        body: input.body,
-        idempotencyKey: input.idempotencyKey,
-        status: 'dispatching',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
-      },
-      select: { id: true, status: true, providerMessageId: true },
-    });
-    return { id: created.id, status: created.status, providerMessageId: created.providerMessageId, replayed: false };
-  } catch (error) {
-    const code = typeof error === 'object' && error !== null && 'code' in error
-      ? (error as { code?: unknown }).code : undefined;
-    if (code !== 'P2002') throw error;
-    const existing = await prisma.communicationMessage.findUnique({
-      where: { idempotencyKey: input.idempotencyKey },
-      select: { id: true, conversationId: true, direction: true, body: true, status: true, providerMessageId: true },
-    });
-    if (!existing) throw error;
-    if (existing.conversationId !== conversation.id || existing.direction !== 'outbound' || existing.body !== input.body) {
-      throw new OutboundIdempotencyConflictError();
-    }
-    if (existing.status === 'awaiting_attachments') {
-      const claimed = await prisma.communicationMessage.updateMany({
-        where: { id: existing.id, status: 'awaiting_attachments' },
-        data: { status: 'dispatching' },
-      });
-      if (claimed.count === 1) return { id: existing.id, status: 'dispatching', providerMessageId: existing.providerMessageId, replayed: false };
-    }
-    return { id: existing.id, status: existing.status, providerMessageId: existing.providerMessageId, replayed: true };
+  const inserted = await prisma.communicationMessage.createMany({
+    data: [{
+      conversationId: conversation.id,
+      direction: 'outbound',
+      body: input.body,
+      idempotencyKey: input.idempotencyKey,
+      status: 'dispatching',
+      ...(input.metadata ? { metadata: input.metadata } : {}),
+    }],
+    skipDuplicates: true,
+  });
+  const existing = await prisma.communicationMessage.findUnique({
+    where: { idempotencyKey: input.idempotencyKey },
+    select: { id: true, conversationId: true, direction: true, body: true, status: true, providerMessageId: true },
+  });
+  if (!existing) throw new Error('Outbound message reservation could not be read after insert.');
+  if (existing.conversationId !== conversation.id || existing.direction !== 'outbound' || existing.body !== input.body) {
+    throw new OutboundIdempotencyConflictError();
   }
+  if (inserted.count === 1) {
+    return { id: existing.id, status: existing.status, providerMessageId: existing.providerMessageId, replayed: false };
+  }
+  if (existing.status === 'awaiting_attachments') {
+    const claimed = await prisma.communicationMessage.updateMany({
+      where: { id: existing.id, status: 'awaiting_attachments' },
+      data: { status: 'dispatching' },
+    });
+    if (claimed.count === 1) return { id: existing.id, status: 'dispatching', providerMessageId: existing.providerMessageId, replayed: false };
+  }
+  return { id: existing.id, status: existing.status, providerMessageId: existing.providerMessageId, replayed: true };
 }
 
 
