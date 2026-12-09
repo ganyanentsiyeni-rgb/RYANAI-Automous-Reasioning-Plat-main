@@ -17,11 +17,12 @@ const activeDockerContracts = [
   '.github/workflows/docker.yml',
   '.github/workflows/docker-build.yml',
   '.github/workflows/docker-publish.yml',
+  '.github/workflows/ci.yml',
 ];
 
 const forbiddenProviderReference = /\b(?:render|railway|vercel)\b/i;
 
-test('active Docker and database contracts stay independent of excluded hosting providers', () => {
+test('active Docker, database, and CI contracts stay independent of excluded hosting providers', () => {
   const violations = activeDockerContracts.flatMap((path) => {
     const lines = readFileSync(new URL('../' + path, import.meta.url), 'utf8').split(/\r?\n/);
     return lines.flatMap((line, index) => forbiddenProviderReference.test(line)
