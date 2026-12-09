@@ -47,7 +47,7 @@ const stackManifestPath = path.join(projectRoot, 'stacks', 'ryanai.stack.json');
 const hasStackManifest = existsSync(stackManifestPath);
 const channels = ['whatsapp', 'sms', 'voice', 'email'];
 
-export function createMcpServer({ delegatedToken, requireDelegation = false } = {}) {
+export function createMcpServer({ delegatedToken, requireDelegation = false, transportSignal } = {}) {
   const server = new Server(
     { name: 'ryanai-mcp-manager', version: '1.2.0' },
     { capabilities: { tools: {} } },
@@ -98,7 +98,10 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: exposedTools }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const requestSignal = extra?.signal;
+    const sdkRequestSignal = extra?.signal;
+    const requestSignal = transportSignal
+      ? (sdkRequestSignal ? AbortSignal.any([sdkRequestSignal, transportSignal]) : transportSignal)
+      : sdkRequestSignal;
     const args = request.params.arguments ?? {};
     if (!exposedToolNames.has(request.params.name)) {
       return textResult('MCP tool is not enabled by the operator allowlist.', true);
@@ -119,13 +122,13 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
       if (request.params.name === 'tool_registry') return textResult(JSON.stringify(registry, null, 2));
       if (request.params.name === 'run_project_checks') {
         const results = [];
-        results.push(await run('npm', ['run', 'validate']));
-        results.push(await run('docker', ['compose', 'config', '--quiet']));
+        results.push(await run('npm', ['run', 'validate'], { signal: requestSignal }));
+        results.push(await run('docker', ['compose', 'config', '--quiet'], { signal: requestSignal }));
         return textResult(`RyanAI checks passed.\n\n${results.join('\n\n')}`);
       }
       if (request.params.name === 'repository_status') {
-        const status = await run('git', ['status', '--short']);
-        const diffCheck = await run('git', ['diff', '--check']);
+        const status = await run('git', ['status', '--short'], { signal: requestSignal });
+        const diffCheck = await run('git', ['diff', '--check'], { signal: requestSignal });
         return textResult(`Repository status:\n${status || '(clean)'}\n\nWhitespace check:\n${diffCheck || 'clean'}`);
       }
       if (request.params.name === 'ryanai_stack_manifest') {
@@ -218,10 +221,10 @@ function requireChannel(value) {
   return value;
 }
 
-async function run(command, args) {
+async function run(command, args, { signal } = {}) {
   const executable = isWindows && command === 'npm' ? 'npm.cmd' : command;
   const result = await execFileAsync(executable, args, {
-    cwd: projectRoot, windowsHide: true, maxBuffer: 1024 * 1024 * 8, timeout: 10 * 60 * 1000,
+    cwd: projectRoot, windowsHide: true, maxBuffer: 1024 * 1024 * 8, timeout: 10 * 60 * 1000, signal,
   });
   return `${command} ${args.join(' ')}\n${result.stdout.trim()}${result.stderr.trim() ? `\n[stderr]\n${result.stderr.trim()}` : ''}`;
 }
