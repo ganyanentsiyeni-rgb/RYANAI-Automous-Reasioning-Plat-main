@@ -180,10 +180,10 @@
           "const": "netlify"
         },
         "api": {
-          "const": "netlify-server-compatibility-assessment"
+          "const": "netlify-server"
         },
         "persistentWorkloads": {
-          "const": "pending-host-selection"
+          "const": "netlify-functions-and-server"
         }
       },
       "additionalProperties": false
