@@ -218,7 +218,6 @@ test('Netlify is the only active default deployment target', () => {
   assert.ok(defaults.every((target) => target.status === 'DISABLED'));
 });
 
-test('Netlify build publishes the static app and compiled Fastify server without shadowing API routes', async () => {
 test('Netlify publishes the static app and compiled Fastify server without shadowing API routes', async () => {
   const netlify = await readFile(new URL('../netlify.toml', import.meta.url), 'utf8');
   const command = netlify.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
@@ -238,6 +237,8 @@ test('Netlify release builds its exact source before deploy and never publishes 
   const outputCheckIndex = netlifyJob.indexOf('test -s dist/index.html');
   const deployIndex = netlifyJob.indexOf('netlify deploy --prod');
   assert.ok(buildIndex >= 0, 'Netlify build must execute');
+  assert.equal(netlifyJob.includes('netlify build --context production --site'), false, 'build command must not use unsupported --site flag');
+  assert.equal(netlifyJob.split('netlify build').length - 1, 1, 'production build must execute exactly once');
   assert.ok(outputCheckIndex > buildIndex, 'built static output must be checked after build');
   assert.ok(deployIndex > outputCheckIndex, 'deployment must occur only after successful build and output check');
   assert.equal(workflow.includes('docker/build-push-action'), false);
