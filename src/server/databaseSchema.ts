@@ -7,6 +7,7 @@ export interface DatabaseSchemaStatus {
   approvalThreadBinding: boolean;
   studioArtifactIdempotency: boolean;
   releaseControlPlane: boolean;
+  runtimeStateStore: boolean;
 }
 
 export interface DatabaseSchemaQueryResult {
@@ -43,6 +44,8 @@ export async function inspectDatabaseSchema(
       to_regclass('public.checkpoint_blobs') IS NOT NULL AS checkpoint_blobs,
       to_regclass('public.checkpoint_writes') IS NOT NULL AS checkpoint_writes,
       to_regclass('public.checkpoint_migrations') IS NOT NULL AS checkpoint_migrations,
+      to_regclass('public.runtime_state') IS NOT NULL AS runtime_state,
+      to_regclass('public.runtime_rate_limits') IS NOT NULL AS runtime_rate_limits,
       EXISTS (
         SELECT 1
         FROM information_schema.columns
@@ -169,6 +172,8 @@ export async function inspectDatabaseSchema(
     'checkpoint_migrations',
   ].every((table) => row[table] === true);
 
+  const runtimeStateStore = row.runtime_state === true && row.runtime_rate_limits === true;
+
   const communications =
     row.communication_conversations === true &&
     row.communication_messages === true;
@@ -197,6 +202,7 @@ export async function inspectDatabaseSchema(
       agentQueueContract,
       paRuntime,
       ...featureContracts,
+      runtimeStateStore,
     };
   }
 
@@ -215,6 +221,7 @@ export async function inspectDatabaseSchema(
       agentQueueContract,
       paRuntime,
       ...featureContracts,
+      runtimeStateStore,
     };
   }
 
@@ -232,5 +239,6 @@ export async function inspectDatabaseSchema(
     agentQueueContract,
     paRuntime,
     ...featureContracts,
+    runtimeStateStore,
   };
 }
