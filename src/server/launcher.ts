@@ -264,7 +264,7 @@ function registerCoreRoutes() {
         await dbPool.query('SELECT 1');
       },
       runtimeStateStore: async () => {
-        if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+        if (!fastify.runtimeStateStore) throw new Error('Runtime-state store is unavailable');
         await fastify.runtimeStateStore.ping();
       },
       agentCheckpointerInitialized: serviceStatus.agentCheckpointer,
@@ -891,7 +891,7 @@ async function initializeMongo() {
 async function verifyRuntimeStateStore() {
   console.log('⚡ Initializing durable runtime-state storage...');
   try {
-    if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+    if (!fastify.runtimeStateStore) throw new Error('Runtime-state store is unavailable');
     const pong = await fastify.runtimeStateStore.ping();
     console.log(`✓ Runtime-state store connected: ${pong}`);
     serviceStatus.runtimeStateStore = true;
@@ -1192,7 +1192,7 @@ async function start() {
             }
           })(),
           (async () => {
-            if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+            if (!fastify.runtimeStateStore) throw new Error('Runtime-state store is unavailable');
             return fastify.runtimeStateStore.ping();
           })(),
           probeMcp(),
