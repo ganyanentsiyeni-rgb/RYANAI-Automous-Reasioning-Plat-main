@@ -22,6 +22,14 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+function withTimeout(promise, message, timeoutMs = 1500) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 test('MCP SDK tool handler receives cancellation after its HTTP client disconnects', async (t) => {
   const handlerStarted = deferred();
   const downstreamAborted = deferred();
@@ -97,12 +105,9 @@ test('MCP SDK tool handler receives cancellation after its HTTP client disconnec
   assert.ok(listed.tools.some((tool) => tool.name === 'wait_for_disconnect'));
 
   const call = client.callTool({ name: 'wait_for_disconnect', arguments: {} });
-  await handlerStarted.promise;
+  await withTimeout(handlerStarted.promise, 'MCP tool handler did not start.');
   clientDisconnect.abort(new Error('test client disconnected'));
 
-  await downstreamAborted.promise;
-  await assert.rejects(Promise.race([
-    call,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('MCP call did not settle after disconnect')), 1500)),
-  ]));
+  await withTimeout(downstreamAborted.promise, 'Downstream operation was not aborted.');
+  await assert.rejects(withTimeout(call, 'MCP call did not settle after disconnect.'));
 });
