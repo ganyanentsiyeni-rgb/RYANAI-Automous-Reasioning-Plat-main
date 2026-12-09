@@ -233,7 +233,7 @@ export default function App() {
       ? id !== 'signin' && id !== 'signup' && id !== 'survey'
         && (id !== 'comms' || isOwner)
         && (id !== 'admin' || isAdmin)
-        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
+        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || id === 'conference' || id === 'tenders' || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
       : id === 'landing' || id === 'signin' || id === 'signup' || id === 'survey' || id === 'help',
   );
   const currentTitle = destinations.find(({ id }) => id === route)?.label ?? 'Workspace';
