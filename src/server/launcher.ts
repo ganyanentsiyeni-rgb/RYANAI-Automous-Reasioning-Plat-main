@@ -237,6 +237,7 @@ const serviceStatus = {
   redis: false,
   runtimeStateStore: false,
   agentQueueBackgroundConfigured: false,
+  studioWorkerBackgroundConfigured: false,
   agentCheckpointer: false,
   agentQueueContract: false,
   paRuntime: false,
@@ -274,6 +275,8 @@ function registerCoreRoutes() {
       agentQueueListenerRequired: !isNetlifyServerRuntime,
       agentQueueBackgroundRequired: isNetlifyServerRuntime,
       agentQueueBackgroundConfigured: serviceStatus.agentQueueBackgroundConfigured,
+      studioWorkerBackgroundRequired: isNetlifyServerRuntime,
+      studioWorkerBackgroundConfigured: serviceStatus.studioWorkerBackgroundConfigured,
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
@@ -352,6 +355,23 @@ function registerCoreRoutes() {
 
   // Studio runs as an independent process; its liveness must not change API liveness.
   fastify.get('/studio-worker/readyz', async (_request: FastifyRequest, reply: FastifyReply) => {
+    if (isNetlifyServerRuntime) {
+      const configured = serviceStatus.studioWorkerBackgroundConfigured
+        && serviceStatus.database
+        && serviceStatus.runtimeStateStore;
+      reply.code(configured ? 200 : 503);
+      return {
+        status: configured ? 'configured' : 'degraded',
+        service: 'studio-worker',
+        timestamp: new Date().toISOString(),
+        worker: {
+          ready: configured,
+          state: configured ? 'background_configured' : 'disabled',
+          mode: 'event-driven',
+          configurationOnly: true,
+        },
+      };
+    }
     try {
       const heartbeats = await prisma.studioWorkerHeartbeat.findMany({
         orderBy: { lastSeenAt: 'desc' },
@@ -931,6 +951,14 @@ async function verifyRedis() {
 async function registerPlugins() {
   // Register liveness/readiness routes before optional infrastructure plugins.
   registerCoreRoutes();
+  const redis = await connectRedis(config.redis.url, isNetlifyServerRuntime ? 1500 : 5000, true);
+  redisClient = redis;
+  registerRedisDiagnosticProbe(() => redis.ping());
+  const redisReadyAtStartup = isRedisReady(redis);
+
+  // Register foundational Fastify plugins first. @fastify/redis waits for a
+  // ready client during boot; registering a reconnecting client makes Avvio
+  // time out and prevents the HTTP listener from completing startup.
   await fastify.register(fastifyWebsocket);
 
   if (isNetlifyServerRuntime) {
@@ -1040,6 +1068,10 @@ async function start() {
     console.log('\n🔧 Registering plugins and health routes...\n');
     serviceStatus.agentQueueBackgroundConfigured = isNetlifyServerRuntime
       && process.env.RYANAI_NETLIFY_WORKERS_ENABLED === 'true'
+      && Boolean(process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim())
+      && Boolean(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim());
+    serviceStatus.studioWorkerBackgroundConfigured = isNetlifyServerRuntime
+      && process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED === 'true'
       && Boolean(process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim())
       && Boolean(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim());
     dbPool = new Pool({

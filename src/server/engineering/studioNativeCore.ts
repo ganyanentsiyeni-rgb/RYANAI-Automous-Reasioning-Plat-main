@@ -211,6 +211,37 @@ export async function heartbeatStudioTask(taskId: string, workerId: string, clai
   return result.count === 1;
 }
 
+/** Read-only profile queue count used by Netlify's scheduled Studio recovery function. */
+export async function countReadyStudioTasksForNetlify(workerProfileId: string): Promise<{
+  workerProfileId: string;
+  count: number;
+  oldestCreatedAt: Date | null;
+}> {
+  const profile = RYANAI_WORKER_ROSTER.find((worker) => worker.id === workerProfileId);
+  if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + workerProfileId);
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+    throw new Error('Netlify Studio queue inspection is available only in the Netlify runtime.');
+  }
+  if (profile.taskTypes.length === 0) {
+    return { workerProfileId: profile.id, count: 0, oldestCreatedAt: null };
+  }
+  const rows = await prisma.$queryRaw<Array<{ count: bigint | number; oldest_created_at: Date | null }>>`
+    SELECT COUNT(*)::bigint AS count, MIN(created_at) AS oldest_created_at
+      FROM public.studio_tasks
+     WHERE status = 'queued'
+       AND task_type = ANY(${profile.taskTypes}::text[])
+       AND assigned_worker_id = ${profile.id}
+       AND available_at <= NOW()
+       AND attempts < max_attempts
+       AND (approval_required = false OR approval_status = 'approved')
+  `;
+  return {
+    workerProfileId: profile.id,
+    count: Number(rows[0]?.count ?? 0),
+    oldestCreatedAt: rows[0]?.oldest_created_at ?? null,
+  };
+}
+
 export async function recoverExpiredStudioLeases() {
   return prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -241,6 +272,37 @@ export async function recoverExpiredStudioLeases() {
     }
     return { inspected: expired.length, recovered, failed };
   });
+}
+
+/** Read-only queue count used by Netlify's scheduled Studio recovery function. */
+export async function countReadyStudioTasksForNetlify(workerProfileId: string): Promise<{
+  workerProfileId: string;
+  count: number;
+  oldestCreatedAt: Date | null;
+}> {
+  const profile = RYANAI_WORKER_ROSTER.find((worker) => worker.id === workerProfileId);
+  if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + workerProfileId);
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+    throw new Error('Netlify Studio queue inspection is available only in the Netlify runtime.');
+  }
+  if (profile.taskTypes.length === 0) {
+    return { workerProfileId: profile.id, count: 0, oldestCreatedAt: null };
+  }
+  const rows = await prisma.$queryRaw<Array<{ count: bigint | number; oldest_created_at: Date | null }>>`
+    SELECT COUNT(*)::bigint AS count, MIN(created_at) AS oldest_created_at
+      FROM public.studio_tasks
+     WHERE status = 'queued'
+       AND task_type = ANY(${profile.taskTypes}::text[])
+       AND assigned_worker_id = ${profile.id}
+       AND available_at <= NOW()
+       AND attempts < max_attempts
+       AND (approval_required = false OR approval_status = 'approved')
+  `;
+  return {
+    workerProfileId: profile.id,
+    count: Number(rows[0]?.count ?? 0),
+    oldestCreatedAt: rows[0]?.oldest_created_at ?? null,
+  };
 }
 
 export interface StudioWorkerContext { workerId: string; claimToken: string; task: StudioTask; heartbeat: () => Promise<boolean>; signal?: AbortSignal; }
@@ -452,13 +514,41 @@ export async function runStudioWorkerOnce(workerId: string, workerProfileId: str
       });
       return { state: released ? 'interrupted' as const : 'lease_lost' as const, taskId: task.id };
     }
-    output = await handler({
-      workerId,
-      claimToken: task.leaseToken ?? '',
-      task,
-      signal,
-      heartbeat: () => heartbeatStudioTask(task.id, workerId, task.leaseToken ?? ''),
-    });
+    const safeLeaseSeconds = Math.max(15, Math.min(leaseSeconds, 600));
+    const leaseAbortController = new AbortController();
+    const handlerSignal = signal
+      ? AbortSignal.any([signal, leaseAbortController.signal])
+      : leaseAbortController.signal;
+    let heartbeatInFlight = false;
+    const leaseHeartbeat = setInterval(() => {
+      if (heartbeatInFlight || handlerSignal.aborted) return;
+      heartbeatInFlight = true;
+      void heartbeatStudioTask(task.id, workerId, task.leaseToken ?? '', safeLeaseSeconds)
+        .then((renewed) => {
+          if (!renewed) leaseAbortController.abort(new Error('Studio task lease was lost during handler execution.'));
+        })
+        .catch((error: unknown) => {
+          leaseAbortController.abort(error instanceof Error ? error : new Error('Studio task lease heartbeat failed.'));
+        })
+        .finally(() => { heartbeatInFlight = false; });
+    }, Math.max(1_000, Math.floor(safeLeaseSeconds * 1_000 / 3)));
+    leaseHeartbeat.unref?.();
+    try {
+      output = await handler({
+        workerId,
+        claimToken: task.leaseToken ?? '',
+        task,
+        signal: handlerSignal,
+        heartbeat: () => heartbeatStudioTask(task.id, workerId, task.leaseToken ?? '', safeLeaseSeconds),
+      });
+      if (handlerSignal.aborted) {
+        throw handlerSignal.reason instanceof Error
+          ? handlerSignal.reason
+          : new Error('Studio task execution was interrupted.');
+      }
+    } finally {
+      clearInterval(leaseHeartbeat);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Studio worker failed.';
     const exhausted = task.attempts >= task.maxAttempts;

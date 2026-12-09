@@ -4,6 +4,8 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson] = await Promise.all([
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
@@ -26,12 +28,19 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/routes/agentOperations.ts'),
   read('src/agent/diagnostics.ts'),
   read('src/agent/netlifyQueueRecovery.ts'),
+  read('netlify/functions/studio-task-background.mjs'),
+  read('netlify/functions/studio-task-recovery.mjs'),
+  read('src/server/engineering/studioWorker.ts'),
+  read('src/server/engineering/studioNativeCore.ts'),
+  read('src/server/engineering/netlifyStudioWorker.ts'),
+  read('src/server/engineering/studioApprovals.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
   const command = netlifyToml.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
   assert.ok(command.indexOf('npm run build:web') >= 0);
   assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
+  assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
   assert.equal(netlifyToml.includes('from = "/*"'), false);
   assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
 });
@@ -53,6 +62,9 @@ test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s 
   assert.match(launcher, /'\/livez', '\/health', '\/readyz', '\/studio-worker\/readyz', '\/ws'/);
   assert.match(launcher, /Boolean\(extname\(pathname\)\)/);
   assert.match(launcher, /request\.method === 'GET' \|\| request\.method === 'HEAD'/);
+  assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
+  assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
+  assert.match(netlifyToml, /"dist\/index\.html"/);
   assert.match(netlifyToml, /"dist\/index\.html"/);
 });
 
@@ -89,6 +101,9 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
+  assert.match(launcher, /studioWorkerBackgroundRequired: isNetlifyServerRuntime/);
+  assert.match(launcher, /studioWorkerBackgroundConfigured: serviceStatus\.studioWorkerBackgroundConfigured/);
+  assert.match(launcher, /background_configured/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
   assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
@@ -113,6 +128,9 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentRunWorker, /RYANAI_NETLIFY_WORKER_TOKEN/);
   assert.match(agentRunWorker, /timingSafeEqual/);
   assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
+  assert.ok(netlifyToml.includes('"src/**"'));
+  assert.ok(netlifyToml.includes('"scripts/**"'));
+  assert.match(agentRunWorker, /RYANAI_REPOSITORY_ROOT/);
   assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
   assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
@@ -126,4 +144,25 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
   assert.match(agentOperationsRoute, /publishAgentTaskNotification\(request\.params\.id/);
   assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
+});
+
+test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
+  assert.match(netlifyToml, /\[functions\."studio-task-background"\]/);
+  assert.match(studioTaskWorker, /background: true/);
+  assert.match(studioTaskWorker, /timingSafeEqual/);
+  assert.match(studioTaskWorker, /processOneStudioTaskForNetlify/);
+  assert.match(studioTaskWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.match(studioTaskRecovery, /schedule: '\* \* \* \* \*'/);
+  assert.match(studioTaskRecovery, /recoverExpiredStudioLeases/);
+  assert.match(studioTaskRecovery, /countReadyStudioTasksForNetlify/);
+  assert.match(studioTaskRecovery, /slice\(0, 4\)/);
+  assert.match(studioWorker, /export function registerStudioTaskHandlers/);
+  assert.match(studioWorker, /export async function processOneStudioTaskForNetlify/);
+  assert.match(studioWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
+  assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
+  assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
+  assert.match(studioNativeCore, /Studio task lease was lost during handler execution/);
+  assert.match(studioDispatch, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.match(studioApprovals, /dispatchNetlifyStudioTaskWakeup\(result\.workerProfileId\)/);
 });
