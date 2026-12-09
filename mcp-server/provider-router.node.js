@@ -140,4 +140,22 @@ test('GigaChat evaluation intent is explicit and never inferred by MCP', async (
   });
 });
 
+test('aborting the MCP request cancels an in-flight provider gateway fetch', async () => {
+  const controller = new AbortController();
+  let downstreamSignal;
+  const pending = routeReasoning('cancel me', 'deepseek', 'deepseek-test-model', {
+    env, delegatedToken, signal: controller.signal,
+    fetch: async (_url, init) => {
+      downstreamSignal = init.signal;
+      return new Promise((_resolve, reject) => {
+        if (init.signal.aborted) reject(init.signal.reason);
+        else init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  assert.ok(downstreamSignal);
+  assert.equal(downstreamSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.equal(downstreamSignal.aborted, true);
 });
