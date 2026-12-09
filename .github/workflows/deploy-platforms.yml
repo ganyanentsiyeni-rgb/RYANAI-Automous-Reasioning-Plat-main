@@ -350,7 +350,7 @@ jobs:
           netlify env:list --plain --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env-after-config.txt"
           node - "$RUNNER_TEMP/netlify-runtime-env-after-config.txt" <<'NODE'
           const fs = require('node:fs');
-          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\\r?\\n/);
+          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
           const role = lines.map((line) => line.match(/^RYANAI_SERVICE_ROLE=(.*)$/)?.[1]).find((value) => value !== undefined);
           if (role !== 'api') throw new Error('Netlify production Functions scope must expose RYANAI_SERVICE_ROLE=api.');
           console.log('Verified RYANAI_SERVICE_ROLE=api in production Functions scope; values were not printed.');
