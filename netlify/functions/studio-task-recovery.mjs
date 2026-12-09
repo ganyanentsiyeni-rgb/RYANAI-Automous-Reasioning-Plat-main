@@ -39,14 +39,14 @@ export default async function studioTaskRecovery() {
   const dispatched = results.filter(Boolean).length;
   if (dispatched !== eligible.length) {
     console.error('[netlify-studio-recovery] Some Studio worker invocations could not be dispatched.', {
-      recovered,
+      recovered: recovery.recovered,
       eligibleProfiles: eligible.map((profile) => profile.workerProfileId),
       dispatched,
     });
-    return Response.json({ recovered, eligible: eligible.length, dispatched }, { status: 503 });
+    return Response.json({ recovered: recovery.recovered, eligible.length, dispatched }, { status: 503 });
   }
   return Response.json({
-    recovered,
+    recovered: recovery.recovered,
     eligible: eligible.length,
     dispatched,
     profiles: eligible.map((profile) => profile.workerProfileId),
