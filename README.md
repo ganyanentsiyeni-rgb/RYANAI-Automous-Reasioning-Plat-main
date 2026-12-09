@@ -1439,7 +1439,7 @@ sudo docker compose --profile workers up -d --force-recreate studio-worker
 sudo docker compose --profile workers logs --tail=30 studio-worker
 ~~~
 
-Optional MCPJungle gateway:
+MCPJungle gateway status:
 
 ~~~bash
 # The current static-token Caddy bridge is CI-only and is not a supported
@@ -1537,7 +1537,7 @@ A successful image build does not prove that a container is healthy or that a de
 
 ### Docker Compose
 
-The default Compose stack provides local PostgreSQL/pgvector, Redis, API, MCP HTTP server, and web. The migration, Studio worker, and MCPJungle services are enabled through profiles.
+The default Compose stack provides local PostgreSQL/pgvector, Redis, API, MCP HTTP server, and web. Migrations and Studio workers are opt-in; MCPJungle is reserved for the disposable `ci-mcp-gateway` smoke-test profile and is not a persistent runtime.
 
 ~~~bash
 # Validate the merged Compose configuration.
@@ -1555,8 +1555,8 @@ docker compose exec postgres psql -U ryanai -d ryanai_db -c "\dt"
 # Start the Studio worker after migrations complete.
 docker compose --profile workers up -d studio-worker
 
-# Start the MCPJungle gateway and private Caddy proxy.
-docker compose --profile ci-mcp-gateway up -d --build
+# CI-only fixture. Do not start as a persistent local gateway.
+# docker compose --profile ci-mcp-gateway up -d --build
 
 # Inspect containers.
 docker compose ps -a
@@ -2283,7 +2283,7 @@ The disposable MCPJungle registry connects to RyanAI through the private Caddy p
 
 ## MCPJungle gateway verification
 
-The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.
+The CI-only Compose gateway fixture pins MCPJungle 0.4.7. It is not a supported persistent runtime. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.
 
 
 ## Database runtime update — 29 November 2026
