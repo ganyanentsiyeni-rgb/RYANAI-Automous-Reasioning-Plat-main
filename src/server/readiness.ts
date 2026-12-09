@@ -23,19 +23,25 @@ export function isAgentWorkerReady(worker: AgentWorkerReadinessSnapshot): boolea
 
 export interface ReadinessProbeSet {
   database: ReadinessProbe;
-  redis: ReadinessProbe;
+  runtimeStateStore: ReadinessProbe;
   agentCheckpointerInitialized: boolean;
   apiListening: boolean;
   agentQueueListenerReady: boolean;
+  agentQueueListenerRequired?: boolean;
+  agentQueueBackgroundRequired?: boolean;
+  agentQueueBackgroundConfigured?: boolean;
 }
 
 export interface ReadinessResult {
   ready: boolean;
   services: {
     database: boolean;
-    redis: boolean;
+    runtimeStateStore: boolean;
     agentCheckpointer: boolean;
     agentQueueListener: boolean;
+    agentQueueListenerRequired: boolean;
+    agentQueueBackgroundConfigured: boolean;
+    agentQueueBackgroundRequired: boolean;
     api: boolean;
   };
 }
@@ -67,7 +73,7 @@ async function probe(
 }
 
 /**
- * Evaluate dependency readiness using live PostgreSQL and Redis probes.
+ * Evaluate dependency readiness using live PostgreSQL and runtime-state store probes.
  * Checkpointer readiness requires successful startup initialization and a live
  * PostgreSQL connection because the saver shares the configured database.
  */
@@ -78,22 +84,31 @@ export async function inspectReadiness(
   const boundedTimeoutMs = Number.isFinite(timeoutMs)
     ? Math.max(1, Math.min(timeoutMs, 10_000))
     : 1500;
-  const [database, redis] = await Promise.all([
+  const [database, runtimeStateStore] = await Promise.all([
     probe(probes.database, boundedTimeoutMs),
-    probe(probes.redis, boundedTimeoutMs),
+    probe(probes.runtimeStateStore, boundedTimeoutMs),
   ]);
+  const agentQueueListenerRequired = probes.agentQueueListenerRequired ?? true;
+  const agentQueueBackgroundRequired = probes.agentQueueBackgroundRequired ?? false;
+  const agentQueueBackgroundConfigured = probes.agentQueueBackgroundConfigured ?? false;
   const services = {
     database,
-    redis,
+    runtimeStateStore,
     agentCheckpointer: probes.agentCheckpointerInitialized && database,
     agentQueueListener: probes.agentQueueListenerReady,
+    agentQueueListenerRequired,
+    agentQueueBackgroundConfigured,
+    agentQueueBackgroundRequired,
     api: probes.apiListening,
   };
+  const ready = database
+    && runtimeStateStore
+    && services.agentCheckpointer
+    && services.api
+    && (!agentQueueListenerRequired || services.agentQueueListener)
+    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured);
 
-  return {
-    ready: Object.values(services).every(Boolean),
-    services,
-  };
+  return { ready, services };
 }
 
 

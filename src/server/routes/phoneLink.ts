@@ -90,7 +90,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     }
     const requestedLanguage = request.body?.language;
     const language = requestedLanguage && isRyanLanguage(requestedLanguage) ? requestedLanguage : DEFAULT_LANGUAGE;
-    const redis = fastify.redis as unknown as RedisVoiceTicketStore;
+    const redis = fastify.runtimeStateStore as unknown as RedisVoiceTicketStore;
     const issued = await issueRealtimeVoiceTicket(redis, { userId: device.user_id, isOwner: false, language, requestedVoice: request.body?.voice, anniversaryEvolution: request.body?.anniversaryEvolution, deviceId: device.id });
     if (!issued) return reply.code(503).send({ error: 'Could not authorize a live voice session. Please retry.' });
     return reply.code(201).send(issued);
