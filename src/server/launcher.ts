@@ -944,7 +944,8 @@ async function initializeDatabase() {
 }
 
 async function initializeMongo() {
-  const databaseEnvironment = config.nodeEnv === 'production' ? 'production' : 'staging';
+  const databaseEnvironment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
+    || (config.nodeEnv === 'production' ? 'production' : 'staging');
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
