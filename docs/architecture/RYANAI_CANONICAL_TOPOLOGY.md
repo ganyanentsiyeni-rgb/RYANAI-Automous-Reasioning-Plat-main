@@ -70,15 +70,13 @@ Models are untrusted service dependencies, not principals. They cannot grant per
 
 | Runtime / provider | Target responsibility | Explicit exclusions |
 | --- | --- | --- |
-| Netlify | Static RyanAI frontend delivery from the Vite `dist/` output, gated by exact-SHA CI and explicit `PUSH DEPLOY` authorization | No assumption that arbitrary Docker images, the existing Fastify API, MCP, or durable workers can run as static hosting |
-| API runtime | Host selection pending compatibility and cost review; Netlify Server runtime remains an assessment, not an approved production dependency | No unverified server runtime, duplicate API, or fallback to Render/Railway/Vercel |
-| Persistent workloads | Host selection pending; Comms, Studio Worker, MCP and other resident workloads remain build-validated but not assigned to a new host | No deployment to a provider whose CI/workflows the owner has excluded |
-| Supabase | Auth and authoritative managed PostgreSQL/pgvector | No parallel authoritative memory store or replacement by a Docker database image |
-| Redis / Valkey | Ephemeral cache and coordination, subject to verified connectivity and availability | No durable memory or sole record of task state |
+| Netlify | Sole application hosting platform: static Vite frontend, Fastify API on Netlify Server, and Netlify-native functions/background/scheduled workloads as adapters are completed | Docker Compose services are not hosted as containers; no production cutover until each runtime is validated |
+| Existing managed data stores | Preserve current Supabase primary PostgreSQL/Auth, audiobook PostgreSQL, and optional MongoDB ownership | No automatic data migration, schema replacement, or hosted write |
+| Netlify-native state and queues | Replace container-only Redis and gateway dependencies with supported Netlify primitives or a tested PostgreSQL-backed contract | No fake Redis compatibility and no loss of durable queue/lease semantics |
 
-Render, Railway and Vercel remain historical provider records only. Their deployment errors are not Docker/application build errors, and their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are excluded from the active CI/release path.
+The Docker Compose topology remains the local and CI reference. Its application responsibilities are being mapped to Netlify Server, Functions, Background Functions, and Scheduled Functions. The API adapter is the first slice; Redis, Studio Worker, MCP gateway, and always-on work remain migration blockers until their contracts and tests are complete.
 
-A provider assignment is not evidence of deployment, connectivity, capacity, or health. Any future host selection requires a separately reviewed implementation and acceptance review.
+A Netlify target assignment is not evidence of deployment, connectivity, capacity, or health. Production routing and database migration require separate explicit approval.
 
 ### 4.2 Repository-observed state at the inspected baseline
 
