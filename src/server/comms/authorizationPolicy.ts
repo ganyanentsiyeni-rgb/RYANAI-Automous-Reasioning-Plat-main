@@ -18,6 +18,7 @@ export type RyanAICommsPolicyAction =
 
 export interface RyanAICommsPolicyInput {
   action: RyanAICommsPolicyAction;
+  ownerId: string;
   ownerAuthenticated: boolean;
   ownerConfirmed?: boolean;
   destinationVerified?: boolean;
@@ -46,7 +47,9 @@ function deny(reason: string): RyanAICommsPolicyResult {
 export function evaluateRyanAICommsAuthorization(
   input: RyanAICommsPolicyInput,
 ): RyanAICommsPolicyResult {
-  if (input.ownerAuthenticated !== true) return deny('An authenticated RyanAI owner is required.');
+  if (input.ownerAuthenticated !== true || typeof input.ownerId !== 'string' || !input.ownerId.trim()) {
+    return deny('An authenticated RyanAI owner is required.');
+  }
 
   switch (input.action) {
     case 'request':
