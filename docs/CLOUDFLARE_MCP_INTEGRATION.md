@@ -16,13 +16,17 @@ Cloudflare recommends OAuth for direct MCP clients. Its API MCP can also accept 
 
 ## Gateway compatibility constraint
 
-MCPJungle distinguishes **upstream** authentication from **downstream client** authentication. Its current support matrix marks registration-time OAuth for upstream HTTP MCP servers as **beta** and gateway-scoped (not per downstream user). Enterprise-mode downstream clients authenticate with static bearer tokens; downstream OAuth, SSO and OIDC are not yet supported. Therefore:
+MCPJungle separates **upstream server authentication** from **downstream client authentication**. RyanAI pins MCPJungle 0.4.7 in the disposable `ci-mcp-gateway` Compose profile. The current RyanAI integration registers a static upstream bearer through the private Caddy proxy and uses static bearer tokens for downstream clients. This configuration does not establish a verified Supabase user principal for each downstream session and does not pass a per-user identity assertion to the upstream MCP server.
 
-1. Do not describe upstream OAuth as wholly unsupported: it is available as a beta registration-time flow and must be tested against the pinned 0.4.6 release before relying on it.
-2. Do not assume Cloudflare OAuth authorization is passed through per RyanAI user. The upstream OAuth grant is gateway-scoped.
-3. For a unified MCPJungle route, use a dedicated, least-privilege Cloudflare API token only after confirming how the pinned MCPJungle release protects stored upstream credentials and backups, or separately validate its beta upstream OAuth flow.
-4. Until the credential-storage and OAuth tests pass, keep Cloudflare API access out of the gateway. Read-only Cloudflare documentation can be evaluated separately.
-5. Cloudflare Access remains an edge policy; MCPJungle downstream bearer-token authentication and per-client server allow-lists must remain enabled.
+Do not treat an upstream OAuth grant as downstream user identity: a gateway-scoped upstream credential cannot authorize arbitrary RyanAI users. The repository does not currently demonstrate a supported downstream OAuth/OIDC hand-off for the pinned integration. Any future OAuth capability must be tested against the exact pinned release and shown to bind each client session to a verified RyanAI/Supabase principal before it can be used for delegated authorization.
+
+Therefore:
+
+1. Keep the current MCPJungle/Caddy topology CI-only. Do not enable persistent local or hosted gateway use.
+2. Do not assume Cloudflare OAuth, Cloudflare Access, a gateway client name, or a static MCPJungle bearer identifies a verified RyanAI user.
+3. Do not put a shared Cloudflare API token or gateway-wide OAuth grant behind the broker as a substitute for per-principal authorization.
+4. Keep Cloudflare API access out of the gateway until credential storage, client identity, per-principal delegation, revocation and authorization tests pass. Read-only Cloudflare documentation may be evaluated separately without exposing the gateway.
+5. Cloudflare Access is only an edge policy; it does not replace RyanAI MCP authentication, API-issued delegation, Gen-X checks or per-client tool allow-lists.
 
 ## Domain and hostname
 
