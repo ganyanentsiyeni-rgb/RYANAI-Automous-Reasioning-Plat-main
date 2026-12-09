@@ -221,6 +221,7 @@ export async function inspectDatabaseSchema(
       agentQueueContract,
       paRuntime,
       ...featureContracts,
+      runtimeStateStore,
     };
   }
 
