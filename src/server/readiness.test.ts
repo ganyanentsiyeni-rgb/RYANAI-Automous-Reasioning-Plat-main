@@ -40,6 +40,9 @@ describe('live dependency readiness', () => {
         runtimeStateStore: true,
         agentCheckpointer: true,
         agentQueueListener: true,
+        agentQueueListenerRequired: true,
+        agentQueueBackgroundConfigured: false,
+        agentQueueBackgroundRequired: false,
         api: true,
       },
     });
@@ -60,6 +63,9 @@ describe('live dependency readiness', () => {
       runtimeStateStore: true,
       agentCheckpointer: false,
       agentQueueListener: true,
+      agentQueueListenerRequired: true,
+      agentQueueBackgroundConfigured: false,
+      agentQueueBackgroundRequired: false,
       api: true,
     });
     expect(JSON.stringify(result)).not.toContain('sensitive');
@@ -216,4 +222,37 @@ describe('independent Studio worker heartbeat readiness', () => {
     expect(result.ready).toBe(true);
     expect(result.workerId).toBe('still-running');
   });
+  it('treats the Netlify background worker as required instead of a resident queue listener', async () => {
+    const result = await inspectReadiness({
+      database: healthy,
+      runtimeStateStore: healthy,
+      agentCheckpointerInitialized: true,
+      apiListening: true,
+      agentQueueListenerReady: false,
+      agentQueueListenerRequired: false,
+      agentQueueBackgroundRequired: true,
+      agentQueueBackgroundConfigured: true,
+    });
+    expect(result.ready).toBe(true);
+    expect(result.services.agentQueueListener).toBe(false);
+    expect(result.services.agentQueueListenerRequired).toBe(false);
+    expect(result.services.agentQueueBackgroundRequired).toBe(true);
+    expect(result.services.agentQueueBackgroundConfigured).toBe(true);
+  });
+
+  it('keeps Netlify readiness blocked until background worker credentials are configured', async () => {
+    const result = await inspectReadiness({
+      database: healthy,
+      runtimeStateStore: healthy,
+      agentCheckpointerInitialized: true,
+      apiListening: true,
+      agentQueueListenerReady: false,
+      agentQueueListenerRequired: false,
+      agentQueueBackgroundRequired: true,
+      agentQueueBackgroundConfigured: false,
+    });
+    expect(result.ready).toBe(false);
+    expect(result.services.agentQueueBackgroundConfigured).toBe(false);
+  });
+
 });

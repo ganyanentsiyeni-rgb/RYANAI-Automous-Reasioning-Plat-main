@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -19,6 +19,13 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/routes/realtimeVoice.ts'),
   read('src/server/routes/quantStreamingRoutes.ts'),
   read('src/api/websocket.ts'),
+  read('netlify/functions/agent-run-background.mjs'),
+  read('netlify/functions/agent-run-recovery.mjs'),
+  read('src/agent/queueNotifications.ts'),
+  read('src/agent/operations.ts'),
+  read('src/server/routes/agentOperations.ts'),
+  read('src/agent/diagnostics.ts'),
+  read('src/agent/netlifyQueueRecovery.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -79,6 +86,9 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /new PostgresRuntimeStateStore\(dbPool\)/);
   assert.match(launcher, /store: createPostgresRateLimitStore\(dbPool\)/);
   assert.match(launcher, /const canMonitorBrains = !isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
   assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
@@ -88,10 +98,32 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
   assert.match(runtimeStateStore, /DELETE FROM public\.runtime_state[\s\S]*?RETURNING value/);
   assert.match(runtimeStateStore, /runtime_rate_limits\.count \+ 1/);
+  assert.match(runtimeStateStore, /read\(key: string, callback: RateLimitCallback/);
   assert.match(databaseSchema, /to_regclass\('public\.runtime_state'\)/);
   assert.match(databaseSchema, /to_regclass\('public\.runtime_rate_limits'\)/);
   for (const route of [phoneLink, realtimeVoice, quantStreaming, websocket]) {
     assert.match(route, /fastify\.runtimeStateStore/);
     assert.doesNotMatch(route, /fastify\.redis/);
   }
+});
+
+test('Netlify AgentRun work is event-triggered and recoverable without resident Redis workers', () => {
+  assert.match(netlifyToml, /directory = "netlify\/functions"/);
+  assert.match(agentRunWorker, /background: true/);
+  assert.match(agentRunWorker, /RYANAI_NETLIFY_WORKER_TOKEN/);
+  assert.match(agentRunWorker, /timingSafeEqual/);
+  assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
+  assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
+  assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /approval_status = 'approved'/);
+  assert.match(agentRunRecovery, /Math\.min\(4, pending\)/);
+  assert.match(queueNotifications, /RYANAI_NETLIFY_WORKERS_ENABLED/);
+  assert.match(queueNotifications, /agent-run-background/);
+  assert.match(queueNotifications, /RYANAI_NETLIFY_SERVER/);
+  assert.match(agentOperations, /export async function processOneAgentRunForNetlify/);
+  assert.match(agentOperations, /FOR UPDATE SKIP LOCKED/);
+  assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
+  assert.match(agentOperationsRoute, /publishAgentTaskNotification\(request\.params\.id/);
+  assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
 });

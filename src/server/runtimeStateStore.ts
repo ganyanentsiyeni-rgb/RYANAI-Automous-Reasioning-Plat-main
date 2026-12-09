@@ -155,6 +155,31 @@ export class PostgresRateLimitStore {
     return `${route}:${key}`;
   }
 
+  /** Non-mutating snapshot required by @fastify/rate-limit's increment:false path. */
+  read(key: string, callback: RateLimitCallback, timeWindow: number, _max?: number): void {
+    if (!key || !Number.isFinite(timeWindow) || timeWindow <= 0) {
+      callback(new Error('Rate-limit store read requires a key and positive time window.'));
+      return;
+    }
+
+    void this.pool.query<RateLimitRow>(
+      `SELECT count::text AS current,
+         GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl
+         FROM public.runtime_rate_limits
+        WHERE key = $1
+          AND expires_at > NOW()
+        LIMIT 1`,
+      [this.scopedKey(key)],
+    ).then((result) => {
+      const row = result.rows[0];
+      callback(null, row
+        ? { current: Number(row.current), ttl: Number(row.ttl) }
+        : { current: 0, ttl: timeWindow });
+    }).catch((error: unknown) => {
+      callback(error instanceof Error ? error : new Error('Rate-limit store read failed.'));
+    });
+  }
+
   incr(key: string, callback: RateLimitCallback, timeWindow: number): void {
     if (!key || !Number.isFinite(timeWindow) || timeWindow <= 0) {
       callback(new Error('Rate-limit store requires a key and positive time window.'));

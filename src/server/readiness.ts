@@ -27,6 +27,9 @@ export interface ReadinessProbeSet {
   agentCheckpointerInitialized: boolean;
   apiListening: boolean;
   agentQueueListenerReady: boolean;
+  agentQueueListenerRequired?: boolean;
+  agentQueueBackgroundRequired?: boolean;
+  agentQueueBackgroundConfigured?: boolean;
 }
 
 export interface ReadinessResult {
@@ -36,6 +39,9 @@ export interface ReadinessResult {
     runtimeStateStore: boolean;
     agentCheckpointer: boolean;
     agentQueueListener: boolean;
+    agentQueueListenerRequired: boolean;
+    agentQueueBackgroundConfigured: boolean;
+    agentQueueBackgroundRequired: boolean;
     api: boolean;
   };
 }
@@ -82,18 +88,27 @@ export async function inspectReadiness(
     probe(probes.database, boundedTimeoutMs),
     probe(probes.runtimeStateStore, boundedTimeoutMs),
   ]);
+  const agentQueueListenerRequired = probes.agentQueueListenerRequired ?? true;
+  const agentQueueBackgroundRequired = probes.agentQueueBackgroundRequired ?? false;
+  const agentQueueBackgroundConfigured = probes.agentQueueBackgroundConfigured ?? false;
   const services = {
     database,
     runtimeStateStore,
     agentCheckpointer: probes.agentCheckpointerInitialized && database,
     agentQueueListener: probes.agentQueueListenerReady,
+    agentQueueListenerRequired,
+    agentQueueBackgroundConfigured,
+    agentQueueBackgroundRequired,
     api: probes.apiListening,
   };
+  const ready = database
+    && runtimeStateStore
+    && services.agentCheckpointer
+    && services.api
+    && (!agentQueueListenerRequired || services.agentQueueListener)
+    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured);
 
-  return {
-    ready: Object.values(services).every(Boolean),
-    services,
-  };
+  return { ready, services };
 }
 
 
