@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import agentRunBackground from '../netlify/functions/agent-run-background.mjs';
+import studioTaskBackground from '../netlify/functions/studio-task-background.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -205,5 +206,32 @@ test('Netlify AgentRun background rejects null and array JSON payloads before pr
     }));
     assert.equal(response.status, 400, 'invalid JSON object shapes must be rejected before loading the worker');
     assert.equal(await response.text(), 'Invalid worker payload.');
+  }
+});
+
+
+test('Netlify Studio background rejects null and array payloads before worker loading', async (context) => {
+  const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  const previousEnabled = process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED;
+  process.env.RYANAI_NETLIFY_WORKER_TOKEN = 'contract-test-worker-token';
+  process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED = 'true';
+  context.after(() => {
+    if (previousToken === undefined) delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+    else process.env.RYANAI_NETLIFY_WORKER_TOKEN = previousToken;
+    if (previousEnabled === undefined) delete process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED;
+    else process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED = previousEnabled;
+  });
+
+  for (const body of ['null', '[]']) {
+    const response = await studioTaskBackground(new Request('https://ryanai.invalid/.netlify/functions/studio-task-background', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer contract-test-worker-token',
+        'content-type': 'application/json',
+      },
+      body,
+    }));
+    assert.equal(response.status, 400, 'invalid JSON object shapes must be rejected before loading the worker');
+    assert.equal(await response.text(), 'Invalid Studio worker profile.');
   }
 });
