@@ -331,6 +331,8 @@ jobs:
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
+          # Enforce all three hosted stores in /readyz after the explicit release gate.
+          netlify env:set RYANAI_REQUIRE_THREE_DATABASES true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           # Configure required request-scaled worker secrets only after the explicit
           # PUSH DEPLOY release gate has passed. Runtime scope is required by Netlify Server.
           netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
