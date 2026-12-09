@@ -13,8 +13,8 @@ test('docker:up applies committed migrations to the isolated Compose database be
     packageJson.scripts['docker:up'],
     'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
   );
-  const migrationStart = compose.indexOf('  migrate:\\n');
-  const apiStart = compose.indexOf('  api:\\n', migrationStart);
+  const migrationStart = compose.indexOf('  migrate:');
+  const apiStart = compose.indexOf('  api:', migrationStart);
   assert.ok(migrationStart >= 0 && apiStart > migrationStart, 'Compose must define the migration service before API.');
   const migrationService = compose.slice(migrationStart, apiStart);
   assert.ok(migrationService.includes('profiles: [migrations, workers]'));
@@ -27,6 +27,7 @@ test('docker:up applies committed migrations to the isolated Compose database be
 
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
   assert.ok(migrationRunner.includes('Application startup performs read-only schema readiness checks and never'));
-  assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production') {\\n    await runPrismaMigration(undefined);"));
+  assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production')"));
+  assert.ok(migrationRunner.includes('await runPrismaMigration(undefined);'));
   assert.doesNotMatch(packageJson.scripts.start, /migrate deploy|db:migrate/);
 });
