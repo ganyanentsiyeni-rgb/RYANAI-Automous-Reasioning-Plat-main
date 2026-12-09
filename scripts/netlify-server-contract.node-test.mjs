@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -13,6 +13,12 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/config/frontendEnv.ts'),
   read('src/lib/authenticatedFetch.ts'),
   read('.github/workflows/deploy-platforms.yml'),
+  read('src/server/runtimeStateStore.ts'),
+  read('src/server/databaseSchema.ts'),
+  read('src/server/routes/phoneLink.ts'),
+  read('src/server/routes/realtimeVoice.ts'),
+  read('src/server/routes/quantStreamingRoutes.ts'),
+  read('src/api/websocket.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -67,4 +73,20 @@ test('Netlify runtime can resolve the committed database contract without relyin
 test('the Netlify runtime contract test is part of the repository validation command', () => {
   assert.equal(packageJson.scripts['test:netlify-server'], 'node --test scripts/netlify-server-contract.node-test.mjs');
   assert.match(packageJson.scripts.validate, /npm run test:netlify-server/);
+});
+
+test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL storage', () => {
+  assert.match(launcher, /new PostgresRuntimeStateStore\(dbPool\)/);
+  assert.match(launcher, /store: createPostgresRateLimitStore\(dbPool\)/);
+  assert.match(launcher, /if \(isNetlifyServerRuntime\) \{[\s\S]*?serviceStatus\.redis = false/);
+  assert.match(runtimeStateStore, /ON CONFLICT \(key\) DO UPDATE/);
+  assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
+  assert.match(runtimeStateStore, /DELETE FROM public\.runtime_state[\s\S]*?RETURNING value/);
+  assert.match(runtimeStateStore, /runtime_rate_limits\.count \+ 1/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_state'\)/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_rate_limits'\)/);
+  for (const route of [phoneLink, realtimeVoice, quantStreaming, websocket]) {
+    assert.match(route, /fastify\.runtimeStateStore/);
+    assert.doesNotMatch(route, /fastify\.redis/);
+  }
 });
