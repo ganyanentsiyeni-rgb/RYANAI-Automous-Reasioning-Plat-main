@@ -55,5 +55,4 @@ jobs:
                   print(f"::error file=docker-compose.yml::Compose variable is missing from .env.example: {key}")
               sys.exit(1)
           print(f"Verified {len(seen)} names-only keys and {len(references)} Docker Compose variable references.")
-          print(f"Verified {len(seen)} names-only keys.")
           PY
