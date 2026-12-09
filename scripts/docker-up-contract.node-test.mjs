@@ -8,6 +8,7 @@ const packageJson = JSON.parse(packageText);
 const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
 const migrationRunner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
 const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
+const launcher = readFileSync(new URL('src/server/launcher.ts', root), 'utf8');
 
 test('docker:up applies committed migrations to the isolated Compose database before API startup', () => {
   assert.equal(packageText.split('"validate":').length - 1, 1, 'package.json must define the validate script exactly once.');
@@ -48,6 +49,23 @@ test('dedicated Studio worker image includes the canonical database manifest req
     workerRuntime.includes('CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/server/engineering/studioWorker.js"]'),
     'Studio worker must retain its verified-CA startup wrapper.',
   );
+});
+
+test('Compose dependent services wait for API readiness while liveness remains independently available', () => {
+  const apiStart = compose.indexOf('  api:');
+  const nextService = compose.indexOf('\\n  ', apiStart + 6);
+  const apiService = compose.slice(apiStart, nextService > apiStart ? nextService : undefined);
+  assert.ok(apiService.includes("fetch('http://127.0.0.1:3000/readyz'"), 'API container health must represent dependency readiness for Compose startup ordering.');
+  assert.ok(launcher.includes("fastify.get('/livez', livenessCheck)"));
+  assert.ok(launcher.includes("fastify.get('/health', livenessCheck)"));
+  assert.ok(launcher.includes("fastify.get('/readyz', healthCheck)"));
+  for (const serviceName of ['web:', 'comms:', 'mcp-server:']) {
+    const serviceStart = compose.indexOf('  ' + serviceName);
+    assert.ok(serviceStart >= 0, 'Expected dependent service ' + serviceName);
+    const serviceEnd = compose.indexOf('\\n  ', serviceStart + 4);
+    const service = compose.slice(serviceStart, serviceEnd > serviceStart ? serviceEnd : undefined);
+    assert.ok(service.includes('api:\\n        condition: service_healthy'), serviceName + ' must wait for the API readiness health state.');
+  }
 });
 
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
