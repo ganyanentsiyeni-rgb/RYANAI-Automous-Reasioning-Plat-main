@@ -1159,7 +1159,7 @@ async function start() {
     fastify.log.info({ startupSummary: startupSummary(serviceStatus) }, 'RyanAI startup dependency summary');
 
     if (runtimeRole === 'api') {
-    const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
+    const syncAgentWorker = (databaseHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
       const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
@@ -1172,9 +1172,9 @@ async function start() {
         fastify.log.warn('Brain health monitor stopped because database/checkpointer readiness was lost.');
       }
 
-      // Durable agent execution additionally requires Redis and its queue listener.
+      // AgentRun is a PostgreSQL queue: LISTEN/NOTIFY is its wake-up path and the
+      // recovery sweep is authoritative. Redis is not a queue dependency.
       const canRun = canMonitorBrains
-        && redisHealthy
         && serviceStatus.agentQueueContract
         && serviceStatus.paRuntime;
       if (canRun && !stopAgentWorker) {
@@ -1186,7 +1186,7 @@ async function start() {
         fastify.log.warn('Durable agent task worker stopped because a required dependency is unavailable.');
       }
     };
-    syncAgentWorker(databaseReady, redisReady);
+    syncAgentWorker(databaseReady);
 
     if (!isNetlifyServerRuntime && process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
       stopIntelligenceEventWorker = startIntelligenceEventWorker(prisma, intelligenceEventHandlers, {
@@ -1287,7 +1287,7 @@ async function start() {
         serviceStatus.studioArtifactIdempotency = snapshot.studioArtifactIdempotency;
         serviceStatus.releaseControlPlane = snapshot.releaseControlPlane;
         if (!snapshot.database) serviceStatus.agentCheckpointer = false;
-        syncAgentWorker(snapshot.database, snapshot.redis);
+        syncAgentWorker(snapshot.database);
         return snapshot;
       },
     });
