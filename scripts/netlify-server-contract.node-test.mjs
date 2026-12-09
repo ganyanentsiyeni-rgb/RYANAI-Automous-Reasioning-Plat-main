@@ -113,8 +113,8 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentRunWorker, /RYANAI_NETLIFY_WORKER_TOKEN/);
   assert.match(agentRunWorker, /timingSafeEqual/);
   assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
-  assert.match(netlifyToml, /src\\\/\\*\\*/);
-  assert.match(netlifyToml, /scripts\\\/\\*\\*/);
+  assert.ok(netlifyToml.includes('"src/**"'));
+  assert.ok(netlifyToml.includes('"scripts/**"'));
   assert.match(agentRunWorker, /RYANAI_REPOSITORY_ROOT/);
   assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
