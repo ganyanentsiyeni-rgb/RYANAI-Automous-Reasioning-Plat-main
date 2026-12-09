@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket] = await Promise.all([
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
@@ -121,6 +120,13 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
     assert.match(route, /fastify\.runtimeStateStore/);
     assert.doesNotMatch(route, /fastify\.redis/);
   }
+});
+
+test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
+  assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(\)/);
+  assert.match(studioTaskRecovery, /recovered: recovery\.recovered/);
+  assert.doesNotMatch(studioTaskRecovery, /\brecovered\s*,/);
+  assert.match(studioNativeCore, /return \{ inspected: expired\.length, recovered, failed \}/);
 });
 
 test('Netlify AgentRun work is event-triggered and recoverable without resident Redis workers', () => {
