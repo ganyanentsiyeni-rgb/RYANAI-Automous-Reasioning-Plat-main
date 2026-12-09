@@ -177,6 +177,7 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
   assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
   assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
+  assert.equal((studioNativeCore.match(/export async function countReadyStudioTasksForNetlify/g) ?? []).length, 1);
   assert.match(studioNativeCore, /Studio task lease was lost during handler execution/);
   assert.match(studioDispatch, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
   assert.match(studioApprovals, /dispatchNetlifyStudioTaskWakeup\(result\.workerProfileId\)/);
