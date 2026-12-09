@@ -11,7 +11,7 @@ if (!secretsPath || !variablesPath) {
 }
 const secretsPayload = JSON.parse(fs.readFileSync(secretsPath, 'utf8'));
 const variablesPayload = JSON.parse(fs.readFileSync(variablesPath, 'utf8'));
-const names = (payload, key) => new Set((payload[key] ?? []).map((item) => item.name).filter((name) => typeof name === 'string'));
+const names = (payload, key) => new Set((Array.isArray(payload) ? payload : [payload]).flatMap((page) => page[key] ?? []).map((item) => item.name).filter((name) => typeof name === 'string'));
 const secrets = names(secretsPayload, 'secrets');
 const variables = names(variablesPayload, 'variables');
 const missingSecrets = config.required_secrets.filter((name) => !secrets.has(name));
