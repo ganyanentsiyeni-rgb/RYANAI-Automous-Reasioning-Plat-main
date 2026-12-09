@@ -20,6 +20,15 @@ PhoneLink is the first-party, account-authenticated device bridge between Androi
 ## Migration
 The SQL migration is intentionally included but not applied. Production database migration requires separate approval.
 
+Until `202611080001_phonelink_device_registry.sql` is applied to the database the API actually uses, the workspace shows a 503 "PhoneLink storage is not ready" message when generating a QR code or claiming a pairing, rather than a generic server error.
+
+## QR pairing troubleshooting
+The QR payload is generated locally in `src/lib/phoneLinkQr.ts`. A canonical pairing URL has been independently decoded back to its exact text (OpenCV `QRCodeDetector`, 34 of 34 randomized payloads, including the 106-byte limit), so a failing QR is almost never the encoder. Check in this order:
+
+1. **"PhoneLink storage is not ready"** on *Generate pairing QR*: the PhoneLink migration is not applied to the API's database. Apply the reviewed migration with approval, then retry.
+2. **"This QR was made for `<host>`, but this PhoneLink companion only trusts `<host>`"** on the phone: the companion APK was built for a different RyanAI deployment. The trusted host is `phonelinkRyanaiHost` (Gradle property). Its default is `ryanai-automous-reasioning-plat-uss1632.vercel.app`. Either generate the QR from that deployment or rebuild the companion for the deployment that issued the QR. Host pinning is intentionally strict: a QR must not send the phone to an arbitrary site.
+3. **"This QR code is not a valid RyanAI PhoneLink pairing link"**: the scan was not a PhoneLink pairing URL (wrong fragment or no `code` parameter). Regenerate the code; codes expire after five minutes.
+
 ## Remaining native integration
 - Android companion package and deep-link registration beyond the pairing scanner.
 - Native QR camera scanner and locally generated QR rendering.

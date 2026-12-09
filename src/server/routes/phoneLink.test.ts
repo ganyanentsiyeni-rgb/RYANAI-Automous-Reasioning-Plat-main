@@ -147,4 +147,17 @@ describe('RyanAI PhoneLink native device sessions', () => {
     const response = await app.inject({ method: 'POST', url: '/api/phonelink/pairings' });
     expect(response.statusCode).toBe(401);
   });
+
+  it('returns an actionable 503 without leaking storage details when PhoneLink is not migrated', async () => {
+    store.execute.mockRejectedValueOnce(Object.assign(new Error('relation "phonelink_pairings" does not exist'), { code: '42P01' }));
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/pairings',
+      headers: { 'x-test-user': 'user-a' },
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatch(/database migration/i);
+    expect(response.body).not.toContain('phonelink_pairings');
+  });
 });

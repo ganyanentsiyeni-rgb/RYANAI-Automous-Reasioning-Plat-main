@@ -125,7 +125,15 @@ class MainActivity : AppCompatActivity() {
             && (fragment.startsWith("/phonelink/pair") || fragment.startsWith("/p?"))
             && !code.isNullOrBlank()
         if (!valid) {
-            statusView.text = "This QR code is not a valid RyanAI PhoneLink pairing link."
+            // Host pinning stays strict (a QR must not send the phone to an arbitrary site);
+            // the message just explains a host mismatch instead of a generic rejection.
+            val scannedHost = uri?.host
+            statusView.text = if (uri?.scheme == "https" && !scannedHost.isNullOrBlank()
+                && !scannedHost.equals(BuildConfig.RYANAI_HOST, ignoreCase = true)) {
+                "This QR was made for $scannedHost, but this PhoneLink companion only trusts ${BuildConfig.RYANAI_HOST}. Pair from the RyanAI deployment this companion was built for."
+            } else {
+                "This QR code is not a valid RyanAI PhoneLink pairing link."
+            }
             return
         }
         openingPairing = true

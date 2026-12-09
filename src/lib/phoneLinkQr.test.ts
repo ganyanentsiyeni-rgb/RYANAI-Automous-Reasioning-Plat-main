@@ -1,7 +1,21 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createPhoneLinkQr } from './phoneLinkQr';
 
+// Golden digest of the module matrix for a canonical pairing URL. The matrix
+// was independently decoded (OpenCV QRCodeDetector) back to this exact URL, so
+// any encoder change that alters the symbol must be re-verified with a decoder.
+const CANONICAL_PAIRING_URL = 'https://ryanai-automous-reasioning-plat-main.vercel.app/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx';
+const CANONICAL_MATRIX_SHA256 = 'c101472886dbe183895e729e1942858e9d9c1fb6ec265cdba83c6e2fa89c6b98';
+
 describe('PhoneLink QR encoder', () => {
+  it('locks the independently decodable symbol for a canonical pairing URL', () => {
+    const serialized = createPhoneLinkQr(CANONICAL_PAIRING_URL)
+      .map(row => row.map(module => (module ? '1' : '0')).join(''))
+      .join('\n');
+    expect(createHash('sha256').update(serialized).digest('hex')).toBe(CANONICAL_MATRIX_SHA256);
+  });
+
   it('creates a version 5 QR matrix for a pairing URL', () => {
     const matrix = createPhoneLinkQr('https://ryanai.example/#/phonelink/pair?code=abcdefghijklmnopqrstuvwx');
     expect(matrix).toHaveLength(37);
