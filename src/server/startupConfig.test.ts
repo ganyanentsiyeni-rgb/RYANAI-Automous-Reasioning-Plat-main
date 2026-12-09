@@ -21,13 +21,13 @@ function supabaseDatabaseUrl(host: string, password = 'test-placeholder'): strin
 }
 
 describe('production and staging connection configuration', () => {
-  it('fails closed when production database and Redis URLs are missing', () => {
+  it('fails closed when production database and runtime-state store URLs are missing', () => {
     expect(() => resolveConnectionUrls('production')).toThrow(
       'DATABASE_URL, REDIS_URL',
     );
   });
 
-  it('fails closed when staging database and Redis URLs are missing', () => {
+  it('fails closed when staging database and runtime-state store URLs are missing', () => {
     expect(() => resolveConnectionUrls('staging')).toThrow('DATABASE_URL, REDIS_URL');
   });
 
@@ -39,7 +39,7 @@ describe('production and staging connection configuration', () => {
       supabaseProjectUrl,
       supabasePoolerHost,
     )).toThrow('REDIS_URL');
-    expect(() => resolveConnectionUrls('production', undefined, 'redis://cache')).toThrow(
+    expect(() => resolveConnectionUrls('production', undefined, 'runtimeStateStore://cache')).toThrow(
       'DATABASE_URL',
     );
   });
@@ -48,13 +48,13 @@ describe('production and staging connection configuration', () => {
     expect(() => resolveConnectionUrls(
       'production',
       'postgresql://postgres:password@',
-      'redis://cache',
+      'runtimeStateStore://cache',
     )).toThrow('Invalid DATABASE_URL: expected a complete PostgreSQL connection URI');
 
     expect(() => resolveConnectionUrls(
       'production',
       'https://database.example.com',
-      'redis://cache',
+      'runtimeStateStore://cache',
     )).toThrow('Invalid DATABASE_URL: expected a PostgreSQL URI with a hostname');
   });
 
@@ -62,31 +62,31 @@ describe('production and staging connection configuration', () => {
     const result = resolveConnectionUrls(
       'staging',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
-      'redis://staging-cache',
+      'runtimeStateStore://staging-cache',
       supabaseProjectUrl,
       supabasePoolerHost,
     );
     expect(new URL(result.databaseUrl).hostname).toBe(supabasePoolerHost);
-    expect(result.redisUrl).toBe('redis://staging-cache');
+    expect(result.redisUrl).toBe('runtimeStateStore://staging-cache');
   });
 
   it('accepts production only when the primary database is bound to the configured Supabase project', () => {
     const result = resolveConnectionUrls(
       'production',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
-      'redis://cache/0',
+      'runtimeStateStore://cache/0',
       supabaseProjectUrl,
       supabasePoolerHost,
     );
     expect(new URL(result.databaseUrl).hostname).toBe(supabasePoolerHost);
-    expect(result.redisUrl).toBe('redis://cache/0');
+    expect(result.redisUrl).toBe('runtimeStateStore://cache/0');
   });
 
   it('rejects hosted staging database configuration without an explicit Supabase project mapping', () => {
     expect(() => resolveConnectionUrls(
       'staging',
       'postgresql://postgres:placeholder@postgres.internal.example:5432/ryanai',
-      'redis://staging-cache',
+      'runtimeStateStore://staging-cache',
     )).toThrow('Missing required Supabase project mapping: set SUPABASE_URL');
   });
 
@@ -94,7 +94,7 @@ describe('production and staging connection configuration', () => {
     expect(() => resolveConnectionUrls(
       'staging',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
-      'redis://staging-cache',
+      'runtimeStateStore://staging-cache',
       supabaseProjectUrl,
     )).toThrow('Missing required Supabase Session Pooler mapping');
   });
@@ -103,7 +103,7 @@ describe('production and staging connection configuration', () => {
     const result = resolveConnectionUrls(
       'production',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`, 'p@ss:word'),
-      'redis://cache',
+      'runtimeStateStore://cache',
       supabaseProjectUrl,
       supabasePoolerHost,
       '/etc/ssl/supabase-root.crt',
@@ -123,7 +123,7 @@ describe('production and staging connection configuration', () => {
     const result = resolveConnectionUrls(
       'production',
       supabaseDatabaseUrl(supabasePoolerHost),
-      'redis://cache',
+      'runtimeStateStore://cache',
       supabaseProjectUrl,
       supabasePoolerHost,
     );
@@ -141,7 +141,7 @@ describe('production and staging connection configuration', () => {
     const result = resolveConnectionUrls(
       'staging',
       `postgresql://postgres.${u2ebProjectRef}:test-placeholder@db.${u2ebProjectRef}.supabase.co:5432/postgres`,
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       u2ebProjectUrl,
       u2ebPoolerHost,
       '/usr/local/share/ca-certificates/supabase-prod-ca-2021.crt',
@@ -162,7 +162,7 @@ describe('production and staging connection configuration', () => {
     expect(() => resolveConnectionUrls(
       'production',
       `postgresql://postgres:password@aws-1-eu-west-1.pooler.supabase.com:5432/postgres`,
-      'redis://cache',
+      'runtimeStateStore://cache',
       supabaseProjectUrl,
     )).toThrow('SUPABASE_SESSION_POOLER_HOST');
   });
@@ -176,7 +176,7 @@ describe('production and staging connection configuration', () => {
         databaseUrl.hostname = 'postgres.internal.example';
         return databaseUrl.toString();
       })(),
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       u2ebProjectUrl,
       'aws-1-eu-central-1.pooler.supabase.com',
     )).toThrow(/DATABASE_URL must target the Supabase project configured by SUPABASE_URL/);
@@ -186,14 +186,14 @@ describe('production and staging connection configuration', () => {
     expect(resolveConnectionUrls(
       'production',
       'postgresql://ryanai:local-only@postgres:5432/ryanai_db',
-      'redis://redis:6379',
+      'runtimeStateStore://runtimeStateStore:6379',
       supabaseProjectUrl,
       supabasePoolerHost,
       undefined,
       true,
     )).toEqual({
       databaseUrl: 'postgresql://ryanai:local-only@postgres:5432/ryanai_db',
-      redisUrl: 'redis://redis:6379',
+      redisUrl: 'runtimeStateStore://runtimeStateStore:6379',
     });
   });
 
@@ -201,7 +201,7 @@ describe('production and staging connection configuration', () => {
     expect(() => resolveConnectionUrls(
       'staging',
       'postgresql://ryanai:local-only@remote-db.example:5432/ryanai_db',
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       'https://omqavyppdoniehseokvx.supabase.co',
       'aws-1-eu-central-1.pooler.supabase.com',
       undefined,
@@ -213,7 +213,7 @@ describe('production and staging connection configuration', () => {
     expect(resolveConnectionUrls(
       'staging',
       'postgresql://postgres:test-placeholder@127.0.0.1:5432/postgres',
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       supabaseProjectUrl,
       supabasePoolerHost,
       undefined,
@@ -221,7 +221,7 @@ describe('production and staging connection configuration', () => {
       true,
     )).toEqual({
       databaseUrl: 'postgresql://postgres:test-placeholder@127.0.0.1:5432/postgres',
-      redisUrl: 'redis://u2eb-cache',
+      redisUrl: 'runtimeStateStore://u2eb-cache',
     });
   });
 
@@ -229,7 +229,7 @@ describe('production and staging connection configuration', () => {
     expect(resolveConnectionUrls(
       'production',
       'postgresql://postgres:test-placeholder@127.0.0.1:31667/postgres',
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       undefined,
       undefined,
       undefined,
@@ -237,7 +237,7 @@ describe('production and staging connection configuration', () => {
       true,
     )).toEqual({
       databaseUrl: 'postgresql://postgres:test-placeholder@127.0.0.1:31667/postgres',
-      redisUrl: 'redis://u2eb-cache',
+      redisUrl: 'runtimeStateStore://u2eb-cache',
     });
   });
 
@@ -245,7 +245,7 @@ describe('production and staging connection configuration', () => {
     expect(() => resolveConnectionUrls(
       'staging',
       'postgresql://postgres:test-placeholder@remote-db.example:5432/postgres',
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       supabaseProjectUrl,
       supabasePoolerHost,
       undefined,
@@ -258,14 +258,14 @@ describe('production and staging connection configuration', () => {
     const result = resolveConnectionUrls(
       'test',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
-      'redis://test-cache',
+      'runtimeStateStore://test-cache',
       supabaseProjectUrl,
       undefined,
     );
 
     expect(result).toEqual({
       databaseUrl: expectedLocalDatabaseUrl(),
-      redisUrl: 'redis://test-cache',
+      redisUrl: 'runtimeStateStore://test-cache',
     });
   });
 
@@ -273,7 +273,7 @@ describe('production and staging connection configuration', () => {
     expect(resolveConnectionUrls(
       'staging',
       'postgresql://postgres:test-placeholder@localhost:5432/postgres',
-      'redis://u2eb-cache',
+      'runtimeStateStore://u2eb-cache',
       supabaseProjectUrl,
       supabasePoolerHost,
       undefined,
@@ -285,65 +285,65 @@ describe('production and staging connection configuration', () => {
   it('retains local defaults outside production', () => {
     expect(resolveConnectionUrls('development')).toEqual({
       databaseUrl: expectedLocalDatabaseUrl(),
-      redisUrl: 'redis://localhost:6379',
+      redisUrl: 'runtimeStateStore://localhost:6379',
     });
     expect(resolveConnectionUrls('test')).toEqual({
       databaseUrl: expectedLocalDatabaseUrl(),
-      redisUrl: 'redis://localhost:6379',
+      redisUrl: 'runtimeStateStore://localhost:6379',
     });
   });
 
   it('does not treat whitespace-only values as configured', () => {
-    expect(() => resolveConnectionUrls('production', '  ', 'redis://cache')).toThrow(
+    expect(() => resolveConnectionUrls('production', '  ', 'runtimeStateStore://cache')).toThrow(
       'DATABASE_URL',
     );
   });
 });
 
 describe('production and staging startup dependency gate', () => {
-  it('blocks staging startup when PostgreSQL or Redis is unavailable', () => {
-    expect(() => assertProductionDependencies('staging', { database: false, redis: true, agentCheckpointer: true })).toThrow('PostgreSQL');
-    expect(() => assertProductionDependencies('staging', { database: true, redis: false, agentCheckpointer: true })).toThrow('Redis');
+  it('blocks staging startup when PostgreSQL or runtime-state store is unavailable', () => {
+    expect(() => assertProductionDependencies('staging', { database: false, runtimeStateStore: true, agentCheckpointer: true })).toThrow('PostgreSQL');
+    expect(() => assertProductionDependencies('staging', { database: true, runtimeStateStore: false, agentCheckpointer: true })).toThrow('runtime-state store');
   });
 
   it('blocks production startup when PostgreSQL is unavailable', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: false, redis: true, agentCheckpointer: true }),
+      assertProductionDependencies('production', { database: false, runtimeStateStore: true, agentCheckpointer: true }),
     ).toThrow('PostgreSQL');
   });
 
-  it('blocks production startup when Redis is unavailable', () => {
+  it('blocks production startup when runtime-state store is unavailable', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: true, redis: false, agentCheckpointer: true }),
-    ).toThrow('Redis');
+      assertProductionDependencies('production', { database: true, runtimeStateStore: false, agentCheckpointer: true }),
+    ).toThrow('runtime-state store');
   });
 
   it('allows production startup only when both dependencies are ready', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: true, redis: true, agentCheckpointer: true }),
+      assertProductionDependencies('production', { database: true, runtimeStateStore: true, agentCheckpointer: true }),
     ).not.toThrow();
   });
 
   it('keeps non-production degraded startup behavior unchanged', () => {
     expect(() =>
-      assertProductionDependencies('development', { database: false, redis: false, agentCheckpointer: false }),
+      assertProductionDependencies('development', { database: false, runtimeStateStore: false, agentCheckpointer: false }),
     ).not.toThrow();
     expect(() =>
-      assertProductionDependencies('test', { database: false, redis: false, agentCheckpointer: false }),
+      assertProductionDependencies('test', { database: false, runtimeStateStore: false, agentCheckpointer: false }),
     ).not.toThrow();
   });
 });
 
 describe('production agent checkpointer readiness', () => {
   it('blocks staging startup when the agent checkpointer is unavailable', () => {
-    expect(() => assertProductionDependencies('staging', { database: true, redis: true, agentCheckpointer: false })).toThrow('agent checkpointer');
+    expect(() => assertProductionDependencies('staging', { database: true, runtimeStateStore: true, agentCheckpointer: false })).toThrow('agent checkpointer');
   });
 
   it('blocks production startup when the agent checkpointer is unavailable', () => {
     expect(() =>
       assertProductionDependencies('production', {
         database: true,
-        redis: true,
+        runtimeStateStore: true,
         agentCheckpointer: false,
       }),
     ).toThrow('agent checkpointer');
