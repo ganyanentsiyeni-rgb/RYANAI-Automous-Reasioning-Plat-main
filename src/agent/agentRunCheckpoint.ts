@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 
 type CheckpointRunBinding = {
+  id: string;
+  user_id: string;
+  approval_status: string;
   objective: string;
   plan_hash: string | null;
   base_commit_sha: string | null;
@@ -15,6 +18,9 @@ type AgentRunCheckpoint = {
   version: 1;
   phase: 'reasoning.completed';
   binding: {
+    runId: string;
+    ownerUserId: string;
+    approvalStatus: string;
     objectiveSha256: string;
     planHash: string | null;
     baseCommitSha: string | null;
@@ -42,6 +48,9 @@ function sha256(value: string): string {
 
 function bindingFor(run: CheckpointRunBinding, context: string): AgentRunCheckpoint['binding'] {
   return {
+    runId: run.id,
+    ownerUserId: run.user_id,
+    approvalStatus: run.approval_status,
     objectiveSha256: sha256(run.objective),
     planHash: run.plan_hash,
     baseCommitSha: run.base_commit_sha,
