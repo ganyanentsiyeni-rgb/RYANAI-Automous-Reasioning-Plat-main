@@ -7,6 +7,8 @@ import { shutdownTelemetry } from '../telemetry.js';
 import { finishHttpBoundarySpan, startHttpBoundarySpan, type HttpBoundarySpan } from '../telemetry/httpBoundary.js';
 import { incrementMetric, observeMetricDuration, startRuntimeMetricsSampler } from '../telemetry/runtimeMetrics.js';
 
+import { readFileSync } from 'node:fs';
+import { extname } from 'node:path';
 import Fastify, { FastifyReply, FastifyRequest } from 'fastify';
 import { parseCorsOrigins } from './corsOrigins.js';
 import fastifyWebsocket from '@fastify/websocket';
@@ -89,6 +91,10 @@ import { resolveRyanAIRuntimeRole } from './runtimeRole.js';
 import { startIntelligenceEventWorker } from '../events/eventWorker.js';
 
 const { Pool } = pg;
+const isNetlifyServerRuntime = process.env.RYANAI_NETLIFY_SERVER === 'true';
+const netlifySpaHtml = isNetlifyServerRuntime
+  ? readFileSync(process.env.RYANAI_NETLIFY_SPA_FILE || new URL('../../index.html', import.meta.url))
+  : undefined;
 
 console.log('🚀 RyanAI Platform Initialization');
 console.log('==================================\n');
@@ -910,7 +916,7 @@ async function verifyRedis() {
 async function registerPlugins() {
   // Register liveness/readiness routes before optional infrastructure plugins.
   registerCoreRoutes();
-  const redis = await connectRedis(config.redis.url, 5000, true);
+  const redis = await connectRedis(config.redis.url, isNetlifyServerRuntime ? 1500 : 5000, true);
   redisClient = redis;
   registerRedisDiagnosticProbe(() => redis.ping());
   const redisReadyAtStartup = isRedisReady(redis);
@@ -1024,6 +1030,23 @@ async function start() {
     console.log('\n🔧 Registering plugins and health routes...\n');
     try {
       await registerPlugins();
+      if (netlifySpaHtml) {
+        fastify.setNotFoundHandler(async (request, reply) => {
+          const pathname = new URL(request.url, 'http://localhost').pathname;
+          const isApiPath = pathname === '/api' || pathname.startsWith('/api/');
+          const isRuntimePath = ['/livez', '/health', '/readyz', '/studio-worker/readyz', '/ws'].includes(pathname);
+          const isAssetPath = Boolean(extname(pathname));
+          if ((request.method === 'GET' || request.method === 'HEAD')
+            && !isApiPath && !isRuntimePath && !isAssetPath) {
+            return reply.type('text/html; charset=utf-8').send(netlifySpaHtml);
+          }
+          return reply.code(404).send({
+            statusCode: 404,
+            error: 'Not Found',
+            message: 'Route not found',
+          });
+        });
+      }
     } catch {
       // Core liveness routes are registered before Redis setup. Keep the HTTP
       // process available for diagnostics even if an optional plugin fails.
@@ -1273,4 +1296,4 @@ const shutdown = async () => {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-start();
+export const serverStarted = start();

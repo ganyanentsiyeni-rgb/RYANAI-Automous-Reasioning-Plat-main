@@ -1,16 +1,25 @@
 [build]
-  command = "npm ci --legacy-peer-deps && npm run build:web"
+  # Vite clears dist/, so build the static site first and the API runtime second.
+  command = "npm ci --legacy-peer-deps && npm run build:web && npm run build:server"
   publish = "dist"
 
 [build.environment]
   NODE_VERSION = "24"
   VITE_APP_ENV = "production"
 
-# Set these in Netlify Site configuration (never commit values here):
-# Set in Netlify: VITE_API_BASE_URL, VITE_COMMS_BASE_URL, VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY
+# Public browser configuration only. Secrets belong in Netlify runtime settings.
+# VITE_API_BASE_URL and VITE_COMMS_BASE_URL should use same-site relative API paths.
 
-# RyanAI is a client-side Vite application; route unknown paths to the SPA entry.
-[[redirects]]
-  from = "/*"
-  to = "/index.html"
-  status = 200
+[server]
+  # Runtime-read assets required by the existing Fastify server.
+  includedFiles = [
+    "database.yml",
+    "dist/index.html",
+    "dist/app/**",
+    "dist/models/**",
+    "dist/stacks/**",
+    "dist/server/generated/audiobook-prisma/**"
+  ]
+
+# Static assets are served by the CDN. Unknown frontend routes fall through to
+# the Fastify SPA handler; API and WebSocket routes are handled by the server.
