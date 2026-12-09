@@ -228,3 +228,21 @@ test('Netlify publishes the static app and compiled Fastify server without shado
   assert.ok(netlify.includes('"dist/index.html"'));
   assert.equal(netlify.includes('from = "/*"'), false);
 });
+
+
+test('Netlify release builds its exact source before deploy and never publishes unused GHCR images', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/deploy-platforms.yml', import.meta.url), 'utf8');
+  const netlifyJob = workflow.slice(workflow.indexOf('  netlify:'));
+  const buildIndex = netlifyJob.indexOf('netlify build --context production');
+  const outputCheckIndex = netlifyJob.indexOf('test -s dist/index.html');
+  const deployIndex = netlifyJob.indexOf('netlify deploy --prod');
+  assert.ok(buildIndex >= 0, 'Netlify build must execute');
+  assert.ok(outputCheckIndex > buildIndex, 'built static output must be checked after build');
+  assert.ok(deployIndex > outputCheckIndex, 'deployment must occur only after successful build and output check');
+  assert.equal(workflow.includes('docker/build-push-action'), false);
+  assert.equal(workflow.includes('docker/login-action'), false);
+  assert.equal(workflow.includes('ghcr.io/'), false);
+  assert.equal(workflow.includes('packages: write'), false);
+  assert.equal(workflow.includes('artifacts.images'), false);
+  assert.ok(workflow.includes('artifacts:{application:{provider:"netlify"'));
+});
