@@ -78,7 +78,7 @@ export async function decideCommsApprovalFromOwner(
   const action = rows[0];
   if (!action) throw new Error('approval_not_found_or_expired');
   const policy = evaluateRyanAICommsAuthorization({
-    action: decision, ownerAuthenticated: true, ownerConfirmed: true,
+    action: decision, ownerId: ownerUserId, ownerAuthenticated: true, ownerConfirmed: true,
     destinationVerified: true, approvalStatus: 'pending', approvalUnexpired: true,
   });
   if (policy.decision !== 'ALLOW') throw new Error('ryanai_comms_denied');
@@ -135,7 +135,7 @@ export async function assertCommsActionAuthorized(
   const approval = rows[0];
   if (!approval) throw new Error('A current owner approval for this exact communications action is required.');
   const policy = evaluateRyanAICommsAuthorization({
-    action: 'authorize_dispatch', ownerAuthenticated: true, destinationVerified: destinationIsVerified,
+    action: 'authorize_dispatch', ownerId: ownerUserId, ownerAuthenticated: true, destinationVerified: destinationIsVerified,
     payloadMatches: true, approvalStatus: approval.status, approvalUnexpired: approval.unexpired,
   });
   if (policy.decision !== 'ALLOW') throw new Error('RyanAI Comms policy denied this dispatch.');
@@ -154,7 +154,7 @@ export async function claimCommsAction(
   const destinationIsVerified = await verifiedDestination(prisma, ownerUserId, normalized.channel, normalized.recipient);
   if (!destinationIsVerified) throw new Error('The recipient is not a verified owner destination.');
   const policy = evaluateRyanAICommsAuthorization({
-    action: 'claim_dispatch', ownerAuthenticated: true, destinationVerified: destinationIsVerified,
+    action: 'claim_dispatch', ownerId: ownerUserId, ownerAuthenticated: true, destinationVerified: destinationIsVerified,
     payloadMatches: true, approvalStatus: 'approved', approvalUnexpired: true,
   });
   if (policy.decision !== 'ALLOW') throw new Error('RyanAI Comms policy denied the one-time dispatch claim.');
@@ -425,7 +425,7 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
     const action = rows[0];
     if (!action) return reply.code(404).send({ error: 'Pending approval not found or expired.' });
     const policy = evaluateRyanAICommsAuthorization({
-      action: 'approve', ownerAuthenticated: true, ownerConfirmed: true,
+      action: 'approve', ownerId: userId, ownerAuthenticated: true, ownerConfirmed: true,
       approvalStatus: 'pending', approvalUnexpired: true,
     });
     if (policy.decision !== 'ALLOW') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
@@ -444,7 +444,7 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
     if (!userId) return reply.code(403).send({ error: 'Owner access is required.' });
     if (!/^[0-9a-f-]{36}$/i.test(request.params.id)) return reply.code(400).send({ error: 'Invalid approval ID.' });
     const policy = evaluateRyanAICommsAuthorization({
-      action: 'reject', ownerAuthenticated: true, ownerConfirmed: true,
+      action: 'reject', ownerId: userId, ownerAuthenticated: true, ownerConfirmed: true,
       approvalStatus: 'pending', approvalUnexpired: true,
     });
     if (policy.decision !== 'ALLOW') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
