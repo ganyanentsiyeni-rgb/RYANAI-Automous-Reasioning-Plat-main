@@ -340,7 +340,7 @@ interface ClaimedAgentRun {
 }
 
 /** Atomically claim one queued run; stale leases are recoverable after worker restarts. */
-export async function claimNextAgentRun(workerId: string, leaseMs = 30_000): Promise<ClaimedAgentRun | null> {
+export async function claimNextAgentRun(workerId: string, leaseMs = 30_000, runId?: string): Promise<ClaimedAgentRun | null> {
   const exhausted = await prisma.$queryRaw<Array<{ id: string; status: string }>>`
     UPDATE "public"."agent_runs"
     SET "status" = CASE WHEN "cancel_requested_at" IS NOT NULL THEN 'cancelled' ELSE 'failed' END,
@@ -365,10 +365,10 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000): Pro
   }
   const rows = await prisma.$queryRawUnsafe<ClaimedAgentRun[]>(
     'UPDATE "public"."agent_runs" SET "status" = \'running\', "worker_id" = $1, "locked_at" = NOW(), "lease_expires_at" = NOW() + ($2 * INTERVAL \'1 millisecond\'), "heartbeat_at" = NOW(), "attempts" = "attempts" + 1 ' +
-    'WHERE "id" = (SELECT "id" FROM "public"."agent_runs" WHERE "queue_type" = \'reasoning\' AND "approval_status" = \'approved\' AND ("plan_snapshot" IS NULL OR ("approved_plan_hash" = "plan_hash" AND "approved_commit_sha" = "base_commit_sha" AND "approved_diff_hash" = "proposed_diff_hash")) AND "cancel_requested_at" IS NULL AND (("status" = \'queued\' AND "next_attempt_at" <= NOW()) OR ("status" = \'running\' AND "lease_expires_at" <= NOW() AND "attempts" < "max_attempts" AND "next_attempt_at" <= NOW())) ' +
+    'WHERE "id" = (SELECT "id" FROM "public"."agent_runs" WHERE "queue_type" = \'reasoning\' AND "approval_status" = \'approved\' AND ("plan_snapshot" IS NULL OR ("approved_plan_hash" = "plan_hash" AND "approved_commit_sha" = "base_commit_sha" AND "approved_diff_hash" = "proposed_diff_hash")) AND "cancel_requested_at" IS NULL AND ($3::text IS NULL OR "id" = $3) AND (("status" = \'queued\' AND "next_attempt_at" <= NOW()) OR ("status" = \'running\' AND "lease_expires_at" <= NOW() AND "attempts" < "max_attempts" AND "next_attempt_at" <= NOW())) ' +
     'ORDER BY "created_at" ASC LIMIT 1 FOR UPDATE SKIP LOCKED) ' +
     'RETURNING "id", "user_id", "objective", "requested_model", "trace_context", "attempts", "max_attempts", "worker_id", "execution_scope", "approval_status", "steering_notes", "cancel_requested_at", "plan_snapshot", "plan_hash", "base_commit_sha", "proposed_diff_hash", "approved_plan_hash", "approved_commit_sha", "approved_diff_hash", "lease_expires_at", "heartbeat_at"',
-    workerId, leaseMs,
+    workerId, leaseMs, runId ?? null,
   );
   const claimed = rows[0] ?? null;
   if (claimed) {
@@ -456,13 +456,15 @@ async function processAgentRun(
         if (diagnosticsPolicy.decision !== 'ALLOW') {
           throw new Error('Gen-X denied diagnostics.run at the worker execution boundary.');
         }
+        const isNetlifyServerlessWorker = process.env.RYANAI_NETLIFY_SERVER === 'true';
         const workerStatus = getAgentTaskWorkerStatus();
         const diagnostics = await collectPADiagnostics({
           postgres: async () => { await prisma.$queryRaw`SELECT 1`; },
           redis: runRedisDiagnosticProbe,
+          redisRequired: !isNetlifyServerlessWorker,
           queue: async () => ({
-            running: workerStatus.state === 'running',
-            claimReady: workerStatus.queueClaimState === 'ready',
+            running: isNetlifyServerlessWorker || workerStatus.state === 'running',
+            claimReady: isNetlifyServerlessWorker || workerStatus.queueClaimState === 'ready',
           }),
           brains: {
             primary: async () => {
@@ -506,7 +508,7 @@ async function processAgentRun(
             diagnostics.checks.redis,
             diagnostics.checks.queue,
             ...Object.values(diagnostics.checks.brains),
-          ]).every((check) => check.status === 'passed') ? 'passed' : 'failed',
+          ]).every((check) => check.status === 'passed' || check.status === 'not_required') ? 'passed' : 'failed',
           evidenceReferences: ['agent-run-evidence:' + evidence.id],
           reportDigest: diagnostics.digest,
         });
@@ -1144,6 +1146,36 @@ export function getAgentTaskWorkerStatus(): AgentTaskWorkerStatus {
 }
 
 /** LISTEN/NOTIFY is the fast wake-up path; committed rows and the periodic sweep remain authoritative. */
+/** Process one approved queue item inside a bounded Netlify Background Function invocation. */
+export async function processOneAgentRunForNetlify(runId?: string): Promise<{
+  claimed: boolean;
+  runId: string | null;
+  status: string | null;
+}> {
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+    throw new Error('Netlify AgentRun processing is available only in the Netlify serverless runtime.');
+  }
+
+  const workerId = `netlify-${randomUUID()}`;
+  const run = await claimNextAgentRun(workerId, 30_000, runId);
+  if (!run) return { claimed: false, runId: runId ?? null, status: null };
+
+  await runWithQueueTraceContext(
+    run.trace_context,
+    () => withTelemetrySpan(
+      'agent.queue.process',
+      { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
+      async () => processAgentRun(run),
+    ),
+  );
+
+  const persisted = await prisma.agentRun.findUnique({
+    where: { id: run.id },
+    select: { status: true },
+  });
+  return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
+}
+
 export function startAgentTaskWorker(options: {
   connectionString?: string;
   concurrency?: number;
