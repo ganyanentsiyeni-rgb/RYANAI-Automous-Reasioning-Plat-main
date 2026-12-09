@@ -7,6 +7,7 @@ import { issueRealtimeVoiceTicket, type RedisVoiceTicketStore } from '../voice/r
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DEVICE_NAME_MAX = 80;
+const STORAGE_NOT_READY_MESSAGE = 'PhoneLink storage is not ready. Apply the reviewed PhoneLink database migration before pairing.';
 const CAPABILITIES = new Set([
   'files.receive', 'files.send', 'comms.receive', 'notifications.receive',
   'voice.upload', 'voice.live', 'camera.upload', 'share.receive', 'tasks.receive',
@@ -138,10 +139,17 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const userId = request.authUser!.id;
     const code = randomBytes(18).toString('base64url');
     const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-    await fastify.prisma.$executeRawUnsafe(
-      'INSERT INTO phonelink_pairings (id, user_id, code_hash, expires_at) VALUES ($1, $2, $3, $4)',
-      randomUUID(), userId, digest(code), expiresAt,
-    );
+    try {
+      await fastify.prisma.$executeRawUnsafe(
+        'INSERT INTO phonelink_pairings (id, user_id, code_hash, expires_at) VALUES ($1, $2, $3, $4)',
+        randomUUID(), userId, digest(code), expiresAt,
+      );
+    } catch (error) {
+      // Storage errors (e.g. the reviewed migration is not applied yet) must surface as an
+      // actionable 503 instead of a generic 500 that the workspace shows as "Internal Server Error".
+      request.log.error({ err: error }, 'PhoneLink pairing code creation failed');
+      return reply.code(503).send({ error: STORAGE_NOT_READY_MESSAGE });
+    }
     reply.code(201);
     return { pairingCode: code, expiresAt: expiresAt.toISOString(), expiresInSeconds: 300 };
   });
@@ -177,7 +185,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       return { device: { id: deviceId, deviceName, platform, capabilities, status: 'paired' }, exchangeCode, exchangeExpiresInSeconds: 120 };
     } catch (error) {
       request.log.error({ err: error }, 'PhoneLink device pairing failed');
-      return reply.code(503).send({ error: 'PhoneLink storage is not ready. Apply the reviewed PhoneLink database migration before pairing.' });
+      return reply.code(503).send({ error: STORAGE_NOT_READY_MESSAGE });
     }
   });
 
