@@ -69,6 +69,7 @@ function digestFor(checkpoint: Omit<AgentRunCheckpoint, 'digest'>): string {
 
 /** Store only completed reasoning output, bound to the exact approved run inputs. */
 export function createAgentRunCheckpoint(run: CheckpointRunBinding, reasoningPlan: unknown, context: string): AgentRunCheckpoint {
+  if (run.approval_status !== 'approved') throw new Error('Only approved AgentRuns may persist resumable checkpoints.');
   const checkpoint = {
     version: 1 as const,
     phase: 'reasoning.completed' as const,
@@ -80,6 +81,7 @@ export function createAgentRunCheckpoint(run: CheckpointRunBinding, reasoningPla
 
 /** Reject stale, malformed, tampered, or differently-approved checkpoint payloads. */
 export function readAgentRunCheckpoint(run: CheckpointRunBinding, value: unknown, context: string): unknown | null {
+  if (run.approval_status !== 'approved') return null;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const candidate = value as Partial<AgentRunCheckpoint>;
   if (candidate.version !== 1 || candidate.phase !== 'reasoning.completed' ||
