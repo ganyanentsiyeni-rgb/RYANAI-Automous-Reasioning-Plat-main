@@ -4,19 +4,23 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
   read('src/config/databaseConfig.ts'),
   read('package.json').then(JSON.parse),
+  read('src/config/frontendEnv.ts'),
+  read('src/lib/authenticatedFetch.ts'),
+  read('.github/workflows/deploy-platforms.yml'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
   const command = netlifyToml.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
   assert.ok(command.indexOf('npm run build:web') >= 0);
   assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
-  assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
+  assert.equal(netlifyToml.includes('from = "/*"'), false);
+  assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
 });
 
 test('Netlify Server bootstraps the canonical Fastify runtime and awaits its listener', () => {
@@ -37,6 +41,21 @@ test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s 
   assert.match(launcher, /Boolean\(extname\(pathname\)\)/);
   assert.match(launcher, /request\.method === 'GET' \|\| request\.method === 'HEAD'/);
   assert.match(netlifyToml, /"dist\/index\.html"/);
+});
+
+test('Netlify runtime cannot start uncoordinated scheduler or alert polling', () => {
+  assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
+  assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
+});
+
+test('hosted frontend API and Comms traffic use same-origin paths and the release builds the server', () => {
+  assert.match(frontendEnv, /hostedDeployment \? '\/api'/);
+  assert.match(frontendEnv, /hostedDeployment \? '\/api\/comms'/);
+  assert.match(authFetch, /new URL\(baseUrl, requestOrigin\)/);
+  assert.match(deployWorkflow, /VITE_API_BASE_URL: \/api/);
+  assert.match(deployWorkflow, /VITE_COMMS_BASE_URL: \/api\/comms/);
+  assert.match(deployWorkflow, /netlify deploy --prod --site/);
+  assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
 });
 
 test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
