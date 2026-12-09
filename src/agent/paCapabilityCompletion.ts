@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from './paJarvisHandshake.js';
 
 export interface PACapabilityReceipt {
@@ -22,7 +23,13 @@ export interface PACapabilityReceipt {
 export function assertPACompletionCapabilityReceipts(scopeValue: unknown, receipts: PACapabilityReceipt[]): void {
   if (!scopeValue || typeof scopeValue !== 'object' || Array.isArray(scopeValue)) return;
   const scope = scopeValue as Record<string, unknown>;
-  if (typeof scope.paDelegationId !== 'string') return;
+  const hasDelegationId = Object.prototype.hasOwnProperty.call(scope, 'paDelegationId');
+  const hasCapabilities = Object.prototype.hasOwnProperty.call(scope, 'capabilities');
+  if (!hasDelegationId && !hasCapabilities) return;
+  if (!hasDelegationId || !hasCapabilities || typeof scope.paDelegationId !== 'string' ||
+      !/^[0-9a-f-]{36}$/i.test(scope.paDelegationId)) {
+    throw new Error('PA delegation cannot be finalized: delegation identity or approved capability scope is malformed.');
+  }
   if (!Array.isArray(scope.capabilities) || scope.capabilities.length === 0 ||
       scope.capabilities.some((item) => typeof item !== 'string' || !PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability)) ||
       new Set(scope.capabilities).size !== scope.capabilities.length) {
@@ -59,6 +66,52 @@ export function assertPACompletionCapabilityReceipts(scopeValue: unknown, receip
   }
 }
 
+
+/** Every capability receipt must resolve to its own durable, capability-matched evidence event. */
+export function assertPACapabilityEvidenceEvents(
+  receipts: PACapabilityReceipt[],
+  evidenceEvents: Array<{ id: string; eventType: string; payload: unknown }>,
+): void {
+  for (const receipt of receipts) {
+    if (receipt.evidenceReferences.length !== 1 ||
+        !/^agent-run-evidence:[A-Za-z0-9_-]+$/.test(receipt.evidenceReferences[0])) {
+      throw new Error('PA capability receipt must reference exactly one durable AgentRun evidence event.');
+    }
+    const evidenceId = receipt.evidenceReferences[0].slice('agent-run-evidence:'.length);
+    const event = evidenceEvents.find((item) => item.id === evidenceId && item.eventType === 'pa.capability.executed');
+    const payload = event?.payload && typeof event.payload === 'object'
+      ? event.payload as Record<string, unknown>
+      : null;
+    if (!payload || payload.capability !== receipt.capability || payload.genxDecision !== 'ALLOW') {
+      throw new Error('PA capability receipt does not match a persisted, Gen-X-authorized execution event: ' + receipt.capability + '.');
+    }
+    if (receipt.capability === 'diagnostics.run' &&
+        (payload.readOnly !== true || payload.externalActions !== 'none' ||
+         typeof receipt.reportDigest !== 'string' || payload.digest !== receipt.reportDigest ||
+         !/^[a-f0-9]{64}$/i.test(receipt.reportDigest))) {
+      throw new Error('PA diagnostics receipt is not bound to its read-only report digest.');
+    }
+    if (receipt.capability === 'ai-inspector.inspect') {
+      const report = typeof payload.report === 'string' ? payload.report : '';
+      const digest = createHash('sha256').update(report, 'utf8').digest('hex');
+      if (payload.readOnly !== true || payload.externalActions !== 'none' ||
+          payload.reportDigest !== receipt.reportDigest || digest !== receipt.reportDigest ||
+          payload.reportSource !== receipt.reportSource) {
+        throw new Error('PA AI Inspector receipt is not bound to the exact persisted report and digest.');
+      }
+    }
+    if (receipt.capability === 'comms.task.create' &&
+        (payload.internalOnly !== true || payload.outboundDispatch !== false ||
+         payload.childRunId !== receipt.childRunId)) {
+      throw new Error('PA Comms receipt is not bound to its internal-only child task event.');
+    }
+    if (receipt.capability === 'deployment.execute' &&
+        (payload.dispatchAccepted !== true || payload.providerDeploymentComplete !== false ||
+         payload.workflowId !== receipt.workflowId || payload.commitSha !== receipt.commitSha)) {
+      throw new Error('PA deployment receipt is not bound to its accepted exact-SHA dispatch event.');
+    }
+  }
+}
 
 /** Bind the repository.inspect receipt to the exact append-only evidence event. */
 export function assertPARepositoryInspectionEvidence(
