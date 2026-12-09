@@ -59,7 +59,7 @@ describe('RyanAI-only Comms authorization policy', () => {
 
   it('fails closed when owner authentication is absent', () => {
     expect(evaluateRyanAICommsAuthorization({
-      action: 'request', ownerAuthenticated: false, destinationVerified: true,
+      action: 'request', ownerId: 'owner-test', ownerAuthenticated: false, destinationVerified: true,
     }).decision).toBe('DENY');
   });
 });
