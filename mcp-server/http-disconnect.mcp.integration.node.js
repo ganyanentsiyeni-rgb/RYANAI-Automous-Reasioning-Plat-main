@@ -30,6 +30,14 @@ function withTimeout(promise, message, timeoutMs = 1500) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+function withTimeout(promise, message, timeoutMs = 1500) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
 test('MCP SDK tool handler receives cancellation after its HTTP client disconnects', async (t) => {
   const handlerStarted = deferred();
   const downstreamAborted = deferred();
