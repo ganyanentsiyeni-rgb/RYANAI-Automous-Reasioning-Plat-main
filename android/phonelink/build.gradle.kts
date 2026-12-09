@@ -14,7 +14,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        val phoneLinkHost = (project.findProperty("phonelinkRyanaiHost") as String?) ?: "ryanai-automous-reasioning-plat-uss1632.vercel.app"
+        val configuredPhoneLinkHost = (project.findProperty("phonelinkRyanaiHost") as String?)
+            ?: System.getenv("RYANAI_PHONE_LINK_HOST")
+            ?: throw GradleException("Set phonelinkRyanaiHost or RYANAI_PHONE_LINK_HOST to the approved RyanAI Netlify hostname.")
+        val phoneLinkHost = configuredPhoneLinkHost.trim().lowercase()
+        if (!phoneLinkHost.matches(Regex("^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) || ".." in phoneLinkHost) {
+            throw GradleException("RyanAI PhoneLink host must be a hostname only (no scheme, path, port, or whitespace).")
+        }
         buildConfigField("String", "RYANAI_HOST", "\"$phoneLinkHost\"")
         buildConfigField("String", "RYANAI_BASE_URL", "\"https://$phoneLinkHost\"")
     }
