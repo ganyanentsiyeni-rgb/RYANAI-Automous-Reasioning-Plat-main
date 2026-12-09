@@ -506,7 +506,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         return reply.code(409).send({ success: false, error: error.message });
       }
       const message = error instanceof Error ? error.message : 'The owner approval could not be claimed.';
-      if (/approval|authorized|verified destination|Gen-X|already bound/i.test(message)) {
+      if (/approval|authorized|verified destination|policy denied|already bound/i.test(message)) {
         return reply.code(409).send({ success: false, error: message });
       }
       request.log.error({ err: error, channel }, 'Unable to atomically reserve governed outbound communication');

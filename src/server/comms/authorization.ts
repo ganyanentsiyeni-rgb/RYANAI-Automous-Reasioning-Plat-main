@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import twilio from 'twilio';
-import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
+import { evaluateRyanAICommsAuthorization } from './authorizationPolicy.js';
 import { isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { addressOwnerMessage } from './personalization.js';
 
@@ -47,21 +47,11 @@ export function hashCommsActionPayload(payload: CommsActionPayload): string {
   return createHash('sha256').update(canonical(buildCommsActionPayload(payload))).digest('hex');
 }
 
-function genXDecision(ownerUserId: string, payloadHash: string, channel: CommsChannel) {
-  return evaluateGenXSecurityEvent({
-    agentId: 'ryanai-api',
-    principal: ownerUserId,
-    toolName: 'api_comms_send',
-    action: 'NETWORK',
-    target: `comms:${channel}:${payloadHash}`,
-    actorType: 'human',
-  });
-}
 
 /**
  * Resolve one pending outbound action only after an authenticated owner reply
  * arrives through the signed Twilio webhook. The decision is bound to the
- * stored payload digest, owner identity, expiry and current Gen-X policy.
+ * stored payload digest, owner identity, expiry and RyanAI-owned policy.
  */
 export async function decideCommsApprovalFromOwner(
   prisma: {
@@ -87,8 +77,11 @@ export async function decideCommsApprovalFromOwner(
   );
   const action = rows[0];
   if (!action) throw new Error('approval_not_found_or_expired');
-  const policy = genXDecision(ownerUserId, action.payload_hash, action.channel);
-  if (policy.decision === 'DENY') throw new Error('genx_denied');
+  const policy = evaluateRyanAICommsAuthorization({
+    action: decision, ownerId: ownerUserId, ownerAuthenticated: true, ownerConfirmed: true,
+    destinationVerified: true, approvalStatus: 'pending', approvalUnexpired: true,
+  });
+  if (policy.decision !== 'ALLOW') throw new Error('ryanai_comms_denied');
   const status = decision === 'approve' ? 'approved' : 'rejected';
   const updated = await prisma.$executeRawUnsafe(
     `UPDATE public.comms_send_approvals
@@ -129,20 +122,23 @@ export async function assertCommsActionAuthorized(
 ): Promise<void> {
   const normalized = buildCommsActionPayload(payload);
   const payloadHash = hashCommsActionPayload(normalized);
-  const policy = genXDecision(ownerUserId, payloadHash, normalized.channel);
-  if (policy.decision === 'DENY') throw new Error('Gen-X denied this communications action.');
-  if (!(await verifiedDestination(prisma, ownerUserId, normalized.channel, normalized.recipient))) {
-    throw new Error('The recipient is not a verified owner destination.');
-  }
-  const rows = await prisma.$queryRawUnsafe<Array<{ id: string; status: string }>>(
-    `SELECT id, status FROM public.comms_send_approvals
+  const destinationIsVerified = await verifiedDestination(prisma, ownerUserId, normalized.channel, normalized.recipient);
+  if (!destinationIsVerified) throw new Error('The recipient is not a verified owner destination.');
+  const rows = await prisma.$queryRawUnsafe<Array<{ id: string; status: string; unexpired: boolean }>>(
+    `SELECT id, status, (expires_at > NOW()) AS unexpired FROM public.comms_send_approvals
      WHERE id = $1::uuid AND owner_user_id = $2 AND payload_hash = $3
        AND (status <> 'approved' OR expires_at > NOW())
        AND status IN ('approved', 'dispatching', 'accepted', 'unknown')
      LIMIT 1`,
     approvalId, ownerUserId, payloadHash,
   );
-  if (rows.length !== 1) throw new Error('A current owner approval for this exact communications action is required.');
+  const approval = rows[0];
+  if (!approval) throw new Error('A current owner approval for this exact communications action is required.');
+  const policy = evaluateRyanAICommsAuthorization({
+    action: 'authorize_dispatch', ownerId: ownerUserId, ownerAuthenticated: true, destinationVerified: destinationIsVerified,
+    payloadMatches: true, approvalStatus: approval.status, approvalUnexpired: approval.unexpired,
+  });
+  if (policy.decision !== 'ALLOW') throw new Error('RyanAI Comms policy denied this dispatch.');
 }
 
 export async function claimCommsAction(
@@ -155,11 +151,13 @@ export async function claimCommsAction(
 ): Promise<void> {
   const normalized = buildCommsActionPayload(payload);
   const payloadHash = hashCommsActionPayload(normalized);
-  const policy = genXDecision(ownerUserId, payloadHash, normalized.channel);
-  if (policy.decision === 'DENY') throw new Error('Gen-X denied this communications action.');
-  if (!(await verifiedDestination(prisma, ownerUserId, normalized.channel, normalized.recipient))) {
-    throw new Error('The recipient is not a verified owner destination.');
-  }
+  const destinationIsVerified = await verifiedDestination(prisma, ownerUserId, normalized.channel, normalized.recipient);
+  if (!destinationIsVerified) throw new Error('The recipient is not a verified owner destination.');
+  const policy = evaluateRyanAICommsAuthorization({
+    action: 'claim_dispatch', ownerId: ownerUserId, ownerAuthenticated: true, destinationVerified: destinationIsVerified,
+    payloadMatches: true, approvalStatus: 'approved', approvalUnexpired: true,
+  });
+  if (policy.decision !== 'ALLOW') throw new Error('RyanAI Comms policy denied the one-time dispatch claim.');
   const claimed = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
     `UPDATE public.comms_send_approvals
        SET status = 'dispatching', dispatched_at = NOW(), updated_at = NOW()
@@ -381,8 +379,8 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
       attachmentIds: attachmentIds as string[],
     });
     const payloadHash = hashCommsActionPayload(payload);
-    const policy = genXDecision(userId, payloadHash, channel);
-    if (policy.decision === 'DENY') return reply.code(403).send({ error: 'Gen-X denied this communications action.', ruleId: policy.ruleId });
+    const policy = evaluateRyanAICommsAuthorization({ action: 'request', ownerId: userId, ownerAuthenticated: true, destinationVerified: verified });
+    if (policy.decision === 'DENY') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
     const id = randomUUID();
     try {
       await fastify.prisma.$executeRawUnsafe(
@@ -426,8 +424,11 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
     );
     const action = rows[0];
     if (!action) return reply.code(404).send({ error: 'Pending approval not found or expired.' });
-    const policy = genXDecision(userId, action.payload_hash, action.channel);
-    if (policy.decision === 'DENY') return reply.code(403).send({ error: 'Gen-X denied this communications action.', ruleId: policy.ruleId });
+    const policy = evaluateRyanAICommsAuthorization({
+      action: 'approve', ownerId: userId, ownerAuthenticated: true, ownerConfirmed: true,
+      approvalStatus: 'pending', approvalUnexpired: true,
+    });
+    if (policy.decision !== 'ALLOW') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
     const updated = await fastify.prisma.$executeRawUnsafe(
       `UPDATE public.comms_send_approvals
           SET status = 'approved', approved_at = NOW(), policy_rule_id = $3, updated_at = NOW()
@@ -442,10 +443,15 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
     const userId = ownerId(request);
     if (!userId) return reply.code(403).send({ error: 'Owner access is required.' });
     if (!/^[0-9a-f-]{36}$/i.test(request.params.id)) return reply.code(400).send({ error: 'Invalid approval ID.' });
+    const policy = evaluateRyanAICommsAuthorization({
+      action: 'reject', ownerId: userId, ownerAuthenticated: true, ownerConfirmed: true,
+      approvalStatus: 'pending', approvalUnexpired: true,
+    });
+    if (policy.decision !== 'ALLOW') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
     const updated = await fastify.prisma.$executeRawUnsafe(
-      `UPDATE public.comms_send_approvals SET status = 'rejected', updated_at = NOW()
+      `UPDATE public.comms_send_approvals SET status = 'rejected', policy_rule_id = $3, updated_at = NOW()
         WHERE id = $1::uuid AND owner_user_id = $2 AND status = 'pending' AND expires_at > NOW()`,
-      request.params.id, userId,
+      request.params.id, userId, policy.ruleId,
     );
     if (updated !== 1) return reply.code(404).send({ error: 'Pending approval not found or expired.' });
     return { approvalId: request.params.id, status: 'rejected' };

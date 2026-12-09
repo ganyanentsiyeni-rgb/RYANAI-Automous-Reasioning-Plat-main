@@ -9,8 +9,8 @@ This document defines the evidence required before the RyanAI Self-Patch subsyst
 - The Comms plugin contains Twilio-backed WhatsApp, SMS and voice dispatch paths.
 - Outbound Twilio dispatch requires a configured HTTPS status callback URL and requires it to match the URL used for webhook signature verification. If this check fails, the handler returns before sending a provider request.
 - The Twilio status webhook updates the durable communication history and the approval's provider status. A successful API response or provider acceptance is not proof of final delivery.
-- The Comms authorization module imports and calls the Gen-X policy engine for approval creation, approval confirmation, and outbound authorization/claim. This is a hard RyanAI-only integration blocker; do not bypass it or weaken it.
-- The PA observer imports Gen-X policy code and only exposes EventEmitter observations. No RyanAI-only Self-Patch-to-PA event adapter is established by the merged audit PR.
+- The Comms authorization module now uses a RyanAI-owned, deny-by-default policy contract. New requests remain pending until an authenticated owner explicitly approves or rejects them; dispatch additionally requires a verified destination, exact payload digest, unexpired approval, and an atomic one-time database claim. The Comms authorization module does not import or invoke Gen-X or Jarvis.
+- The RyanAI event receiver validates HMAC-authenticated, versioned event envelopes and publishes sanitized metadata through the RyanAI-only PA event bridge. The launcher observer only emits/logs those events; this is observation, not a tool capability or execution path. The launcher's separate Gen-X use for reasoning-provider authorization is outside the Comms authorization module and remains unchanged.
 - The email approval endpoint currently returns HTTP 503 because a delivery-callback-capable email provider is not integrated. SMTP transport configuration alone is not delivery evidence.
 - Resend webhook code currently includes inbound processing; inbound webhook support does not establish outbound delivery receipt support.
 
@@ -23,13 +23,13 @@ This document defines the evidence required before the RyanAI Self-Patch subsyst
 | Voice | Twilio call path; callback and voice action URL configuration required | Verified owner phone; separately authorized test call; signed status callback; call lifecycle and terminal status recorded |
 | Email | Approval route explicitly disabled pending callback-capable provider | Integrate a provider with authenticated delivery webhooks; test bounce/delivered/failure outcomes; do not infer delivery from SMTP/API acceptance |
 
-## RyanAI-only PA bridge requirements
+## RyanAI-only PA bridge and authorization requirements
 
-1. Define a RyanAI-owned, versioned event contract for audit findings and Comms delivery receipts.
-2. Authenticate and validate event origin, schema version, repository identity and commit SHA.
-3. Make the PA bridge consume the event contract without importing Gen-X or Jarvis modules.
-4. Keep policy evaluation deny-by-default until a separately reviewed RyanAI-owned authorization contract exists. Do not replace Gen-X with permissive allow logic.
-5. Persist delivery attempts and receipts with idempotency, correlation IDs, timestamps and terminal states.
+1. The RyanAI-owned, versioned event contract is implemented for audit findings and Comms delivery receipts; keep schema validation strict and reject unknown fields.
+2. The internal event receiver authenticates HMAC transport and validates schema, repository identity, commit SHA and event identity before publishing to the PA bridge.
+3. The PA bridge remains observation-only: it may emit sanitized event metadata but cannot dispatch tools, trigger patches, mutate policy or execute communications.
+4. The Comms authorization contract is now RyanAI-owned and deny-by-default. Preserve explicit owner decisions, verified destinations, exact payload binding, expiry and atomic one-time claims; never substitute permissive allow logic.
+5. Continue to persist delivery attempts and receipts with idempotency, correlation IDs, timestamps and terminal states.
 6. Treat missing callbacks, timeouts and ambiguous provider outcomes as unknown—not delivered.
 7. Keep all provider credentials outside reports and logs; inventory variable names/configuration presence only.
 
