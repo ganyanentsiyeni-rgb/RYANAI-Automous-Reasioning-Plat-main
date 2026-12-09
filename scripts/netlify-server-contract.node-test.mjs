@@ -6,8 +6,6 @@ const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket] = await Promise.all([
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson] = await Promise.all([
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -44,6 +42,8 @@ test('Netlify builds static assets before the server output that shares dist/', 
   assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
   assert.equal(netlifyToml.includes('from = "/*"'), false);
   assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
+  assert.equal(netlifyToml.split('[server]').length - 1, 1, 'Netlify server table must be declared exactly once');
+  assert.equal(netlifyToml.split('[server.scale]').length - 1, 1, 'Netlify server scale table must be declared exactly once');
 });
 
 test('Netlify Server bootstraps the canonical Fastify runtime and awaits its listener', () => {
