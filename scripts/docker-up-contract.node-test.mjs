@@ -36,6 +36,14 @@ test('dedicated Studio worker image includes the canonical database manifest req
     workerRuntime.includes('COPY --chown=node:node database.yml ./database.yml'),
     'Studio worker runtime must include database.yml at /app/database.yml for databaseConfig.ts.',
   );
+  const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
+  const workerServiceStart = compose.indexOf('  studio-worker:');
+  const workerServiceEnd = compose.indexOf('\n  mcp-server:', workerServiceStart);
+  const workerService = compose.slice(workerServiceStart, workerServiceEnd);
+  assert.ok(
+    workerService.includes('RYANAI_LOCAL_COMPOSE: "true"'),
+    'Studio worker must explicitly opt into the isolated local Compose database URL.',
+  );
   assert.ok(
     workerRuntime.includes('CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/server/engineering/studioWorker.js"]'),
     'Studio worker must retain its verified-CA startup wrapper.',
