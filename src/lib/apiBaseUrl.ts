@@ -46,6 +46,7 @@ export function resolveApiBaseUrl(
 ): string {
   const normalized = normalizeApiBaseUrl(configuredValue);
   if (normalized?.startsWith('/')) return normalized;
+
   if (isDevelopment && normalized && browserOrigin) {
     try {
       if (isLoopbackHostname(new URL(normalized).hostname)) return browserOrigin;

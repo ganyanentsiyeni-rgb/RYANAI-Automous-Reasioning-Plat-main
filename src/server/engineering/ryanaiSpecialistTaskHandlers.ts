@@ -100,9 +100,13 @@ const INSPECTABLE_EXTENSION = /\.(?:[cm]?[jt]sx?|json|ya?ml|toml|prisma|md)$/i;
 const MAX_FILES_PER_ROOT = 100;
 const MAX_FILE_BYTES = 512 * 1024;
 
+function getRepositoryRoot(): string {
+  return path.resolve(process.env.RYANAI_REPOSITORY_ROOT?.trim() || process.cwd());
+}
+
 async function collectAllowedEvidence(relativePath: string, signal?: AbortSignal, depth = 0): Promise<Array<{ path: string; content: string }>> {
   signal?.throwIfAborted();
-  const repositoryRoot = path.resolve(process.cwd());
+  const repositoryRoot = getRepositoryRoot();
   const resolved = path.resolve(repositoryRoot, relativePath);
   if (resolved !== repositoryRoot && !resolved.startsWith(repositoryRoot + path.sep)) {
     throw new Error('Evidence path escaped the repository root.');
@@ -269,7 +273,7 @@ async function runCoordinator(context: StudioWorkerContext) {
 
 export async function runRyanAIInspectorAudit(input: { taskId: string; signal?: AbortSignal }) {
   input.signal?.throwIfAborted();
-  const script = path.resolve(process.cwd(), 'scripts/ai-inspector-audit.mjs');
+  const script = path.resolve(getRepositoryRoot(), 'scripts/ai-inspector-audit.mjs');
   const inspectionContext = {
     task: { id: input.taskId, requiredCapabilities: ['read-repository'] },
     signal: input.signal,
@@ -294,7 +298,7 @@ export async function runRyanAIInspectorAudit(input: { taskId: string; signal?: 
     const result = await (execFileAsync as unknown as (file: string, args: string[], options: object) => Promise<{ stdout: string; stderr: string }>)(
       process.execPath,
       [script],
-      { cwd: process.cwd(), encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, signal: input.signal },
+      { cwd: getRepositoryRoot(), encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, signal: input.signal },
     );
     if (!result.stdout.trim()) throw new Error('AI Inspector returned an empty report.');
     return {

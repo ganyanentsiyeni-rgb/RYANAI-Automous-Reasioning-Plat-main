@@ -28,6 +28,19 @@ function normalizeSameOriginApiPath(value: string, name: string): string {
   return path;
 }
 
+function normalizeSameOriginApiPath(value: string, name: string): string {
+  const path = value.trim().replace(/\/+$/, '');
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('?') || path.includes('#')
+    || (path !== '/api' && !path.startsWith('/api/'))) {
+    throw new Error('[CONFIG ERROR] ' + name + ' must be a same-origin /api path for Netlify.');
+  }
+  return path;
+}
+
+/**
+ * Validate browser-visible values. Hosted builds use same-origin Netlify API
+ * paths; server credentials and cross-origin API endpoints never enter Vite.
+ */
 /** Hosted browser traffic is same-origin; server credentials never enter Vite. */
 export function validateFrontendEnvironment(
   values: Record<string, string | boolean | undefined>,
@@ -81,6 +94,9 @@ export function validateFrontendEnvironment(
       if (apiUrl.username || apiUrl.password) {
         throw new Error('[SECURITY GATE FAILURE] API URLs must not contain embedded credentials.');
       }
+      if (isLoopbackHostname(apiUrl.hostname) && apiEnvironmentIsHosted(appEnvironment)) {
+        throw new Error('[DEPLOY GATE FAILURE] Loopback API endpoints are forbidden in staging/production builds.');
+      }
       apiBaseUrl = configuredApiUrl.replace(/\/+$/, '');
     }
   }
@@ -110,4 +126,8 @@ export function validateFrontendEnvironment(
   }
 
   return { apiBaseUrl, commsBaseUrl, appEnvironment };
+}
+
+function apiEnvironmentIsHosted(environment: FrontendEnvironment['appEnvironment']): boolean {
+  return environment === 'staging' || environment === 'production';
 }
