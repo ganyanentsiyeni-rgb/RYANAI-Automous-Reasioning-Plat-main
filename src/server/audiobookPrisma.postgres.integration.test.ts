@@ -1,4 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  getAudiobookPrismaClient,
+  inspectAudiobookStore,
+  type AudiobookPrismaClient,
+} from './audiobookPrisma.js';
 import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookPrismaClient } from './audiobookPrisma.js';
 
 const enabled = process.env.RUN_AUDIOBOOK_POSTGRES_INTEGRATION === 'true';
