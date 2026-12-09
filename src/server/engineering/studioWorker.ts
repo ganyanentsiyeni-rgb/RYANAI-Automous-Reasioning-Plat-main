@@ -82,12 +82,49 @@ export async function processOneStudioTaskForNetlify(profileId: string) {
     const workerId = `netlify-studio-${profile.id}-${randomUUID()}`;
     const configuredLease = Number(process.env.RYANAI_STUDIO_WORKER_LEASE_SECONDS ?? 90);
     const leaseSeconds = Number.isFinite(configuredLease) ? Math.max(15, Math.min(configuredLease, 600)) : 90;
+    const metadata = {
+      workerProfileId: profile.id,
+      workerProfileName: profile.name,
+      taskTypes: profile.taskTypes,
+      allowedActions: profile.allowedActions,
+      runtime: 'netlify-background-function',
+    };
+    const startedAt = new Date();
+    await prisma.studioWorkerHeartbeat.upsert({
+      where: { workerId },
+      create: { workerId, status: 'healthy', startedAt, lastSeenAt: startedAt, metadata },
+      update: { status: 'healthy', lastSeenAt: startedAt, stoppedAt: null, metadata },
+    });
     const authorize = async (task: Parameters<typeof authorizeStudioTaskWithGenX>[0]) => {
       const decision = await authorizeStudioTaskWithGenX(task, workerId);
       if (!decision.allowed) throw new Error('Gen-X denied Studio task execution: ' + decision.reason);
     };
-    const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds, authorize);
-    return { ...result, workerId, workerProfileId: profile.id };
+    try {
+      const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds, authorize);
+      const stoppedAt = new Date();
+      await prisma.studioWorkerHeartbeat.update({
+        where: { workerId },
+        data: {
+          status: 'stopped',
+          lastSeenAt: stoppedAt,
+          stoppedAt,
+          metadata: { ...metadata, lastExecutionState: result.state },
+        },
+      });
+      return { ...result, workerId, workerProfileId: profile.id };
+    } catch (error) {
+      const stoppedAt = new Date();
+      await prisma.studioWorkerHeartbeat.update({
+        where: { workerId },
+        data: {
+          status: 'stopped',
+          lastSeenAt: stoppedAt,
+          stoppedAt,
+          metadata: { ...metadata, lastExecutionState: 'error' },
+        },
+      }).catch(() => undefined);
+      throw error;
+    }
   } finally {
     unregister();
   }
