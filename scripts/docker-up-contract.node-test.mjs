@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
-const packageJson = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+const packageText = readFileSync(new URL('package.json', root), 'utf8');
+const packageJson = JSON.parse(packageText);
 const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
 const migrationRunner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
 const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
 
 test('docker:up applies committed migrations to the isolated Compose database before API startup', () => {
+  assert.equal((packageText.match(/\"validate\"\\s*:/g) ?? []).length, 1, 'package.json must define the validate script exactly once.');
   assert.equal(
     packageJson.scripts['docker:up'],
     'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
