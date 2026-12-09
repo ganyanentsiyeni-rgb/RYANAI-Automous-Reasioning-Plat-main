@@ -188,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           cleanup() {
-            docker compose --profile mcp-gateway down --volumes --remove-orphans >/dev/null 2>&1 || true
+            docker compose --profile ci-mcp-gateway down --volumes --remove-orphans >/dev/null 2>&1 || true
             rm -f .env
           }
           trap cleanup EXIT
@@ -227,12 +227,12 @@ jobs:
           # The API intentionally refuses startup when required Comms tables are absent.
           docker compose --profile migrations run --rm migrate
           # Start the API, MCP server, and gateway database before minting the short-lived test identity.
-          if ! docker compose --profile mcp-gateway up --build -d --wait api mcp-server mcpjungle-db; then
+          if ! docker compose --profile ci-mcp-gateway up --build -d --wait api mcp-server mcpjungle-db; then
             echo "::group::Compose service state after startup failure"
-            docker compose --profile mcp-gateway ps -a || true
+            docker compose --profile ci-mcp-gateway ps -a || true
             echo "::endgroup::"
             echo "::group::Startup logs"
-            docker compose --profile mcp-gateway logs --no-color --tail=200 postgres redis api mcp-server mcpjungle-db || true
+            docker compose --profile ci-mcp-gateway logs --no-color --tail=200 postgres redis api mcp-server mcpjungle-db || true
             echo "::endgroup::"
             exit 1
           fi
@@ -248,12 +248,12 @@ jobs:
             process.stdout.write(input + "." + signature);
           ')"
           sed -i "s|^MCP_PROXY_DELEGATION_TOKEN=.*$|MCP_PROXY_DELEGATION_TOKEN=$MCP_PROXY_DELEGATION_TOKEN|" .env
-          if ! docker compose --profile mcp-gateway up -d --wait mcp-proxy mcpjungle; then
+          if ! docker compose --profile ci-mcp-gateway up -d --wait mcp-proxy mcpjungle; then
             echo "::group::Compose service state after startup failure"
-            docker compose --profile mcp-gateway ps -a || true
+            docker compose --profile ci-mcp-gateway ps -a || true
             echo "::endgroup::"
             echo "::group::Proxy and gateway startup logs"
-            docker compose --profile mcp-gateway logs --no-color --tail=200 mcp-proxy mcpjungle || true
+            docker compose --profile ci-mcp-gateway logs --no-color --tail=200 mcp-proxy mcpjungle || true
             echo "::endgroup::"
             exit 1
           fi

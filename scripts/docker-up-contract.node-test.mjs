@@ -88,6 +88,31 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
 });
 
+test('MCPJungle services are isolated to the CI-only Compose profile', () => {
+  const proxy = composeServiceBlock('mcp-proxy');
+  const database = composeServiceBlock('mcpjungle-db');
+  const gateway = composeServiceBlock('mcpjungle');
+  const edge = composeServiceBlock('cloudflared');
+  for (const service of [proxy, database, gateway]) {
+    assert.match(service, /profiles:\s*\[ci-mcp-gateway\]/);
+    assert.doesNotMatch(service, /profiles:\s*\[mcp-gateway\]/);
+  }
+  assert.match(edge, /profiles:\s*\[cloudflare-edge\]/);
+  assert.match(edge, /mcpjungle:\n        condition: service_started/);
+  assert.match(edge, /Do not activate while MCPJungle uses a static CI token/);
+});
+test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests', () => {
+  const proxyService = composeServiceBlock('mcp-proxy');
+  assert.ok(proxyService.includes('CI smoke-test bridge only'));
+  assert.ok(proxyService.includes('Do not use this static-token bridge for a persistent MCPJungle deployment'));
+  const caddyfile = readFileSync(new URL('Caddyfile', root), 'utf8');
+  assert.ok(caddyfile.includes('{$MCP_PROXY_DELEGATION_TOKEN}'), 'Current Caddy bridge pins one token rather than refreshing per request.');
+  const delegation = readFileSync(new URL('mcp-server/delegation.js', root), 'utf8');
+  assert.ok(delegation.includes('const MAX_TTL_SECONDS = 120'));
+  const readme = readFileSync(new URL('README.md', root), 'utf8');
+  assert.ok(readme.includes('refresh-capable delegated-token broker is required'));
+  const architecture = readFileSync(new URL('docs/architecture/MCP_DELEGATED_RUNTIME.md', root), 'utf8');
+  assert.ok(architecture.includes('It is not a supported persistent local or hosted gateway design'));
 test('MCP Compose default allowlist contains only tools available in the dedicated image', () => {
   const mcpService = composeServiceBlock('mcp-server');
   const allowlistLine = mcpService.split('\n').find((line) => line.trimStart().startsWith('RYANAI_MCP_ENABLED_TOOLS:'));

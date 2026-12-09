@@ -21,7 +21,7 @@ The reference is an input for comparison, not an implementation specification. R
 | Reference component | RyanAI equivalent at the source baseline | Gap or constraint |
 | --- | --- | --- |
 | `models: qwen3` using Docker Model Runner | Qwen is the secondary reasoning brain, served through the Ollama adapter or an OpenAI-compatible Qwen endpoint | No Docker Model Runner adapter is present. The Compose `models:` element is not currently used by the repository. |
-| `mcp-gateway` using `docker/mcp-gateway` | `mcp-server` exposes the governed tool registry over HTTP on port 8765. The optional `mcp-gateway` profile runs MCPJungle. | The reference's Brave search and article/summary tools are not present in the inspected MCP tool set. |
+| `mcp-gateway` using `docker/mcp-gateway` | `mcp-server` exposes the governed tool registry over HTTP on port 8765. The `ci-mcp-gateway` profile runs MCPJungle only for disposable CI authentication/ACL smoke tests; persistent runtime is disabled pending delegated-token refresh. | The reference's Brave search and article/summary tools are not present in the inspected MCP tool set. |
 | Direct `send-email` tool | `send_email` is an approval-gated action queued through the communications workflow | Direct, ungated sending must not be introduced. |
 | Agent depends on gateway | The Compose `api` service depends on the health of `mcp-server` | The service dependency is already represented; model endpoint wiring is different. |
 | `--secrets=/app/env` | Compose `env_file` for local configuration; protected runtime settings in deployment environments | Retain the existing environment-file and deployment-secret model. Do not mount or expose a broad secrets file to a model or tool container. |
@@ -43,7 +43,7 @@ These constraints mean that simply adding an `ollama` service and setting the br
 ### Compose and MCP
 
 - The Compose `mcp-server` service publishes port 8765 on loopback (`127.0.0.1:8765`).
-- The optional `mcp-gateway` profile runs MCPJungle.
+- The `ci-mcp-gateway` profile runs MCPJungle only for disposable CI authentication/ACL smoke tests; persistent runtime is disabled pending delegated-token refresh.
 - The inspected MCP tool names are `platform_health`, `repository_status`, `run_project_checks`, `tool_registry`, `comms_draft_prepare`, and `comms_policy_read`; the server identifies itself as `ryanai-mcp-manager`.
 - The default `RYANAI_MCP_ENABLED_TOOLS` value in Compose names `ryanai_stack_manifest`, which was not found in the inspected MCP server tool-name search. This mismatch should be resolved through an explicit registry/configuration review before relying on that allowlist value.
 
@@ -61,7 +61,7 @@ These are documentation-level recommendations derived from the mapping and the c
 1. **Keep Ollama as the local Qwen integration for now.** Do not add Docker Model Runner or Compose `models:` until an adapter, endpoint contract, lifecycle, and test coverage are explicitly selected and approved.
 2. **Do not assume Compose service DNS is accepted by the Qwen provider adapter.** Any future container-to-container endpoint proposal must reconcile the HTTPS/loopback validation in `providerConfig.ts` with the local-mode allowlist in `llm.ts`. Do not weaken endpoint validation merely to make a sample Compose file work.
 3. **Keep local-only inference fail-closed.** When `RYANAI_INFERENCE_MODE=local` is selected, unavailable local inference must remain unavailable; it must not silently route to a cloud provider.
-4. **Use the existing `mcp-server` as RyanAI's governed tool surface.** Keep MCPJungle optional and private-network scoped. Do not replace the existing server or expose a second public gateway just to mirror the reference topology.
+4. **Use the existing `mcp-server` as RyanAI's governed tool surface.** Keep MCPJungle CI-only and disabled for persistent runtime until the delegated-token broker is implemented and tested. Do not replace the existing server or expose a second public gateway just to mirror the reference topology.
 5. **Do not add the reference search/article tools by implication.** Brave search, article retrieval, summarization, and related-topic tools require separate product, provider, credential, data-handling, and tool-registry decisions.
 6. **Preserve the approval gate for email.** `send_email` must remain a queued, policy-checked action requiring the existing approval path. A direct `send-email` MCP tool is out of scope.
 7. **Retain the current secrets boundary.** Use Compose `env_file` for local development and protected settings in hosted environments. Do not pass a general-purpose environment file as a tool argument or make secrets available to model context.

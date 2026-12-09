@@ -49,7 +49,7 @@ MCPJungle Streamable HTTP gateway (/mcp)
         +--> approved future upstreams
 ```
 
-Cloudflare Tunnel and Access are the required edge path for the cloud-first gateway. The repository Compose file now has an opt-in `cloudflared` connector under the `cloudflare-edge` profile. It joins the private Docker network, has no published host port, and forwards through the named Tunnel. Configure the Tunnel's public hostname route for `mcp.ryanai.dev` to `http://mcpjungle:8080`; do not point it at a host-published port or expose MCPJungle directly.
+**Status: blocked / future design.** Do not provision a Cloudflare Tunnel, Access application, public hostname, or MCPJungle origin for RyanAI at this stage. The static Caddy token bridge is CI-only and cannot refresh per-principal delegated identities. Cloudflare exposure remains disabled until the refresh-capable broker and end-to-end authorization checks are implemented. The `cloudflare-edge` profile remains inactive. It must not be started until a per-principal, refresh-capable delegated-token broker and end-to-end authorization tests are complete.
 
 Require both Cloudflare Access and the MCPJungle client token. For non-interactive agents, issue a distinct Cloudflare Access service token per agent and keep its client ID/secret in that agent's secret store; the agent must also send its individual MCPJungle bearer token. For human operators, use an approved identity-provider Access policy. Do not enable Access Managed OAuth for this MCPJungle origin unless the origin is updated to validate the Access JWT as Cloudflare requires. Access edge enforcement is not a substitute for MCPJungle tool authorization.
 
@@ -61,20 +61,7 @@ If later approved write operations are needed, create a separate token for a nar
 
 ## Registration and activation sequence
 
-1. Confirm the pinned MCPJungle version and inspect its upstream credential storage, database encryption, backup, access-control, and audit behavior.
-2. After the owner has separately registered `ryanai.dev` and added it to the Cloudflare zone, create a named Tunnel and a published-application route for `mcp.ryanai.dev`, targeting `http://mcpjungle:8080` on the private Docker network. Do not create a public origin IP or direct port-forward.
-3. Create a Cloudflare Access application for that hostname. Add an operator identity policy and separate service-token policies for each non-interactive agent. Keep Access Managed OAuth disabled unless the origin validates Access JWTs.
-4. Set `CLOUDFLARE_TUNNEL_TOKEN` in the private runtime environment/secret manager. Compose mounts this environment-backed secret as `/run/secrets/cloudflare_tunnel_token`, and cloudflared reads it using `--token-file`; the token is not passed as a command-line argument. Override the versioned development image default with a reviewed immutable `cloudflare/cloudflared` image digest before any shared/cloud activation. Do not put the token in source control, shell history, image build arguments, or process arguments.
-5. Start MCPJungle, its dedicated PostgreSQL service, and the connector using both opt-in profiles: `docker compose --profile mcp-gateway --profile cloudflare-edge up -d mcpjungle-db mcpjungle cloudflared`.
-6. Initialize the enterprise gateway from an authorized operator workstation; retain the admin credential in a secret manager.
-7. Register RyanAI's local MCP server as a Streamable HTTP upstream. Verify it with a read-only `tools/list`.
-8. Register Cloudflare Docs MCP as a read-only upstream and verify documentation lookup.
-9. Register Cloudflare API MCP only after its token-storage gate passes. Begin with account/zone read-only permissions.
-10. Create distinct MCPJungle clients for Jarvis, RyanAI runtime agents, and engineering automation. Assign separate server/tool groups; default deny. Give each remote agent its own Cloudflare Access service token as well as its MCPJungle token.
-11. Run the acceptance checks below before declaring the service online.
-
-The MCPJungle CLI's exact registration and enterprise-client syntax must be checked against the pinned release before running. Do not paste tokens into shell history or commit a generated MCPJungle config/database.
-
+**Blocked. No activation steps are authorized or currently supported.** Do not create a named Tunnel, DNS route, Access application, service token, public hostname, or MCPJungle registration for RyanAI. The cloudflared service depends on the CI-only MCPJungle profile and must remain stopped. Revisit this section only after a per-principal refresh-capable broker is implemented, tested against the API-issued delegation endpoint, and reviewed for identity, scope, expiry, revocation and Gen-X enforcement.
 ## Cloudflare edge engineering scope
 
 - Tunnel: outbound-only connector from the private network; no public origin port.
@@ -93,9 +80,9 @@ The MCPJungle CLI's exact registration and enterprise-client syntax must be chec
 - [ ] MCPJungle upstream credential storage and backups have passed review before a token is stored there.
 - [ ] Each agent has an individual gateway identity and explicitly assigned tool group.
 - [ ] Anonymous and unauthorized requests are denied.
-- [ ] Compose starts the `cloudflared` connector only when the `cloudflare-edge` profile is explicitly enabled; no host port is published for the connector.
+- [ ] Future gate: cloudflared remains stopped until the delegated-token broker and gateway security tests pass.
 - [ ] Tunnel token is delivered through an environment-backed Compose secret file and is not present in the process command line.
-- [ ] Tunnel hostname routes to the private `mcpjungle:8080` service; no direct public origin port exists.
+- [ ] Future gate: public routing is reviewed only after broker-backed authentication is available.
 - [ ] Operator Access policy and per-agent service-token policies are tested; unauthenticated requests are denied.
 - [ ] MCPJungle bearer-token authentication remains required after Cloudflare Access succeeds.
 - [ ] Access Managed OAuth is not enabled unless MCPJungle validates the Access JWT.
@@ -105,4 +92,4 @@ The MCPJungle CLI's exact registration and enterprise-client syntax must be chec
 
 ## Current status
 
-The repository includes an opt-in cloudflared Compose connector that consumes its token through a Compose secret file and this activation runbook. The environment-backed Compose secret source requires Docker Compose v2.6.0 or later; the `--token-file` option requires cloudflared v2025.4.0 or later. This is implementation scaffolding, not proof that Cloudflare is connected: no domain registration, Cloudflare zone, Tunnel, DNS route, Access application, service token, or Cloudflare API credential has been provisioned. Those account-side actions require the account owner's authorization and Cloudflare dashboard access. The connector remains stopped unless both opt-in profiles are explicitly enabled and its runtime secrets are supplied.
+The repository contains only implementation scaffolding for a possible future Cloudflare connector. No domain, zone, Tunnel, DNS route, Access application, service token, or Cloudflare API credential has been provisioned. The connector is intentionally blocked behind the CI-only MCPJungle dependency. Do not enable either profile or create account-side resources until the delegated-token broker and security acceptance tests are complete.

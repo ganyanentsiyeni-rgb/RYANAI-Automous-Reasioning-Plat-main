@@ -1,6 +1,6 @@
 # Jarvis, MCPJungle, and accelerator integration
 
-This document joins the existing Jarvis bridge, RyanAI MCP manager, optional MCPJungle gateway, DeepSeek Flash adapter, and optional TorchTPU-backed model-serving endpoint into one operator-controlled workflow.
+This document is a future integration reference only. The MCPJungle static-token bridge is CI-only and the Jarvis/MCPJungle runtime is not enabled. Do not execute the gateway startup, registration, client provisioning, or exposure steps below until a per-principal refresh-capable delegated-token broker and its authorization tests are complete.
 
 ## What is already implemented in RyanAI
 
@@ -39,13 +39,13 @@ The existing direct Jarvis REST bridge is separate from MCPJungle: RyanAI uses i
 
 ## Start the optional MCPJungle enterprise gateway
 
-MCPJungle is a separate open-source service (MPL-2.0), pinned here to the published release `0.4.6`. The Compose profile is off by default and uses a dedicated PostgreSQL database; it does not reuse RyanAI's application database.
+MCPJungle is a separate open-source service (MPL-2.0), pinned here to the published release `0.4.6`. The Compose `ci-mcp-gateway` profile is reserved for disposable CI smoke tests only. Persistent Jarvis/MCPJungle activation is disabled until a per-principal delegated-token broker is implemented and tested.
 
 1. Generate a unique URL-safe database password and set it as `MCPJUNGLE_DB_PASSWORD` in the server-side `.env` file. Do not reuse RyanAI's `DB_PASSWORD`.
 2. Start only the optional gateway services:
 
    ```sh
-   docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle
+   # BLOCKED: persistent MCPJungle activation is disabled pending delegated-token broker implementation.
    ```
 
 3. Verify the local-only gateway health endpoint at `http://127.0.0.1:8080/health`.
@@ -71,7 +71,7 @@ The MCPJungle CLI defaults to registry port 8000, so the examples explicitly pas
 
 ### Suggested Jarvis tool group
 
-After registering RyanAI, inspect canonical tool names with `mcpjungle --registry http://127.0.0.1:8080 list tools`, then create a Jarvis-specific group. MCPJungle tool groups expose only the selected tools through a group-specific MCP endpoint. Save this example as `jarvis-tools-group.json` after confirming each name against the registry:
+After a future approved broker implementation and integration test, an operator may inspect canonical tool names with `mcpjungle --registry http://127.0.0.1:8080 list tools`, then create a Jarvis-specific group. MCPJungle tool groups expose only the selected tools through a group-specific MCP endpoint. Save this example as `jarvis-tools-group.json` after confirming each name against the registry:
 
 ```json
 {
@@ -130,7 +130,7 @@ The InfoQ article reports TorchTPU's eager and compiled execution modes and Goog
 
 - No cloud deployment, public gateway exposure, production sync, production patch ingress, production stack publication, container publication, database migration, secret rotation, paid upgrade, or release is performed by this integration.
 - Jarvis patch ingress must stay disabled until the actual staging endpoints and separate ingress token are configured.
-- MCPJungle is an optional local profile, not a requirement for RyanAI startup.
+- MCPJungle is a CI-only fixture, not an enabled local or remote runtime.
 - Use a dedicated MCPJungle client identity for Jarvis and an explicit upstream allow-list. Never use wildcard server access for the Jarvis client.
 - Require human review and passing CI/security checks before any patch is merged.
 
