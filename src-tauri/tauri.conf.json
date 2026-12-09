@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ryan-app",
+  "productName": "RyanAI",
   "version": "0.1.0",
-  "identifier": "com.ryanapp.dev",
+  "identifier": "co.ryanganyane.ryanai",
   "build": {
     "beforeDevCommand": "npm run dev:desktop:services",
     "devUrl": "http://localhost:1422",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Ryan AI Platform",
+        "title": "RyanAI",
         "width": 1280,
         "height": 800
       }
