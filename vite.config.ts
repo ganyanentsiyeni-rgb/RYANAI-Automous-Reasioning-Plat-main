@@ -129,50 +129,16 @@ export default defineConfig(({ mode }) => {
 
   const configuredApiUrl = primaryApiUrl || legacyApiUrl;
 
-  const frontendEnvironment =
-    env.VITE_APP_ENV?.trim() || process.env.VITE_APP_ENV?.trim();
-  const isHostedProductionBuild =
-    frontendEnvironment === 'production' ||
-    frontendEnvironment === 'staging' ||
-    (mode === 'production' && process.env.VERCEL === '1');
-
-  // Hosted production builds must not silently publish a sign-in page with no
-  // Supabase client or an API URL that falls back to the frontend origin.
-  if (isHostedProductionBuild) {
-    const supabaseUrl =
-      env.VITE_SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
-    const supabaseKey =
-      env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-      process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ||
-      env.VITE_SUPABASE_ANON_KEY?.trim() ||
-      process.env.VITE_SUPABASE_ANON_KEY?.trim();
-    const missing = [
-      !configuredApiUrl && 'VITE_API_BASE_URL',
-      !supabaseUrl && 'VITE_SUPABASE_URL',
-      !supabaseKey && 'VITE_SUPABASE_PUBLISHABLE_KEY (or legacy VITE_SUPABASE_ANON_KEY)',
-    ].filter(Boolean);
-    if (missing.length) {
-      throw new Error(
-        `Hosted frontend configuration is incomplete: ${missing.join(', ')}. Refusing to publish an unusable sign-in/API build.`,
-      );
-    }
-    if (supabaseKey!.startsWith('sb_secret_')) {
-      throw new Error(
-        'VITE_SUPABASE_PUBLISHABLE_KEY must be a browser-safe publishable/anon key, never an sb_secret_ key.',
-      );
-    }
-
-    const apiUrl = new URL(normalizeApiUrl(configuredApiUrl!));
-    const authUrl = new URL(supabaseUrl!);
-    if (apiUrl.protocol !== 'https:' || authUrl.protocol !== 'https:') {
-      throw new Error(
-        'Hosted frontend API and Supabase URLs must both use HTTPS.',
-      );
-    }
-  }
-
-  const targetApiUrl = configuredApiUrl
-    ? normalizeApiUrl(configuredApiUrl)
+  // Use the shared frontend environment contract. Netlify defaults to the
+  // same-origin /api route; Supabase configuration is optional at build time
+  // and the browser client fails closed until public project values are set.
+  const frontendEnvironment = validateFrontendEnvironment({ ...env, ...process.env }, mode);
+  const configuredFrontendApiUrl =
+    primaryApiUrl || legacyApiUrl || frontendEnvironment.apiBaseUrl;
+  const targetApiUrl = configuredFrontendApiUrl
+    ? (configuredFrontendApiUrl.startsWith('/')
+      ? configuredFrontendApiUrl
+      : normalizeApiUrl(configuredFrontendApiUrl))
     : 'http://127.0.0.1:3001';
 
   const targetWsUrl =
