@@ -236,6 +236,8 @@ const serviceStatus = {
   database: false,
   redis: false,
   runtimeStateStore: false,
+  agentQueueBackgroundConfigured: false,
+  studioWorkerBackgroundConfigured: false,
   agentCheckpointer: false,
   agentQueueContract: false,
   paRuntime: false,
@@ -270,6 +272,11 @@ function registerCoreRoutes() {
       agentCheckpointerInitialized: serviceStatus.agentCheckpointer,
       apiListening: serviceStatus.api,
       agentQueueListenerReady: isAgentWorkerReady(getAgentTaskWorkerStatus()),
+      agentQueueListenerRequired: !isNetlifyServerRuntime,
+      agentQueueBackgroundRequired: isNetlifyServerRuntime,
+      agentQueueBackgroundConfigured: serviceStatus.agentQueueBackgroundConfigured,
+      studioWorkerBackgroundRequired: isNetlifyServerRuntime,
+      studioWorkerBackgroundConfigured: serviceStatus.studioWorkerBackgroundConfigured,
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
@@ -348,6 +355,23 @@ function registerCoreRoutes() {
 
   // Studio runs as an independent process; its liveness must not change API liveness.
   fastify.get('/studio-worker/readyz', async (_request: FastifyRequest, reply: FastifyReply) => {
+    if (isNetlifyServerRuntime) {
+      const configured = serviceStatus.studioWorkerBackgroundConfigured
+        && serviceStatus.database
+        && serviceStatus.runtimeStateStore;
+      reply.code(configured ? 200 : 503);
+      return {
+        status: configured ? 'configured' : 'degraded',
+        service: 'studio-worker',
+        timestamp: new Date().toISOString(),
+        worker: {
+          ready: configured,
+          state: configured ? 'background_configured' : 'disabled',
+          mode: 'event-driven',
+          configurationOnly: true,
+        },
+      };
+    }
     try {
       const heartbeats = await prisma.studioWorkerHeartbeat.findMany({
         orderBy: { lastSeenAt: 'desc' },
@@ -1034,6 +1058,14 @@ async function registerPlugins() {
 async function start() {
   try {
     console.log('\n🔧 Registering plugins and health routes...\n');
+    serviceStatus.agentQueueBackgroundConfigured = isNetlifyServerRuntime
+      && process.env.RYANAI_NETLIFY_WORKERS_ENABLED === 'true'
+      && Boolean(process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim())
+      && Boolean(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim());
+    serviceStatus.studioWorkerBackgroundConfigured = isNetlifyServerRuntime
+      && process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED === 'true'
+      && Boolean(process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim())
+      && Boolean(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim());
     dbPool = new Pool({
       connectionString: config.database.url,
       max: 20,
@@ -1086,7 +1118,7 @@ async function start() {
     console.log('\n🚀 Starting Fastify Server...\n');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
-    stopRuntimeTrend = startRuntimeMetricsSampler();
+    if (!isNetlifyServerRuntime) stopRuntimeTrend = startRuntimeMetricsSampler();
 
     console.log('\n✓ RyanAI API Gateway is running!');
     console.log('\n📍 Endpoints:');
@@ -1103,7 +1135,7 @@ async function start() {
     const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
-      const canMonitorBrains = databaseHealthy && serviceStatus.agentCheckpointer;
+      const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
       if (canMonitorBrains && !stopBrainMonitor) {
         stopBrainMonitor = startBrainHealthMonitor();
         fastify.log.info('Brain health monitor started after database/checkpointer readiness.');
@@ -1129,13 +1161,14 @@ async function start() {
     };
     syncAgentWorker(databaseReady, redisReady);
 
-    if (process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
+    if (!isNetlifyServerRuntime && process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
       stopIntelligenceEventWorker = startIntelligenceEventWorker(prisma, intelligenceEventHandlers, {
         onError: (error) => fastify.log.error({ err: error }, 'Intelligence event worker iteration failed.'),
       }) ?? undefined;
       if (stopIntelligenceEventWorker) fastify.log.info({ handlers: intelligenceEventHandlers.supportedEventTypes() }, 'Intelligence event worker started.');
       else fastify.log.warn('Intelligence event worker requested but remains inactive: no trusted event handlers are registered.');
     }
+    if (!isNetlifyServerRuntime) {
     const paObserver = new AgentPAScript({
       fastifyPort: config.port,
       heartbeatIntervalMs: Number(process.env.PA_HEARTBEAT_INTERVAL_MS ?? 15000),
@@ -1172,7 +1205,7 @@ async function start() {
             if (timeout) clearTimeout(timeout);
           }
         };
-        const [database, redis, mcp, neon] = await Promise.allSettled([
+        const [database, runtimeState, mcp, neon] = await Promise.allSettled([
           (async () => {
             if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
             await dbPool.query('SELECT 1');
@@ -1203,6 +1236,8 @@ async function start() {
           database: database.status === 'fulfilled',
           runtimeStateStore: redis.status === 'fulfilled' && redis.value === 'PONG',
           redis: !isNetlifyServerRuntime && redis.status === 'fulfilled' && redis.value === 'PONG',
+          runtimeStateStore: runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
+          redis: !isNetlifyServerRuntime && runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
           agentCheckpointer: serviceStatus.agentCheckpointer,
           agentQueueContract: serviceStatus.agentQueueContract,
           paRuntime: serviceStatus.paRuntime,
@@ -1247,10 +1282,14 @@ async function start() {
     await paObserver.start();
     stopAgentPA = () => { ryanAIPaEventBridge.off('event', onRyanAIEvent); void paObserver.stop().finally(() => setAgentPAObserver(null)); };
 
-    if (process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
+    } else {
+      fastify.log.warn('PA observer heartbeat is disabled on the request-scaled Netlify Server; PA routes remain request-driven until a durable worker adapter is enabled.');
+    }
+
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
       stopAttachmentScanner = startAttachmentScanner();
     }
-    if (process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
       stopAttachmentOrphanCleanup = startAttachmentOrphanCleanup();
     }
 

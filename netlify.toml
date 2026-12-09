@@ -1,3 +1,6 @@
+[functions]
+  directory = "netlify/functions"
+
 [build]
   # Vite clears dist/, so build the static site first and the API runtime second.
   command = "npm ci --legacy-peer-deps && npm run build:web && npm run build:server"
@@ -22,9 +25,60 @@
   ]
 
 [server.scale]
+  # Keep a single API instance until background-worker ownership is migrated
+  # to durable Netlify-triggered workloads with cross-instance lease guarantees.
+  max = 1
+
+
+[server]
+  # Runtime-read assets required by the existing Fastify server.
+  includedFiles = [
+    "database.yml",
+    "dist/index.html",
+    "dist/app/**",
+    "dist/models/**",
+    "dist/stacks/**",
+    "dist/server/generated/audiobook-prisma/**"
+  ]
+
+[server.scale]
   # Keep one API instance until background-worker ownership is moved to durable
   # Netlify-triggered workloads with cross-instance lease guarantees.
   max = 1
 
 # Static assets are served by the CDN. Unknown frontend routes fall through to
 # the Fastify SPA handler; API and WebSocket routes are handled by the server.
+
+[functions."agent-run-background"]
+  included_files = [
+    "src/**",
+    "scripts/**",
+    "docs/**",
+    ".github/workflows/**",
+    "package.json",
+    "package-lock.json",
+    "database.yml",
+    "prisma/**",
+    "Dockerfile*",
+    "stacks/**",
+    "app/**",
+    "models/**",
+    "netlify.toml"
+  ]
+
+[functions."studio-task-background"]
+  included_files = [
+    "src/**",
+    "scripts/**",
+    "docs/**",
+    ".github/workflows/**",
+    "package.json",
+    "package-lock.json",
+    "database.yml",
+    "prisma/**",
+    "Dockerfile*",
+    "stacks/**",
+    "app/**",
+    "models/**",
+    "netlify.toml"
+  ]

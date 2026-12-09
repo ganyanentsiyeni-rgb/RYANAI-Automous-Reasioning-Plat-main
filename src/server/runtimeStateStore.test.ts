@@ -129,4 +129,28 @@ describe('PostgresRateLimitStore', () => {
     expect(pool.query.mock.calls[0][1]).toEqual(['POST:/api/login:ip:127.0.0.1', 60000]);
   });
 
+  it('reads an existing rate-limit counter without incrementing it', async () => {
+    const pool = createPool();
+    pool.query.mockResolvedValueOnce({ rows: [{ current: '3', ttl: 22000 }] });
+    const Store = createPostgresRateLimitStore(pool);
+    const store = new Store({}).child({ routeInfo: { method: 'GET', url: '/api/status' } });
+    const callback = vi.fn();
+    store.read('ip:127.0.0.1', callback, 60000, 100);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+    expect(callback).toHaveBeenCalledWith(null, { current: 3, ttl: 22000 });
+    const [sql, params] = pool.query.mock.calls[0];
+    expect(sql).toContain('SELECT count::text AS current');
+    expect(sql).not.toContain('count + 1');
+    expect(params).toEqual(['GET:/api/status:ip:127.0.0.1']);
+  });
+
+  it('returns an empty snapshot for a rate-limit key with no live counter', async () => {
+    const pool = createPool();
+    pool.query.mockResolvedValueOnce({ rows: [] });
+    const callback = vi.fn();
+    new PostgresRateLimitStore({}, pool).read('ip:127.0.0.1', callback, 60000);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+    expect(callback).toHaveBeenCalledWith(null, { current: 0, ttl: 60000 });
+  });
+
 });

@@ -27,6 +27,11 @@ export interface ReadinessProbeSet {
   agentCheckpointerInitialized: boolean;
   apiListening: boolean;
   agentQueueListenerReady: boolean;
+  agentQueueListenerRequired?: boolean;
+  agentQueueBackgroundRequired?: boolean;
+  agentQueueBackgroundConfigured?: boolean;
+  studioWorkerBackgroundRequired?: boolean;
+  studioWorkerBackgroundConfigured?: boolean;
 }
 
 export interface ReadinessResult {
@@ -36,6 +41,11 @@ export interface ReadinessResult {
     runtimeStateStore: boolean;
     agentCheckpointer: boolean;
     agentQueueListener: boolean;
+    agentQueueListenerRequired: boolean;
+    agentQueueBackgroundConfigured: boolean;
+    agentQueueBackgroundRequired: boolean;
+    studioWorkerBackgroundConfigured: boolean;
+    studioWorkerBackgroundRequired: boolean;
     api: boolean;
   };
 }
@@ -82,18 +92,32 @@ export async function inspectReadiness(
     probe(probes.database, boundedTimeoutMs),
     probe(probes.runtimeStateStore, boundedTimeoutMs),
   ]);
+  const agentQueueListenerRequired = probes.agentQueueListenerRequired ?? true;
+  const agentQueueBackgroundRequired = probes.agentQueueBackgroundRequired ?? false;
+  const agentQueueBackgroundConfigured = probes.agentQueueBackgroundConfigured ?? false;
+  const studioWorkerBackgroundRequired = probes.studioWorkerBackgroundRequired ?? false;
+  const studioWorkerBackgroundConfigured = probes.studioWorkerBackgroundConfigured ?? false;
   const services = {
     database,
     runtimeStateStore,
     agentCheckpointer: probes.agentCheckpointerInitialized && database,
     agentQueueListener: probes.agentQueueListenerReady,
+    agentQueueListenerRequired,
+    agentQueueBackgroundConfigured,
+    agentQueueBackgroundRequired,
+    studioWorkerBackgroundConfigured,
+    studioWorkerBackgroundRequired,
     api: probes.apiListening,
   };
+  const ready = database
+    && runtimeStateStore
+    && services.agentCheckpointer
+    && services.api
+    && (!agentQueueListenerRequired || services.agentQueueListener)
+    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured)
+    && (!studioWorkerBackgroundRequired || studioWorkerBackgroundConfigured);
 
-  return {
-    ready: Object.values(services).every(Boolean),
-    services,
-  };
+  return { ready, services };
 }
 
 

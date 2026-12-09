@@ -147,6 +147,7 @@ export default function AIInspectorEvidencePanel() {
             const reports = parsed.filter((item): item is InspectorReport => item !== null);
             const malformed = events.length > reports.length;
             const taskStatus = String(task.status ?? 'unreported');
+            const taskVerification = verification[task.id];
             return (
               <li key={task.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -163,9 +164,9 @@ export default function AIInspectorEvidencePanel() {
                     </button>
                   </div>
                 </div>
-                {verification[task.id]?.status === 'error' && <p role="alert" className="mt-3 text-xs text-amber-200">{verification[task.id].message}</p>}
-                {verification[task.id]?.status === 'loaded' && (() => {
-                  const result = verification[task.id].data;
+                {taskVerification?.status === 'error' && <p role="alert" className="mt-3 text-xs text-amber-200">{taskVerification.message}</p>}
+                {taskVerification?.status === 'loaded' && (() => {
+                  const result = taskVerification.data;
                   const chainLabel = result.integrity.complete && result.integrity.valid === true
                     ? 'Valid and complete'
                     : result.integrity.complete ? 'Invalid' : 'Incomplete — validity not established';
