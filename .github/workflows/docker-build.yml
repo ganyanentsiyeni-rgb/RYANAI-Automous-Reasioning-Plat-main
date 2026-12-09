@@ -136,14 +136,14 @@ jobs:
           set -euo pipefail
           container_name="mcpjungle-negative-db"
           trap 'docker rm -f "$container_name" >/dev/null 2>&1 || true' EXIT
-          # Test the official PostgreSQL image directly: Compose correctly rejects
-          # a missing required MCPJUNGLE_DB_PASSWORD during interpolation, before
-          # the database container can exercise PostgreSQL's own fail-closed guard.
+          # Use the same PostgreSQL major version as Dockerfile.database:mcpjungle-db.
+          # Compose rejects a missing required MCPJUNGLE_DB_PASSWORD during interpolation,
+          # so this isolated container exercises the image's own fail-closed guard.
           docker run --detach --name "$container_name" \
             -e POSTGRES_USER=mcpjungle \
             -e POSTGRES_DB=mcpjungle \
             -e POSTGRES_HOST_AUTH_METHOD=scram-sha-256 \
-            postgres:17-alpine
+            postgres:19-alpine
 
           # Wait for the expected PostgreSQL initialization error and failed state.
           container_logs=""
