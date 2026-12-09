@@ -70,8 +70,7 @@ export interface AudiobookStoreReadiness {
 }
 
 /**
- * Read-only probe for the optional audiobook PostgreSQL store. A successful
- * Connectivity alone is not enough: the selected database must contain every
+ * Read-only probe for the optional audiobook PostgreSQL store. Connectivity alone is not enough: the selected database must contain every
  * table declared by the selected environment's database.yml contract.
  */
 export async function inspectAudiobookStore(
