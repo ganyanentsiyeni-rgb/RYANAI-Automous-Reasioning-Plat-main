@@ -114,8 +114,8 @@ export function assertDatabaseManifestContract(
   if (primary.adapter !== 'postgresql' || primary.url_env !== 'DATABASE_URL') {
     throw new Error('database.yml primary store must use PostgreSQL DATABASE_URL.');
   }
-  if (cache.adapter !== 'redis' || cache.url_env !== 'REDIS_URL' || cache.required !== true) {
-    throw new Error('database.yml cache store must require Redis through REDIS_URL.');
+  if (cache.adapter !== 'redis' || cache.url_env !== 'REDIS_URL' || cache.required !== false) {
+    throw new Error('database.yml Redis cache must remain optional; Netlify runtime state is PostgreSQL-backed.');
   }
   if (!audiobook || audiobook.adapter !== 'postgresql'
     || audiobook.url_env !== 'AUDIOBOOK_DATABASE_URL'
@@ -135,6 +135,7 @@ export function assertDatabaseManifestContract(
   const requiredRuntimeTables = [
     'coding_tasks', 'communication_conversations', 'communication_messages',
     'checkpoints', 'checkpoint_blobs', 'checkpoint_writes', 'checkpoint_migrations',
+    'runtime_state', 'runtime_rate_limits',
   ];
 
   for (const table of requiredPrimaryTables) {
