@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import agentRunBackground from '../netlify/functions/agent-run-background.mjs';
 import studioTaskBackground from '../netlify/functions/studio-task-background.mjs';
-import agentRunRecovery from '../netlify/functions/agent-run-recovery.mjs';
-import studioTaskRecovery from '../netlify/functions/studio-task-recovery.mjs';
+import agentRunRecoveryHandler, { config as agentRunRecoveryConfig } from '../netlify/functions/agent-run-recovery.mjs';
+import studioTaskRecoveryHandler, { config as studioTaskRecoveryConfig } from '../netlify/functions/studio-task-recovery.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime, netlifyDeploymentDocs] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -37,6 +37,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/netlifyStudioWorker.ts'),
   read('src/server/engineering/studioApprovals.ts'),
   read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
+  read('docs/netlify-deployment.md'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -89,12 +90,32 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /VITE_COMMS_BASE_URL: \/api\/comms/);
   assert.match(deployWorkflow, /netlify deploy --prod --site/);
   assert.match(deployWorkflow, /NETLIFY_READINESS_URL/);
+  assert.match(deployWorkflow, /netlify env:list --plain --context production --scope functions/);
+  assert.match(deployWorkflow, /'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SESSION_POOLER_HOST', 'AUDIOBOOK_DATABASE_URL', 'MONGODB_URI'/);
+  assert.match(deployWorkflow, /values were not printed/);
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN/);
+  assert.match(deployWorkflow, /netlify env:set RYANAI_REQUIRE_THREE_DATABASES true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKER_TOKEN .*--secret/);
   assert.match(deployWorkflow, /u\.pathname !== "\/readyz"/);
   assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
+});
+
+test('Netlify production deploy step declares each environment key exactly once', () => {
+  const deployStep = deployWorkflow.match(/- name: Build then deploy the exact gated Netlify application \(web and API\)[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
+  assert.ok(deployStep, 'the production deployment step must exist');
+  for (const key of ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID', 'NETLIFY_HEALTH_URL', 'NETLIFY_READINESS_URL', 'NETLIFY_WORKER_TOKEN']) {
+    assert.equal((deployStep.match(new RegExp('^\\s+' + key + ':', 'gm')) ?? []).length, 1, key + ' must be declared exactly once');
+  }
+});
+
+test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {
+  assert.match(agentRunBackground, /config = \{ background: true \}/);
+  assert.match(agentRunRecovery, /schedule: '\\* \\* \\* \\* \\*'/);
+  assert.match(netlifyDeploymentDocs, /maximum execution duration of 15 minutes/);
+  assert.match(netlifyDeploymentDocs, /not a permanently resident 24\/7 worker/);
+  assert.match(netlifyDeploymentDocs, /resumable checkpoints/);
 });
 
 test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
@@ -115,6 +136,10 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
+  assert.match(launcher, /RYANAI_REQUIRE_THREE_DATABASES/);
+  assert.match(launcher, /threeDatabaseStoresReady = areThreeDatabaseStoresReady\(/);
+  assert.match(launcher, /primarySchemaReady: serviceStatus\.database[\s\S]*?audiobookSchemaReady: audiobookStatus\.schemaReady[\s\S]*?documentsConnected: mongoReady/);
+  assert.match(launcher, /databaseStores: \{[\s\S]*?required: threeDatabaseStoresRequired[\s\S]*?ready: threeDatabaseStoresReady/);
   assert.match(launcher, /studioWorkerBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /studioWorkerBackgroundConfigured: serviceStatus\.studioWorkerBackgroundConfigured/);
   assert.match(launcher, /background_configured/);
@@ -138,10 +163,10 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
 
 
 test('Netlify scheduled recovery modules are importable and run on the documented minute cadence', () => {
-  assert.equal(agentRunRecovery && typeof agentRunRecovery, 'function');
-  assert.equal(studioTaskRecovery && typeof studioTaskRecovery, 'function');
-  assert.equal(agentRunRecovery.config?.schedule, '* * * * *');
-  assert.equal(studioTaskRecovery.config?.schedule, '* * * * *');
+  assert.equal(typeof agentRunRecoveryHandler, 'function');
+  assert.equal(typeof studioTaskRecoveryHandler, 'function');
+  assert.equal(agentRunRecoveryConfig.schedule, '* * * * *');
+  assert.equal(studioTaskRecoveryConfig.schedule, '* * * * *');
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {

@@ -22,12 +22,12 @@ import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runti
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
-import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseStore, resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
 import { startupSummary } from './startupDiagnostics.js';
-import { evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
 
 import { API_ROUTES } from '../config/core.js';
 import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
@@ -104,6 +104,9 @@ console.log('==================================\n');
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
 const databaseEnvironment = resolveDatabaseEnvironment(nodeEnv, process.env.RYANAI_DATABASE_ENVIRONMENT);
+const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true'
+  || (getDatabaseStore(databaseEnvironment, 'audiobook').required === true
+    && getDatabaseStore(databaseEnvironment, 'documents').required === true);
 const runtimeRole = resolveRyanAIRuntimeRole(process.env.RYANAI_SERVICE_ROLE);
 const connectionUrls = resolveConnectionUrls(
   nodeEnv,
@@ -330,9 +333,20 @@ function registerCoreRoutes() {
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
     const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
+    const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
+      primaryConfigured: Boolean(config.database.url),
+      primaryConnected: readiness.services.database,
+      primarySchemaReady: serviceStatus.database,
+      audiobookConfigured: audiobookStatus.configured,
+      audiobookConnected: audiobookStatus.connected,
+      audiobookSchemaReady: audiobookStatus.schemaReady,
+      documentsConfigured: mongoConfigured,
+      documentsConnected: mongoReady,
+    });
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
-      && serviceStatus.paRuntime;
+      && serviceStatus.paRuntime
+      && (!threeDatabaseStoresRequired || threeDatabaseStoresReady);
     reply.code(fullyReady ? 200 : 503);
     return {
       databaseEnvironment,
@@ -353,6 +367,10 @@ function registerCoreRoutes() {
       optionalStores: {
         audiobook: audiobookStatus,
         documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
+      },
+      databaseStores: {
+        required: threeDatabaseStoresRequired,
+        ready: threeDatabaseStoresReady,
       },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',

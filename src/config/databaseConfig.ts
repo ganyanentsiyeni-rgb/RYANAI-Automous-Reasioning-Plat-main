@@ -146,12 +146,12 @@ export function assertDatabaseManifestContract(
   if (!audiobook || audiobook.adapter !== 'postgresql'
     || audiobook.url_env !== 'AUDIOBOOK_DATABASE_URL'
     || audiobook.direct_url_env !== 'AUDIOBOOK_DATABASE_URL_UNPOOLED'
-    || audiobook.required !== false) {
-    throw new Error('database.yml audiobook store must declare optional Neon PostgreSQL with a separate direct migration URL.');
+    || audiobook.required !== true) {
+    throw new Error('database.yml audiobook store must require Neon PostgreSQL with a separate direct migration URL.');
   }
   if (!documents || documents.adapter !== 'mongodb'
-    || documents.url_env !== 'MONGODB_URI' || documents.required !== false) {
-    throw new Error('database.yml documents store must declare optional MongoDB Atlas connectivity.');
+    || documents.url_env !== 'MONGODB_URI' || documents.required !== true) {
+    throw new Error('database.yml documents store must require MongoDB Atlas connectivity.');
   }
   if (primary.schema !== 'public') throw new Error('database.yml primary schema must be public.');
 

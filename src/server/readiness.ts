@@ -1,5 +1,28 @@
 export type ReadinessProbe = () => Promise<unknown>;
 
+export interface ThreeDatabaseStoreReadiness {
+  primaryConfigured: boolean;
+  primaryConnected: boolean;
+  primarySchemaReady: boolean;
+  audiobookConfigured: boolean;
+  audiobookConnected: boolean;
+  audiobookSchemaReady: boolean;
+  documentsConfigured: boolean;
+  documentsConnected: boolean;
+}
+
+/** All three independent stores must be configured, reachable, and schema-ready where applicable. */
+export function areThreeDatabaseStoresReady(stores: ThreeDatabaseStoreReadiness): boolean {
+  return stores.primaryConfigured
+    && stores.primaryConnected
+    && stores.primarySchemaReady
+    && stores.audiobookConfigured
+    && stores.audiobookConnected
+    && stores.audiobookSchemaReady
+    && stores.documentsConfigured
+    && stores.documentsConnected;
+}
+
 export interface AgentWorkerReadinessSnapshot {
   state?: string;
   queueClaimState?: string;

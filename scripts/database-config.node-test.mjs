@@ -74,8 +74,12 @@ assert.equal(getDatabaseStore('production', 'audiobook').direct_url_env, 'AUDIOB
 assert.equal(getDatabaseStore('staging', 'audiobook').direct_url_env, 'AUDIOBOOK_DATABASE_URL_UNPOOLED');
 assert.equal(getDatabaseStore('production', 'documents').adapter, 'mongodb');
 assert.equal(getDatabaseStore('production', 'documents').url_env, 'MONGODB_URI');
-assert.equal(getDatabaseStore('production', 'documents').required, false);
-assert.equal(getDatabaseStore('staging', 'documents').required, false);
+for (const environment of ['u2eb', 'staging', 'production']) {
+  assert.equal(getDatabaseStore(environment, 'audiobook').required, true,
+    environment + ' must require the separate Neon audiobook store');
+  assert.equal(getDatabaseStore(environment, 'documents').required, true,
+    environment + ' must require the MongoDB documents store');
+}
 process.env.AUDIOBOOK_DATABASE_URL_UNPOOLED = 'postgresql://neon.invalid/ryanai';
 process.env.MONGODB_URI = 'mongodb://atlas.invalid/ryanai';
 assert.equal(getDatabaseUrl('production', 'audiobook', true), 'postgresql://neon.invalid/ryanai');

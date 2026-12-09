@@ -657,7 +657,7 @@ async function processAgentRun(
           'Exact source SHA: ' + dispatched.commitSha,
           'Dispatch accepted at: ' + dispatched.dispatchedAt,
           'Release request ID: ' + delegation.id,
-          'Provider deployment has NOT been reported as successful. The workflow must complete its exact-SHA CI/security gate and then report Render, Railway and Vercel separately.',
+          'Provider deployment has NOT been reported as successful. The Netlify-only workflow must complete its exact-SHA CI/security gate and then verify Netlify health and readiness. No other hosting provider is part of this release path.',
         ].join('\n');
         const evidence = await recordRunEvidence({
           runId: run.id,

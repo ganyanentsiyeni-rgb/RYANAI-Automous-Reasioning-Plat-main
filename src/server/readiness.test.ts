@@ -1,10 +1,35 @@
 import { describe, expect, it, vi } from 'vitest';
-import { evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
 
 const healthy = async () => 'ok';
 const unavailable = async () => {
   throw new Error('sensitive connection details must not escape');
 };
+
+describe('three independent database stores readiness', () => {
+  const allHealthy = {
+    primaryConfigured: true,
+    primaryConnected: true,
+    primarySchemaReady: true,
+    audiobookConfigured: true,
+    audiobookConnected: true,
+    audiobookSchemaReady: true,
+    documentsConfigured: true,
+    documentsConnected: true,
+  };
+
+  it('requires all three stores and the relational schemas to be ready', () => {
+    expect(areThreeDatabaseStoresReady(allHealthy)).toBe(true);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, primaryConfigured: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, primaryConnected: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, primarySchemaReady: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, audiobookConfigured: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, audiobookConnected: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, audiobookSchemaReady: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, documentsConfigured: false })).toBe(false);
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, documentsConnected: false })).toBe(false);
+  });
+});
 
 describe('agent worker readiness evidence', () => {
   const healthyWorker = {

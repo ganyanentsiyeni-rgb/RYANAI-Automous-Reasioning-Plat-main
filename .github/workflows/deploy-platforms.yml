@@ -313,6 +313,20 @@ jobs:
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
+          # Check runtime variable names before changing settings or deploying. Never print values.
+          netlify env:list --plain --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env.txt"
+          node - "$RUNNER_TEMP/netlify-runtime-env.txt" <<'NODE'
+          const fs = require('node:fs');
+          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
+          const keys = new Set(lines.map((line) => line.match(/^([A-Z][A-Z0-9_]*)=/)?.[1]).filter(Boolean));
+          const required = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SESSION_POOLER_HOST', 'AUDIOBOOK_DATABASE_URL', 'MONGODB_URI'];
+          const missing = required.filter((key) => !keys.has(key));
+          if (missing.length) {
+            console.error('Missing Netlify production runtime variable names: ' + missing.join(', '));
+            process.exit(1);
+          }
+          console.log('Verified required Netlify runtime variable names are present; values were not printed.');
+          NODE
 
       - name: Build then deploy the exact gated Netlify application (web and API)
         env:
@@ -321,8 +335,6 @@ jobs:
           NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
           NETLIFY_READINESS_URL: ${{ vars.NETLIFY_READINESS_URL }}
           NETLIFY_WORKER_TOKEN: ${{ secrets.NETLIFY_WORKER_TOKEN }}
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
           VITE_APP_ENV: production
           VITE_API_BASE_URL: /api
           VITE_COMMS_BASE_URL: /api/comms
@@ -331,11 +343,13 @@ jobs:
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
+          # Enforce all three hosted stores in /readyz after the explicit release gate.
+          netlify env:set RYANAI_REQUIRE_THREE_DATABASES true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           # Configure required request-scaled worker secrets only after the explicit
-          # PUSH DEPLOY release gate has passed. Runtime scope is required by Netlify Server.
-          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope runtime --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          # PUSH DEPLOY release gate has passed. Functions scope is required by Netlify Server.
+          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           netlify build --context production
           test -s dist/index.html
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
