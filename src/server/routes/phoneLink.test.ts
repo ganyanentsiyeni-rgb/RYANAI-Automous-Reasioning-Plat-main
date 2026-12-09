@@ -62,6 +62,20 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.query.mock.calls[1]?.[0]).toContain('device_token_hash');
   });
 
+  it('advertises the implemented Comms inbox capability as grantable', async () => {
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/capabilities',
+      headers: { 'x-test-user': 'user-a' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().capabilities).toContainEqual(expect.objectContaining({
+      id: 'comms.receive',
+      state: 'available',
+    }));
+  });
+
   it('requires a valid device bearer token for the mobile inbox', async () => {
     const app = await createApp();
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
