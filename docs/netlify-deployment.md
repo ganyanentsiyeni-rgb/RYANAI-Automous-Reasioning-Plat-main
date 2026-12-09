@@ -22,7 +22,7 @@ The API and Comms browser endpoints are same-origin: /api and /api/comms. The de
 
 ## Required runtime database configuration
 
-Configure these values in the Netlify production runtime environment; do not put credentials in GitHub variables, source files, or build-time browser variables:
+Configure these values in the Netlify production environment with the **Functions scope** (the scope used by Netlify Server and background/scheduled Functions); do not put credentials in GitHub variables, source files, or build-time browser variables:
 
 - `DATABASE_URL` — primary Supabase PostgreSQL connection string (secret).
 - `SUPABASE_URL` — the matching Supabase project URL.
@@ -30,7 +30,7 @@ Configure these values in the Netlify production runtime environment; do not put
 - `AUDIOBOOK_DATABASE_URL` — separate pooled Neon PostgreSQL connection string (secret).
 - `MONGODB_URI` — MongoDB Atlas connection string (secret).
 
-`AUDIOBOOK_DATABASE_URL_UNPOOLED` is reserved for separately approved audiobook migration tooling; it is not used for normal runtime reads. The release workflow sets `RYANAI_REQUIRE_THREE_DATABASES=true` in Netlify runtime scope. Consequently, `/readyz` must report the primary Supabase, audiobook Neon, and MongoDB connections as configured and healthy before the deployment can be marked healthy. No schema migration or database write is performed by this readiness probe. Netlify does not require `REDIS_URL` for this runtime because queue coordination and rate-limit state use the PostgreSQL-backed runtime store.
+`AUDIOBOOK_DATABASE_URL_UNPOOLED` is reserved for separately approved audiobook migration tooling; it is not used for normal runtime reads. The release workflow sets `RYANAI_REQUIRE_THREE_DATABASES=true` in Netlify Functions scope. Consequently, `/readyz` must report the primary Supabase, audiobook Neon, and MongoDB connections as configured and healthy before the deployment can be marked healthy. No schema migration or database write is performed by this readiness probe. Netlify does not require `REDIS_URL` for this runtime because queue coordination and rate-limit state use the PostgreSQL-backed runtime store.
 
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify build-and-deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
