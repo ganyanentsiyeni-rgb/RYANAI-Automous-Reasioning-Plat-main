@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import { prisma } from '../../lib/prisma.js';
+import { getWorkerProfile } from '../../agent/workerRegistry.js';
 import { createRyanAIStudioWorkerRuntime } from './ryanaiStudioWorkerRuntime.js';
-import { createStudioArtifact, getStudioWorkerHandlerReadiness, registerStudioTaskHandler } from './studioNativeCore.js';
+import { createStudioArtifact, getStudioWorkerHandlerReadiness, registerStudioTaskHandler, runStudioWorkerOnce } from './studioNativeCore.js';
+import { authorizeStudioTaskWithGenX } from './studioGenXPolicy.js';
 import { storeStudioArtifact } from './studioArtifactStorage.js';
 import { registerRyanAISpecialistTaskHandlers } from './ryanaiSpecialistTaskHandlers.js';
 import { registerRyanAICiDiagnosticsTaskHandlers } from './ryanaiCiDiagnosticsTask.js';
@@ -8,12 +11,47 @@ import { inspectConnectedGitHubWorkflowEvidence } from '../routes/githubIntegrat
 
 const workerProfileId = process.env.RYANAI_STUDIO_WORKER_PROFILE_ID?.trim() || 'coordinator';
 const workerInstanceId = process.env.RYANAI_STUDIO_WORKER_ID?.trim() || undefined;
-const unregisterSpecialistHandlers = registerRyanAISpecialistTaskHandlers(workerProfileId);
-const unregisterHandlers: Array<() => void> = [unregisterSpecialistHandlers];
-if (workerProfileId === 'ci-diagnostics') {
+export function registerStudioTaskHandlers(profileId: string): () => void {
+  const unregisterHandlers: Array<() => void> = [registerRyanAISpecialistTaskHandlers(profileId)];
+if (profileId === 'ci-diagnostics') {
   unregisterHandlers.push(registerRyanAICiDiagnosticsTaskHandlers((ownerUserId, headSha, options) =>
     inspectConnectedGitHubWorkflowEvidence({ prisma }, ownerUserId, headSha, options)));
 }
+
+  return () => { for (const unregister of unregisterHandlers.reverse()) unregister(); };
+}
+
+export async function processOneStudioTaskForNetlify(profileId: string) {
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+    throw new Error('Netlify Studio task processing is available only in the Netlify serverless runtime.');
+  }
+  const profile = getWorkerProfile(profileId);
+  if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + profileId);
+
+  const unregister = registerStudioTaskHandlers(profile.id);
+  try {
+    const readiness = getStudioWorkerHandlerReadiness(profile.id);
+    if (!readiness.ready) {
+      throw new Error('Studio worker profile has no registered task handler: ' + readiness.reason);
+    }
+    const workerId = `netlify-studio-${profile.id}-${randomUUID()}`;
+    const configuredLease = Number(process.env.RYANAI_STUDIO_WORKER_LEASE_SECONDS ?? 90);
+    const leaseSeconds = Number.isFinite(configuredLease) ? Math.max(15, Math.min(configuredLease, 600)) : 90;
+    const authorize = async (task: Parameters<typeof authorizeStudioTaskWithGenX>[0]) => {
+      const decision = await authorizeStudioTaskWithGenX(task, workerId);
+      if (!decision.allowed) throw new Error('Gen-X denied Studio task execution: ' + decision.reason);
+    };
+    const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds, authorize);
+    return { ...result, workerId, workerProfileId: profile.id };
+  } finally {
+    unregister();
+  }
+}
+
+
+const unregisterHandlers: Array<() => void> = process.env.RYANAI_NETLIFY_SERVER === 'true'
+  ? []
+  : [registerStudioTaskHandlers(workerProfileId)];
 
 function log(event: string, detail: Record<string, unknown> = {}) {
   console.info('[studio-worker]', JSON.stringify({ event, ...detail }));
@@ -128,8 +166,10 @@ async function shutdown(signal: string) {
   return shutdownPromise;
 }
 
-process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
-process.once('SIGINT', () => { void shutdown('SIGINT'); });
+if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+  process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+  process.once('SIGINT', () => { void shutdown('SIGINT'); });
+}
 
 async function main() {
   try {
@@ -158,7 +198,9 @@ async function main() {
   }
 }
 
-void main().catch((error) => {
-  console.error('[studio-worker] fatal startup failure', error instanceof Error ? error.message : error);
-  process.exitCode = 1;
-});
+if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+  void main().catch((error) => {
+    console.error('[studio-worker] fatal startup failure', error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}
