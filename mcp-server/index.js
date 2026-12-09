@@ -108,6 +108,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false, tra
     }
 
     try {
+      if (requestSignal?.aborted) throw requestSignal.reason ?? new Error('MCP request cancelled.');
       if (requireDelegation && !delegatedToken) throw new Error('An API-issued delegated identity is required.');
       if (delegatedToken) {
         await authorizeDelegatedTool({
@@ -119,6 +120,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false, tra
           signal: requestSignal,
         });
       }
+      if (requestSignal?.aborted) throw requestSignal.reason ?? new Error('MCP request cancelled.');
       if (request.params.name === 'tool_registry') return textResult(JSON.stringify(registry, null, 2));
       if (request.params.name === 'run_project_checks') {
         const results = [];
@@ -209,6 +211,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false, tra
       }
       throw new Error(`Unknown tool: ${request.params.name}`);
     } catch (error) {
+      if (requestSignal?.aborted) throw requestSignal.reason ?? error;
       return textResult(`RyanAI MCP operation failed:\n${error instanceof Error ? error.message : String(error)}`, true);
     }
   });

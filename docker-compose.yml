@@ -11,14 +11,13 @@ services:
       context: .
       dockerfile: Dockerfile.database
       target: supabase-postgres
-    container_name: ryanai-db
     environment:
       POSTGRES_USER: ryanai
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       POSTGRES_DB: ryanai_db
     networks: [ryanai-net]
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${RYANAI_LOCAL_POSTGRES_PORT:-5532}:5432"
     # The bootstrap runs only when the local Postgres data volume is first initialized.
     # Supabase remains the credential authority; this table contains no auth secrets.
     volumes:
@@ -44,7 +43,6 @@ services:
       context: .
       dockerfile: Dockerfile.database
       target: neon-postgres
-    container_name: ryanai-audiobook-db
     environment:
       POSTGRES_USER: audiobook
       POSTGRES_PASSWORD: ${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}
@@ -67,7 +65,6 @@ services:
       context: .
       dockerfile: Dockerfile.database
       target: mongodb
-    container_name: ryanai-mongodb
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGODB_ROOT_USERNAME:-ryanai}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}
@@ -82,7 +79,6 @@ services:
     restart: unless-stopped
   redis:
     image: redis:7-alpine
-    container_name: ryanai-redis
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     command:
@@ -93,7 +89,7 @@ services:
       - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     networks: [ryanai-net]
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${RYANAI_LOCAL_REDIS_PORT:-6479}:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -116,7 +112,6 @@ services:
       context: .
       dockerfile: Dockerfile
       target: migrate
-    container_name: ryanai-migrate
     env_file:
       - path: .env
         required: false
@@ -136,7 +131,6 @@ services:
       context: .
       dockerfile: Dockerfile.api
       target: api
-    container_name: ryanai-api
     env_file:
       - path: .env
         required: false
@@ -154,7 +148,8 @@ services:
       PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-nvidia}
       SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-qwen}
       LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-openai}
-      DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
+      # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
+      DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
       AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
@@ -237,7 +232,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${RYANAI_LOCAL_API_PORT:-3100}:3000"
     healthcheck:
       test:
         - CMD
@@ -259,7 +254,6 @@ services:
       context: .
       dockerfile: Dockerfile.api
       target: comms
-    container_name: ryanai-comms
     env_file:
       - path: .env
         required: false
@@ -274,9 +268,10 @@ services:
       RYANAI_LOCAL_COMPOSE: "true"
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
+      # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
+      DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-}
+      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
       AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
       MONGODB_URI: ${MONGODB_URI:-}
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
@@ -296,7 +291,7 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "127.0.0.1:3001:3000"
+      - "127.0.0.1:${RYANAI_LOCAL_COMMS_PORT:-3101}:3000"
     healthcheck:
       test:
         - CMD
@@ -318,7 +313,6 @@ services:
       context: .
       dockerfile: Dockerfile.studio-worker
       target: studio-worker
-    container_name: ryanai-studio-worker
     env_file:
       - path: .env
         required: false
@@ -347,7 +341,6 @@ services:
       # Dedicated MCP image; shares the API/database network and canonical registry.
       dockerfile: Dockerfile.mcp
       target: mcp-server
-    container_name: ryanai-mcp
     environment:
       NODE_ENV: production
       # Canonical runtime root for MCP project metadata and provenance checks.
@@ -371,7 +364,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:8765:8765"
+      - "127.0.0.1:${RYANAI_LOCAL_MCP_PORT:-9765}:8765"
     healthcheck:
       test:
         - CMD
@@ -395,7 +388,6 @@ services:
       dockerfile: Dockerfile.database
       target: mcp-proxy
     image: ryanai-mcp-proxy:local
-    container_name: ryanai-mcp-proxy
     environment:
       MCP_PROXY_DELEGATION_TOKEN: ${MCP_PROXY_DELEGATION_TOKEN:?Set a short-lived RyanAI delegated token}
     volumes:
@@ -421,7 +413,6 @@ services:
       dockerfile: Dockerfile.database
       target: mcpjungle-db
     image: ryanai-mcpjungle-db:local
-    container_name: ryanai-mcpjungle-db
     environment:
       POSTGRES_USER: mcpjungle
       POSTGRES_PASSWORD: ${MCPJUNGLE_DB_PASSWORD:?Set MCPJUNGLE_DB_PASSWORD in .env}
@@ -446,14 +437,13 @@ services:
       args:
         MCPJUNGLE_IMAGE_TAG: ${MCPJUNGLE_IMAGE_TAG:-0.4.7}
     image: ryanai-mcpjungle:${MCPJUNGLE_IMAGE_TAG:-0.4.7}
-    container_name: ryanai-mcpjungle
     environment:
       DATABASE_URL: postgres://mcpjungle:${MCPJUNGLE_DB_PASSWORD:?Set MCPJUNGLE_DB_PASSWORD in .env}@mcpjungle-db:5432/mcpjungle?sslmode=disable
       SERVER_MODE: enterprise
       OTEL_ENABLED: "true"
     networks: [ryanai-net]
     ports:
-      - "127.0.0.1:${MCPJUNGLE_HOST_PORT:-8080}:8080"
+      - "127.0.0.1:${RYANAI_LOCAL_MCPJUNGLE_PORT:-8180}:8080"
     depends_on:
       mcpjungle-db:
         condition: service_healthy
@@ -470,7 +460,6 @@ services:
   cloudflared:
     profiles: [cloudflare-edge]
     image: "${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.10.0}"
-    container_name: ryanai-cloudflared
     command:
       - tunnel
       - --no-autoupdate
@@ -493,11 +482,10 @@ services:
       target: web
       args:
         VITE_APP_ENV: ${VITE_APP_ENV:-development}
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://127.0.0.1:3000}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://omqavyppdoniehseokvx.supabase.co}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
-    container_name: ryanai-web
     environment:
       PORT: 80
       API_HOST: api
@@ -508,7 +496,7 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:9090:80"
+      - "127.0.0.1:${RYANAI_LOCAL_WEB_PORT:-9190}:80"
     healthcheck:
       test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/health"]
       interval: 15s

@@ -51,6 +51,31 @@ test('audiobook Prisma client stays on the server-only boundary', async () => {
 
   const launcher = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
   const worker = await readFile(join(root, 'scripts/audiobook-render-worker.ts'), 'utf8');
-  assert.match(launcher, /from ['"]\.\/audiobookPrisma\.js['"]/);
+  assert.ok(launcher.includes("from './audiobookPrisma.js'"));
+  const clientSource = await readFile(serverClient, 'utf8');
+  assert.equal(clientSource.split("from '../config/databaseConfig.js'").length - 1, 1,
+    'audiobook Prisma module must import the database manifest exactly once');
+  assert.equal(clientSource.split('export function getAudiobookPrismaClient').length - 1, 1,
+    'audiobook Prisma client must expose exactly one environment-aware resolver');
+  assert.equal(clientSource.split('import {').filter((line) => line.includes('getDatabaseUrl')).length, 1,
+    'audiobook Prisma client must import the manifest resolver exactly once');
+  assert.equal(clientSource.split("from '../config/databaseConfig.js'").length - 1, 1,
+    'audiobook Prisma module must have exactly one database manifest import');
+  assert.ok(clientSource.includes('resolveDatabaseEnvironment'),
+    'audiobook client must use the central environment resolver');
+  assert.ok(clientSource.includes("getDatabaseUrl(environment, 'audiobook')"),
+    'audiobook client must resolve its URL from database.yml');
+  assert.ok(!clientSource.includes("process.env.NODE_ENV === 'production' ? 'production' : 'staging'"),
+    'audiobook client must not invent a separate environment fallback');
+  const readinessSource = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
+  assert.equal(readinessSource.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1, 1,
+    'readiness must use one authoritative audiobook connection/schema probe');
+  assert.ok(readinessSource.includes('audiobookReady = audiobookStatus.connected'),
+    'readiness must expose the result of the authoritative audiobook probe');
+  const readinessSource = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
+  assert.equal(readinessSource.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1, 1,
+    'readiness must run one authoritative audiobook connection/schema inspection');
+  assert.equal(readinessSource.split('audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady').length - 1, 1,
+    'audiobook readiness must require both connection and schema readiness');
   assert.match(worker, /from ['"]\.\.\/src\/server\/audiobookPrisma\.js['"]/);
 });
