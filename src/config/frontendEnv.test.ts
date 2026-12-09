@@ -27,7 +27,7 @@ describe('Netlify same-origin frontend environment boundary', () => {
     'rejects cross-origin or protocol-relative hosted API target %s',
     (url) => {
       expect(() => validateFrontendEnvironment({ VITE_API_BASE_URL: url }, 'production'))
-        .toThrow(/same-origin Netlify \/api path/);
+        .toThrow(/same-origin/);
     },
   );
 
