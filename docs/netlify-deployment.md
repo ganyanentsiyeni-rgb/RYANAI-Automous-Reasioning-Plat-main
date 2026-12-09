@@ -41,7 +41,6 @@ Netlify's background function is invoked on demand, and its scheduled recovery f
 Do not solve this by extending leases alone: lease heartbeats preserve ownership while a process is alive, but they cannot extend Netlify's platform execution ceiling.
 
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify build-and-deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
-The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
 
 ## Runtime and data safety
 
