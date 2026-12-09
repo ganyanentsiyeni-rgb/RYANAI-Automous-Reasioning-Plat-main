@@ -96,7 +96,7 @@ export async function reserveOutboundCommsDispatch(
  * to uncertain instead of being sent again. No automatic retry is permitted.
  */
 export async function claimOutboundCommsDispatch(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   dispatchId: string,
   staleAfterMs = DEFAULT_STALE_AFTER_MS,
 ): Promise<{ id: string; state: OutboundCommsDispatchState; replayed: boolean }> {
