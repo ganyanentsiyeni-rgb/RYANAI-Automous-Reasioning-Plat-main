@@ -17,6 +17,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
+    $transaction: vi.fn(),
     commsDeliveryReceipt: { findMany: vi.fn().mockResolvedValue([]) },
     outboundCommsDispatch: {
       create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
@@ -98,6 +99,7 @@ beforeEach(() => {
   prismaMock.communicationConversation.findFirst.mockResolvedValue({ id: 'conversation-1', messages: [{ direction: 'inbound', body: 'Please confirm the delivery window.', status: 'received', createdAt: new Date('2026-11-05T10:00:00.000Z') }] });
   prismaMock.$executeRawUnsafe.mockResolvedValue(1);
   prismaMock.$queryRawUnsafe.mockResolvedValue([]);
+  prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => Promise<unknown>) => callback(prismaMock));
   prismaMock.communicationMessage.findUnique.mockResolvedValue(null);
   prismaMock.communicationMessage.upsert.mockResolvedValue({});
   prismaMock.communicationMessage.update.mockResolvedValue({});
