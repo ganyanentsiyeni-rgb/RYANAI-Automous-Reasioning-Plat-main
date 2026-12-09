@@ -2,9 +2,9 @@ name: Agent API Regression Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "repair/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "repair/**"]
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
