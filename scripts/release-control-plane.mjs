@@ -65,9 +65,15 @@ export function validateReleaseManifest(manifest) {
       canonicalizeJson(manifest.governance.provider_order) !== canonicalizeJson(PROVIDER_ORDER)) {
     errors.push("provider_order must be netlify");
   }
+  const application = manifest.artifacts?.application;
   const images = manifest.artifacts?.images;
-  if (!images || typeof images !== "object" || Array.isArray(images) || Object.keys(images).length === 0) {
-    errors.push("at least one built image artifact is required");
+  if (application !== undefined) {
+    if (application?.provider !== "netlify") errors.push("artifacts.application.provider must be netlify");
+    if (application?.source_commit_sha !== manifest.source?.commit_sha) errors.push("artifacts.application.source_commit_sha must match the exact source SHA");
+    if (application?.build_contract !== "netlify.toml") errors.push("artifacts.application.build_contract must be netlify.toml");
+    if (images !== undefined) errors.push("Netlify source releases must not include unused container image artifacts");
+  } else if (!images || typeof images !== "object" || Array.isArray(images) || Object.keys(images).length === 0) {
+    errors.push("a Netlify application artifact or at least one built image artifact is required");
   } else {
     for (const [name, artifact] of Object.entries(images)) {
       if (!artifact || typeof artifact.ref !== "string" || !/@sha256:[0-9a-f]{64}$/.test(artifact.ref)) {
