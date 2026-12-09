@@ -298,7 +298,7 @@ export async function runRyanAIInspectorAudit(input: { taskId: string; signal?: 
     const result = await (execFileAsync as unknown as (file: string, args: string[], options: object) => Promise<{ stdout: string; stderr: string }>)(
       process.execPath,
       [script],
-      { cwd: process.cwd(), encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, signal: input.signal },
+      { cwd: getRepositoryRoot(), encoding: 'utf8', maxBuffer: 2 * 1024 * 1024, signal: input.signal },
     );
     if (!result.stdout.trim()) throw new Error('AI Inspector returned an empty report.');
     return {
