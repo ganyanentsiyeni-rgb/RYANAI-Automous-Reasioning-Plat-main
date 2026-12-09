@@ -12,19 +12,16 @@ const SAFE_PUBLIC_KEY_NAMES = new Set([
 const SECRET_NAME_PATTERN =
   /(SECRET|SERVICE[_-]?ROLE|PRIVATE[_-]?KEY|PASSWORD|DATABASE_URL|DIRECT_URL|REDIS_URL|AUTH[_-]?TOKEN|ACCESS[_-]?TOKEN|OPENAI_API_KEY|ANTHROPIC_API_KEY|TWILIO_AUTH_TOKEN|API[_-]?KEY)/i;
 
-function isLoopbackHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  return host === 'localhost'
-    || host.endsWith('.localhost')
-    || host === '::'
-    || host === '::1'
-    || host === '0.0.0.0'
-    || /^127(?:\.\d{1,3}){3}$/.test(host);
-}
-
 function normalizeSameOriginApiPath(value: string, name: string): string {
   const path = value.trim().replace(/\/+$/, '');
+  let normalizedPath = '';
+  try {
+    normalizedPath = new URL(path, 'https://ryanai.invalid').pathname;
+  } catch {
+    // The explicit path checks below produce the public configuration error.
+  }
   if (!path.startsWith('/') || path.startsWith('//') || path.includes('?') || path.includes('#')
+    || path.includes('\\') || normalizedPath !== path
     || (path !== '/api' && !path.startsWith('/api/'))) {
     throw new Error('[CONFIG ERROR] ' + name + ' must be a same-origin /api path for Netlify.');
   }
