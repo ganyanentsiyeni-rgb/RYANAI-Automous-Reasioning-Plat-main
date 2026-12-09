@@ -313,6 +313,20 @@ jobs:
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
+          # Check runtime variable names before changing settings or deploying. Never print values.
+          netlify env:list --plain --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env.txt"
+          node - "$RUNNER_TEMP/netlify-runtime-env.txt" <<'NODE'
+          const fs = require('node:fs');
+          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
+          const keys = new Set(lines.map((line) => line.match(/^([A-Z][A-Z0-9_]*)=/)?.[1]).filter(Boolean));
+          const required = ['DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SESSION_POOLER_HOST', 'AUDIOBOOK_DATABASE_URL', 'MONGODB_URI'];
+          const missing = required.filter((key) => !keys.has(key));
+          if (missing.length) {
+            console.error('Missing Netlify production runtime variable names: ' + missing.join(', '));
+            process.exit(1);
+          }
+          console.log('Verified required Netlify runtime variable names are present; values were not printed.');
+          NODE
 
       - name: Build then deploy the exact gated Netlify application (web and API)
         env:
