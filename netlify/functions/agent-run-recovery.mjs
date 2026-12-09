@@ -6,7 +6,7 @@ export default async function agentRunRecovery() {
   }
 
   process.env.RYANAI_NETLIFY_SERVER = 'true';
-  const { countReadyAgentRunsForNetlify } = await import('../../dist/server/agent/operations.js');
+  const { countReadyAgentRunsForNetlify } = await import('../../dist/server/agent/netlifyQueueRecovery.js');
   const pending = await countReadyAgentRunsForNetlify();
   if (pending <= 0) return Response.json({ dispatched: 0, pending: 0 });
 
