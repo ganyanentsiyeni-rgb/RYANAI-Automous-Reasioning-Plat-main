@@ -78,6 +78,8 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   const dockerComms = apiDockerfile.slice(apiDockerfile.indexOf('FROM api-runtime AS comms'));
   assert.ok(launcher.includes("if (runtimeRole === 'comms')"));
   assert.ok(launcher.includes("service: 'ryanai-comms'"));
+  assert.ok(launcher.includes('serviceStatus.communications = schema.communications'));
+  assert.ok(launcher.includes('!serviceStatus.communications'), 'Comms readiness must require its communication tables.');
   assert.ok(launcher.includes("await dbPool.query('SELECT 1')"));
   assert.ok(launcher.includes('await fastify.runtimeStateStore.ping()'));
   assert.ok(dockerComms.includes("+'/readyz'"), 'Comms health must use role-aware readiness, not liveness.');
