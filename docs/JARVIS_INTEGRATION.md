@@ -1,6 +1,6 @@
 # Jarvis, MCPJungle, and accelerator integration
 
-This document joins the existing Jarvis bridge, RyanAI MCP manager, optional MCPJungle gateway, DeepSeek Flash adapter, and optional TorchTPU-backed model-serving endpoint into one operator-controlled workflow.
+This document is a future integration reference only. The MCPJungle static-token bridge is CI-only and the Jarvis/MCPJungle runtime is not enabled. Do not execute the gateway startup, registration, client provisioning, or exposure steps below until a per-principal refresh-capable delegated-token broker and its authorization tests are complete.
 
 ## What is already implemented in RyanAI
 
@@ -45,7 +45,7 @@ MCPJungle is a separate open-source service (MPL-2.0), pinned here to the publis
 2. Start only the optional gateway services:
 
    ```sh
-   docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle
+   # BLOCKED: persistent MCPJungle activation is disabled pending delegated-token broker implementation.
    ```
 
 3. Verify the local-only gateway health endpoint at `http://127.0.0.1:8080/health`.
