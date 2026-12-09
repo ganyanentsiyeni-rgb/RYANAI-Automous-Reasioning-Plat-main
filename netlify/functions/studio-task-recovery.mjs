@@ -43,7 +43,7 @@ export default async function studioTaskRecovery() {
       eligibleProfiles: eligible.map((profile) => profile.workerProfileId),
       dispatched,
     });
-    return Response.json({ recovered: recovery.recovered, eligible.length, dispatched }, { status: 503 });
+    return Response.json({ recovered: recovery.recovered, eligible: eligible.length, dispatched }, { status: 503 });
   }
   return Response.json({
     recovered: recovery.recovered,
