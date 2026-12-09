@@ -29,7 +29,8 @@ test('MCP fails closed without delegated identity or service authentication', as
 
 test('all providers route through the API with delegated identity and no provider credential', async () => {
   let request;
-  const requestSignal = new AbortController().signal;
+  const requestController = new AbortController();
+  const requestSignal = requestController.signal;
   const result = await routeReasoning('Hello from MCP', 'deepseek', 'deepseek-test-model', {
     env,
     delegatedToken,
@@ -45,7 +46,10 @@ test('all providers route through the API with delegated identity and no provide
   });
   assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
   assert.equal(request.headers.authorization, 'Bearer ' + delegatedToken);
-  assert.equal(request.signal, requestSignal);
+  assert.notEqual(request.signal, requestSignal);
+  assert.equal(request.signal.aborted, false);
+  requestController.abort();
+  assert.equal(request.signal.aborted, true);
   assert.equal(request.headers['x-ryanai-service-token'], env.RYANAI_MCP_SERVICE_TOKEN);
   assert.deepEqual(request.body, {
     providerId: 'deepseek', model: 'deepseek-test-model',
