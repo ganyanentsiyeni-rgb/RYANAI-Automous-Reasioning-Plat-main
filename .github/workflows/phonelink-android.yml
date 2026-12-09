@@ -19,6 +19,7 @@ jobs:
   android-build:
     name: Android PhoneLink debug build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -35,4 +36,18 @@ jobs:
           gradle-version: "8.11.1"
       - name: Assemble PhoneLink
         working-directory: android
-        run: gradle --no-daemon :phonelink:assembleDebug
+        env:
+          RYANAI_PHONE_LINK_HOST: ${{ vars.RYANAI_PHONE_LINK_HOST }}
+        run: |
+          if [ -z "$RYANAI_PHONE_LINK_HOST" ]; then
+            echo "::error::Set the repository variable RYANAI_PHONE_LINK_HOST to the approved Netlify production hostname."
+            exit 1
+          fi
+          gradle --no-daemon -PphonelinkRyanaiHost="$RYANAI_PHONE_LINK_HOST" :phonelink:assembleDebug
+      - name: Upload PhoneLink debug APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ryanai-phonelink-android-debug
+          path: android/phonelink/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

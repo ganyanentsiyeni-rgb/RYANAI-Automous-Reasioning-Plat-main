@@ -8,6 +8,7 @@ const token = 'twilio-status-test-auth-token';
 const url = 'https://api.example.test/api/webhooks/twilio/status';
 const sid = 'SM' + 'a'.repeat(32);
 const commitSha = 'b'.repeat(40);
+const receiptId = '11111111-1111-4111-8111-111111111111';
 const apps: FastifyInstance[] = [];
 const prisma = {
   outboundCommsDispatch: {
@@ -24,8 +25,11 @@ const prisma = {
     updateMany: vi.fn().mockResolvedValue({ count: 1 }),
   },
   commsDeliveryReceipt: {
-    findUnique: vi.fn().mockResolvedValue(null),
-    create: vi.fn().mockResolvedValue({ id: '11111111-1111-4111-8111-111111111111' }),
+    findUnique: vi.fn().mockResolvedValue({ id: receiptId }),
+    createMany: vi.fn().mockResolvedValue({ count: 0 }),
+  },
+  communicationMessage: {
+    findUnique: vi.fn().mockResolvedValue({ conversation: { ownerUserId: '22222222-2222-4222-8222-222222222222' } }),
   },
   $executeRawUnsafe: vi.fn().mockResolvedValue(1),
 };
@@ -35,7 +39,7 @@ async function post(body: Record<string, string>, overrides: { signature?: strin
   else process.env.TWILIO_AUTH_TOKEN = overrides.authToken ?? token;
   process.env.TWILIO_STATUS_WEBHOOK_URL = overrides.configuredUrl ?? url;
   process.env.TWILIO_ACCOUNT_SID = 'AC' + 'c'.repeat(32);
-  process.env.VERCEL_GIT_COMMIT_SHA = commitSha;
+  process.env.NETLIFY_COMMIT_REF = commitSha;
   const signature = overrides.signature ?? twilio.getExpectedTwilioSignature(token, url, body);
   const app = Fastify();
   apps.push(app);
@@ -54,7 +58,7 @@ afterEach(async () => {
   delete process.env.TWILIO_AUTH_TOKEN;
   delete process.env.TWILIO_STATUS_WEBHOOK_URL;
   delete process.env.TWILIO_ACCOUNT_SID;
-  delete process.env.VERCEL_GIT_COMMIT_SHA;
+  delete process.env.NETLIFY_COMMIT_REF;
   vi.clearAllMocks();
 });
 
@@ -76,7 +80,7 @@ describe('Twilio delivery status callback', () => {
     const response = await post({ MessageSid: sid, MessageStatus: 'delivered' }, { signature: 'forged' });
     expect(response.statusCode).toBe(401);
     expect(prisma.outboundCommsDispatch.findUnique).not.toHaveBeenCalled();
-    expect(prisma.commsDeliveryReceipt.create).not.toHaveBeenCalled();
+    expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
   });
 
   it('appends an authenticated receipt, advances only dispatch state, and forwards metadata-only PA evidence', async () => {
@@ -90,11 +94,20 @@ describe('Twilio delivery status callback', () => {
       From: '+15555550124',
     };
     try {
+      prisma.commsDeliveryReceipt.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: receiptId });
+      prisma.commsDeliveryReceipt.createMany.mockResolvedValueOnce({ count: 1 });
       const response = await post(body);
       expect(response.statusCode).toBe(202);
       expect(response.json()).toMatchObject({ accepted: true, state: 'delivered' });
-      expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
-      const approvalUpdate = prisma.$executeRawUnsafe.mock.calls[0][0] as string;
+      expect(prisma.commsDeliveryReceipt.createMany).toHaveBeenCalledTimes(1);
+      const rawStatements = prisma.$executeRawUnsafe.mock.calls.map(([query]) => String(query));
+      const approvalUpdate = rawStatements.find(query => query.includes('public.comms_send_approvals')) ?? '';
+      const phoneLinkUpdate = rawStatements.find(query => query.includes('public.phonelink_events')) ?? '';
+      expect(rawStatements).toHaveLength(2);
+      expect(phoneLinkUpdate).toContain("md5($1::text || ':' || d.id::text)::uuid");
+      expect(phoneLinkUpdate).toContain('d.capabilities @>');
+      expect(phoneLinkUpdate).toContain('comms.receive');
+      expect(phoneLinkUpdate).toContain('ON CONFLICT (id) DO NOTHING');
       expect(approvalUpdate).toContain('public.comms_delivery_receipts');
       expect(approvalUpdate).toContain('WHERE id = $1::uuid');
       expect(approvalUpdate).toContain('AND provider_message_id = $2');
@@ -109,11 +122,8 @@ describe('Twilio delivery status callback', () => {
         where: { id: 'dispatch-1', state: { in: expect.arrayContaining(['accepted']) } },
         data: expect.objectContaining({ state: 'delivered' }),
       }));
-      // Delivery callbacks may update the dispatch and approval evidence only.
+      // Delivery callbacks may update dispatch, approval, and PhoneLink inbox evidence.
       // They must never write AgentRun execution status or lifecycle fields.
-      const rawStatements = prisma.$executeRawUnsafe.mock.calls.map(([query]) => String(query));
-      expect(rawStatements).toHaveLength(1);
-      expect(rawStatements[0]).toContain('public.comms_send_approvals');
       expect(rawStatements.join('\n')).not.toMatch(/agent_runs|agent_run_id|UPDATE\s+.*agent_run/i);
       expect(prisma.outboundCommsDispatch.update).not.toHaveBeenCalled();
       expect(received).toHaveBeenCalledTimes(1);
@@ -148,8 +158,29 @@ describe('Twilio delivery status callback', () => {
       MessageStatus: 'delivered',
     });
     expect(response.statusCode).toBe(202);
-    expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
-    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
+    expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(String(prisma.$executeRawUnsafe.mock.calls[0][0])).toContain('public.phonelink_events');
+  });
+
+  it('keeps the authenticated provider callback successful if the PhoneLink inbox is unavailable', async () => {
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+      id: 'dispatch-phone-link-outage',
+      communicationMessageId: 'message-phone-link-outage',
+      approvalId: null,
+      providerMessageId: sid,
+      state: 'accepted',
+      agentRunId: 'run-phone-link-outage',
+      channel: 'sms',
+    });
+    prisma.$executeRawUnsafe.mockRejectedValueOnce(new Error('PhoneLink inbox table is unavailable'));
+    const response = await post({
+      AccountSid: 'AC' + 'c'.repeat(32),
+      MessageSid: sid,
+      MessageStatus: 'delivered',
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toMatchObject({ accepted: true, state: 'delivered' });
   });
 
   it.each([
@@ -163,23 +194,24 @@ describe('Twilio delivery status callback', () => {
     });
     expect(response.statusCode).toBe(202);
     expect(response.json()).toMatchObject({ accepted: true, state: expectedState });
-    expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
     expect(prisma.outboundCommsDispatch.updateMany).not.toHaveBeenCalled();
-    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
+    expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
+    expect(String(prisma.$executeRawUnsafe.mock.calls[0][0])).toContain('public.phonelink_events');
   });
 
   it('returns retryable when the governed dispatch is not committed yet', async () => {
     prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce(null);
     const response = await post({ AccountSid: 'AC' + 'c'.repeat(32), MessageSid: sid, MessageStatus: 'delivered' });
     expect(response.statusCode).toBe(503);
-    expect(prisma.commsDeliveryReceipt.create).not.toHaveBeenCalled();
+    expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
   });
 
   it('deduplicates an authenticated replay without creating a second receipt', async () => {
     prisma.commsDeliveryReceipt.findUnique.mockResolvedValueOnce({ id: '11111111-1111-4111-8111-111111111111' });
     const response = await post({ AccountSid: 'AC' + 'c'.repeat(32), MessageSid: sid, MessageStatus: 'delivered' });
     expect(response.statusCode).toBe(202);
-    expect(prisma.commsDeliveryReceipt.create).not.toHaveBeenCalled();
+    expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
   });
 
   it('reuses the immutable receipt ID as the PA event ID on callback replay', async () => {
@@ -199,7 +231,11 @@ describe('Twilio delivery status callback', () => {
       expect(first.statusCode).toBe(202);
       expect(replay.statusCode).toBe(202);
       expect(received).toHaveBeenCalledTimes(2);
-      expect(received.mock.calls[0][0].eventId).toBe('11111111-1111-4111-8111-111111111111');
+      const inboxCalls = prisma.$executeRawUnsafe.mock.calls.filter(([query]) => String(query).includes('public.phonelink_events'));
+      expect(inboxCalls).toHaveLength(2);
+      expect(inboxCalls[0][1]).toBe(receiptId);
+      expect(inboxCalls[1][1]).toBe(receiptId);
+      expect(received.mock.calls[0][0].eventId).toBe(receiptId);
       expect(received.mock.calls[1][0].eventId).toBe(received.mock.calls[0][0].eventId);
     } finally {
       ryanAIPaEventBridge.off('event', received);

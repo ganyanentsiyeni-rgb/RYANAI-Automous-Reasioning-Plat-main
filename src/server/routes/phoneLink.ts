@@ -260,7 +260,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       { id: 'files.receive', label: 'Send files to RyanAI', state: 'storage_adapter_required', approval: 'per upload' },
       { id: 'files.send', label: 'Receive files from RyanAI', state: 'storage_adapter_required', approval: 'per download' },
       { id: 'share.receive', label: 'Android share-sheet intake', state: 'companion_required', approval: 'per share' },
-      { id: 'comms.receive', label: 'Receive RyanAI Comms updates', state: 'native_companion_build_pending', approval: 'per device' },
+      { id: 'comms.receive', label: 'Receive RyanAI Comms updates', state: 'available', approval: 'per device' },
       { id: 'notifications.receive', label: 'Receive RyanAI notifications', state: 'push_provider_required', approval: 'per device' },
       { id: 'voice.upload', label: 'Upload voice notes', state: 'companion_required', approval: 'per recording' },
       { id: 'voice.live', label: 'Live RyanAI voice session', state: 'available', approval: 'explicit start/stop and Android microphone permission per session' },

@@ -95,6 +95,10 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /values were not printed/);
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_REQUIRE_THREE_DATABASES true/);
+  assert.match(deployWorkflow, /netlify env:set RYANAI_SERVICE_ROLE api/);
+  assert.match(deployWorkflow, /RYANAI_SERVICE_ROLE=api in production Functions scope/);
+  assert.match(deployWorkflow, /PHONE_LINK_ROUTE_STATUS.*== "401"/);
+  assert.match(deployWorkflow, /PhoneLink mobile inbox route is registered/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKER_TOKEN .*--secret/);
