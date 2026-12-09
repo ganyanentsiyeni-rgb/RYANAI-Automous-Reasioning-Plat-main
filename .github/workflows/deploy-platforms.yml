@@ -321,8 +321,6 @@ jobs:
           NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
           NETLIFY_READINESS_URL: ${{ vars.NETLIFY_READINESS_URL }}
           NETLIFY_WORKER_TOKEN: ${{ secrets.NETLIFY_WORKER_TOKEN }}
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
           VITE_APP_ENV: production
           VITE_API_BASE_URL: /api
           VITE_COMMS_BASE_URL: /api/comms
