@@ -458,9 +458,9 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Cloudflare-first edge connector. No host port is published.
-  # Configure the named Tunnel's public hostname to route to http://mcpjungle:8080.
-  # Start with BOTH profiles enabled after the Tunnel and Access policies are configured.
+  # Future-only Cloudflare connector. Do not activate while MCPJungle uses a static CI token.
+  # Persistent exposure requires a refresh-capable per-principal broker and security tests.
+  # No host port is published; current dependency on ci-mcp-gateway intentionally blocks standalone activation.
   cloudflared:
     profiles: [cloudflare-edge]
     image: "${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.10.0}"
