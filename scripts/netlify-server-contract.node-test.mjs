@@ -41,8 +41,8 @@ test('Netlify builds static assets before the server output that shares dist/', 
   assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
   assert.equal(netlifyToml.includes('from = "/*"'), false);
   assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
-  assert.equal((netlifyToml.match(/^\\[server\\]$/gm) ?? []).length, 1, 'Netlify server table must be declared exactly once');
-  assert.equal((netlifyToml.match(/^\\[server\\.scale\\]$/gm) ?? []).length, 1, 'Netlify server scale table must be declared exactly once');
+  assert.equal(netlifyToml.split('[server]').length - 1, 1, 'Netlify server table must be declared exactly once');
+  assert.equal(netlifyToml.split('[server.scale]').length - 1, 1, 'Netlify server scale table must be declared exactly once');
 });
 
 test('Netlify Server bootstraps the canonical Fastify runtime and awaits its listener', () => {
