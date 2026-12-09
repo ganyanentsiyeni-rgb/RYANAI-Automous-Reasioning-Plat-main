@@ -307,7 +307,9 @@ test('Netlify Studio background rejects null and array payloads before worker lo
 
 
 test('Netlify production runtime sync carries Ollama credentials and provider routing configuration', () => {
-  const syncStep = deployWorkflow.match(/- name: Validate and synchronize Netlify production runtime configuration[\\s\\S]*?(?=\\n      - name:)/)?.[0] ?? '';
+  const start = deployWorkflow.indexOf('- name: Validate and synchronize Netlify production runtime configuration');
+  const end = deployWorkflow.indexOf('\n      - name:', start + 1);
+  const syncStep = start >= 0 && end > start ? deployWorkflow.slice(start, end) : '';
   assert.ok(syncStep, 'the production runtime synchronization step must exist');
   for (const line of [
     'OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN }}',
