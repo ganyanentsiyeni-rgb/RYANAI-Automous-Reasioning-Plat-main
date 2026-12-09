@@ -16,13 +16,74 @@ Cloudflare recommends OAuth for direct MCP clients. Its API MCP can also accept 
 
 ## Gateway compatibility constraint
 
-MCPJungle distinguishes **upstream** authentication from **downstream client** authentication. Its current support matrix marks registration-time OAuth for upstream HTTP MCP servers as **beta** and gateway-scoped (not per downstream user). Enterprise-mode downstream clients authenticate with static bearer tokens; downstream OAuth, SSO and OIDC are not yet supported. Therefore:
+MCPJungle separates **upstream server authentication** from **downstream client authentication**. RyanAI pins MCPJungle 0.4.7 in the disposable `ci-mcp-gateway` Compose profile. The current RyanAI integration registers a static upstream bearer through the private Caddy proxy and uses static bearer tokens for downstream clients. This configuration does not establish a verified Supabase user principal for each downstream session and does not pass a per-user identity assertion to the upstream MCP server.
 
-1. Do not describe upstream OAuth as wholly unsupported: it is available as a beta registration-time flow and must be tested against the pinned 0.4.6 release before relying on it.
-2. Do not assume Cloudflare OAuth authorization is passed through per RyanAI user. The upstream OAuth grant is gateway-scoped.
-3. For a unified MCPJungle route, use a dedicated, least-privilege Cloudflare API token only after confirming how the pinned MCPJungle release protects stored upstream credentials and backups, or separately validate its beta upstream OAuth flow.
-4. Until the credential-storage and OAuth tests pass, keep Cloudflare API access out of the gateway. Read-only Cloudflare documentation can be evaluated separately.
-5. Cloudflare Access remains an edge policy; MCPJungle downstream bearer-token authentication and per-client server allow-lists must remain enabled.
+Do not treat an upstream OAuth grant as downstream user identity: a gateway-scoped upstream credential cannot authorize arbitrary RyanAI users. The repository does not currently demonstrate a supported downstream OAuth/OIDC hand-off for the pinned integration. Any future OAuth capability must be tested against the exact pinned release and shown to bind each client session to a verified RyanAI/Supabase principal before it can be used for delegated authorization.
+
+Therefore:
+
+1. Keep the current MCPJungle/Caddy topology CI-only. Do not enable persistent local or hosted gateway use.
+2. Do not assume Cloudflare OAuth, Cloudflare Access, a gateway client name, or a static MCPJungle bearer identifies a verified RyanAI user.
+3. Do not put a shared Cloudflare API token or gateway-wide OAuth grant behind the broker as a substitute for per-principal authorization.
+4. Keep Cloudflare API access out of the gateway until credential storage, client identity, per-principal delegation, revocation and authorization tests pass. Read-only Cloudflare documentation may be evaluated separately without exposing the gateway.
+5. Cloudflare Access is only an edge policy; it does not replace RyanAI MCP authentication, API-issued delegation, Gen-X checks or per-client tool allow-lists.
+
+## RyanAI-native MCP transport is the default path
+
+RyanAI already ships a dedicated Streamable HTTP MCP service in
+`mcp-server/http.js`. It accepts an API-issued delegated bearer directly,
+validates the issuer/audience/signature/expiry/scope, applies host and origin
+checks and per-subject rate limiting, then reauthorizes each tool invocation
+through the RyanAI API and Gen-X. The API derives the principal from the
+verified Supabase bearer when issuing the delegation; clients cannot choose
+their own subject or role.
+
+For integrations that can connect directly to a Streamable HTTP MCP endpoint,
+use this native service and omit MCPJungle entirely. It avoids the vulnerable
+gateway's initialization endpoint, static upstream-token proxy, and unresolved
+per-client identity translation. Keep the operator tool allowlist enabled and
+do not expose non-delegated Comms, write, shell, database or deployment
+capabilities through the delegated HTTP transport.
+
+An additional gateway is justified only when a concrete client-routing or
+multi-server aggregation requirement cannot be met by the native endpoint.
+Any future gateway must first pass the product security gate below and
+demonstrate verified per-principal OAuth/OIDC propagation end-to-end. A
+gateway's own client token or a Cloudflare Access edge decision is not a
+substitute for RyanAI's delegated identity and per-tool Gen-X checks.
+
+## Pinned gateway security advisory (2026-12-09)
+
+The currently pinned MCPJungle image is **0.4.7**. GitHub Security Advisory
+[GHSA-cmc5-fj2v-47vr](https://github.com/advisories/GHSA-cmc5-fj2v-47vr)
+(CVE-2026-145359) reports an unauthenticated initialization vulnerability in
+`POST /init` affecting MCPJungle versions 0.1.11 through 0.4.7. The reported
+impact includes unauthorized enterprise initialization and potential
+administrative access or disabling authentication. The advisory rates this
+critical (CVSS 9.2). No fixed version is identified in the advisory sources
+reviewed on 2026-12-09.
+
+Consequences for RyanAI:
+
+1. Do not use MCPJungle 0.4.7 for a persistent local, shared, hosted, Jarvis or
+   Cloudflare gateway.
+2. Keep the existing Compose service behind the explicitly opt-in
+   `ci-mcp-gateway` profile, bound only to loopback, and restricted to
+   disposable CI runs with generated credentials. Never publish its port or
+   expose it through a tunnel, reverse proxy or public interface.
+3. Do not interpret loopback binding or the CI-only profile as a vendor fix.
+   They are containment controls, not remediation of `POST /init`.
+4. Before any future activation, require a vendor-fixed release, verify the
+   fix in the exact image digest/source revision, and add a regression test
+   proving unauthenticated initialization is rejected. Re-run the complete
+   gateway authentication, authorization and ACL test suite against that
+   exact release.
+5. Do not attempt to work around this issue by switching to development mode,
+   disabling enterprise authentication, or relying only on the Caddy proxy.
+
+The separate per-principal identity-broker requirement remains in force.
+Passing the identity-broker tests does not waive this product-level security
+gate.
 
 ## Domain and hostname
 
