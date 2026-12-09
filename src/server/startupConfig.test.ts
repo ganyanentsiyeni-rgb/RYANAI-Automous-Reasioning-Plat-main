@@ -36,11 +36,29 @@ describe('production and staging connection configuration', () => {
       undefined,
       supabaseProjectUrl,
       supabasePoolerHost,
+      undefined,
+      false,
+      false,
+      true,
     );
     expect(result.redisUrl).toBe('');
     expect(() => resolveConnectionUrls('production', undefined, 'redis://cache')).toThrow('DATABASE_URL');
   });
 
+
+  it('requires Redis for the legacy non-Netlify production runtime', () => {
+    expect(() => resolveConnectionUrls(
+      'production',
+      supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
+      undefined,
+      supabaseProjectUrl,
+      supabasePoolerHost,
+      undefined,
+      false,
+      false,
+      false,
+    )).toThrow('REDIS_URL');
+  });
   it('rejects malformed production DATABASE_URL values before Prisma initialization', () => {
     expect(() => resolveConnectionUrls(
       'production',
