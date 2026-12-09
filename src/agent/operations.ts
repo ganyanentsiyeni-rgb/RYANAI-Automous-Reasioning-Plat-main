@@ -793,8 +793,9 @@ async function processAgentRun(
       const latestCheckpoint = evidenceIntegrity.valid
         ? [...evidenceEvents].reverse().find((event) => event.eventType === 'execution.checkpoint')
         : undefined;
-      const checkpoint = latestCheckpoint ? readAgentRunCheckpoint(run, latestCheckpoint.payload) : null;
+      const checkpoint = latestCheckpoint ? readAgentRunCheckpoint(run, latestCheckpoint.payload, sharedObjective) : null;
       if (checkpoint) {
+        await assertExecutionLeaseActive();
         resumedReasoningPlan = checkpoint as Awaited<ReturnType<typeof executeThreeBrainPlan>>;
         await recordRunEvidence({
           runId: run.id,
@@ -807,11 +808,13 @@ async function processAgentRun(
     const reasoningPlan = resumedReasoningPlan ?? await executeThreeBrainPlan(sharedObjective, (brain, prompt, signal) => testBrainInvoker
       ? testBrainInvoker(brain, prompt, signal)
       : invokeWithRecovery(brain, prompt, signal, run, brain === 'logic' ? run.requested_model ?? undefined : undefined), cancellation.signal);
+    // A late provider response must never let a stale lease owner publish a reusable checkpoint.
+    await assertExecutionLeaseActive();
     if (!resumedReasoningPlan && !testBrainInvoker) {
       await recordRunEvidence({
         runId: run.id,
         eventType: 'execution.checkpoint',
-        payload: createAgentRunCheckpoint(run, reasoningPlan),
+        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
       });
     }
     const plan = { ...reasoningPlan, capabilityReceipts };
