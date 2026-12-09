@@ -341,10 +341,9 @@ function registerCoreRoutes() {
         audiobook: audiobookStatus,
         documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
       },
-      optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
       optionalStores: {
         audiobook: { configured: audiobookConfigured, connected: audiobookReady },
-        mongo: { configured: mongoConfigured, connected: mongoReady },
+        documents: { configured: mongoConfigured, connected: mongoReady },
       },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
@@ -954,8 +953,6 @@ async function initializeDatabase() {
 }
 
 async function initializeMongo() {
-  const databaseEnvironment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
-    || (config.nodeEnv === 'production' ? 'production' : 'staging');
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
