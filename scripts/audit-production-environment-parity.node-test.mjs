@@ -32,6 +32,7 @@ test('production environment passes with required names and optional providers a
   assert.deepEqual(report.missing_required_secrets, []);
   assert.deepEqual(report.missing_required_variables, []);
   assert.ok(report.optional_provider_secrets_absent.length > 0);
+  assert.ok(Array.isArray(report.optional_variables_absent));
 });
 
 test('missing required production secret fails closed without exposing values', () => {
