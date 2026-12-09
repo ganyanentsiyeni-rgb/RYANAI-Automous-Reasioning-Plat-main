@@ -51,6 +51,17 @@ test('audiobook Prisma client stays on the server-only boundary', async () => {
 
   const launcher = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
   const worker = await readFile(join(root, 'scripts/audiobook-render-worker.ts'), 'utf8');
-  assert.match(launcher, /from ['"]\.\/audiobookPrisma\.js['"]/);
+  assert.match(launcher, /from ['"]\\.\\/audiobookPrisma\\.js['"]/);
+  const clientSource = await readFile(serverClient, 'utf8');
+  assert.equal((clientSource.match(/export function getAudiobookPrismaClient\\s*\\(/g) ?? []).length, 1,
+    'audiobook Prisma client must expose exactly one environment-aware resolver');
+  assert.equal((clientSource.match(/import \\{ getDatabaseUrl/g) ?? []).length, 1,
+    'audiobook Prisma client must import the manifest resolver exactly once');
+  assert.match(clientSource, /resolveDatabaseEnvironment\\(/,
+    'audiobook client must use the central environment resolver');
+  assert.match(clientSource, /getDatabaseUrl\\(environment, ['"]audiobook['"]\\)/,
+    'audiobook client must resolve its URL from database.yml');
+  assert.doesNotMatch(clientSource, /process\\.env\\.NODE_ENV === ['"]production['"] \\? ['"]production['"] : ['"]staging['"]/,
+    'audiobook client must not invent a separate environment fallback');
   assert.match(worker, /from ['"]\.\.\/src\/server\/audiobookPrisma\.js['"]/);
 });
