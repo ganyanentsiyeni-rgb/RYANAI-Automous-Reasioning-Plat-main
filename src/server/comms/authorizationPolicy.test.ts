@@ -4,7 +4,7 @@ import {
   RYANAI_COMMS_POLICY_RULE_ID,
 } from './authorizationPolicy.js';
 
-const owner = { ownerAuthenticated: true } as const;
+const owner = { ownerId: 'owner-test', ownerAuthenticated: true } as const;
 
 describe('RyanAI-only Comms authorization policy', () => {
   it('keeps a verified send request pending until explicit owner approval', () => {
