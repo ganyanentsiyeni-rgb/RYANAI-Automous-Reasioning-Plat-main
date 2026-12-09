@@ -28,6 +28,9 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Enforce Docker hosting isolation boundary
+        run: node --test scripts/docker-provider-isolation.node-test.mjs
+
       - name: Normalize image name
         id: image
         env:
