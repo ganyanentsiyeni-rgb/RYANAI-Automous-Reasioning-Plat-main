@@ -311,7 +311,7 @@ function registerCoreRoutes() {
     let audiobookReady = false;
     if (audiobookPrisma) {
       try {
-        await audiobookPrisma.$queryRaw\`SELECT 1\`;
+        await audiobookPrisma.$queryRaw`SELECT 1`;
         audiobookReady = true;
       } catch {
         audiobookReady = false;
