@@ -146,6 +146,7 @@ function parseProviderToolCalls(value: unknown, allowedTools: ProviderToolDefini
   if (!Array.isArray(value) || value.length > 8) throw new Error('Provider returned an invalid tool-call list.');
   const allowed = new Set((allowedTools ?? []).map((tool) => tool.function.name));
   if (value.length > 0 && allowed.size === 0) throw new Error('Provider returned tool calls that were not declared for this request.');
+  const callIds = new Set<string>();
   return value.map((candidate) => {
     if (!candidate || typeof candidate !== 'object') throw new Error('Provider returned a malformed tool call.');
     const call = candidate as Record<string, unknown>;
@@ -156,6 +157,8 @@ function parseProviderToolCalls(value: unknown, allowedTools: ProviderToolDefini
         || typeof fn.arguments !== 'string' || fn.arguments.length > 32_000) {
       throw new Error('Provider returned a tool call outside the declared tool allowlist.');
     }
+    if (callIds.has(call.id)) throw new Error('Provider returned duplicate tool-call identities.');
+    callIds.add(call.id);
     const safeArguments = sanitizeProviderPrompt(fn.arguments);
     let args: unknown;
     try { args = JSON.parse(safeArguments); } catch { throw new Error('Provider returned malformed tool arguments.'); }
