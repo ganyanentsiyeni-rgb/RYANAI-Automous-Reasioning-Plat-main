@@ -40,6 +40,8 @@ export function derivePADelegationDisplayState(input: PADelegationDisplayInput):
   let status: string;
   if (run?.approvalStatus === 'rejected' || input.delegationStatus === 'rejected') {
     status = 'rejected';
+  } else if (input.delegationStatus === 'approving') {
+    status = 'approval in progress';
   } else if (run?.approvalStatus === 'pending' && run.status === 'queued') {
     status = 'pending approval';
   } else if (run?.status === 'completed' || run?.status === 'failed' || run?.status === 'cancelled') {

@@ -18,6 +18,14 @@ describe('derivePADelegationDisplayState', () => {
     }).status).toBe('pending approval');
   });
 
+  it('shows an approval handoff as in progress while the parent run remains pending', () => {
+    expect(derivePADelegationDisplayState({
+      delegationStatus: 'approving',
+      requestedCapabilities: ['repository.inspect'],
+      agentRun: { status: 'queued', approvalStatus: 'pending' },
+    }).status).toBe('approval in progress');
+  });
+
   it('does not call recorded capability receipts verified', () => {
     const state = derivePADelegationDisplayState({
       delegationStatus: 'completed',

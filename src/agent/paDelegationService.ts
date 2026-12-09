@@ -209,9 +209,11 @@ export async function linkPACommsRun(ownerUserId: string, delegationId: string, 
   return prisma.$transaction(async (tx) => {
     const delegation = await tx.paDelegation.findFirst({
       where: { id: delegationId, ownerUserId },
-      select: { id: true, agentRunId: true, commsRunId: true },
+      select: { id: true, status: true, agentRunId: true, commsRunId: true },
     });
-    if (!delegation?.agentRunId) throw new Error('Approved PA delegation was not found for the Comms handoff.');
+    if (!delegation?.agentRunId || !['approving', 'approved'].includes(delegation.status)) {
+      throw new Error('PA delegation has not claimed approval for the Comms handoff.');
+    }
     const child = await tx.agentRun.findFirst({
       where: { id: commsRunId, userId: ownerUserId },
       select: { id: true },
@@ -223,7 +225,7 @@ export async function linkPACommsRun(ownerUserId: string, delegationId: string, 
     const createdLink = delegation.commsRunId === null;
     if (createdLink) {
       const linked = await tx.paDelegation.updateMany({
-        where: { id: delegationId, ownerUserId, commsRunId: null },
+        where: { id: delegationId, ownerUserId, status: { in: ['approving', 'approved'] }, commsRunId: null },
         data: { commsRunId },
       });
       if (linked.count !== 1) throw new Error('PA-to-Comms task link changed concurrently; retry the same delegation.');
@@ -236,6 +238,11 @@ export async function linkPACommsRun(ownerUserId: string, delegationId: string, 
       const parent = await tx.agentRun.findFirst({ where: { id: delegation.agentRunId, userId: ownerUserId }, select: { approvalStatus: true } });
       if (parent?.approvalStatus !== 'approved') throw new Error('PA task could not be activated after its internal Comms task was linked.');
     }
+    const finalized = await tx.paDelegation.updateMany({
+      where: { id: delegationId, ownerUserId, status: { in: ['approving', 'approved'] }, commsRunId },
+      data: { status: 'approved' },
+    });
+    if (finalized.count !== 1) throw new Error('PA delegation approval could not be finalized after its Comms task was linked.');
     if (createdLink || activated.count === 1) {
       await appendRunEvidence(tx, {
         runId: delegation.agentRunId,
@@ -280,40 +287,51 @@ export async function approvePADelegation(
     });
     if (!delegation?.agentRun) return null;
     const run = delegation.agentRun;
-    if (run.approvalStatus === 'approved') {
-      return { delegationId, runId: run.id, status: run.status, alreadyApproved: true, objective: delegation.objective };
-    }
-    if (run.approvalStatus !== 'pending' || run.status !== 'queued') {
-      throw new Error('This PA delegation is no longer awaiting approval.');
-    }
-    const approvalUpdate = await tx.agentRun.updateMany({
-      where: { id: run.id, approvalStatus: 'pending', status: 'queued' },
-      data: { approvedBy, approvedAt: new Date(), status: 'queued' },
-    });
-    if (approvalUpdate.count !== 1) {
-      const latestRun = await tx.agentRun.findUnique({
-        where: { id: run.id },
-        select: { approvalStatus: true },
-      });
-      const transition = resolvePAApprovalTransition(approvalUpdate.count, latestRun?.approvalStatus ?? null);
-      if (transition === 'already_approved') {
+    if (run.status !== 'queued' || run.approvalStatus !== 'pending') {
+      if (delegation.status === 'approved' && run.approvalStatus === 'approved') {
         return { delegationId, runId: run.id, status: run.status, alreadyApproved: true, objective: delegation.objective };
       }
-      throw new Error('This PA delegation changed while approval was being recorded; reload before retrying.');
+      throw new Error('This PA delegation is no longer awaiting approval or handoff recovery.');
     }
-    await tx.paDelegation.update({ where: { id: delegation.id }, data: { status: 'approved' } });
-    await appendRunEvidence(tx, {
-      runId: run.id,
-      eventType: 'pa.delegation.approved',
-      actorId: approvedBy,
-      payload: { delegationId, approvedBy, capabilities: delegation.requestedCapabilities, policyDecisions },
-    });
-    await tx.jarvisAuditEvent.create({
-      data: { actorId: approvedBy, eventType: 'pa.delegation.approved', resourceId: delegationId, details: { ownerUserId, agentRunId: run.id, policyDecisions } },
-    });
+
+    let claimed = false;
+    if (delegation.status === 'pending_approval') {
+      const claim = await tx.paDelegation.updateMany({
+        where: { id: delegationId, ownerUserId, status: 'pending_approval' },
+        data: { status: 'approving' },
+      });
+      if (claim.count === 1) {
+        claimed = true;
+      } else {
+        const latest = await tx.paDelegation.findFirst({
+          where: { id: delegationId, ownerUserId },
+          select: { status: true },
+        });
+        if (latest?.status !== 'approving') {
+          throw new Error('This PA delegation changed while approval was being claimed; reload before retrying.');
+        }
+      }
+    } else if (delegation.status !== 'approving' && delegation.status !== 'approved') {
+      throw new Error('This PA delegation is not eligible for approval or handoff recovery.');
+    }
+
+    if (claimed) {
+      await appendRunEvidence(tx, {
+        runId: run.id,
+        eventType: 'pa.delegation.approved',
+        actorId: approvedBy,
+        payload: { delegationId, approvedBy, capabilities: delegation.requestedCapabilities, policyDecisions },
+      });
+      await tx.jarvisAuditEvent.create({
+        data: { actorId: approvedBy, eventType: 'pa.delegation.approved', resourceId: delegationId, details: { ownerUserId, agentRunId: run.id, policyDecisions } },
+      });
+    }
     return { delegationId, runId: run.id, status: 'queued', alreadyApproved: false, objective: delegation.objective };
   });
   if (!result) return null;
+  // An 'approving' delegation is deliberately resumable. The Comms creator's stable
+  // idempotency key makes retries safe; the parent run remains pending until linkPACommsRun
+  // commits the child link, delegation status, and parent activation together.
   const comms = afterApproval
     ? await afterApproval({ ownerUserId, delegationId, runId: result.runId, objective: result.objective })
     : null;
@@ -332,17 +350,21 @@ export async function rejectPADelegation(ownerUserId: string, delegationId: stri
       include: { agentRun: true },
     });
     if (!delegation?.agentRun || delegation.agentRun.approvalStatus !== 'pending' || delegation.agentRun.status !== 'queued') return false;
+    const claim = await tx.paDelegation.updateMany({
+      where: { id: delegationId, ownerUserId, status: 'pending_approval' },
+      data: { status: 'rejected' },
+    });
+    if (claim.count !== 1) return false;
+
     const now = new Date();
-    // The initial read is only a convenience check. This compare-and-set is the
-    // concurrency boundary shared with approval and worker pickup: whichever
-    // transition changes pending/queued first wins; a stale rejection writes
-    // no delegation status, evidence, or audit event.
     const rejectionUpdate = await tx.agentRun.updateMany({
       where: { id: delegation.agentRun.id, approvalStatus: 'pending', status: 'queued' },
       data: { approvalStatus: 'rejected', status: 'cancelled', error: 'Rejected by the authenticated owner.', completedAt: now },
     });
-    if (resolvePARejectionTransition(rejectionUpdate.count) !== 'rejected') return false;
-    await tx.paDelegation.update({ where: { id: delegation.id }, data: { status: 'rejected' } });
+    if (resolvePARejectionTransition(rejectionUpdate.count) !== 'rejected') {
+      // Throwing rolls back the delegation claim too; no half-rejected state can commit.
+      throw new Error('PA delegation changed while rejection was being recorded; reload before retrying.');
+    }
     await appendRunEvidence(tx, {
       runId: delegation.agentRun.id,
       eventType: 'pa.delegation.rejected',
