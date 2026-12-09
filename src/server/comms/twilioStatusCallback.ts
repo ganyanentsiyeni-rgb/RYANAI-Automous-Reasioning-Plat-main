@@ -167,6 +167,41 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
       );
     }
 
+    // Mirror the immutable provider receipt into each opted-in paired PhoneLink inbox.
+    // The event ID is deterministic per receipt/device, so callback retries cannot duplicate it.
+    // This is best-effort: a PhoneLink storage outage must never reject an authenticated
+    // provider callback after the Comms receipt has already been durably recorded.
+    try {
+      const message = await fastify.prisma.communicationMessage.findUnique({
+        where: { id: dispatch.communicationMessageId },
+        select: { conversation: { select: { ownerUserId: true } } },
+      });
+      const ownerUserId = message?.conversation?.ownerUserId;
+      if (ownerUserId) {
+        await fastify.prisma.$executeRawUnsafe(
+          `INSERT INTO public.phonelink_events
+             (id, user_id, device_id, event_type, title, body, metadata, status, expires_at)
+           SELECT md5($1::text || ':' || d.id::text)::uuid, d.user_id, d.id, $2, $3, $4,
+                  jsonb_build_object('channel', $5::text, 'state', $6::text, 'receiptId', $1::text),
+                  'queued', NOW() + INTERVAL '7 days'
+             FROM public.phonelink_devices d
+            WHERE d.user_id = $7::uuid
+              AND d.status = 'paired'
+              AND d.capabilities @> '[\"comms.receive\"]'::jsonb
+           ON CONFLICT (id) DO NOTHING`,
+          receipt.receiptId,
+          'comms.delivery.updated',
+          'RyanAI Comms delivery update',
+          `${channel.toUpperCase()} delivery status: ${deliveryState}`,
+          channel,
+          deliveryState,
+          ownerUserId,
+        );
+      }
+    } catch (error) {
+      request.log.warn({ err: error, receiptId: receipt.receiptId }, 'Comms receipt persisted; PhoneLink inbox update could not be queued');
+    }
+
     const commitSha = (
       process.env.VERCEL_GIT_COMMIT_SHA
       || process.env.RENDER_GIT_COMMIT
