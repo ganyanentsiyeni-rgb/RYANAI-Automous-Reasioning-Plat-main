@@ -525,7 +525,8 @@ async function processAgentRun(
           action: 'READ',
           target: 'pa:repository-status',
           environment: process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development',
-          actorType: 'human',
+          actorType: 'agent',
+          approvedAgentRun: true,
         });
         if (inspectionPolicy.decision !== 'ALLOW') {
           throw new Error('Gen-X denied repository.inspect at the worker execution boundary.');
@@ -573,6 +574,7 @@ async function processAgentRun(
           target: 'pa:ai-inspector-audit-report',
           environment: process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development',
           actorType: 'agent',
+          approvedAgentRun: true,
         });
         if (inspectorPolicy.decision !== 'ALLOW') {
           throw new Error('Gen-X denied ai-inspector.inspect at the worker execution boundary.');
