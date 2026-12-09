@@ -101,6 +101,14 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
 });
 
+test('Netlify production deploy step declares each environment key exactly once', () => {
+  const deployStep = deployWorkflow.match(/- name: Build then deploy the exact gated Netlify application \(web and API\)[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
+  assert.ok(deployStep, 'the production deployment step must exist');
+  for (const key of ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID', 'NETLIFY_HEALTH_URL', 'NETLIFY_READINESS_URL', 'NETLIFY_WORKER_TOKEN']) {
+    assert.equal((deployStep.match(new RegExp('^\\s+' + key + ':', 'gm')) ?? []).length, 1, key + ' must be declared exactly once');
+  }
+});
+
 test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
   assert.match(databaseConfig, /RYANAI_DATABASE_MANIFEST_PATH/);
   assert.match(serverEntry, /database\.yml/);
