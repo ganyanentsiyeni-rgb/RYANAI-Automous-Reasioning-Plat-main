@@ -93,7 +93,7 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKER_TOKEN .*--secret/);
-  assert.match(deployWorkflow, /NETLIFY_READINESS_URL.*readyz|pathname.*readyz/);
+  assert.match(deployWorkflow, /u\.pathname !== "\/readyz"/);
   assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
 });
 
