@@ -328,8 +328,8 @@ function registerCoreRoutes() {
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
-    const audiobookConfigured = Boolean(audiobookPrisma);
-    audiobookReady = await pingAudiobookRuntime();
+    const audiobookConfigured = audiobookStatus.configured;
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
