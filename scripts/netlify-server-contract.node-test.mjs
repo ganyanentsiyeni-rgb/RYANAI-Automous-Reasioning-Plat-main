@@ -129,7 +129,7 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
-  assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(\)/);
+  assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(25\)/);
   assert.match(studioTaskRecovery, /recovered: recovery\.recovered/);
   assert.doesNotMatch(studioTaskRecovery, /\brecovered\s*,/);
   assert.match(studioNativeCore, /return \{ inspected: expired\.length, recovered, failed \}/);
