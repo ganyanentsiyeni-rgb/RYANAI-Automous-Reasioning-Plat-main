@@ -59,7 +59,7 @@ test('explicit three-store startup migrates local audiobook storage before API r
   assert.match(script, /docker-compose\.local-stores\.yml/);
   assert.match(script, /--profile migrations run --build --rm migrate/);
   assert.match(script, /--profile optional-stores up --build --detach --wait audiobook-postgres mongodb/);
-  assert.match(script, /--profile migrations run --build --rm migrate-audiobook/);
+  assert.match(script, /--profile optional-stores --profile migrations run --build --rm migrate-audiobook/);
   assert.match(script, /--profile optional-stores up --build --detach --wait$/);
 
   const migration = local.services['migrate-audiobook'];
