@@ -148,3 +148,26 @@ test('database_health requires its dedicated delegated scope and API-side author
     fetchImpl: async () => { throw new Error('must not call API without scope'); },
   }), /does not grant/);
 });
+
+test('aborting the MCP request cancels in-flight delegated authorization', async () => {
+  const token = tokenFor();
+  const controller = new AbortController();
+  let downstreamSignal;
+  const pending = authorizeDelegatedTool({
+    token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
+    apiBaseUrl: 'https://ryanai-api.example.test',
+    signal: controller.signal,
+    fetchImpl: async (_url, init) => {
+      downstreamSignal = init.signal;
+      return new Promise((_resolve, reject) => {
+        if (init.signal.aborted) reject(init.signal.reason);
+        else init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  assert.ok(downstreamSignal);
+  assert.equal(downstreamSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.equal(downstreamSignal.aborted, true);
+});
