@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createAgentRunCheckpoint, readAgentRunCheckpoint } from './agentRunCheckpoint.js';
 
 const run = {
+  id: 'run-1',
+  user_id: 'owner-1',
+  approval_status: 'approved',
   objective: 'Analyze the RyanAI worker recovery path.',
   plan_hash: 'plan-1',
   base_commit_sha: 'base-1',
@@ -38,6 +41,12 @@ describe('AgentRun resumable checkpoint', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint(run, { ...checkpoint, reasoningPlan: { ...reasoningPlan, synthesis: 'tampered' } }, context)).toBeNull();
     expect(readAgentRunCheckpoint(run, createAgentRunCheckpoint(run, { synthesis: 'incomplete' }, context), context)).toBeNull();
+  });
+
+  it('rejects checkpoints copied across runs or owners', () => {
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
+    expect(readAgentRunCheckpoint({ ...run, id: 'run-2' }, checkpoint, context)).toBeNull();
+    expect(readAgentRunCheckpoint({ ...run, user_id: 'owner-2' }, checkpoint, context)).toBeNull();
   });
 
   it('rejects checkpoints when execution scope or reasoning context changes', () => {
