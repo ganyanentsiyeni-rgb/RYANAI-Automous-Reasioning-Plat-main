@@ -27,6 +27,29 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
 });
 
+test('dedicated Studio worker image includes the canonical database manifest required at runtime', () => {
+  const workerDockerfile = readFileSync(new URL('Dockerfile.studio-worker', root), 'utf8');
+  const workerRuntimeStart = workerDockerfile.indexOf('FROM node:24-alpine AS studio-worker');
+  assert.ok(workerRuntimeStart >= 0, 'Dedicated Studio worker runtime stage must exist.');
+  const workerRuntime = workerDockerfile.slice(workerRuntimeStart);
+  assert.ok(
+    workerRuntime.includes('COPY --chown=node:node database.yml ./database.yml'),
+    'Studio worker runtime must include database.yml at /app/database.yml for databaseConfig.ts.',
+  );
+  const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
+  const workerServiceStart = compose.indexOf('  studio-worker:');
+  const workerServiceEnd = compose.indexOf('\n  mcp-server:', workerServiceStart);
+  const workerService = compose.slice(workerServiceStart, workerServiceEnd);
+  assert.ok(
+    workerService.includes('RYANAI_LOCAL_COMPOSE: "true"'),
+    'Studio worker must explicitly opt into the isolated local Compose database URL.',
+  );
+  assert.ok(
+    workerRuntime.includes('CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/server/engineering/studioWorker.js"]'),
+    'Studio worker must retain its verified-CA startup wrapper.',
+  );
+});
+
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
   assert.ok(migrationRunner.includes('Application startup performs read-only schema readiness checks and never'));
   assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production')"));

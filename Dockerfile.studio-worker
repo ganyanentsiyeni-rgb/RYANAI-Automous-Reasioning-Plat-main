@@ -26,6 +26,7 @@ RUN npm run db:generate \
 FROM node:24-alpine AS studio-worker
 LABEL org.opencontainers.image.description="RyanAI dedicated Studio worker runtime"
 WORKDIR /app
+COPY --chown=node:node database.yml ./database.yml
 ENV NODE_ENV=production \
     PUPPETEER_SKIP_DOWNLOAD=true \
     NODE_USE_SYSTEM_CA=1 \
