@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const root = new URL('../', import.meta.url);
-const packageJson = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
 const packageText = readFileSync(new URL('package.json', root), 'utf8');
 const packageJson = JSON.parse(packageText);
 const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
