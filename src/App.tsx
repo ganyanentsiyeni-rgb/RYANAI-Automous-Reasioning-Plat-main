@@ -144,7 +144,7 @@ export default function App() {
   const enabledUiIds = (Object.keys(dashboardUiPreferences) as DashboardUiId[]).filter((id) => dashboardUiPreferences[id]);
   const roleAccessDenied = Boolean(user && (
     (route === 'admin' && !isAdmin)
-    || (route === 'comms' && !isOwner)
+    || ((route === 'comms' || route === 'tenders') && !isOwner)
   ));
   const displayName =
     typeof user?.user_metadata?.full_name === 'string'
@@ -233,7 +233,7 @@ export default function App() {
       ? id !== 'signin' && id !== 'signup' && id !== 'survey'
         && (id !== 'comms' || isOwner)
         && (id !== 'admin' || isAdmin)
-        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || id === 'conference' || id === 'tenders' || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
+        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || id === 'conference' || (id === 'tenders' && isOwner) || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
       : id === 'landing' || id === 'signin' || id === 'signup' || id === 'survey' || id === 'help',
   );
   const currentTitle = destinations.find(({ id }) => id === route)?.label ?? 'Workspace';
