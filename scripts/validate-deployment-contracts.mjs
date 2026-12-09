@@ -125,7 +125,6 @@ const dockerCompose = read('docker-compose.yml');
 const composeConfig = parseYaml(dockerCompose);
 const databaseContract = read('database.yml');
 const apiLauncher = read('src/server/launcher.ts');
-const agentOperations = read('src/agent/operations.ts');
 const agentWorkerConfig = read('src/agent/agentTaskWorkerConfig.ts');
 const agentWorkerConfigTests = read('src/agent/agentTaskWorkerConfig.test.ts');
 
