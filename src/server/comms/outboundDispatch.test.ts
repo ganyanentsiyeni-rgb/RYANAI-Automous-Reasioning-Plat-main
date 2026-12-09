@@ -66,6 +66,7 @@ describe('outbound Comms dispatch', () => {
       providerMessageId: null,
       communicationMessageId: 'message-1',
       agentRunId: 'run-1',
+      approvalId: 'approval-1',
       channel: 'sms',
       recipient: '+27710000000',
       provider: 'twilio',
@@ -92,6 +93,32 @@ describe('outbound Comms dispatch', () => {
       channel: 'sms',
       recipient: '+27710000000',
       idempotencyKey: 'outbound-key-0001',
+      provider: 'twilio',
+    })).rejects.toThrow('already bound to a different dispatch.');
+  });
+
+  it('rejects an idempotency replay bound to a different owner approval', async () => {
+    const create = vi.fn().mockRejectedValue({ code: 'P2002' });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'dispatch-approval-bound',
+      state: 'reserved',
+      providerMessageId: null,
+      communicationMessageId: 'message-1',
+      agentRunId: 'run-1',
+      approvalId: 'approval-original',
+      channel: 'sms',
+      recipient: '+27710000000',
+      provider: 'twilio',
+    });
+    const prisma = { outboundCommsDispatch: { create, findUnique } } as unknown as PrismaClient;
+
+    await expect(reserveOutboundCommsDispatch(prisma, {
+      communicationMessageId: 'message-1',
+      agentRunId: 'run-1',
+      approvalId: 'approval-replayed',
+      channel: 'sms',
+      recipient: '+27710000000',
+      idempotencyKey: 'outbound-key-approval',
       provider: 'twilio',
     })).rejects.toThrow('already bound to a different dispatch.');
   });
