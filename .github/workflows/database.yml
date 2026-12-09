@@ -236,6 +236,11 @@ jobs:
           RUN_PA_DELEGATION_POSTGRES_INTEGRATION: "true"
         run: npx vitest run src/agent/paDelegationService.postgres.integration.test.ts
 
+      - name: Verify Comms delivery receipts never mutate AgentRun execution state
+        env:
+          RUN_COMMS_POSTGRES_INTEGRATION: "true"
+        run: npx vitest run src/server/comms/index.postgres.integration.test.ts
+
       - name: Verify realtime idempotency under concurrent PostgreSQL retries
         run: node --import tsx scripts/test-realtime-event-idempotency-postgres.mjs
 
