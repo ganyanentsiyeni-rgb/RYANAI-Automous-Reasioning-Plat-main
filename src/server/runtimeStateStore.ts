@@ -143,10 +143,11 @@ export class PostgresRuntimeStateStore implements RuntimeStateStore {
 export class PostgresRateLimitStore {
   private cleanupCount = 0;
 
-  constructor(
-    private readonly options: Record<string, unknown>,
-    private readonly pool: Pool,
-  ) {}
+  private readonly options: Record<string, unknown>;
+
+  constructor(options: object, private readonly pool: Pool) {
+    this.options = options as Record<string, unknown>;
+  }
 
   private scopedKey(key: string): string {
     const routeInfo = this.options.routeInfo as { method?: string; url?: string; path?: string } | undefined;
@@ -200,7 +201,7 @@ export class PostgresRateLimitStore {
     });
   }
 
-  child(routeOptions: Record<string, unknown>): PostgresRateLimitStore {
+  child(routeOptions: object): PostgresRateLimitStore {
     return new PostgresRateLimitStore({ ...this.options, ...routeOptions }, this.pool);
   }
 }
