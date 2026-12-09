@@ -17,6 +17,10 @@ The PostgreSQL `public.agent_runs` row remains the queue of record. PostgreSQL L
 
 Background Functions have a platform execution limit of 15 minutes. Work that cannot safely complete within that window must be split into smaller resumable AgentRun steps; do not increase leases indefinitely or bypass approval checks.
 
+## Platform availability gate
+
+Netlify Server is currently in Early Access and is scheduled for GA on January 7, 2027. It is available only on eligible credit-based plans or Enterprise with credits enabled. Background Functions are also limited to credit-based plans; legacy plans do not support them except Enterprise. The repository cannot verify the site's plan or Early Access entitlement. Do not deploy this topology until the Netlify account confirms both capabilities.
+
 ## Required Netlify environment
 
 Set these in the Netlify site's runtime environment only; never commit real values:
