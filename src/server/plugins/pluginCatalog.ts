@@ -61,6 +61,16 @@ export const DEFAULT_PLUGIN_MANIFESTS: readonly PluginManifest[] = Object.freeze
     dataClassifications: ['personal_data'],
   },
   {
+    id: 'google-meet', displayName: 'Google Meet', version: '1.0.0',
+    categories: ['communications', 'pa_agent', 'workflows'],
+    description: 'Conference link creation and meeting metadata through a separately authorized Google Calendar / Meet adapter.',
+    capabilities: [
+      { id: 'meetings.create', risk: 'write', requiresHumanApproval: true },
+      { id: 'meetings.read', risk: 'read', requiresHumanApproval: false },
+    ],
+    dataClassifications: ['personal_data', 'communication_content'],
+  },
+  {
     id: 'microsoft-365-calendar', displayName: 'Microsoft 365 Calendar', version: '1.0.0',
     categories: ['pa_agent', 'workflows'],
     description: 'Microsoft 365 calendar availability and scheduling.',
@@ -105,6 +115,8 @@ export const DEFAULT_PLUGIN_MANIFESTS: readonly PluginManifest[] = Object.freeze
     capabilities: [
       { id: 'conversations.read', risk: 'read', requiresHumanApproval: false },
       { id: 'messages.post', risk: 'outbound', requiresHumanApproval: true },
+      { id: 'meetings.create', risk: 'write', requiresHumanApproval: true },
+      { id: 'meetings.read', risk: 'read', requiresHumanApproval: false },
     ],
     dataClassifications: ['workspace_content', 'communication_content'],
   },
@@ -115,6 +127,7 @@ export const DEFAULT_PLUGIN_MANIFESTS: readonly PluginManifest[] = Object.freeze
     capabilities: [
       { id: 'messages.read', risk: 'read', requiresHumanApproval: false },
       { id: 'messages.send', risk: 'outbound', requiresHumanApproval: true },
+      { id: 'calls.handoff', risk: 'outbound', requiresHumanApproval: true },
     ],
     dataClassifications: ['personal_data', 'communication_content'],
   },

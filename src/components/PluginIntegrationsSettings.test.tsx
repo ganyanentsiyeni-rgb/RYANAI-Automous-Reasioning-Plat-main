@@ -37,6 +37,10 @@ describe('Plugin integrations centre', () => {
     expect(container.textContent).toContain('GitHub');
     expect(container.textContent).toContain('WhatsApp Business');
     expect(container.textContent).toContain('Google Calendar');
+    expect(container.textContent).toContain('Google Meet');
+    expect(container.querySelector('[data-plugin-id="google-meet"]')?.textContent).toContain('Adapter required');
+    expect(container.querySelector('[data-plugin-id="microsoft-teams"]')?.textContent).toContain('meeting creation');
+    expect(container.querySelector('[data-plugin-id="whatsapp-business"]')?.textContent).toContain('user-initiated WhatsApp app handoff');
     expect(container.textContent).toContain('Adapter required');
   });
   it('loads GitHub connection state from the verified backend status endpoint', async () => {
