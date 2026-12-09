@@ -30,6 +30,7 @@ import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
 import type { ExecutionChange } from './executionPlanner.js';
 import { recordRunEvidence, appendRunEvidence, verifyEvidenceChain } from './engineeringEvidence.js';
 import { createAgentRunCheckpoint, readAgentRunCheckpoint } from './agentRunCheckpoint.js';
+import { resolveDeploymentCapabilityReplay } from './agentRunCapabilityReplay.js';
 import { withTelemetrySpan } from '../telemetry/core.js';
 import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
 import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
@@ -643,14 +644,72 @@ async function processAgentRun(
         if (deploymentPolicy.decision !== 'ALLOW') {
           throw new Error('Gen-X denied deployment.execute at the worker execution boundary.');
         }
-        await assertExecutionLeaseActive();
-        const snapshot = await inspectConnectedGitHubRepository({ prisma }, run.user_id);
-        await assertExecutionLeaseActive();
-        const dispatched = await dispatchConnectedGitHubPushDeploy({ prisma }, run.user_id, {
-          commitSha: snapshot.commitSha,
-          releaseRequestId: delegation.id,
+        const deploymentEvidenceEvents = await prisma.agentRunEvidence.findMany({
+          where: { runId: run.id },
+          orderBy: { sequence: 'asc' },
+          select: { id: true, runId: true, sequence: true, eventType: true, actorId: true, payload: true, previousHash: true, hash: true },
         });
-        await assertExecutionLeaseActive();
+        if (!verifyEvidenceChain(deploymentEvidenceEvents).valid) {
+          throw new Error('Deployment capability is blocked because the AgentRun evidence chain is invalid.');
+        }
+        const replay = resolveDeploymentCapabilityReplay(deploymentEvidenceEvents, delegation.id);
+        if (replay.state === 'ambiguous') {
+          throw new Error('A prior deployment dispatch was started but has no durable completion receipt. Automatic replay is blocked; owner reconciliation is required.');
+        }
+        let dispatched: { workflowId: string; ref: string; commitSha: string; dispatchedAt: string };
+        let deploymentEvidenceId: string;
+        if (replay.state === 'completed') {
+          dispatched = {
+            workflowId: replay.payload.workflowId as string,
+            ref: replay.payload.ref as string,
+            commitSha: replay.payload.commitSha as string,
+            dispatchedAt: replay.payload.dispatchedAt as string,
+          };
+          deploymentEvidenceId = replay.eventId;
+        } else {
+          await assertExecutionLeaseActive();
+          const snapshot = await inspectConnectedGitHubRepository({ prisma }, run.user_id);
+          await assertExecutionLeaseActive();
+          await recordRunEvidence({
+            runId: run.id,
+            eventType: 'pa.capability.started',
+            actorId: run.user_id,
+            payload: {
+              capability: 'deployment.execute',
+              releaseRequestId: delegation.id,
+              commitSha: snapshot.commitSha,
+              ref: snapshot.defaultBranch,
+              genxDecision: deploymentPolicy.decision,
+              genxRuleId: deploymentPolicy.ruleId,
+            },
+          });
+          // Once the durable intent exists, an interrupted/ambiguous dispatch must never be retried automatically.
+          await assertExecutionLeaseActive();
+          dispatched = await dispatchConnectedGitHubPushDeploy({ prisma }, run.user_id, {
+            commitSha: snapshot.commitSha,
+            releaseRequestId: delegation.id,
+          });
+          await assertExecutionLeaseActive();
+          const evidence = await recordRunEvidence({
+            runId: run.id,
+            eventType: 'pa.capability.executed',
+            actorId: run.user_id,
+            payload: {
+              capability: 'deployment.execute',
+              workflowId: dispatched.workflowId,
+              ref: dispatched.ref,
+              commitSha: dispatched.commitSha,
+              dispatchAccepted: true,
+              dispatchedAt: dispatched.dispatchedAt,
+              releaseRequestId: delegation.id,
+              gate: 'exact-sha-ci-security',
+              providerDeploymentComplete: false,
+              genxDecision: deploymentPolicy.decision,
+              genxRuleId: deploymentPolicy.ruleId,
+            },
+          });
+          deploymentEvidenceId = evidence.id;
+        }
         deploymentContext = [
           'PUSH DEPLOY workflow dispatch was accepted by GitHub.',
           'Workflow: ' + dispatched.workflowId,
@@ -660,28 +719,10 @@ async function processAgentRun(
           'Release request ID: ' + delegation.id,
           'Provider deployment has NOT been reported as successful. The Netlify-only workflow must complete its exact-SHA CI/security gate and then verify Netlify health and readiness. No other hosting provider is part of this release path.',
         ].join('\n');
-        const evidence = await recordRunEvidence({
-          runId: run.id,
-          eventType: 'pa.capability.executed',
-          actorId: run.user_id,
-          payload: {
-            capability: 'deployment.execute',
-            workflowId: dispatched.workflowId,
-            ref: dispatched.ref,
-            commitSha: dispatched.commitSha,
-            dispatchAccepted: true,
-            dispatchedAt: dispatched.dispatchedAt,
-            releaseRequestId: delegation.id,
-            gate: 'exact-sha-ci-security',
-            providerDeploymentComplete: false,
-            genxDecision: deploymentPolicy.decision,
-            genxRuleId: deploymentPolicy.ruleId,
-          },
-        });
         capabilityReceipts.push({
           capability: 'deployment.execute',
           status: 'queued',
-          evidenceReferences: ['agent-run-evidence:' + evidence.id],
+          evidenceReferences: ['agent-run-evidence:' + deploymentEvidenceId],
           workflowId: dispatched.workflowId,
           commitSha: dispatched.commitSha,
           dispatchAccepted: true,
