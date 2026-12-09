@@ -134,35 +134,36 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
     // prove provider acceptance and must not advance the owner approval.
     if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
       await fastify.prisma.$executeRawUnsafe(
-      `UPDATE public.comms_send_approvals
-          SET status = CASE
-                -- Dispatch state is monotonic; a late failure callback must not
-                -- reverse a delivery already confirmed by an earlier receipt.
-                WHEN (
-                  SELECT state FROM public.outbound_comms_dispatches
-                   WHERE provider_message_id = $1
-                   LIMIT 1
-                ) = 'delivered' THEN 'accepted'
-                WHEN (
-                  SELECT delivery_state FROM public.comms_delivery_receipts
-                   WHERE provider_message_id = $1
+        `UPDATE public.comms_send_approvals
+            SET status = CASE
+                  -- Dispatch state is monotonic; a late failure callback must not
+                  -- reverse a delivery already confirmed by an earlier receipt.
+                  WHEN (
+                    SELECT state FROM public.outbound_comms_dispatches
+                     WHERE provider_message_id = $2
+                     LIMIT 1
+                  ) = 'delivered' THEN 'accepted'
+                  WHEN (
+                    SELECT delivery_state FROM public.comms_delivery_receipts
+                     WHERE provider_message_id = $2
+                     ORDER BY occurred_at DESC, created_at DESC
+                     LIMIT 1
+                  ) = 'failed' THEN 'failed'
+                  ELSE 'accepted'
+                END,
+                provider_status = COALESCE((
+                  SELECT provider_status FROM public.comms_delivery_receipts
+                   WHERE provider_message_id = $2
                    ORDER BY occurred_at DESC, created_at DESC
                    LIMIT 1
-                ) = 'failed' THEN 'failed'
-                ELSE 'accepted'
-              END,
-              provider_status = COALESCE((
-                SELECT provider_status FROM public.comms_delivery_receipts
-                 WHERE provider_message_id = $1
-                 ORDER BY occurred_at DESC, created_at DESC
-                 LIMIT 1
-              ), $2),
-              updated_at = NOW()
-        WHERE id = $1::uuid
-          AND provider_message_id = $2
-          AND status IN ('dispatching', 'accepted', 'unknown', 'failed')`,
-      providerMessageId,
-      providerStatus,
+                ), $3),
+                updated_at = NOW()
+          WHERE id = $1::uuid
+            AND provider_message_id = $2
+            AND status IN ('dispatching', 'accepted', 'unknown', 'failed')`,
+        dispatch.approvalId,
+        providerMessageId,
+        providerStatus,
       );
     }
 
