@@ -29,10 +29,12 @@ describe('RyanAI account control centre', () => {
       '#/settings?section=copilot-behavior-settings-title',
       '#/settings?section=account-security-title',
       '#/settings?section=github-settings-title',
+      'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/releases',
       '#/survey',
       '#/help',
     ]);
     expect(ACCOUNT_CONTROL_LINKS.map(link => link.label)).toContain('Connected integrations');
     expect(ACCOUNT_CONTROL_LINKS.map(link => link.label)).toContain('Security & sessions');
+    expect(ACCOUNT_CONTROL_LINKS.map(link => link.label)).toContain('Downloads');
   });
 });
