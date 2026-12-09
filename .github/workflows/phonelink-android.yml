@@ -11,6 +11,7 @@ name: PhoneLink Android companion
     paths:
       - "android/**"
       - ".github/workflows/phonelink-android.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
