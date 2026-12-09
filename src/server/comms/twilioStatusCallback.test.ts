@@ -39,7 +39,7 @@ async function post(body: Record<string, string>, overrides: { signature?: strin
   else process.env.TWILIO_AUTH_TOKEN = overrides.authToken ?? token;
   process.env.TWILIO_STATUS_WEBHOOK_URL = overrides.configuredUrl ?? url;
   process.env.TWILIO_ACCOUNT_SID = 'AC' + 'c'.repeat(32);
-  process.env.VERCEL_GIT_COMMIT_SHA = commitSha;
+  process.env.NETLIFY_COMMIT_REF = commitSha;
   const signature = overrides.signature ?? twilio.getExpectedTwilioSignature(token, url, body);
   const app = Fastify();
   apps.push(app);
@@ -58,7 +58,7 @@ afterEach(async () => {
   delete process.env.TWILIO_AUTH_TOKEN;
   delete process.env.TWILIO_STATUS_WEBHOOK_URL;
   delete process.env.TWILIO_ACCOUNT_SID;
-  delete process.env.VERCEL_GIT_COMMIT_SHA;
+  delete process.env.NETLIFY_COMMIT_REF;
   vi.clearAllMocks();
 });
 
@@ -161,6 +161,26 @@ describe('Twilio delivery status callback', () => {
     expect(prisma.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
     expect(prisma.$executeRawUnsafe).toHaveBeenCalledTimes(1);
     expect(String(prisma.$executeRawUnsafe.mock.calls[0][0])).toContain('public.phonelink_events');
+  });
+
+  it('keeps the authenticated provider callback successful if the PhoneLink inbox is unavailable', async () => {
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+      id: 'dispatch-phone-link-outage',
+      communicationMessageId: 'message-phone-link-outage',
+      approvalId: null,
+      providerMessageId: sid,
+      state: 'accepted',
+      agentRunId: 'run-phone-link-outage',
+      channel: 'sms',
+    });
+    prisma.$executeRawUnsafe.mockRejectedValueOnce(new Error('PhoneLink inbox table is unavailable'));
+    const response = await post({
+      AccountSid: 'AC' + 'c'.repeat(32),
+      MessageSid: sid,
+      MessageStatus: 'delivered',
+    });
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toMatchObject({ accepted: true, state: 'delivered' });
   });
 
   it.each([
