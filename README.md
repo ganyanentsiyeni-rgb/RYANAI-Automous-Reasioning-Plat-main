@@ -827,7 +827,7 @@ docker compose up -d --build --wait
 docker compose ps -a
 ```
 
-The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations`, `workers`, `ci-mcp-gateway` and `cloudflare-edge` profiles start only when you name them with `--profile`.
+The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations` and `workers` profiles are operator-invoked local jobs. `ci-mcp-gateway` is CI-only; `cloudflare-edge` is blocked future scaffolding and must not be started.
 
 Container endpoints: API `http://127.0.0.1:3000/livez`, MCP `http://127.0.0.1:8765/health`, and web `http://127.0.0.1:9090/`.
 
@@ -1451,7 +1451,7 @@ MCPJungle gateway status:
 Inspect the MCP service contract without exposing secret values:
 
 ~~~bash
-grep -E '^MCP_PROXY_DELEGATION_TOKEN=|^MCPJUNGLE_DB_PASSWORD=' .env || true
+for name in MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do if grep -q "^${name}=.*" .env; then printf '%s is set\\n' "$name"; else printf '%s is unset\\n' "$name"; fi; done
 sudo docker compose logs --tail=60 mcp-server
 ~~~
 
