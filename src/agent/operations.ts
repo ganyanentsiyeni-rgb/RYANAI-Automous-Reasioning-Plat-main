@@ -35,6 +35,7 @@ import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
 import { assertObjectiveIntegrity } from './securityControlPlane.js';
 import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
+import { resolveAgentTaskWorkerConfig } from './agentTaskWorkerConfig.js';
 
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
@@ -1193,14 +1194,7 @@ export function startAgentTaskWorker(options: {
   if (options.testBrainInvoker && process.env.NODE_ENV !== 'test') {
     throw new Error('The deterministic reasoning adapter is available only in NODE_ENV=test.');
   }
-  const configuredConcurrency = options.concurrency ?? Number(process.env.RYANAI_AGENT_WORKER_CONCURRENCY ?? 2);
-  const concurrency = Number.isFinite(configuredConcurrency)
-    ? Math.max(1, Math.min(8, Math.trunc(configuredConcurrency)))
-    : 2;
-  const configuredRecoveryInterval = options.recoveryIntervalMs ?? Number(process.env.RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS ?? 30_000);
-  const recoveryIntervalMs = Number.isFinite(configuredRecoveryInterval)
-    ? Math.max(10_000, Math.trunc(configuredRecoveryInterval))
-    : 30_000;
+  const { concurrency, recoveryIntervalMs } = resolveAgentTaskWorkerConfig(options);
   const workerId = randomUUID();
   const startedAt = new Date().toISOString();
   let stopped = false;
