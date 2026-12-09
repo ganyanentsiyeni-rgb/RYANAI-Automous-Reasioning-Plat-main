@@ -4,6 +4,8 @@ import {
   resolveDatabaseEnvironment,
   type DatabaseEnvironment,
 } from '../config/databaseConfig.js';
+import { getDatabaseStore, getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type AudiobookPrismaClient = PrismaClient;
 
@@ -55,6 +57,57 @@ export function getAudiobookPrismaClient(
     prismaGlobal.__ryanaiAudiobookDatabaseUrl = url;
   }
   return client;
+}
+
+export interface AudiobookStoreReadiness {
+  configured: boolean;
+  connected: boolean;
+  schemaReady: boolean;
+  missingTables: string[];
+  schemaCheckFailed: boolean;
+}
+
+/**
+ * Read-only probe for the optional audiobook PostgreSQL store. Connectivity
+ * alone is not enough: the selected database must contain every table declared
+ * by the selected environment's database.yml contract.
+ */
+export async function inspectAudiobookStore(
+  client: PrismaClient | null,
+  environment: DatabaseEnvironment,
+): Promise<AudiobookStoreReadiness> {
+  if (!client) {
+    return { configured: false, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
+  }
+
+  try {
+    await client.$queryRawUnsafe('SELECT 1');
+  } catch {
+    return { configured: true, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
+  }
+
+  const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
+  const missingTables: string[] = [];
+  let schemaCheckFailed = false;
+  for (const table of requiredTables) {
+    try {
+      const rows = await client.$queryRawUnsafe<Array<{ exists: boolean }>>(
+        'SELECT to_regclass($1) IS NOT NULL AS exists',
+        'public.' + table,
+      );
+      if (rows[0]?.exists !== true) missingTables.push(table);
+    } catch {
+      schemaCheckFailed = true;
+    }
+  }
+
+  return {
+    configured: true,
+    connected: true,
+    schemaReady: missingTables.length === 0 && !schemaCheckFailed,
+    missingTables,
+    schemaCheckFailed,
+  };
 }
 
 declare module 'fastify' {
