@@ -427,8 +427,15 @@ checks.push(
   ['Audiobook readiness uses one connection and schema inspection result without an extra ping', apiLauncher.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1 === 1 && apiLauncher.includes('audiobookReady = audiobookStatus.connected')],
 );
 
-const activeChecks = checks.filter(([name]) => !/(render|railway|vercel|u2eb|blueprint|staging)/i.test(name));
+// Provider snapshots are retained for audit/history only. They are reported separately
+// and can never fail the active Netlify/Docker contract gate.
+const historicalProviderCheckName = /\\b(?:render|railway|vercel|u2eb|blueprint|staging)\\b/i;
+const historicalProviderChecks = checks.filter(([name]) => historicalProviderCheckName.test(name));
+const activeChecks = checks.filter(([name]) => !historicalProviderCheckName.test(name));
 for (const [name, passed] of activeChecks) console.log((passed ? 'PASS' : 'FAIL') + ' | ' + name);
 const failed = activeChecks.filter(([, passed]) => !passed);
-console.log('\nDocker/Netlify contract validation: ' + (activeChecks.length - failed.length) + '/' + activeChecks.length + ' passed. Provider deployment outcomes are excluded.');
+const historicalPassed = historicalProviderChecks.filter(([, passed]) => passed).length;
+for (const [name, passed] of historicalProviderChecks) console.log((passed ? 'HISTORICAL | MATCH' : 'HISTORICAL | DRIFT') + ' | ' + name);
+console.log('\\nDocker/Netlify active contract validation: ' + (activeChecks.length - failed.length) + '/' + activeChecks.length + ' passed.');
+console.log('Historical provider diagnostics (non-blocking): ' + historicalPassed + '/' + historicalProviderChecks.length + ' match preserved snapshots.');
 if (failed.length) process.exitCode = 1;
