@@ -78,6 +78,11 @@ test('the Netlify runtime contract test is part of the repository validation com
 test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL storage', () => {
   assert.match(launcher, /new PostgresRuntimeStateStore\(dbPool\)/);
   assert.match(launcher, /store: createPostgresRateLimitStore\(dbPool\)/);
+  assert.match(launcher, /const canMonitorBrains = !isNetlifyServerRuntime/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.ATTACHMENT_SCANNER_ENABLED/);
   assert.match(launcher, /if \(isNetlifyServerRuntime\) \{[\s\S]*?serviceStatus\.redis = false/);
   assert.match(runtimeStateStore, /ON CONFLICT \(key\) DO UPDATE/);
   assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
