@@ -17,7 +17,9 @@ This Android module pairs a phone with the authenticated RyanAI account and prov
 - Device tokens are scoped to one paired device and only receive event types permitted by the device's current capabilities.
 
 ## Build
-Open the `android` directory in Android Studio with JDK 17 and Android SDK 35, then build the `phonelink` app module. The default API host is the RyanAI Vercel domain; override it with the Gradle property `phonelinkRyanaiHost` when building a different approved environment.
+Open the `android` directory in Android Studio with JDK 17 and Android SDK 35. Set the approved RyanAI Netlify hostname using the Gradle property `phonelinkRyanaiHost` or environment variable `RYANAI_PHONE_LINK_HOST`; supply the hostname only, without scheme or path. The CI workflow reads the GitHub Actions repository variable `RYANAI_PHONE_LINK_HOST` and fails closed when it is absent.
+
+The workflow assembles a **debug APK** and uploads it as the `ryanai-phonelink-android-debug` workflow artifact for 14 days. This is a test artifact, not a signed production release. A signed release APK/AAB, signing-secret configuration, versioning and release publication are separate release tasks.
 
 ## Privacy and limitations
 - Camera permission is requested only for QR scanning. QR decoding is local.
