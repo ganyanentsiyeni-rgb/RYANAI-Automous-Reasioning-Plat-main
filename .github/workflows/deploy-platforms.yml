@@ -192,6 +192,36 @@ jobs:
           echo "::error::Required exact-SHA CI/security checks did not all pass within 45 minutes"
           exit 1
 
+  audit_environment:
+    name: Read-only GitHub production environment parity audit
+    if: >-
+      ${{
+        inputs.push_deploy == 'NO' &&
+        github.ref == 'refs/heads/main' &&
+        github.sha == inputs.commit_sha
+      }}
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact current main SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+
+      - name: Read production Environment names only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/production-secrets.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/production-variables.json"
+          node scripts/audit-production-environment-parity.mjs "$RUNNER_TEMP/production-secrets.json" "$RUNNER_TEMP/production-variables.json"
+
   manifest:
     name: Immutable release manifest and source gate
     needs: gate
