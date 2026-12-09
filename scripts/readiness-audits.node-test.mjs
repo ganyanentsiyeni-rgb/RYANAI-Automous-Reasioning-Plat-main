@@ -237,7 +237,7 @@ test('Netlify release builds its exact source before deploy and never publishes 
   const outputCheckIndex = netlifyJob.indexOf('test -s dist/index.html');
   const deployIndex = netlifyJob.indexOf('netlify deploy --prod');
   assert.ok(buildIndex >= 0, 'Netlify build must execute');
-  assert.equal((netlifyJob.match(/\\bnetlify build\\b/g) ?? []).length, 1, 'production build must execute exactly once');
+  assert.equal(netlifyJob.split('netlify build').length - 1, 1, 'production build must execute exactly once');
   assert.ok(outputCheckIndex > buildIndex, 'built static output must be checked after build');
   assert.ok(deployIndex > outputCheckIndex, 'deployment must occur only after successful build and output check');
   assert.equal(workflow.includes('docker/build-push-action'), false);
