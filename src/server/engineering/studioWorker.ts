@@ -67,8 +67,9 @@ export function registerStudioTaskHandlers(profileId: string): () => void {
 }
 
 export async function processOneStudioTaskForNetlify(profileId: string) {
-  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
-    throw new Error('Netlify Studio task processing is available only in the Netlify serverless runtime.');
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true'
+    || process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED !== 'true') {
+    throw new Error('Netlify Studio task processing is disabled or outside the Netlify serverless runtime.');
   }
   const profile = getWorkerProfile(profileId);
   if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + profileId);
