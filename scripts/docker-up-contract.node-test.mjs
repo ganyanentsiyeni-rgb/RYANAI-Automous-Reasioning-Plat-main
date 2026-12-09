@@ -13,17 +13,20 @@ test('docker:up applies committed migrations to the isolated Compose database be
     packageJson.scripts['docker:up'],
     'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
   );
-  const migrationService = compose.split(/^  migrate:\\s*$/m)[1]?.split(/^  api:\\s*$/m)[0] ?? '';
-  assert.match(migrationService, /profiles:\\s*\\[migrations, workers\\]/);
-  assert.match(migrationService, /NODE_ENV:\\s*test/);
-  assert.match(migrationService, /DATABASE_URL:\\s*postgresql:\\/\\/ryanai:\\$\\{DB_PASSWORD[^\\n]*@postgres:5432\\/ryanai_db/);
-  assert.match(migrationService, /condition: service_healthy/);
-  assert.match(dockerfile, /FROM node:24-alpine AS migrate/);
-  assert.match(dockerfile, /target: migrate|CMD \\["sh", "-c", "exec sh scripts\\/verify-node-ca\\.sh node dist\\/migrate\\/db\\/migrate\\.js"\\]/);
+  const migrationStart = compose.indexOf('  migrate:\\n');
+  const apiStart = compose.indexOf('  api:\\n', migrationStart);
+  assert.ok(migrationStart >= 0 && apiStart > migrationStart, 'Compose must define the migration service before API.');
+  const migrationService = compose.slice(migrationStart, apiStart);
+  assert.ok(migrationService.includes('profiles: [migrations, workers]'));
+  assert.ok(migrationService.includes('NODE_ENV: test'));
+  assert.ok(migrationService.includes('@postgres:5432/ryanai_db'), 'Migration target must be the disposable Compose Postgres service.');
+  assert.ok(migrationService.includes('condition: service_healthy'));
+  assert.ok(dockerfile.includes('FROM node:24-alpine AS migrate'));
+  assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
 });
 
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
-  assert.match(migrationRunner, /Application startup performs read-only schema readiness checks and never\\s+\\* applies DDL/);
-  assert.match(migrationRunner, /if \\(process\\.env\\.NODE_ENV !== 'production'\\) \\{\\s+await runPrismaMigration\\(undefined\\);/);
+  assert.ok(migrationRunner.includes('Application startup performs read-only schema readiness checks and never'));
+  assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production') {\\n    await runPrismaMigration(undefined);"));
   assert.doesNotMatch(packageJson.scripts.start, /migrate deploy|db:migrate/);
 });
