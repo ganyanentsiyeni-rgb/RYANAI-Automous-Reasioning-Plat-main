@@ -20,7 +20,9 @@ export default async function studioTaskRecovery() {
     import('../../dist/server/server/engineering/netlifyStudioWorker.js'),
   ]);
 
-  const recovery = await recoverExpiredStudioLeases();
+  // Netlify scheduled functions have a 30-second execution ceiling; keep this
+  // recovery transaction small and let the next minute's sweep continue backlog.
+  const recovery = await recoverExpiredStudioLeases(25);
   const counts = await Promise.all(
     RYANAI_WORKER_ROSTER.map((profile) => countReadyStudioTasksForNetlify(profile.id)),
   );
