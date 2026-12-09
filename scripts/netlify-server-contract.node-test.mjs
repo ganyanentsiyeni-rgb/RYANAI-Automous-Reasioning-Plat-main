@@ -149,6 +149,7 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioTaskRecovery, /slice\(0, 4\)/);
   assert.match(studioWorker, /export function registerStudioTaskHandlers/);
   assert.match(studioWorker, /export async function processOneStudioTaskForNetlify/);
+  assert.match(studioWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
   assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
   assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
   assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
