@@ -108,7 +108,7 @@ function safeState(state: StreamSupervisorState): Record<string, unknown> {
 }
 
 export const quantStreamingRoutes: FastifyPluginAsync = async (fastify) => {
-  const redis = fastify.redis as unknown as RedisTicketClient;
+  const redis = fastify.runtimeStateStore as unknown as RedisTicketClient;
 
   fastify.get<{ Querystring: { symbol?: string; after_id?: string; limit?: string } }>(
     '/api/quant/stream/events',
