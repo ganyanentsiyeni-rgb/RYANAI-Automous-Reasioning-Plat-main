@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRightLeft, CheckCircle2, Clock3, LoaderCircle, RefreshCw, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { useRyanOperations } from '@/hooks/useRyanOperations';
+import { derivePADelegationDisplayState } from '@/agent/paDelegationPresentation';
 
 type Capability = 'repository.inspect' | 'diagnostics.run' | 'ai-inspector.inspect' | 'patch.propose' | 'tests.run' | 'evidence.record' | 'comms.task.create' | 'deployment.execute';
 type Handoff = { fromAgent: string; toAgent: string; status: string; output?: string | null; error?: string | null };
@@ -51,12 +52,6 @@ function resultText(delegation: Delegation): string | null {
   return receipt && typeof receipt.synthesis === 'string' ? receipt.synthesis : null;
 }
 
-function displayStatus(delegation: Delegation): string {
-  const runStatus = delegation.agentRun?.status;
-  if (runStatus === 'completed' || runStatus === 'failed' || runStatus === 'cancelled') return runStatus;
-  if (delegation.agentRun?.approvalStatus === 'pending') return 'pending approval';
-  return delegation.status.replaceAll('_', ' ');
-}
 
 export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilot' | 'pa' | 'shared' }) {
   const { createPADelegation } = useRyanOperations();
@@ -205,8 +200,14 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           delegations.length === 0 ? <p className="rounded-xl border border-dashed border-white/10 p-4 text-xs text-slate-500">No RyanAI ↔ PA Agent handoffs yet.</p> :
           delegations.map(delegation => {
             const synthesis = resultText(delegation);
-            const status = displayStatus(delegation);
-            const pending = delegation.agentRun?.approvalStatus === 'pending' && delegation.agentRun.status === 'queued';
+            const presentation = derivePADelegationDisplayState({
+              delegationStatus: delegation.status,
+              requestedCapabilities: delegation.requestedCapabilities,
+              agentRun: delegation.agentRun,
+              receipt: delegation.receipt,
+            });
+            const status = presentation.status;
+            const pending = status === 'pending approval';
             return (
               <article key={delegation.id} className="rounded-xl border border-white/10 bg-black/20 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -246,7 +247,8 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
                 )}
                 {delegation.agentRun?.error && <p className="mt-2 text-xs text-rose-200">{delegation.agentRun.error}</p>}
                 {delegation.receipt?.error && <p className="mt-2 text-xs text-rose-200">{delegation.receipt.error}</p>}
-                <p className="mt-2 flex items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3" /> Attempts: {delegation.agentRun?.attempts ?? 0} · Receipt: {delegation.receipt?.status ?? 'not yet issued'}</p>
+                <p className="mt-2 flex flex-wrap items-center gap-1 text-[10px] text-slate-500"><Clock3 className="h-3 w-3" /> Attempts: {delegation.agentRun?.attempts ?? 0} · Receipt: {delegation.receipt?.status ?? 'not yet issued'}</p>
+                <p className="mt-1 text-[10px] text-slate-400" aria-label="Capability evidence status">Capability evidence: {presentation.evidenceLabel}</p>
               </article>
             );
           })}
