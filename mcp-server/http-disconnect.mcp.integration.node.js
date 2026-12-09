@@ -4,6 +4,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { once } from 'node:events';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
@@ -59,8 +60,7 @@ test('MCP SDK tool handler receives cancellation after its HTTP client disconnec
       return { content: [{ type: 'text', text: 'unexpected completion' }] };
     });
 
-    const transport = new (await import('@modelcontextprotocol/sdk/server/streamableHttp.js'))
-      .StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     try {
       await mcpServer.connect(transport);
       await transport.handleRequest(request, response);
