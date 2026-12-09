@@ -48,3 +48,20 @@
     "models/**",
     "netlify.toml"
   ]
+
+[functions."studio-task-background"]
+  included_files = [
+    "src/**",
+    "scripts/**",
+    "docs/**",
+    ".github/workflows/**",
+    "package.json",
+    "package-lock.json",
+    "database.yml",
+    "prisma/**",
+    "Dockerfile*",
+    "stacks/**",
+    "app/**",
+    "models/**",
+    "netlify.toml"
+  ]
