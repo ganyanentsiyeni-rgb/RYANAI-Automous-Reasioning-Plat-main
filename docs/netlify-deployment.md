@@ -3,6 +3,7 @@
 Netlify is the sole application hosting target for RyanAI. The deployment includes the static Vite frontend and the canonical Fastify API through Netlify Server. Comms routes share the API runtime and use same-origin paths. Background workers, MCP workloads, and Redis-dependent operations are being migrated in staged changes; this document does not claim those conversions are complete.
 
 Production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, then deploys only the Netlify application.
+The production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, then deploys the Netlify application.
 
 ## Netlify configuration
 
@@ -19,6 +20,7 @@ Set NETLIFY_AUTH_TOKEN as a GitHub Actions production-environment secret. Never 
 The API and Comms browser endpoints are same-origin: /api and /api/comms. The deployment workflow sets these paths explicitly; the frontend defaults to them for hosted builds and rejects cross-origin hosted API endpoints.
 
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify build-and-deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
+The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
 
 ## Runtime and data safety
 

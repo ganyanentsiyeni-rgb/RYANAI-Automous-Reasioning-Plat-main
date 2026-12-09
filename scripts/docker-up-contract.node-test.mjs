@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+const root = new URL('../', import.meta.url);
+const packageText = readFileSync(new URL('package.json', root), 'utf8');
+const packageJson = JSON.parse(packageText);
+const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
+const migrationRunner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
+const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
+
+test('docker:up applies committed migrations to the isolated Compose database before API startup', () => {
+  assert.equal(packageText.split('"validate":').length - 1, 1, 'package.json must define the validate script exactly once.');
+  assert.equal(
+    packageJson.scripts['docker:up'],
+    'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
+  );
+  const migrationStart = compose.indexOf('  migrate:');
+  const apiStart = compose.indexOf('  api:', migrationStart);
+  assert.ok(migrationStart >= 0 && apiStart > migrationStart, 'Compose must define the migration service before API.');
+  const migrationService = compose.slice(migrationStart, apiStart);
+  assert.ok(migrationService.includes('profiles: [migrations, workers]'));
+  assert.ok(migrationService.includes('NODE_ENV: test'));
+  assert.ok(migrationService.includes('@postgres:5432/ryanai_db'), 'Migration target must be the disposable Compose Postgres service.');
+  assert.ok(migrationService.includes('condition: service_healthy'));
+  assert.ok(dockerfile.includes('FROM node:24-alpine AS migrate'));
+  assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
+});
+
+test('application startup remains DDL-free; migration is a separate one-shot container', () => {
+  assert.ok(migrationRunner.includes('Application startup performs read-only schema readiness checks and never'));
+  assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production')"));
+  assert.ok(migrationRunner.includes('await runPrismaMigration(undefined);'));
+  assert.doesNotMatch(packageJson.scripts.start, /migrate deploy|db:migrate/);
+});

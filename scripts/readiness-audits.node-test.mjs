@@ -219,6 +219,7 @@ test('Netlify is the only active default deployment target', () => {
 });
 
 test('Netlify build publishes the static app and compiled Fastify server without shadowing API routes', async () => {
+test('Netlify publishes the static app and compiled Fastify server without shadowing API routes', async () => {
   const netlify = await readFile(new URL('../netlify.toml', import.meta.url), 'utf8');
   const command = netlify.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
   assert.ok(command.includes('npm run build:web'));

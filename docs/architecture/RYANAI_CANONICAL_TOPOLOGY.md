@@ -71,6 +71,7 @@ Models are untrusted service dependencies, not principals. They cannot grant per
 | Runtime / provider | Target responsibility | Explicit exclusions |
 | --- | --- | --- |
 | Netlify | Sole application hosting platform: static Vite frontend, Fastify API on Netlify Server, and Netlify-native functions/background/scheduled workloads as their adapters are completed | No assumption that Docker Compose services run as hosted containers; no production cutover until each runtime is validated |
+| Netlify | Sole application hosting platform: static Vite frontend, Fastify API on Netlify Server, and Netlify-native functions/background/scheduled workloads as adapters are completed | Docker Compose services are not hosted as containers; no production cutover until each runtime is validated |
 | Existing managed data stores | Preserve current Supabase primary PostgreSQL/Auth, audiobook PostgreSQL, and optional MongoDB ownership | No automatic data migration, schema replacement, or hosted write |
 | Netlify-native state and queues | Replace container-only Redis and gateway dependencies with supported Netlify primitives or a tested PostgreSQL-backed contract | No fake Redis compatibility and no loss of durable queue/lease semantics |
 

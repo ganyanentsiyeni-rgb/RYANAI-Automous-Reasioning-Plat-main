@@ -36,6 +36,8 @@ assert.equal(manifest.agent_runs.schema, 'public');
   'checkpoint_blobs',
   'checkpoint_writes',
   'checkpoint_migrations',
+  'runtime_state',
+  'runtime_rate_limits',
 ].forEach(function (table) {
   assert.ok(manifest.environments.u2eb.primary.required_runtime_tables.includes(table),
     'U2EB database contract must declare runtime table: ' + table);

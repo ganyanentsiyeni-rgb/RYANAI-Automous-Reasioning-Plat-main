@@ -5,11 +5,28 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
   read('src/config/databaseConfig.ts'),
   read('package.json').then(JSON.parse),
+  read('src/config/frontendEnv.ts'),
+  read('src/lib/authenticatedFetch.ts'),
+  read('.github/workflows/deploy-platforms.yml'),
+  read('src/server/runtimeStateStore.ts'),
+  read('src/server/databaseSchema.ts'),
+  read('src/server/routes/phoneLink.ts'),
+  read('src/server/routes/realtimeVoice.ts'),
+  read('src/server/routes/quantStreamingRoutes.ts'),
+  read('src/api/websocket.ts'),
+  read('netlify/functions/agent-run-background.mjs'),
+  read('netlify/functions/agent-run-recovery.mjs'),
+  read('src/agent/queueNotifications.ts'),
+  read('src/agent/operations.ts'),
+  read('src/server/routes/agentOperations.ts'),
+  read('src/agent/diagnostics.ts'),
+  read('src/agent/netlifyQueueRecovery.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -17,6 +34,7 @@ test('Netlify builds static assets before the server output that shares dist/', 
   assert.ok(command.indexOf('npm run build:web') >= 0);
   assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
   assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
+  assert.equal(netlifyToml.includes('from = "/*"'), false);
   assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
 });
 
@@ -40,6 +58,22 @@ test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s 
   assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
   assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
   assert.match(netlifyToml, /"dist\/index\.html"/);
+  assert.match(netlifyToml, /"dist\/index\.html"/);
+});
+
+test('Netlify runtime cannot start uncoordinated scheduler or alert polling', () => {
+  assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
+  assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
+});
+
+test('hosted frontend API and Comms traffic use same-origin paths and the release builds the server', () => {
+  assert.match(frontendEnv, /hostedDeployment \? '\/api'/);
+  assert.match(frontendEnv, /hostedDeployment \? '\/api\/comms'/);
+  assert.match(authFetch, /new URL\(baseUrl, requestOrigin\)/);
+  assert.match(deployWorkflow, /VITE_API_BASE_URL: \/api/);
+  assert.match(deployWorkflow, /VITE_COMMS_BASE_URL: \/api\/comms/);
+  assert.match(deployWorkflow, /netlify deploy --prod --site/);
+  assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
 });
 
 test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
@@ -51,4 +85,50 @@ test('Netlify runtime can resolve the committed database contract without relyin
 test('the Netlify runtime contract test is part of the repository validation command', () => {
   assert.equal(packageJson.scripts['test:netlify-server'], 'node --test scripts/netlify-server-contract.node-test.mjs');
   assert.match(packageJson.scripts.validate, /npm run test:netlify-server/);
+});
+
+test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL storage', () => {
+  assert.match(launcher, /new PostgresRuntimeStateStore\(dbPool\)/);
+  assert.match(launcher, /store: createPostgresRateLimitStore\(dbPool\)/);
+  assert.match(launcher, /const canMonitorBrains = !isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
+  assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.ATTACHMENT_SCANNER_ENABLED/);
+  assert.match(launcher, /if \(isNetlifyServerRuntime\) \{[\s\S]*?serviceStatus\.redis = false/);
+  assert.match(runtimeStateStore, /ON CONFLICT \(key\) DO UPDATE/);
+  assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
+  assert.match(runtimeStateStore, /DELETE FROM public\.runtime_state[\s\S]*?RETURNING value/);
+  assert.match(runtimeStateStore, /runtime_rate_limits\.count \+ 1/);
+  assert.match(runtimeStateStore, /read\(key: string, callback: RateLimitCallback/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_state'\)/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_rate_limits'\)/);
+  for (const route of [phoneLink, realtimeVoice, quantStreaming, websocket]) {
+    assert.match(route, /fastify\.runtimeStateStore/);
+    assert.doesNotMatch(route, /fastify\.redis/);
+  }
+});
+
+test('Netlify AgentRun work is event-triggered and recoverable without resident Redis workers', () => {
+  assert.match(netlifyToml, /directory = "netlify\/functions"/);
+  assert.match(agentRunWorker, /background: true/);
+  assert.match(agentRunWorker, /RYANAI_NETLIFY_WORKER_TOKEN/);
+  assert.match(agentRunWorker, /timingSafeEqual/);
+  assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
+  assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
+  assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /approval_status = 'approved'/);
+  assert.match(agentRunRecovery, /Math\.min\(4, pending\)/);
+  assert.match(queueNotifications, /RYANAI_NETLIFY_WORKERS_ENABLED/);
+  assert.match(queueNotifications, /agent-run-background/);
+  assert.match(queueNotifications, /RYANAI_NETLIFY_SERVER/);
+  assert.match(agentOperations, /export async function processOneAgentRunForNetlify/);
+  assert.match(agentOperations, /FOR UPDATE SKIP LOCKED/);
+  assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
+  assert.match(agentOperationsRoute, /publishAgentTaskNotification\(request\.params\.id/);
+  assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
 });

@@ -28,7 +28,6 @@ export function normalizeApiBaseUrl(value?: string): string | undefined {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
     return trimmed.replace(/\/+$/, '');
   }
-
   let protocol = 'https';
   try {
     const candidate = new URL(`http://${trimmed}`);

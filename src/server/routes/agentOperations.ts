@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
+import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
@@ -311,7 +312,10 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     });
     if (!approved) return reply.code(409).send({ error: 'AgentRun approval changed concurrently; refresh and review again.' });
     await publishAgentRunLifecycleEvent({ userId: run.userId, taskId: run.id, eventType: 'task.approved', status: 'queued' });
-    try { await fastify.prisma.$queryRaw`SELECT pg_notify('agent_task_queue', ${request.params.id})::text`; } catch (error) { fastify.log.warn({ err: error, taskId: request.params.id }, 'Approved AgentRun queue notification failed; recovery sweep remains available.'); }
+    const notified = await publishAgentTaskNotification(request.params.id, async (id) => {
+      await fastify.prisma.$queryRaw`SELECT pg_notify('agent_task_queue', ${id})::text`;
+    });
+    if (!notified) fastify.log.warn({ taskId: request.params.id }, 'Approved AgentRun wake-up was not dispatched; durable recovery sweep remains authoritative.');
     return { success: true, status: 'approved', taskId: run.id, approvedBy: request.authUser.id, approvedAt: now };
   });
 

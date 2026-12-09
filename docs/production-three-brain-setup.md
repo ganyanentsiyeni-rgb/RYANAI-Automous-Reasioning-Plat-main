@@ -119,6 +119,7 @@ A provider status must distinguish `UNCONFIGURED`, `DEGRADED` and `HEALTHY`. Con
 ## 7. Hosting and release boundaries
 
 - **Netlify** is the sole application hosting target. The Vite frontend uses static publishing, the Fastify API is being adapted to Netlify Server, and remaining workers/gateways must be converted to Netlify Functions, Background Functions, Scheduled Functions or durable server work.
+- **Netlify** is the sole application hosting target. The Vite frontend uses static publishing, the Fastify API runs through Netlify Server, and remaining workers/gateways must be converted to Netlify Functions, Background Functions, Scheduled Functions or durable server work.
 - Dockerfiles and the exact-SHA artifact bundle remain independently build- and security-validated for local and CI reproducibility. Building an image does not publish or deploy it.
 - Existing managed database ownership and data are preserved. No migration, schema write, credential change or production traffic cutover is implied by the Netlify runtime conversion.
 - Netlify Server's current scale-to-zero and Early Access limits mean polling loops are not treated as 24/7 services. Scheduled and durable work requires explicit event/lease/idempotency design.
