@@ -1,5 +1,5 @@
 import { PrismaClient } from '../generated/audiobook-prisma/index.js';
-import { getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseStore, getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
 import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type AudiobookPrismaClient = PrismaClient;
@@ -59,6 +59,50 @@ export function getAudiobookPrismaClient(): PrismaClient | null {
     prismaGlobal.__ryanaiAudiobookDatabaseUrl = url;
   }
   return client;
+}
+
+export interface AudiobookStoreReadiness {
+  configured: boolean;
+  connected: boolean;
+  schemaReady: boolean;
+  missingTables: string[];
+}
+
+/**
+ * Read-only probe for the optional audiobook PostgreSQL store. Connectivity
+ * alone is not enough: the selected database must contain every table declared
+ * by the selected environment's database.yml contract.
+ */
+export async function inspectAudiobookStore(
+  client: PrismaClient | null,
+  environment: DatabaseEnvironment,
+): Promise<AudiobookStoreReadiness> {
+  if (!client) {
+    return { configured: false, connected: false, schemaReady: false, missingTables: [] };
+  }
+
+  try {
+    await client.$queryRawUnsafe('SELECT 1');
+  } catch {
+    return { configured: true, connected: false, schemaReady: false, missingTables: [] };
+  }
+
+  const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
+  const missingTables: string[] = [];
+  for (const table of requiredTables) {
+    const rows = await client.$queryRawUnsafe<Array<{ exists: boolean }>>(
+      'SELECT to_regclass($1) IS NOT NULL AS exists',
+      'public.' + table,
+    );
+    if (rows[0]?.exists !== true) missingTables.push(table);
+  }
+
+  return {
+    configured: true,
+    connected: true,
+    schemaReady: missingTables.length === 0,
+    missingTables,
+  };
 }
 
 declare module 'fastify' {
