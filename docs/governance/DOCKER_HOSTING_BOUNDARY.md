@@ -20,6 +20,6 @@ Historical audit records and archived provider documentation may retain historic
 
 ## Enforcement
 
-The Docker workflow runs scripts/docker-provider-isolation.node-test.mjs before Docker image builds. The test rejects provider-specific references in the active Dockerfiles, Compose topology, Docker workflow, and database.yml.
+Every active Docker build and image-publish workflow runs scripts/docker-provider-isolation.node-test.mjs before its build or publish step. The test rejects excluded-provider references in the active Dockerfiles, Compose topology, database.yml, and all Docker build/publish workflows.
 
 A change that violates this boundary must fail Docker CI. Do not bypass or weaken this test to restore a provider integration.
