@@ -4,11 +4,14 @@ import { createAgentRunCheckpoint, readAgentRunCheckpoint } from './agentRunChec
 const run = {
   objective: 'Analyze the RyanAI worker recovery path.',
   plan_hash: 'plan-1',
+  base_commit_sha: 'base-1',
+  proposed_diff_hash: 'diff-1',
   approved_plan_hash: 'plan-1',
   approved_commit_sha: 'abc123',
   approved_diff_hash: 'diff-1',
   execution_scope: { source: 'owner-approved', capabilities: ['repository.inspect'] },
 };
+const context = 'memory and approved execution prompt snapshot';
 const reasoningPlan = {
   outputs: [{ brain: 'logic', output: 'Analysis', latencyMs: 10 }],
   synthesis: 'Analysis',
@@ -21,24 +24,25 @@ const reasoningPlan = {
 
 describe('AgentRun resumable checkpoint', () => {
   it('round-trips a completed reasoning phase for the exact approved inputs', () => {
-    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
-    expect(readAgentRunCheckpoint(run, checkpoint)).toEqual(reasoningPlan);
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
+    expect(readAgentRunCheckpoint(run, checkpoint, context)).toEqual(reasoningPlan);
   });
 
   it('rejects a checkpoint when the objective or approval binding changes', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
-    expect(readAgentRunCheckpoint({ ...run, objective: 'Different objective' }, checkpoint)).toBeNull();
-    expect(readAgentRunCheckpoint({ ...run, approved_commit_sha: 'changed' }, checkpoint)).toBeNull();
+    expect(readAgentRunCheckpoint({ ...run, objective: 'Different objective' }, checkpoint, context)).toBeNull();
+    expect(readAgentRunCheckpoint({ ...run, approved_commit_sha: 'changed' }, checkpoint, context)).toBeNull();
   });
 
   it('rejects altered checkpoint content and malformed reasoning plans', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
-    expect(readAgentRunCheckpoint(run, { ...checkpoint, reasoningPlan: { ...reasoningPlan, synthesis: 'tampered' } })).toBeNull();
-    expect(readAgentRunCheckpoint(run, createAgentRunCheckpoint(run, { synthesis: 'incomplete' }))).toBeNull();
+    expect(readAgentRunCheckpoint(run, { ...checkpoint, reasoningPlan: { ...reasoningPlan, synthesis: 'tampered' } }, context)).toBeNull();
+    expect(readAgentRunCheckpoint(run, createAgentRunCheckpoint(run, { synthesis: 'incomplete' }, context), context)).toBeNull();
   });
 
-  it('rejects checkpoints when execution scope changes', () => {
+  it('rejects checkpoints when execution scope or reasoning context changes', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
-    expect(readAgentRunCheckpoint({ ...run, execution_scope: { source: 'owner-approved', capabilities: [] } }, checkpoint)).toBeNull();
+    expect(readAgentRunCheckpoint({ ...run, execution_scope: { source: 'owner-approved', capabilities: [] } }, checkpoint, context)).toBeNull();
+    expect(readAgentRunCheckpoint(run, checkpoint, 'different memory snapshot')).toBeNull();
   });
 });
