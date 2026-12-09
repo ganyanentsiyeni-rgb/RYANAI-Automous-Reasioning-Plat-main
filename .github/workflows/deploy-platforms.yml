@@ -345,6 +345,16 @@ jobs:
           set -euo pipefail
           # Enforce all three hosted stores in /readyz after the explicit release gate.
           netlify env:set RYANAI_REQUIRE_THREE_DATABASES true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          # Pin the canonical Netlify Server to the API role; Comms-only omits PhoneLink and WebSockets.
+          netlify env:set RYANAI_SERVICE_ROLE api --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:list --plain --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env-after-config.txt"
+          node - "$RUNNER_TEMP/netlify-runtime-env-after-config.txt" <<'NODE'
+          const fs = require('node:fs');
+          const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
+          const role = lines.map((line) => line.match(/^RYANAI_SERVICE_ROLE=(.*)$/)?.[1]).find((value) => value !== undefined);
+          if (role !== 'api') throw new Error('Netlify production Functions scope must expose RYANAI_SERVICE_ROLE=api.');
+          console.log('Verified RYANAI_SERVICE_ROLE=api in production Functions scope; values were not printed.');
+          NODE
           # Configure required request-scaled worker secrets only after the explicit
           # PUSH DEPLOY release gate has passed. Functions scope is required by Netlify Server.
           netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
@@ -355,6 +365,11 @@ jobs:
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_HEALTH_URL" >/dev/null
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_READINESS_URL" >/dev/null
+          # The unauthenticated mobile inbox route must exist and reject missing device credentials with 401.
+          PHONE_LINK_ROUTE_URL="$(node -e 'const u = new URL(process.env.NETLIFY_HEALTH_URL); process.stdout.write(u.origin + "/api/phonelink/mobile/events")')"
+          PHONE_LINK_ROUTE_STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/phonelink-route.json" --write-out '%{http_code}' "$PHONE_LINK_ROUTE_URL")"
+          [[ "$PHONE_LINK_ROUTE_STATUS" == "401" ]] || { echo "::error::PhoneLink mobile inbox route contract failed (expected 401, received $PHONE_LINK_ROUTE_STATUS)"; exit 1; }
+          echo "Verified PhoneLink mobile inbox route is registered and enforces device authentication."
           echo "### Netlify full-stack application" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
           echo "- Build artifacts: static dist/ and Netlify Server" >> "$GITHUB_STEP_SUMMARY"
