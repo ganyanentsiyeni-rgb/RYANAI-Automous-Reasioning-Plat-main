@@ -356,7 +356,9 @@ function registerCoreRoutes() {
   // Studio runs as an independent process; its liveness must not change API liveness.
   fastify.get('/studio-worker/readyz', async (_request: FastifyRequest, reply: FastifyReply) => {
     if (isNetlifyServerRuntime) {
-      const configured = serviceStatus.studioWorkerBackgroundConfigured;
+      const configured = serviceStatus.studioWorkerBackgroundConfigured
+        && serviceStatus.database
+        && serviceStatus.runtimeStateStore;
       reply.code(configured ? 200 : 503);
       return {
         status: configured ? 'configured' : 'degraded',
