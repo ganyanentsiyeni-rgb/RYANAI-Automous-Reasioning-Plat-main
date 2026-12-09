@@ -1,5 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { assertDatabaseManifestContract, getDatabaseStore, getDatabaseUrl, loadDatabaseManifest } from '../src/config/databaseConfig.js';
 
 const root = resolve(process.cwd());
@@ -59,5 +61,34 @@ assert.equal(getDatabaseUrl('production', 'audiobook', true), 'postgresql://neon
 assert.equal(getDatabaseUrl('production', 'documents'), 'mongodb://atlas.invalid/ryanai');
 delete process.env.AUDIOBOOK_DATABASE_URL_UNPOOLED;
 delete process.env.MONGODB_URI;
+
+const tempDirectory = mkdtempSync(resolve(tmpdir(), 'ryanai-database-contract-'));
+try {
+  const drifted = structuredClone(manifest);
+  drifted.environments.production.primary.required_runtime_tables =
+    drifted.environments.production.primary.required_runtime_tables.filter((table) => table !== 'checkpoint_writes');
+  const driftedPath = resolve(tempDirectory, 'database-drift.yml');
+  writeFileSync(driftedPath, JSON.stringify(drifted), 'utf8');
+  assert.throws(
+    () => assertDatabaseManifestContract('production', driftedPath),
+    /production environment schema contracts must match the canonical U2EB contract/,
+    'The manifest validator must reject cross-environment schema drift before runtime startup.',
+  );
+} finally {
+  rmSync(tempDirectory, { recursive: true, force: true });
+}
+
+for (const environment of ['u2eb', 'staging', 'production']) {
+  const config = manifest.environments[environment];
+  assert.equal(config.primary.adapter, 'postgresql');
+  assert.equal(config.primary.url_env, 'DATABASE_URL');
+  assert.equal(config.cache.adapter, 'redis');
+  assert.equal(config.cache.url_env, 'REDIS_URL');
+  assert.equal(config.audiobook.adapter, 'postgresql');
+  assert.equal(config.audiobook.url_env, 'AUDIOBOOK_DATABASE_URL');
+  assert.equal(config.audiobook.direct_url_env, 'AUDIOBOOK_DATABASE_URL_UNPOOLED');
+  assert.equal(config.documents.adapter, 'mongodb');
+  assert.equal(config.documents.url_env, 'MONGODB_URI');
+}
 
 console.log('database.yml contract: OK');
