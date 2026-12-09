@@ -234,6 +234,7 @@ let dbPool: pg.Pool;
 // Service health status
 const serviceStatus = {
   database: false,
+  communications: false,
   redis: false,
   runtimeStateStore: false,
   agentQueueBackgroundConfigured: false,
@@ -260,6 +261,31 @@ let mongoReady = false;
 
 function registerCoreRoutes() {
   const healthCheck = async (_request: FastifyRequest, reply: FastifyReply) => {
+    if (runtimeRole === 'comms') {
+      const [database, runtimeStateStore] = await Promise.all([
+        (async () => {
+          if (!dbPool || !serviceStatus.database || !serviceStatus.communications) throw new Error('Comms database schema is unavailable');
+          await dbPool.query('SELECT 1');
+          return true;
+        })().then(() => true, () => false),
+        (async () => {
+          if (!fastify.hasDecorator('runtimeStateStore') || !serviceStatus.runtimeStateStore) {
+            throw new Error('Comms runtime-state store is unavailable');
+          }
+          await fastify.runtimeStateStore.ping();
+          return true;
+        })().then(() => true, () => false),
+      ]);
+      const ready = database && runtimeStateStore;
+      reply.code(ready ? 200 : 503);
+      return {
+        status: ready ? 'ready' : 'degraded',
+        service: 'ryanai-comms',
+        timestamp: new Date().toISOString(),
+        services: { database, runtimeStateStore },
+      };
+    }
+
     const readiness = await inspectReadiness({
       database: async () => {
         if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
@@ -851,6 +877,7 @@ async function initializeDatabase() {
 
     console.log(`✓ Database connected: ${result.rows[0].now}`);
     serviceStatus.database = true;
+    serviceStatus.communications = schema.communications;
     serviceStatus.runtimeStateStore = schema.runtimeStateStore;
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
     serviceStatus.agentQueueContract = schema.agentQueueContract;
@@ -1211,6 +1238,7 @@ async function start() {
             await dbPool.query('SELECT 1');
             const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
             serviceStatus.database = schema.requiredTables;
+            serviceStatus.communications = schema.communications;
             serviceStatus.agentCheckpointer = schema.agentCheckpointer;
             serviceStatus.agentQueueContract = schema.agentQueueContract;
             serviceStatus.paRuntime = schema.paRuntime;
