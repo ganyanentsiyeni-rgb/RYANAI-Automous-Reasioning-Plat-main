@@ -76,6 +76,8 @@ test('explicit three-store startup migrates local audiobook storage before API r
   assert.equal(migration.environment.NODE_ENV, 'test');
   assert.match(migration.environment.AUDIOBOOK_DATABASE_URL, /audiobook-postgres:5432\/audiobook/);
   assert.match(migration.environment.AUDIOBOOK_DATABASE_URL_UNPOOLED, /audiobook-postgres:5432\/audiobook/);
+  assert.equal(migration.environment.AUDIOBOOK_DATABASE_URL.includes('${'), false, 'Audiobook migration must ignore hosted URL overrides.');
+  assert.equal(migration.environment.AUDIOBOOK_DATABASE_URL_UNPOOLED.includes('${'), false, 'Audiobook migration direct URL must stay local.');
   assert.equal(migration.depends_on['audiobook-postgres'].condition, 'service_healthy');
   assert.equal(migration.restart, 'no');
 });
