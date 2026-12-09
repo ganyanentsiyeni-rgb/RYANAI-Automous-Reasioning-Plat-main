@@ -32,6 +32,14 @@ Configure these values in the Netlify production environment with the **Function
 
 `AUDIOBOOK_DATABASE_URL_UNPOOLED` is reserved for separately approved audiobook migration tooling; it is not used for normal runtime reads. The release workflow sets `RYANAI_REQUIRE_THREE_DATABASES=true` in Netlify Functions scope. Consequently, `/readyz` must report the primary Supabase, audiobook Neon, and MongoDB connections as configured and healthy before the deployment can be marked healthy. No schema migration or database write is performed by this readiness probe. Netlify does not require `REDIS_URL` for this runtime because queue coordination and rate-limit state use the PostgreSQL-backed runtime store.
 
+## AgentRun execution limits
+
+The durable AgentRun queue is stored in the primary Supabase PostgreSQL `public.agent_runs` table. Neon audiobook PostgreSQL and MongoDB are separate application stores; they are not duplicate AgentRun queues. Queue claiming uses PostgreSQL row locking and worker leases.
+
+Netlify's background function is invoked on demand, and its scheduled recovery function runs once per minute. Netlify background functions have a maximum execution duration of 15 minutes; scheduled functions have a 30-second limit. These are bounded serverless invocations, **not a permanently resident 24/7 worker**. If a run exceeds the background execution ceiling, the invocation may be terminated; after its lease expires, recovery can retry it. A workload that repeatedly exceeds the execution ceiling can consume its retry budget and become failed. Long-running work therefore needs resumable checkpoints or a separately operated always-on worker before it can be described as guaranteed 24/7 execution.
+
+Do not solve this by extending leases alone: lease heartbeats preserve ownership while a process is alive, but they cannot extend Netlify's platform execution ceiling.
+
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify build-and-deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
 The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
 
