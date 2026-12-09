@@ -3,6 +3,7 @@ import { startPostgresNotificationListener, type PostgresNotificationListenerSta
 import { prisma } from '../lib/prisma.js';
 import { executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
 import { isLocalInferenceEndpoint, resolveBrainProviderConfig } from './providerConfig.js';
+import { providerIdentityForAttempt } from './providerIdentity.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
 import { invokeConfiguredProvider } from './providerInvocation.js';
 import { resolveBrainProviderTarget } from './brainProviderGateway.js';

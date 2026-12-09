@@ -693,7 +693,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       where: { runId: run.id },
       orderBy: { sequence: 'asc' },
       take: 501,
-      select: { runId: true, sequence: true, eventType: true, payload: true, previousHash: true, hash: true, createdAt: true },
+      select: { runId: true, sequence: true, eventType: true, actorId: true, payload: true, previousHash: true, hash: true, createdAt: true },
     });
     const truncated = evidence.length > 500;
     const integrity = verifyEvidenceChain(evidence);
