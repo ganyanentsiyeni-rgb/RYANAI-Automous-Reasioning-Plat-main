@@ -22,6 +22,8 @@ import {
   X,
   ClipboardList,
   HelpCircle,
+  Video,
+  BriefcaseBusiness,
   LogIn,
   UserPlus,
   type LucideIcon,
@@ -56,6 +58,9 @@ const OAuthConsentPage = lazy(() => import('@/pages/OAuthConsentPage'));
 const CommunitySurveyPage = lazy(() => import('@/pages/CommunitySurvey'));
 const CommunityHelpPage = lazy(() => import('@/pages/CommunityHelp'));
 const MissionOperatingSystem = lazy(() => import('@/pages/MissionOperatingSystem'));
+const ConferenceWorkspace = lazy(() => import('@/pages/ConferenceWorkspace'));
+const TenderWorkspace = lazy(() => import('@/pages/TenderWorkspace'));
+const BusinessManagementWorkspace = lazy(() => import('@/pages/BusinessManagementWorkspace'));
 import { useAuth } from '@/hooks/useAuth';
 import Greeting from '@/components/Greeting';
 import NeuralIcon from '@/components/brand/NeuralIcon';
@@ -110,6 +115,9 @@ const routeIcons: Record<Route, LucideIcon> = {
   survey: ClipboardList,
   help: HelpCircle,
   architecture: Network,
+  conference: Video,
+  tenders: BriefcaseBusiness,
+  business: BriefcaseBusiness,
 };
 
 const destinations = appManifest.routes.map((route) => ({
@@ -138,7 +146,7 @@ export default function App() {
   const enabledUiIds = (Object.keys(dashboardUiPreferences) as DashboardUiId[]).filter((id) => dashboardUiPreferences[id]);
   const roleAccessDenied = Boolean(user && (
     (route === 'admin' && !isAdmin)
-    || (route === 'comms' && !isOwner)
+    || ((route === 'comms' || route === 'tenders' || route === 'business') && !isOwner)
   ));
   const displayName =
     typeof user?.user_metadata?.full_name === 'string'
@@ -226,8 +234,9 @@ export default function App() {
     user
       ? id !== 'signin' && id !== 'signup' && id !== 'survey'
         && (id !== 'comms' || isOwner)
+        && (id !== 'business' || isOwner)
         && (id !== 'admin' || isAdmin)
-        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
+        && (id === 'landing' || id === 'settings' || id === 'copilot' || id === 'survey' || id === 'help' || id === 'architecture' || id === 'conference' || (id === 'tenders' && isOwner) || (id === 'business' && isOwner) || (routeUiOptions[id] ? dashboardUiPreferences[routeUiOptions[id]!] : false))
       : id === 'landing' || id === 'signin' || id === 'signup' || id === 'survey' || id === 'help',
   );
   const currentTitle = destinations.find(({ id }) => id === route)?.label ?? 'Workspace';
@@ -285,6 +294,9 @@ export default function App() {
               : roleAccessDenied ? <p role="alert" className="p-8 text-sm text-rose-200">Your account does not have permission to open this RyanAI workspace.</p>
               : <>
                 {route === 'architecture' && <MissionOperatingSystem />}
+                {route === 'conference' && <ConferenceWorkspace />}
+                {route === 'tenders' && <TenderWorkspace />}
+                {route === 'business' && <BusinessManagementWorkspace />}
                 {route === 'dashboard' && <DashboardPage isOwner={isOwner} isAdmin={isAdmin} enabledModules={effectiveDashboardUiPreferences} musicSettings={musicSettings} />}
                 {route === 'copilot' && <DarksideCopilot onSignOut={() => void handleSignOut()} userId={user.id} userEmail={user.email ?? ''} userFullName={displayName} showInferenceConsole={effectiveDashboardUiPreferences.inferenceConsole} defaultInferenceModel={inferenceSettings.preferredModel as ModelId} voiceSettings={ryanVoiceSettings} copilotSettings={copilotSettings} />}
                 {route === 'pa' && <PAAgentPage />}

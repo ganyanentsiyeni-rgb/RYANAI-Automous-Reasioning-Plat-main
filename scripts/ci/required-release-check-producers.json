@@ -13,13 +13,13 @@
       "name_template": "Build ${{ matrix.image }}"
     },
     {
-      "name": "Build standalone-api",
+      "name": "Build api-standalone",
       "workflow": ".github/workflows/docker.yml",
       "job": "build-pr",
-      "job_name": "Build standalone-api",
+      "job_name": "Build api-standalone",
       "matrix": {
         "key": "image",
-        "value": "standalone-api"
+        "value": "api-standalone"
       },
       "name_template": "Build ${{ matrix.image }}"
     },
@@ -46,13 +46,13 @@
       "name_template": "Build ${{ matrix.image }}"
     },
     {
-      "name": "Build mcp",
+      "name": "Build mcp-server",
       "workflow": ".github/workflows/docker.yml",
       "job": "build-pr",
-      "job_name": "Build mcp",
+      "job_name": "Build mcp-server",
       "matrix": {
         "key": "image",
-        "value": "mcp"
+        "value": "mcp-server"
       },
       "name_template": "Build ${{ matrix.image }}"
     },
@@ -68,13 +68,13 @@
       "name_template": "Build ${{ matrix.image }}"
     },
     {
-      "name": "Build database",
+      "name": "Build postgres",
       "workflow": ".github/workflows/docker.yml",
       "job": "build-pr",
-      "job_name": "Build database",
+      "job_name": "Build postgres",
       "matrix": {
         "key": "image",
-        "value": "database"
+        "value": "postgres"
       },
       "name_template": "Build ${{ matrix.image }}"
     },
