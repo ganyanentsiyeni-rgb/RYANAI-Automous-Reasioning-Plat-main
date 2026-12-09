@@ -225,7 +225,7 @@ export async function linkPACommsRun(ownerUserId: string, delegationId: string, 
     const createdLink = delegation.commsRunId === null;
     if (createdLink) {
       const linked = await tx.paDelegation.updateMany({
-        where: { id: delegationId, ownerUserId, status: 'approving', commsRunId: null },
+        where: { id: delegationId, ownerUserId, status: { in: ['approving', 'approved'] }, commsRunId: null },
         data: { commsRunId },
       });
       if (linked.count !== 1) throw new Error('PA-to-Comms task link changed concurrently; retry the same delegation.');
