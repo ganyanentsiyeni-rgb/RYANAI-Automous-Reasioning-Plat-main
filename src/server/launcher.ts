@@ -1298,8 +1298,6 @@ async function start() {
         const snapshot = {
           api: fastify.server.listening,
           database: database.status === 'fulfilled',
-          runtimeStateStore: redis.status === 'fulfilled' && redis.value === 'PONG',
-          redis: !isNetlifyServerRuntime && redis.status === 'fulfilled' && redis.value === 'PONG',
           runtimeStateStore: runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
           redis: !isNetlifyServerRuntime && runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
           agentCheckpointer: serviceStatus.agentCheckpointer,

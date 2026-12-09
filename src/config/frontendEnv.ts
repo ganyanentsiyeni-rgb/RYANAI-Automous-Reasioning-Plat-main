@@ -28,15 +28,15 @@ function normalizeSameOriginApiPath(value: string, name: string): string {
   return path;
 }
 
-function normalizeSameOriginApiPath(value: string, name: string): string {
-  const path = value.trim().replace(/\/+$/, '');
-  if (!path.startsWith('/') || path.startsWith('//') || path.includes('?') || path.includes('#')
-    || (path !== '/api' && !path.startsWith('/api/'))) {
-    throw new Error('[CONFIG ERROR] ' + name + ' must be a same-origin /api path for Netlify.');
-  }
-  return path;
-}
 
+function isLoopbackHostname(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return host === 'localhost'
+    || host.endsWith('.localhost')
+    || host === '::1'
+    || host === '0:0:0:0:0:0:0:1'
+    || /^127(?:\.\d{1,3}){3}$/.test(host);
+}
 /**
  * Validate browser-visible values. Hosted builds use same-origin Netlify API
  * paths; server credentials and cross-origin API endpoints never enter Vite.
