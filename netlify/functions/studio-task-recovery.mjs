@@ -20,8 +20,6 @@ export default async function studioTaskRecovery() {
     import('../../dist/server/server/engineering/netlifyStudioWorker.js'),
   ]);
 
-  const recovery = await recoverExpiredStudioLeases();
-  const recoveredCount = recovery.recovered;
   // Netlify scheduled functions have a 30-second execution ceiling; keep this
   // recovery transaction small and let the next minute's sweep continue backlog.
   const recovery = await recoverExpiredStudioLeases(25);
@@ -43,11 +41,11 @@ export default async function studioTaskRecovery() {
   const dispatched = results.filter(Boolean).length;
   if (dispatched !== eligible.length) {
     console.error('[netlify-studio-recovery] Some Studio worker invocations could not be dispatched.', {
-      recovered: recoveredCount,
+      recovered: recovery.recovered,
       eligibleProfiles: eligible.map((profile) => profile.workerProfileId),
       dispatched,
     });
-    return Response.json({ recovered: recoveredCount, eligible: eligible.length, dispatched }, { status: 503 });
+    return Response.json({ recovered: recovery.recovered, eligible: eligible.length, dispatched }, { status: 503 });
   }
   return Response.json({
     eligible: eligible.length,
