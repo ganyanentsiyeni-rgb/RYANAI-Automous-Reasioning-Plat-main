@@ -18,50 +18,45 @@ if (profileId === 'ci-diagnostics') {
     inspectConnectedGitHubWorkflowEvidence({ prisma }, ownerUserId, headSha, options)));
 }
 
-  return () => { for (const unregister of unregisterHandlers.reverse()) unregister(); };
-}
+if (profileId === 'coordinator') unregisterHandlers.push(registerStudioTaskHandler('coordination', async ({ task, workerId, claimToken }) => {
+  const plan = {
+    schemaVersion: 1,
+    projectId: task.projectId,
+    taskId: task.id,
+    title: task.title,
+    objective: task.objective,
+    // Keep the plan payload stable across retries so its digest and object key
+    // remain stable for the same task.
+    executionMode: 'ryanai-native-deterministic-planning-worker',
+    steps: [
+      { order: 1, action: 'Clarify scope and constraints', detail: 'Extract required outcome, constraints and unresolved assumptions from the task objective.' },
+      { order: 2, action: 'Identify dependencies', detail: 'Review prerequisite task completion and required capabilities.' },
+      { order: 3, action: 'Prepare deliverable outline', detail: 'Define a reviewable output and acceptance checks before specialist implementation.' },
+      { order: 4, action: 'Request verification', detail: 'Require independent checks and human review before delivery.' },
+    ],
+    limitations: ['This built-in handler creates a structured plan only; it does not modify repositories, call external providers, or deploy.'],
+  };
+  const bytes = Buffer.from(JSON.stringify(plan, null, 2), 'utf8');
+  const stored = await storeStudioArtifact({
+    ownerUserId: task.ownerUserId,
+    projectId: task.projectId,
+    taskId: task.id,
+    filename: 'studio-plan.json',
+    bytes,
+    mimeType: 'application/json',
+    idempotencyKey: 'studio-task:' + task.id + ':coordination-plan:v1',
+  });
 
-export async function processOneStudioTaskForNetlify(profileId: string) {
-  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
-    throw new Error('Netlify Studio task processing is available only in the Netlify serverless runtime.');
-  }
-  const profile = getWorkerProfile(profileId);
-  if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + profileId);
-
-  const unregister = registerStudioTaskHandlers(profile.id);
-  try {
-    const readiness = getStudioWorkerHandlerReadiness(profile.id);
-    if (!readiness.ready) {
-      throw new Error('Studio worker profile has no registered task handler: ' + readiness.reason);
-    }
-    const workerId = `netlify-studio-${profile.id}-${randomUUID()}`;
-    const configuredLease = Number(process.env.RYANAI_STUDIO_WORKER_LEASE_SECONDS ?? 90);
-    const leaseSeconds = Number.isFinite(configuredLease) ? Math.max(15, Math.min(configuredLease, 600)) : 90;
-    const authorize = async (task: Parameters<typeof authorizeStudioTaskWithGenX>[0]) => {
-      const decision = await authorizeStudioTaskWithGenX(task, workerId);
-      if (!decision.allowed) throw new Error('Gen-X denied Studio task execution: ' + decision.reason);
-    };
-    const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds, authorize);
-    return { ...result, workerId, workerProfileId: profile.id };
-  } finally {
-    unregister();
-  }
-}
-
-
-const unregisterHandlers: Array<() => void> = process.env.RYANAI_NETLIFY_SERVER === 'true'
-  ? []
-  : [registerStudioTaskHandlers(workerProfileId)];
-
-function log(event: string, detail: Record<string, unknown> = {}) {
-  console.info('[studio-worker]', JSON.stringify({ event, ...detail }));
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
-}
-
-if (workerProfileId === 'coordinator') unregisterHandlers.push(registerStudioTaskHandler('coordination', async ({ task, workerId, claimToken }) => {
+  const artifact = await createStudioArtifact({
+    projectId: task.projectId,
+    taskId: task.id,
+    ownerUserId: task.ownerUserId,
+    title: task.title + ' — execution plan',
+    kind: 'plan',
+    storageProvider: 'supabase-storage',
+    storageKey: stored.storageKey,
+    mimeType: stored.mimeType,
+    byteSiorkerProfileId === 'coordinator') unregisterHandlers.push(registerStudioTaskHandler('coordination', async ({ task, workerId, claimToken }) => {
   const plan = {
     schemaVersion: 1,
     projectId: task.projectId,
