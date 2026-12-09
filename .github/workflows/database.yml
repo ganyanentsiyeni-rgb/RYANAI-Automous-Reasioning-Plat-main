@@ -2,9 +2,9 @@ name: Database Schema Validation
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   workflow_dispatch:
 
 permissions:
