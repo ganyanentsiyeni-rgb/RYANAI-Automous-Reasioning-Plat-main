@@ -359,7 +359,8 @@ services:
       RYANAI_MCP_DELEGATION_SECRET: ${RYANAI_MCP_DELEGATION_SECRET:?Set RYANAI_MCP_DELEGATION_SECRET in .env (minimum 32 characters)}
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],mcp-server}
       # Keep the default allowlist read-only; reasoning_route requires an explicit operator opt-in.
-      RYANAI_MCP_ENABLED_TOOLS: ${RYANAI_MCP_ENABLED_TOOLS:-platform_health,repository_status,ryanai_stack_manifest}
+      # The dedicated image has no Git checkout or Git CLI; only enable tools present in its runtime.
+      RYANAI_MCP_ENABLED_TOOLS: ${RYANAI_MCP_ENABLED_TOOLS:-platform_health,ryanai_stack_manifest}
     networks: [ryanai-net]
     depends_on:
       api:
