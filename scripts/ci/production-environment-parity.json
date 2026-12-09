@@ -18,8 +18,7 @@
     "VITE_SUPABASE_URL",
     "VITE_SUPABASE_PUBLISHABLE_KEY",
     "SUPABASE_URL",
-    "SUPABASE_SESSION_POOLER_HOST",
-    "RELEASE_EVIDENCE_SSL"
+    "SUPABASE_SESSION_POOLER_HOST"
   ],
   "optional_provider_secrets": [
     "NVIDIA_API_KEY",
@@ -31,5 +30,8 @@
     "OPENAI_API_KEY",
     "GIGACHAT_AUTH_KEY",
     "OLLAMA_AUTH_TOKEN"
+  ],
+  "optional_variables": [
+    "RELEASE_EVIDENCE_SSL"
   ]
 }
