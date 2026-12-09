@@ -53,6 +53,8 @@ test('audiobook Prisma client stays on the server-only boundary', async () => {
   const worker = await readFile(join(root, 'scripts/audiobook-render-worker.ts'), 'utf8');
   assert.ok(launcher.includes("from './audiobookPrisma.js'"));
   const clientSource = await readFile(serverClient, 'utf8');
+  assert.equal(clientSource.split("from '../config/databaseConfig.js'").length - 1, 1,
+    'audiobook Prisma module must import the database manifest exactly once');
   assert.equal(clientSource.split('export function getAudiobookPrismaClient').length - 1, 1,
     'audiobook Prisma client must expose exactly one environment-aware resolver');
   assert.equal(clientSource.split('import {').filter((line) => line.includes('getDatabaseUrl')).length, 1,
@@ -70,5 +72,10 @@ test('audiobook Prisma client stays on the server-only boundary', async () => {
     'readiness must use one authoritative audiobook connection/schema probe');
   assert.ok(readinessSource.includes('audiobookReady = audiobookStatus.connected'),
     'readiness must expose the result of the authoritative audiobook probe');
+  const readinessSource = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
+  assert.equal(readinessSource.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1, 1,
+    'readiness must run one authoritative audiobook connection/schema inspection');
+  assert.equal(readinessSource.split('audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady').length - 1, 1,
+    'audiobook readiness must require both connection and schema readiness');
   assert.match(worker, /from ['"]\.\.\/src\/server\/audiobookPrisma\.js['"]/);
 });
