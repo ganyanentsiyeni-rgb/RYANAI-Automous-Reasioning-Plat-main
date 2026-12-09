@@ -472,6 +472,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       dispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
         communicationMessageId: reservation.id,
         agentRunId: typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() || null : null,
+        approvalId,
         channel,
         recipient: target,
         idempotencyKey: key,

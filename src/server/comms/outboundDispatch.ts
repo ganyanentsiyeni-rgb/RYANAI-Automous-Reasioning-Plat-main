@@ -15,6 +15,7 @@ const DEFAULT_STALE_AFTER_MS = 5 * 60 * 1000;
 export interface ReserveOutboundCommsDispatchInput {
   communicationMessageId: string;
   agentRunId?: string | null;
+  approvalId?: string | null;
   channel: string;
   recipient: string;
   idempotencyKey: string;
@@ -42,6 +43,7 @@ export async function reserveOutboundCommsDispatch(
       data: {
         communicationMessageId: input.communicationMessageId,
         agentRunId: input.agentRunId ?? null,
+        approvalId: input.approvalId ?? null,
         channel: input.channel,
         recipient: input.recipient,
         idempotencyKey: input.idempotencyKey,
@@ -65,6 +67,7 @@ export async function reserveOutboundCommsDispatch(
         providerMessageId: true,
         communicationMessageId: true,
         agentRunId: true,
+        approvalId: true,
         channel: true,
         recipient: true,
         provider: true,
@@ -78,6 +81,7 @@ export async function reserveOutboundCommsDispatch(
       || existing.provider !== input.provider
       || existing.recipient !== input.recipient
       || (existing.agentRunId ?? null) !== (input.agentRunId ?? null)
+      || (existing.approvalId ?? null) !== (input.approvalId ?? null)
     ) {
       throw new Error('This outbound idempotency key is already bound to a different dispatch.', { cause: error });
     }
