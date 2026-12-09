@@ -101,12 +101,12 @@ export function resolveConnectionUrls(
   sslRootCertPath?: string,
   localCompose = false,
   allowLocalDisposableDatabase = false,
+  netlifyServerRuntime = process.env.RYANAI_NETLIFY_SERVER === 'true',
 ): ConnectionUrls {
   let database = databaseUrl?.trim();
   const redis = redisUrl?.trim();
 
   const strictRuntime = nodeEnv === 'production' || nodeEnv === 'staging';
-  const netlifyServerRuntime = process.env.RYANAI_NETLIFY_SERVER === 'true';
   // Tests must never inherit a hosted Supabase DATABASE_URL from a dotenv
   // overlay. Keep explicit loopback test databases, but fall back to the
   // isolated local default when the inherited URL is hosted.
@@ -181,7 +181,7 @@ export function resolveConnectionUrls(
   if (strictRuntime) {
     const missing = [
       !database ? primaryStore.url_env : undefined,
-      !redis && cacheStore.required && !netlifyServerRuntime ? cacheStore.url_env : undefined,
+      !redis && !netlifyServerRuntime ? cacheStore.url_env : undefined,
     ].filter(Boolean);
 
     if (missing.length) {
