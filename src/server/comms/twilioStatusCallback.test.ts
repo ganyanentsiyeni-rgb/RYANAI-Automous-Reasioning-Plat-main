@@ -124,7 +124,7 @@ describe('Twilio delivery status callback', () => {
       }));
       // Delivery callbacks may update dispatch, approval, and PhoneLink inbox evidence.
       // They must never write AgentRun execution status or lifecycle fields.
-      expect(rawStatements.join('\\n')).not.toMatch(/agent_runs|agent_run_id|UPDATE\\s+.*agent_run/i);
+      expect(rawStatements.join('\n')).not.toMatch(/agent_runs|agent_run_id|UPDATE\s+.*agent_run/i);
       expect(prisma.outboundCommsDispatch.update).not.toHaveBeenCalled();
       expect(received).toHaveBeenCalledTimes(1);
       expect(received.mock.calls[0][0]).toMatchObject({
