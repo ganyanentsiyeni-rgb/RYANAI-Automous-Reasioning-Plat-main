@@ -105,8 +105,8 @@ WITH candidate AS (
     AND ($4::text IS NULL OR task.assigned_worker_id = $4::text)
     AND (NOT task.approval_required OR task.approval_status = 'approved')
     AND NOT EXISTS (
-      SELECT 1 FROM unnest(task.depends_on_ids) AS dependency_id
-      LEFT JOIN studio_tasks AS dependency ON dependency.id = dependency_id
+      SELECT 1 FROM unnest(task.depends_on_ids) AS dep(dependency_id)
+      LEFT JOIN studio_tasks AS dependency ON dependency.id = dep.dependency_id
       WHERE dependency.id IS NULL OR dependency.status <> 'completed'
     )
   ORDER BY task.priority DESC, task.created_at ASC
@@ -239,14 +239,14 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
        AND (
          NOT EXISTS (
            SELECT 1
-             FROM unnest(studio_task.depends_on_ids) AS dependency_id
-             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dependency_id
+             FROM unnest(studio_task.depends_on_ids) AS dep(dependency_id)
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dep.dependency_id
             WHERE dependency.id IS NULL OR dependency.status <> 'completed'
          )
          OR EXISTS (
            SELECT 1
-             FROM unnest(studio_tasks.depends_on_ids) AS dependency_id
-             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dependency_id
+             FROM unnest(studio_task.depends_on_ids) AS dep(dependency_id)
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dep.dependency_id
             WHERE dependency.id IS NULL OR dependency.status IN ('failed', 'cancelled')
          )
        )
