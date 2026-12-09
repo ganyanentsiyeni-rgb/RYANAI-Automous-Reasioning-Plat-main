@@ -89,7 +89,7 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /VITE_COMMS_BASE_URL: \/api\/comms/);
   assert.match(deployWorkflow, /netlify deploy --prod --site/);
   assert.match(deployWorkflow, /NETLIFY_READINESS_URL/);
-  assert.match(deployWorkflow, /netlify env:list --plain --context production --scope runtime/);
+  assert.match(deployWorkflow, /netlify env:list --plain --context production --scope functions/);
   assert.match(deployWorkflow, /'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SESSION_POOLER_HOST', 'AUDIOBOOK_DATABASE_URL', 'MONGODB_URI'/);
   assert.match(deployWorkflow, /values were not printed/);
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN/);
