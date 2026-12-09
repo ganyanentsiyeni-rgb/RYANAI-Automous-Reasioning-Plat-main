@@ -10,7 +10,7 @@ import {
   normalizeCommsRecipient,
   type CommsActionPayload,
 } from './authorization.js';
-import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
+import { evaluateRyanAICommsAuthorization, RYANAI_COMMS_POLICY_RULE_ID } from './authorizationPolicy.js';
 
 const base = {
   channel: 'sms' as const,
@@ -52,7 +52,7 @@ describe('owner communications authorization payload', () => {
   it('requires a verified destination and an exact approved action before dispatch', async () => {
     const query = vi.fn()
       .mockResolvedValueOnce([{ id: 'verified-destination' }])
-      .mockResolvedValueOnce([{ id: 'approval-1', status: 'approved' }]);
+      .mockResolvedValueOnce([{ id: 'approval-1', status: 'approved', unexpired: true }]);
     await expect(assertCommsActionAuthorized(
       { $queryRawUnsafe: query } as never,
       'owner-test', '00000000-0000-4000-8000-000000000001',
@@ -113,7 +113,7 @@ describe('owner communications authorization payload', () => {
     ]);
   });
 
-  it('accepts a verified inbound owner approval once and records the Gen-X rule', async () => {
+  it('accepts a verified inbound owner approval once and records the RyanAI policy rule', async () => {
     vi.stubEnv('RYANAI_OWNER_PHONE', '+15555550123');
     const query = vi.fn()
       .mockResolvedValueOnce([{ id: 'verified-owner-phone' }])
@@ -127,6 +127,7 @@ describe('owner communications authorization payload', () => {
     expect(query.mock.calls[0][0]).toContain('comms_verified_destinations');
     expect(execute.mock.calls[0][0]).toContain("status = 'pending'");
     expect(execute.mock.calls[0][3]).toBe('approved');
+    expect(execute.mock.calls[0][4]).toBe(RYANAI_COMMS_POLICY_RULE_ID);
   });
 
   it('fails closed when the inbound owner WhatsApp number is not verified', async () => {
@@ -141,11 +142,10 @@ describe('owner communications authorization payload', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('keeps outbound network actions behind the Gen-X human approval gate', () => {
-    expect(evaluateGenXSecurityEvent({
-      agentId: 'ryanai-api', principal: 'owner-test', toolName: 'api_comms_send',
-      action: 'NETWORK', target: 'comms:sms:payload-digest', actorType: 'human',
-    })).toMatchObject({ decision: 'REQUIRE_APPROVAL', ruleId: 'GX-HIL-001' });
+  it('keeps new outbound actions behind the RyanAI owner approval boundary', () => {
+    expect(evaluateRyanAICommsAuthorization({
+      action: 'request', ownerAuthenticated: true, destinationVerified: true,
+    })).toMatchObject({ decision: 'REQUIRE_APPROVAL', ruleId: RYANAI_COMMS_POLICY_RULE_ID });
   });
 
   it('does not mutate the caller attachment list', () => {
