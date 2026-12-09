@@ -17,6 +17,10 @@ assert.equal(resolveDatabaseEnvironment('test'), 'u2eb');
 assert.equal(resolveDatabaseEnvironment('production', 'u2eb'), 'u2eb',
   'an explicit deployment environment must override NODE_ENV');
 assert.equal(resolveDatabaseEnvironment('development', 'staging'), 'staging');
+assert.equal(resolveDatabaseEnvironment('production', 'u2eb'), 'u2eb',
+  'Docker Compose production NODE_ENV must still resolve its explicitly selected U2EB databases');
+assert.equal(resolveDatabaseEnvironment('production', 'production'), 'production',
+  'production must resolve all stores through the production manifest contract');
 assert.throws(
   () => resolveDatabaseEnvironment('production', 'preview'),
   /RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production/,

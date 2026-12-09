@@ -16,7 +16,7 @@ import fastifyRedis from '@fastify/redis';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import pg from 'pg';
-import { getAudiobookPrismaClient } from './audiobookPrisma.js';
+import { getAudiobookPrismaClient, inspectAudiobookStore } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
 import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
@@ -327,15 +327,9 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
-    let audiobookReady = false;
-    if (audiobookPrisma) {
-      try {
-        await audiobookPrisma.$queryRaw`SELECT 1`;
-        audiobookReady = true;
-      } catch {
-        audiobookReady = false;
-      }
-    }
+    const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
+    const audiobookConfigured = audiobookStatus.configured;
     const audiobookConfigured = Boolean(audiobookPrisma);
     audiobookReady = await pingAudiobookRuntime();
     const fullyReady = readiness.ready
@@ -345,14 +339,25 @@ function registerCoreRoutes() {
     return {
       databaseEnvironment,
       databases: {
-        primary: { configured: Boolean(config.database.url), connected: readiness.services.database },
-        audiobook: { configured: Boolean(audiobookPrisma), connected: audiobookReady },
-        documents: { configured: mongoConfigured, connected: mongoReady },
+        primary: {
+          configured: Boolean(config.database.url),
+          connected: readiness.services.database,
+          schemaReady: serviceStatus.database,
+        },
+        audiobook: audiobookStatus,
+        documents: {
+          configured: mongoConfigured,
+          connected: mongoReady,
+          schemaManaged: false,
+          schemaReady: null,
+        },
+        primary: { configured: Boolean(config.database.url), connected: readiness.services.database, schemaReady: serviceStatus.database },
+        audiobook: audiobookStatus,
+        documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
       },
-      optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
       optionalStores: {
         audiobook: { configured: audiobookConfigured, connected: audiobookReady },
-        mongo: { configured: mongoConfigured, connected: mongoReady },
+        documents: { configured: mongoConfigured, connected: mongoReady },
       },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
@@ -962,8 +967,6 @@ async function initializeDatabase() {
 }
 
 async function initializeMongo() {
-  const databaseEnvironment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
-    || (config.nodeEnv === 'production' ? 'production' : 'staging');
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
