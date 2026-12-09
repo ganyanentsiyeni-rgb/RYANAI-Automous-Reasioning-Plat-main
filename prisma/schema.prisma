@@ -667,6 +667,8 @@ model OutboundCommsDispatch {
   communicationMessage   CommunicationMessage     @relation(fields: [communicationMessageId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "outbound_comms_dispatches_communication_message_id_fkey")
   agentRunId             String?                   @map("agent_run_id")
   agentRun               AgentRun?                 @relation(fields: [agentRunId], references: [id], onDelete: SetNull)
+  approvalId             String?                   @unique @map("approval_id") @db.Uuid
+  approval               CommsSendApproval?        @relation(fields: [approvalId], references: [id], onDelete: Restrict, onUpdate: Cascade, map: "outbound_comms_dispatches_approval_id_fkey")
   channel                String
   recipient              String                    @db.Text
   idempotencyKey         String                    @unique @map("idempotency_key")
@@ -1472,6 +1474,7 @@ model CommsSendApproval {
   providerStatus    String?   @map("provider_status")
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(6)
+  dispatch           OutboundCommsDispatch?
 
   @@index([ownerUserId, status, expiresAt], map: "comms_send_approvals_owner_status_expiry_idx")
   @@index([providerMessageId], map: "comms_send_approvals_provider_message_idx")
