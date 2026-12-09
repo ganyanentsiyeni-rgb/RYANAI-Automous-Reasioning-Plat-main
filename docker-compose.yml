@@ -379,11 +379,11 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # CI smoke-test bridge only: this proxy pins one delegated JWT whose lifetime is <=120s.
-  # Do not use this static-token bridge for a persistent MCPJungle deployment; it will expire.
+  # CI-only smoke-test bridge: it pins one delegated JWT (maximum 120 seconds).
+  # A refresh-capable broker is required before any persistent MCPJungle runtime.
   # No host port is published; only containers on ryanai-net can reach this proxy.
   mcp-proxy:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -406,10 +406,10 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Optional self-hosted MCP gateway. Enterprise mode is opt-in and uses its own DB.
-  # Start with: docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle
+  # CI-only MCPJungle smoke-test services. Do not enable as a persistent gateway
+  # until the per-principal delegated-token refresh broker is implemented and tested.
   mcpjungle-db:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -432,7 +432,7 @@ services:
     restart: unless-stopped
 
   mcpjungle:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
