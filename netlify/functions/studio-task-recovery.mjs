@@ -4,6 +4,10 @@ export default async function studioTaskRecovery() {
   if (process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED !== 'true') {
     return Response.json({ skipped: true, reason: 'studio_workers_disabled' });
   }
+  if (!process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim()
+    || !(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim())) {
+    return Response.json({ skipped: true, reason: 'worker_dispatch_not_configured' }, { status: 503 });
+  }
 
   process.env.RYANAI_NETLIFY_SERVER = 'true';
   const [
