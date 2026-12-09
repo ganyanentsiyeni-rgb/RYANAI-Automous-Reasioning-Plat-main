@@ -144,7 +144,7 @@ describe('owner communications authorization payload', () => {
 
   it('keeps new outbound actions behind the RyanAI owner approval boundary', () => {
     expect(evaluateRyanAICommsAuthorization({
-      action: 'request', ownerAuthenticated: true, destinationVerified: true,
+      action: 'request', ownerId: 'owner-test', ownerAuthenticated: true, destinationVerified: true,
     })).toMatchObject({ decision: 'REQUIRE_APPROVAL', ruleId: RYANAI_COMMS_POLICY_RULE_ID });
   });
 
