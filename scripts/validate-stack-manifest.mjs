@@ -207,8 +207,10 @@ if (manifest !== undefined) {
       }
     }
 
-    if (manifest.deploymentDefaults?.frontend !== 'netlify' || manifest.deploymentDefaults?.api !== 'netlify-server-compatibility-assessment' || manifest.deploymentDefaults?.persistentWorkloads !== 'pending-host-selection') {
-      fail('Deployment defaults must prioritize Netlify, keep API runtime compatibility under assessment, and leave persistent-workload hosting pending selection');
+    if (manifest.deploymentDefaults?.frontend !== 'netlify'
+      || manifest.deploymentDefaults?.api !== 'netlify-server'
+      || manifest.deploymentDefaults?.persistentWorkloads !== 'netlify-functions-and-server') {
+      fail('Deployment defaults must assign the frontend, API, and persistent workloads to the Netlify runtime family.');
     }
 
     if (manifest.integrations?.jarvis?.enabledByDefault !== false) {

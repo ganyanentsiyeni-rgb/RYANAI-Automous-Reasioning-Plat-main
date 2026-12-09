@@ -53,8 +53,8 @@ interface StackTemplate {
   };
   deploymentDefaults: {
     frontend: 'netlify';
-    api: 'netlify-server-compatibility-assessment';
-    persistentWorkloads: 'pending-host-selection';
+    api: 'netlify-server';
+    persistentWorkloads: 'netlify-functions-and-server';
   };
   integrations: {
     jarvis: {
