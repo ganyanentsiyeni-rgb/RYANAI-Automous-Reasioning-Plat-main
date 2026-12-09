@@ -224,7 +224,7 @@ async function invokeWithRecovery(
     } finally {
       if (abortHandler) invocationSignal.removeEventListener('abort', abortHandler);
     }
-    }, cancellationSignal);
+    }, cancellationSignal, 400, () => !providerRequestStarted);
   } catch (error) {
     if (cancellationSignal?.aborted) {
       const safeCause = new Error('Provider request cancelled after worker lease loss.');
