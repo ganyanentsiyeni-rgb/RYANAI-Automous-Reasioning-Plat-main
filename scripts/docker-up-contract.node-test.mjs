@@ -88,6 +88,17 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
 });
 
+test('MCP platform health targets the API service readiness endpoint inside Compose', () => {
+  const mcpService = composeServiceBlock('mcp-server');
+  assert.ok(mcpService.includes('RYANAI_API_BASE_URL: http://api:3000'));
+  assert.ok(
+    mcpService.includes('RYANAI_API_HEALTH_URL: http://api:3000/readyz'),
+    'MCP platform_health must probe the API readiness endpoint, not localhost inside the MCP container.',
+  );
+  const healthUrl = readFileSync(new URL('../mcp-server/health-url.js', import.meta.url), 'utf8');
+  assert.ok(healthUrl.includes('requested.origin !== configured.origin || requested.pathname !== configured.pathname'));
+});
+
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
   assert.ok(migrationRunner.includes('Application startup performs read-only schema readiness checks and never'));
   assert.ok(migrationRunner.includes("if (process.env.NODE_ENV !== 'production')"));
