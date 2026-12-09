@@ -66,7 +66,9 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       prompt: normalizedPrompt,
       responseFormat,
     }),
-    signal: AbortSignal.timeout(60_000),
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(60_000)])
+      : AbortSignal.timeout(60_000),
   });
   if (!response.ok) {
     const status = response.status;
