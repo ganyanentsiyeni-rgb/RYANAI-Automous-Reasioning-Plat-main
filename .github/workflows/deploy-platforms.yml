@@ -193,13 +193,12 @@ jobs:
           exit 1
 
   manifest:
-    name: Immutable release manifest and artifact gate
+    name: Immutable release manifest and source gate
     needs: gate
     permissions:
       contents: read
       actions: read
       checks: read
-      packages: write
     if: ${{ needs.gate.result == 'success' }}
     runs-on: ubuntu-latest
     environment: production
@@ -208,84 +207,12 @@ jobs:
       sha: ${{ steps.manifest.outputs.sha }}
       release_id: ${{ steps.manifest.outputs.release_id }}
       manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
-      api_digest: ${{ steps.manifest.outputs.api_digest }}
-      web_digest: ${{ steps.manifest.outputs.web_digest }}
     steps:
       - name: Check out exact gated SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ needs.gate.outputs.sha }}
           persist-credentials: false
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Normalize immutable artifact references
-        id: refs
-        env:
-          REPOSITORY: ${{ github.repository }}
-          SHA: ${{ needs.gate.outputs.sha }}
-        run: |
-          set -euo pipefail
-          repo_lower=$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          echo "api=ghcr.io/$repo_lower/api:$SHA" >> "$GITHUB_OUTPUT"
-          echo "web=ghcr.io/$repo_lower/web:$SHA" >> "$GITHUB_OUTPUT"
-
-      - name: Build and publish immutable API artifact
-        id: api
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: .
-          file: Dockerfile.api
-          target: api
-          push: true
-          tags: ${{ steps.refs.outputs.api }}
-          cache-from: type=gha,scope=release-api
-          cache-to: type=gha,mode=max,scope=release-api
-
-      - name: Build and publish immutable web artifact
-        id: web
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: .
-          file: Dockerfile.web
-          target: web
-          push: true
-          tags: ${{ steps.refs.outputs.web }}
-          build-args: |
-            VITE_APP_ENV=production
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
-            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          cache-from: type=gha,scope=release-web
-          cache-to: type=gha,mode=max,scope=release-web
-
-      - name: Scan immutable API artifact
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ${{ steps.refs.outputs.api }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
-
-      - name: Scan immutable web artifact
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
-        with:
-          image-ref: ${{ steps.refs.outputs.web }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
 
       - name: Install PostgreSQL client library
         run: npm install --no-save --package-lock=false --ignore-scripts pg@8.23.1
@@ -320,14 +247,8 @@ jobs:
         env:
           RELEASE_ID: ryanai-${{ github.run_id }}
           COMMIT_SHA: ${{ needs.gate.outputs.sha }}
-          API_DIGEST: ${{ steps.api.outputs.digest }}
-          WEB_DIGEST: ${{ steps.web.outputs.digest }}
-          API_REF: ${{ steps.refs.outputs.api }}
-          WEB_REF: ${{ steps.refs.outputs.web }}
         run: |
           set -euo pipefail
-          [[ "$API_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::API artifact digest is not immutable"; exit 1; }
-          [[ "$WEB_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::Web artifact digest is not immutable"; exit 1; }
           jq -n \
             --arg release_id "$RELEASE_ID" \
             --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
@@ -338,14 +259,12 @@ jobs:
             --arg web_ref "$WEB_REF@$WEB_DIGEST" \
             --arg web_digest "$WEB_DIGEST" \
             --slurpfile required_checks required-checks.json \
-            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["netlify"]},artifacts:{images:{api:{ref:$api_ref,digest:$api_digest},web:{ref:$web_ref,digest:$web_digest}}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
+            '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["netlify"]},artifacts:{application:{provider:"netlify",source_commit_sha:$commit_sha,build_contract:"netlify.toml"}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
           node scripts/release-control-plane.mjs create-manifest release-manifest.json
           jq . release-manifest.json
           echo "sha=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
           echo "release_id=$RELEASE_ID" >> "$GITHUB_OUTPUT"
           echo "manifest_sha256=$(jq -r .manifest_sha256 release-manifest.json)" >> "$GITHUB_OUTPUT"
-          echo "api_digest=$API_DIGEST" >> "$GITHUB_OUTPUT"
-          echo "web_digest=$WEB_DIGEST" >> "$GITHUB_OUTPUT"
 
       - name: Store immutable release manifest
         env:
@@ -359,8 +278,7 @@ jobs:
           echo "- Release: $(jq -r .release_id release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Manifest SHA-256: $(jq -r .manifest_sha256 release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $(jq -r .source.commit_sha release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- API artifact: $(jq -r .artifacts.images.api.ref release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Web artifact: $(jq -r .artifacts.images.web.ref release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Application artifact: Netlify build from exact source SHA" >> "$GITHUB_STEP_SUMMARY"
 
   netlify:
     name: Netlify full-stack application deploy and health verification
@@ -396,7 +314,7 @@ jobs:
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
 
-      - name: Build and deploy the exact gated Netlify application (web and API)
+      - name: Build then deploy the exact gated Netlify application (web and API)
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
@@ -409,8 +327,9 @@ jobs:
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
-          netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
+          netlify build --context production --site "$NETLIFY_SITE_ID"
           test -s dist/index.html
+          netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_HEALTH_URL" >/dev/null
           echo "### Netlify full-stack application" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
