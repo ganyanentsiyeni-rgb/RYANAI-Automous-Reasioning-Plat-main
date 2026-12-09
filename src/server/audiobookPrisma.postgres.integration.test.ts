@@ -1,4 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  getAudiobookPrismaClient,
+  inspectAudiobookStore,
+  type AudiobookPrismaClient,
+} from './audiobookPrisma.js';
 import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookPrismaClient } from './audiobookPrisma.js';
 
 const enabled = process.env.RUN_AUDIOBOOK_POSTGRES_INTEGRATION === 'true';
@@ -14,6 +19,16 @@ integration('audiobook PostgreSQL schema readiness against disposable CI databas
 
   afterAll(async () => {
     if (client) await client.$disconnect();
+  });
+
+  it('reports an absent optional store as unconfigured and not ready', async () => {
+    await expect(inspectAudiobookStore(null, 'u2eb')).resolves.toEqual({
+      configured: false,
+      connected: false,
+      schemaReady: false,
+      missingTables: [],
+      schemaCheckFailed: false,
+    });
   });
 
   it('requires connectivity and every database.yml audiobook table', async () => {
