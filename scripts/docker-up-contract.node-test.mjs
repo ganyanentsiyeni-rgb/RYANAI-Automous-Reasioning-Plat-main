@@ -12,8 +12,8 @@ const launcher = readFileSync(new URL('src/server/launcher.ts', root), 'utf8');
 
 function composeServiceBlock(name) {
   const lines = compose.split(/\r?\n/);
-  const start = lines.findIndex((line) => line === \`  \${name}:\`);
-  assert.ok(start >= 0, \`Expected Compose service \${name}.\`);
+  const start = lines.findIndex((line) => line === `  ${name}:`);
+  assert.ok(start >= 0, `Expected Compose service ${name}.`);
   let end = start + 1;
   while (end < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[end])) end += 1;
   return lines.slice(start, end).join('\n');
