@@ -334,7 +334,6 @@ function registerCoreRoutes() {
     const audiobookConfigured = audiobookStatus.configured;
     const audiobookConfigured = audiobookStatus.configured;
     audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
-    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
     const audiobookConfigured = Boolean(audiobookPrisma);
     audiobookReady = await pingAudiobookRuntime();
