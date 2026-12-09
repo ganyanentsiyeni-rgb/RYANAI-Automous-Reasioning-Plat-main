@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-export type PADiagnosticStatus = 'passed' | 'failed' | 'unavailable' | 'timeout';
+export type PADiagnosticStatus = 'passed' | 'failed' | 'unavailable' | 'timeout' | 'not_required';
 
 export interface PADiagnosticCheck {
   status: PADiagnosticStatus;
@@ -23,6 +23,7 @@ export interface PADiagnosticSnapshot {
 export interface PADiagnosticProbes {
   postgres: () => Promise<unknown>;
   redis: () => Promise<unknown>;
+  redisRequired?: boolean;
   queue: () => Promise<{ running: boolean; claimReady: boolean }>;
   brains: Record<'primary' | 'secondary' | 'logic', () => Promise<unknown>>;
 }
@@ -68,7 +69,9 @@ export async function collectPADiagnostics(
 
   const [postgres, redis, queueResult, primary, secondary, logic] = await Promise.all([
     runProbe(probes.postgres, timeoutMs),
-    runProbe(probes.redis, timeoutMs),
+    probes.redisRequired === false
+      ? Promise.resolve({ status: 'not_required' as const, latencyMs: null, code: 'REDIS_NOT_REQUIRED_ON_NETLIFY' })
+      : runProbe(probes.redis, timeoutMs),
     runProbe(async () => {
       const state = await probes.queue();
       if (!state.running || !state.claimReady) throw new Error('QUEUE_NOT_READY');
