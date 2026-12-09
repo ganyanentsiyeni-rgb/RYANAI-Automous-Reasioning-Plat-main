@@ -25,10 +25,12 @@ environments:
         - checkpoint_blobs
         - checkpoint_writes
         - checkpoint_migrations
+        - runtime_state
+        - runtime_rate_limits
     cache:
       adapter: redis
       url_env: REDIS_URL
-      required: true
+      required: false
     audiobook:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
@@ -46,8 +48,6 @@ environments:
 
   # U2EB primary application data uses the verified Supabase PostgreSQL project,
   # matching staging's DATABASE_URL + SUPABASE_URL + Session Pooler contract.
-  # render.u2eb-db.yaml describes a separate Render PostgreSQL resource; it is
-  # not the RyanAI primary database and must never be bound to the API DATABASE_URL.
   u2eb:
     primary:
       adapter: postgresql
@@ -67,10 +67,12 @@ environments:
         - checkpoint_blobs
         - checkpoint_writes
         - checkpoint_migrations
+        - runtime_state
+        - runtime_rate_limits
     cache:
       adapter: redis
       url_env: REDIS_URL
-      required: true
+      required: false
     audiobook:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
@@ -105,10 +107,12 @@ environments:
         - checkpoint_blobs
         - checkpoint_writes
         - checkpoint_migrations
+        - runtime_state
+        - runtime_rate_limits
     cache:
       adapter: redis
       url_env: REDIS_URL
-      required: true
+      required: false
     audiobook:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
@@ -205,7 +209,7 @@ runtime:
     require_verified_tls: true
     allow_tls_disable: false
   cache:
-    client: redis
+    client: postgresql_runtime_state
   optional_stores:
     audiobook:
       schema_file: prisma/audiobook/schema.prisma

@@ -16,7 +16,10 @@ The standalone Studio worker is a separate executable and Docker image, not a th
 
 | Runtime/process | Current responsibility | Important boundary |
 |---|---|---|
-| Netlify web | Static Vite build published from `dist`; SPA fallback | No API server or worker is built by the current Netlify config |
+| Netlify static web | Vite build published from `dist`; CDN serves static assets | No server-side secrets or database access in browser code |
+| Netlify Server | Canonical Fastify API, Comms routes, HTTP/WebSocket ingress | Request-scaled runtime; not a 24/7 polling daemon |
+| Netlify Functions | Webhooks, short request/event handlers and scheduled triggers | Preserve signature verification, auth, idempotency and durable claims |
+| Netlify Background Functions | Bounded background tasks | 15-minute execution ceiling; longer tasks need Netlify Server background work and durable recovery |
 | API role | Full application routes, WebSocket route, AgentRun worker, brain-health monitor, PA observer, optional event worker, attachment scanner/cleanup, scheduler and alerts | Requires a persistent Node process and shared durable dependencies |
 | Comms role | Existing Comms plugins, Twilio status callback/webhook, Slack interactions and Comms authorization routes | Still initializes shared authentication and PostgreSQL/Redis dependencies; it is not a stateless webhook function |
 | Studio worker | Separate `dist/server/server/engineering/studioWorker.js` process | Independently built by `Dockerfile.studio-worker`; uses durable shared storage/queue |

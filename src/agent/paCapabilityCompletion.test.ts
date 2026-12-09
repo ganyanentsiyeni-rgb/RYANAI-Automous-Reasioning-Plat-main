@@ -1,5 +1,8 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { assertPACompletionCapabilityReceipts, assertPARepositoryInspectionEvidence } from './paCapabilityCompletion.js';
+import { assertPACompletionCapabilityReceipts, assertPACapabilityEvidenceEvents, assertPARepositoryInspectionEvidence } from './paCapabilityCompletion.js';
+
+const createHashForTest = (value: string) => createHash('sha256').update(value, 'utf8').digest('hex');
 
 const scope = { paDelegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: ['repository.inspect', 'evidence.record'] };
 type PassableCapability = 'repository.inspect' | 'evidence.record' | 'comms.task.create' | 'deployment.execute' | 'ai-inspector.inspect';
@@ -29,6 +32,39 @@ describe('PA finalization capability receipts', () => {
   });
 });
 
+
+describe('PA capability receipt evidence binding', () => {
+  it('rejects malformed partial PA scopes instead of treating them as ordinary runs', () => {
+    expect(() => assertPACompletionCapabilityReceipts({ capabilities: ['repository.inspect'] }, [])).toThrow(/identity or approved capability scope is malformed/);
+    expect(() => assertPACompletionCapabilityReceipts({ paDelegationId: 'bad' }, [])).toThrow(/identity or approved capability scope is malformed/);
+  });
+
+  it('rejects missing or cross-capability evidence events', () => {
+    const receipt = { ...passed('comms.task.create'), evidenceReferences: ['agent-run-evidence:comms-task-create'] };
+    const payload = { capability: 'comms.task.create', genxDecision: 'ALLOW', internalOnly: true, outboundDispatch: false, childRunId: receipt.childRunId };
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [])).toThrow(/does not match a persisted/);
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [{ id: 'comms-task-create', eventType: 'pa.capability.executed', payload: { ...payload, capability: 'diagnostics.run' } }])).toThrow(/does not match a persisted/);
+  });
+
+  it('binds internal Comms receipt to the persisted internal-only child task event', () => {
+    const receipt = { ...passed('comms.task.create'), evidenceReferences: ['agent-run-evidence:comms-task-create'] };
+    const payload = { capability: 'comms.task.create', genxDecision: 'ALLOW', internalOnly: true, outboundDispatch: false, childRunId: receipt.childRunId };
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [{ id: 'comms-task-create', eventType: 'pa.capability.executed', payload }])).not.toThrow();
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [{ id: 'comms-task-create', eventType: 'pa.capability.executed', payload: { ...payload, outboundDispatch: true } }])).toThrow(/internal-only child task event/);
+  });
+
+  it('verifies the AI Inspector report digest against the persisted report body', () => {
+    const report = 'inspector report';
+    const digest = createHashForTest(report);
+    const receipt = { capability: 'ai-inspector.inspect' as const, status: 'passed' as const,
+      evidenceReferences: ['agent-run-evidence:ai-inspector-inspect'], reportDigest: digest,
+      reportSource: 'scripts/ai-inspector-audit.mjs' };
+    const payload = { capability: 'ai-inspector.inspect', genxDecision: 'ALLOW', report, reportDigest: digest,
+      reportSource: receipt.reportSource, readOnly: true, externalActions: 'none' };
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [{ id: 'ai-inspector-inspect', eventType: 'pa.capability.executed', payload }])).not.toThrow();
+    expect(() => assertPACapabilityEvidenceEvents([receipt], [{ id: 'ai-inspector-inspect', eventType: 'pa.capability.executed', payload: { ...payload, report: 'tampered' } }])).toThrow(/exact persisted report and digest/);
+  });
+});
 
 describe('PA repository inspection evidence linkage', () => {
   const snapshot = {

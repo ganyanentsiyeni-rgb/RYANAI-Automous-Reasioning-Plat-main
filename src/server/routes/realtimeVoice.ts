@@ -46,7 +46,7 @@ function isAllowedOrigin(origin: string | undefined): boolean {
 }
 
 export const realtimeVoiceRoutes: FastifyPluginAsync = async (fastify) => {
-  const redis = fastify.redis as unknown as RedisTicketClient;
+  const redis = fastify.runtimeStateStore as unknown as RedisTicketClient;
 
   fastify.post<{ Body: { language?: string; voice?: string; anniversaryEvolution?: boolean } }>('/api/v1/realtime/voice-ticket', {
     preHandler: requireUser,

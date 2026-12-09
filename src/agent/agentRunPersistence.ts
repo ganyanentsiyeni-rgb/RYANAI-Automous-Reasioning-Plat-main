@@ -9,7 +9,7 @@ function toPrismaJson(value: unknown): Prisma.InputJsonValue {
   return JSON.parse(serialized) as Prisma.InputJsonValue;
 }
 import type { BrainOutput } from './operationsCore.js';
-import { assertPACompletionCapabilityReceipts, assertPARepositoryInspectionEvidence, type PACapabilityReceipt } from './paCapabilityCompletion.js';
+import { assertPACompletionCapabilityReceipts, assertPACapabilityEvidenceEvents, assertPARepositoryInspectionEvidence, type PACapabilityReceipt } from './paCapabilityCompletion.js';
 
 
 /** Keep the create and update branches of the PA receipt upsert structurally identical. */
@@ -72,17 +72,19 @@ export async function persistAgentRunCompletion(
 ): Promise<void> {
   // A PA delegation is complete only when every approved capability has a passed, evidence-backed handler receipt.
   assertPACompletionCapabilityReceipts(run.execution_scope, plan.capabilityReceipts ?? []);
-  const repositoryReceipt = plan.capabilityReceipts?.find((item) => item.capability === 'repository.inspect');
-  const evidenceIds = (repositoryReceipt?.evidenceReferences ?? [])
-    .filter((reference) => reference.startsWith('agent-run-evidence:'))
-    .map((reference) => reference.slice('agent-run-evidence:'.length));
-  const repositoryEvidence = evidenceIds.length
+  const capabilityReceipts = plan.capabilityReceipts ?? [];
+  const evidenceIds = capabilityReceipts.flatMap((receipt) => receipt.evidenceReferences
+    .filter((reference) => /^agent-run-evidence:[A-Za-z0-9_-]+$/.test(reference))
+    .map((reference) => reference.slice('agent-run-evidence:'.length)));
+  const capabilityEvidence = evidenceIds.length
     ? await tx.agentRunEvidence.findMany({
         where: { runId: run.id, id: { in: evidenceIds } },
         select: { id: true, eventType: true, payload: true },
       })
     : [];
-  assertPARepositoryInspectionEvidence(plan.capabilityReceipts ?? [], repositoryEvidence);
+  assertPACapabilityEvidenceEvents(capabilityReceipts, capabilityEvidence);
+  assertPARepositoryInspectionEvidence(capabilityReceipts, capabilityEvidence);
+  const repositoryReceipt = capabilityReceipts.find((item) => item.capability === 'repository.inspect');
   const repositoryInspection = repositoryReceipt?.repositoryInspection ?? null;
   const outputByBrain = new Map(plan.outputs.map((item) => [item.brain, item]));
   for (const row of handoffs) {

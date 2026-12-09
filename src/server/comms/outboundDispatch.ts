@@ -35,7 +35,7 @@ export interface OutboundCommsDispatchResult {
  * The AgentRun ID is attribution only; this function never changes AgentRun state.
  */
 export async function reserveOutboundCommsDispatch(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   input: ReserveOutboundCommsDispatchInput,
 ): Promise<OutboundCommsDispatchResult> {
   const inserted = await prisma.outboundCommsDispatch.createMany({
@@ -96,7 +96,7 @@ export async function reserveOutboundCommsDispatch(
  * to uncertain instead of being sent again. No automatic retry is permitted.
  */
 export async function claimOutboundCommsDispatch(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   dispatchId: string,
   staleAfterMs = DEFAULT_STALE_AFTER_MS,
 ): Promise<{ id: string; state: OutboundCommsDispatchState; replayed: boolean }> {

@@ -180,11 +180,7 @@
   "deploymentTargets": {
     "dockerCompose": "docker-compose.yml",
     "netlify": "netlify.toml",
-    "kubernetes": [
-      "k8s/kustomization.yaml",
-      "k8s/ryanai-apps.yaml",
-      "k8s/ryanai-databases.yaml"
-    ]
+    "kubernetes": []
   },
   "integrations": {
     "jarvis": {
@@ -198,8 +194,8 @@
   },
   "deploymentDefaults": {
     "frontend": "netlify",
-    "api": "netlify-server-compatibility-assessment",
-    "persistentWorkloads": "pending-host-selection"
+    "api": "netlify-server",
+    "persistentWorkloads": "netlify-functions-and-server"
   },
   "artifacts": {
     "bundle": {

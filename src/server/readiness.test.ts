@@ -28,7 +28,7 @@ describe('live dependency readiness', () => {
     await expect(
       inspectReadiness({
         database: healthy,
-        redis: healthy,
+        runtimeStateStore: healthy,
         agentCheckpointerInitialized: true,
         apiListening: true,
         agentQueueListenerReady: true,
@@ -37,7 +37,7 @@ describe('live dependency readiness', () => {
       ready: true,
       services: {
         database: true,
-        redis: true,
+        runtimeStateStore: true,
         agentCheckpointer: true,
         agentQueueListener: true,
         api: true,
@@ -48,7 +48,7 @@ describe('live dependency readiness', () => {
   it('marks PostgreSQL and the shared checkpointer unavailable after a failed live probe', async () => {
     const result = await inspectReadiness({
       database: unavailable,
-      redis: healthy,
+      runtimeStateStore: healthy,
       agentCheckpointerInitialized: true,
       apiListening: true,
         agentQueueListenerReady: true,
@@ -57,7 +57,7 @@ describe('live dependency readiness', () => {
     expect(result.ready).toBe(false);
     expect(result.services).toEqual({
       database: false,
-      redis: true,
+      runtimeStateStore: true,
       agentCheckpointer: false,
       agentQueueListener: true,
       api: true,
@@ -72,7 +72,7 @@ describe('live dependency readiness', () => {
       .mockResolvedValueOnce('ok');
     const probes = {
       database,
-      redis: healthy,
+      runtimeStateStore: healthy,
       agentCheckpointerInitialized: true,
       apiListening: true,
         agentQueueListenerReady: true,
@@ -82,28 +82,28 @@ describe('live dependency readiness', () => {
     expect((await inspectReadiness(probes)).ready).toBe(true);
   });
 
-  it('marks Redis unavailable when its live probe fails', async () => {
+  it('marks runtime-state store unavailable when its live probe fails', async () => {
     const result = await inspectReadiness({
       database: healthy,
-      redis: unavailable,
+      runtimeStateStore: unavailable,
       agentCheckpointerInitialized: true,
       apiListening: true,
         agentQueueListenerReady: true,
     });
 
     expect(result.ready).toBe(false);
-    expect(result.services.redis).toBe(false);
+    expect(result.services.runtimeStateStore).toBe(false);
     expect(result.services.database).toBe(true);
   });
 
-  it('recovers readiness when Redis becomes available again', async () => {
-    const redis = vi
+  it('recovers readiness when runtime-state store becomes available again', async () => {
+    const runtimeStateStore = vi
       .fn<() => Promise<unknown>>()
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce('PONG');
     const probes = {
       database: healthy,
-      redis,
+      runtimeStateStore,
       agentCheckpointerInitialized: true,
       apiListening: true,
         agentQueueListenerReady: true,
@@ -119,7 +119,7 @@ describe('live dependency readiness', () => {
     const result = await inspectReadiness(
       {
         database: neverSettles,
-        redis: healthy,
+        runtimeStateStore: healthy,
         agentCheckpointerInitialized: true,
         apiListening: true,
         agentQueueListenerReady: true,
@@ -139,7 +139,7 @@ describe('live dependency readiness', () => {
     const result = await inspectReadiness(
       {
         database: neverSettles,
-        redis: healthy,
+        runtimeStateStore: healthy,
         agentCheckpointerInitialized: true,
         apiListening: true,
         agentQueueListenerReady: true,
@@ -154,7 +154,7 @@ describe('live dependency readiness', () => {
   it('keeps readiness false when the checkpointer did not initialize', async () => {
     const result = await inspectReadiness({
       database: healthy,
-      redis: healthy,
+      runtimeStateStore: healthy,
       agentCheckpointerInitialized: false,
       apiListening: true,
         agentQueueListenerReady: true,
@@ -165,7 +165,7 @@ describe('live dependency readiness', () => {
   });
 
   it('does not report ready when the agent queue listener is disconnected', async () => {
-    const result = await inspectReadiness({ database: healthy, redis: healthy, agentCheckpointerInitialized: true, apiListening: true, agentQueueListenerReady: false });
+    const result = await inspectReadiness({ database: healthy, runtimeStateStore: healthy, agentCheckpointerInitialized: true, apiListening: true, agentQueueListenerReady: false });
     expect(result.ready).toBe(false);
     expect(result.services.agentQueueListener).toBe(false);
   });
@@ -173,7 +173,7 @@ describe('live dependency readiness', () => {
   it('does not report ready before the API listener is active', async () => {
     const result = await inspectReadiness({
       database: healthy,
-      redis: healthy,
+      runtimeStateStore: healthy,
       agentCheckpointerInitialized: true,
       apiListening: false,
         agentQueueListenerReady: true,

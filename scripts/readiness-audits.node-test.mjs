@@ -214,14 +214,17 @@ test('Netlify is the only active default deployment target', () => {
   const results = auditDeploymentTargets({});
   const defaults = results.filter((target) => target.default);
   assert.deepEqual(defaults.map((target) => target.name), ['Netlify']);
-  assert.deepEqual(defaults.map((target) => target.role), ['priority-1-static-web-delivery']);
+  assert.deepEqual(defaults.map((target) => target.role), ['sole-application-hosting-target']);
   assert.ok(defaults.every((target) => target.status === 'DISABLED'));
 });
 
-test('Netlify static web build contract keeps the SPA fallback', async () => {
+test('Netlify publishes the static app and compiled Fastify server without shadowing API routes', async () => {
   const netlify = await readFile(new URL('../netlify.toml', import.meta.url), 'utf8');
-  assert.ok(netlify.includes('command = "npm ci --legacy-peer-deps && npm run build:web"'));
+  const command = netlify.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
+  assert.ok(command.includes('npm run build:web'));
+  assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
   assert.ok(netlify.includes('publish = "dist"'));
-  assert.ok(netlify.includes('from = "/*"'));
-  assert.ok(netlify.includes('to = "/index.html"'));
+  assert.ok(netlify.includes('includedFiles = ['));
+  assert.ok(netlify.includes('"dist/index.html"'));
+  assert.equal(netlify.includes('from = "/*"'), false);
 });

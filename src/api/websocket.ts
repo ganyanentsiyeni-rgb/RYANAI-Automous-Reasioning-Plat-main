@@ -68,7 +68,7 @@ function sendDurableEvent(context: ConnectionContext, channel: string, event: { 
 export async function registerWebSocketRoutes(fastify: FastifyInstance) {
   logger.info('Registering WebSocket routes');
 
-  const ticketRedis = fastify.redis as unknown as RealtimeTicketRedis;
+  const ticketRedis = fastify.runtimeStateStore as unknown as RealtimeTicketRedis;
   fastify.post('/api/v1/realtime/events-ticket', {
     preHandler: requireUser,
     config: { rateLimit: { max: 10, timeWindow: '1 minute' } },

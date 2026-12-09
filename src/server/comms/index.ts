@@ -454,33 +454,59 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
     }
     let reservation;
-    try {
-      reservation = await beginOutboundCommunication(fastify.prisma, {
-        channel,
-        externalAddress: target,
-        body: outboundBody,
-        idempotencyKey: key,
-        ownerUserId: request.authUser.id,
-      });
-    } catch (error) {
-      if (error instanceof OutboundIdempotencyConflictError) return reply.code(409).send({ success: false, error: error.message });
-      request.log.error({ err: error, channel }, 'Unable to reserve outbound communication');
-      return reply.code(503).send({ success: false, error: 'The communication could not be safely reserved. No provider request was sent.' });
-    }
     let dispatch;
+    let dispatchClaim;
     try {
-      dispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
-        communicationMessageId: reservation.id,
-        agentRunId: typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() || null : null,
-        approvalId,
-        channel,
-        recipient: target,
-        idempotencyKey: key,
-        provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
+      // Reserve the message, bind the dispatch to this approval, claim the
+      // dispatch, and consume the one-time approval in one PostgreSQL transaction.
+      // Provider I/O deliberately starts only after this transaction commits.
+      const governed = await fastify.prisma.$transaction(async (tx) => {
+        const messageReservation = await beginOutboundCommunication(tx, {
+          channel,
+          externalAddress: target,
+          body: outboundBody,
+          idempotencyKey: key,
+          ownerUserId: request.authUser.id,
+        });
+        const dispatchReservation = await reserveOutboundCommsDispatch(tx, {
+          communicationMessageId: messageReservation.id,
+          agentRunId: typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() || null : null,
+          approvalId,
+          channel,
+          recipient: target,
+          idempotencyKey: key,
+          provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
+        });
+
+        // A previously completed/in-flight/uncertain dispatch is a replay, not
+        // permission to claim the approval again or issue another provider call.
+        if (dispatchReservation.replayed && dispatchReservation.state !== 'reserved') {
+          return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: null };
+        }
+
+        const claim = await claimOutboundCommsDispatch(tx, dispatchReservation.id);
+        if (claim.state !== 'dispatching' || claim.replayed) {
+          return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: claim };
+        }
+
+        // This conditional UPDATE is the one-winner owner-approval boundary.
+        // Any failure rolls back both new reservations and the dispatch claim.
+        await claimCommsAction(tx, request.authUser.id, approvalId, actionPayload);
+        return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: claim };
       });
+      reservation = governed.reservation;
+      dispatch = governed.dispatch;
+      dispatchClaim = governed.dispatchClaim;
     } catch (error) {
-      request.log.error({ err: error, channel }, 'Unable to reserve governed outbound dispatch');
-      return reply.code(503).send({ success: false, error: 'The outbound dispatch could not be safely reserved. No provider request was sent.' });
+      if (error instanceof OutboundIdempotencyConflictError) {
+        return reply.code(409).send({ success: false, error: error.message });
+      }
+      const message = error instanceof Error ? error.message : 'The owner approval could not be claimed.';
+      if (/approval|authorized|verified destination|Gen-X|already bound/i.test(message)) {
+        return reply.code(409).send({ success: false, error: message });
+      }
+      request.log.error({ err: error, channel }, 'Unable to atomically reserve governed outbound communication');
+      return reply.code(503).send({ success: false, error: 'The communication and owner approval could not be safely reserved. No provider request was sent.' });
     }
     if (dispatch.replayed && dispatch.state === 'uncertain') {
       await reconcileReplayApproval(fastify.prisma, approvalId, dispatch.state, dispatch.providerMessageId);
@@ -505,12 +531,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         replayed: true,
       });
     }
-    let dispatchClaim;
-    try {
-      dispatchClaim = await claimOutboundCommsDispatch(fastify.prisma, dispatch.id);
-    } catch (error) {
-      request.log.error({ err: error, channel, dispatchId: dispatch.id }, 'Unable to claim outbound dispatch');
-      return reply.code(503).send({ success: false, error: 'The outbound dispatch could not be safely claimed. No provider request was sent.' });
+    if (!dispatchClaim) {
+      return reply.code(202).send({
+        success: true,
+        channel,
+        providerId: dispatch.providerMessageId,
+        status: dispatch.state,
+        dispatchId: dispatch.id,
+        replayed: true,
+      });
     }
     if (dispatchClaim.state === 'uncertain') {
       await reconcileReplayApproval(fastify.prisma, approvalId, dispatchClaim.state, dispatch.providerMessageId);
@@ -543,18 +572,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         dispatchId: dispatch.id,
         replayed: true,
       });
-    }
-    try {
-      await claimCommsAction(fastify.prisma, request.authUser.id, approvalId, actionPayload);
-    } catch (error) {
-      try {
-        await releaseOutboundCommsDispatchClaim(fastify.prisma, dispatch.id);
-      } catch (releaseError) {
-        request.log.error({ err: releaseError, channel, dispatchId: dispatch.id }, 'Unable to release pre-provider dispatch claim after owner approval failure');
-        await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'owner_approval_claim_failed_before_provider_request')
-          .catch((uncertainError) => request.log.error({ err: uncertainError, dispatchId: dispatch.id }, 'Unable to persist safe pre-provider dispatch uncertainty'));
-      }
-      return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'The owner approval could not be claimed.' });
     }
     try {
       if (channel === 'sms' && smsProvider === 'httpsms') {

@@ -17,52 +17,42 @@ function isLoopbackHostname(hostname: string): boolean {
     || /^127(?:\.\d{1,3}){3}$/.test(normalized);
 }
 
-/**
- * Render service references expose RENDER_EXTERNAL_HOSTNAME without a scheme.
- * Browser fetch and URL parsing require an absolute URL. Use HTTP only for
- * loopback development targets; hosted service hostnames default to HTTPS.
- */
+/** Preserve same-origin API paths; normalize absolute development URLs only. */
 export function normalizeApiBaseUrl(value?: string): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed) return undefined;
-
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) return undefined;
+    return trimmed.replace(/\/+$/, '') || '/';
+  }
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
     return trimmed.replace(/\/+$/, '');
   }
-
   let protocol = 'https';
   try {
     const candidate = new URL(`http://${trimmed}`);
     if (isLoopbackHostname(candidate.hostname)) protocol = 'http';
   } catch {
-    // Leave malformed host-only values on the secure default; URL consumers
-    // will report the invalid configuration rather than silently rewriting it.
+    // Preserve the secure default; URL consumers report malformed configuration.
   }
-
   return `${protocol}://${trimmed}`.replace(/\/+$/, '');
 }
 
-/**
- * A loopback API URL is meaningful to the Vite server inside Codespaces, not
- * to the user's remote browser. In development, send browser requests to the
- * frontend origin so Vite can proxy /api and /health to that loopback target.
- * Keep remote hosted API URLs direct, and keep production behavior unchanged.
- */
+/** Route loopback development APIs through the frontend proxy; preserve Netlify paths. */
 export function resolveApiBaseUrl(
   configuredValue: string | undefined,
   isDevelopment: boolean,
   browserOrigin?: string,
 ): string {
   const normalized = normalizeApiBaseUrl(configuredValue);
-
+  if (normalized?.startsWith('/')) return normalized;
   if (isDevelopment && normalized && browserOrigin) {
     try {
       if (isLoopbackHostname(new URL(normalized).hostname)) return browserOrigin;
     } catch {
-      // Preserve the configured value below; callers will surface invalid URLs.
+      // Preserve the configured value below; callers surface invalid URLs.
     }
   }
-
   return normalized || browserOrigin || '';
 }
 

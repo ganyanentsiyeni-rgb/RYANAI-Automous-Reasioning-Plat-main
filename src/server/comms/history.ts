@@ -167,7 +167,7 @@ export interface BeginOutboundCommunicationResult {
 }
 /** Reserve an outbound communication before contacting a provider. */
 export async function beginOutboundCommunication(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   input: BeginOutboundCommunicationInput,
 ): Promise<BeginOutboundCommunicationResult> {
   const conversation = await prisma.communicationConversation.upsert({

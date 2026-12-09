@@ -36,7 +36,9 @@ export interface DatabaseManifest {
   };
 }
 
-const DEFAULT_MANIFEST_PATH = resolve(process.cwd(), 'database.yml');
+const DEFAULT_MANIFEST_PATH = resolve(
+  process.env.RYANAI_DATABASE_MANIFEST_PATH?.trim() || resolve(process.cwd(), 'database.yml'),
+);
 
 function resolvePlaceholders(value: unknown): unknown {
   if (typeof value === 'string') {
@@ -83,41 +85,92 @@ export function getDatabaseUrl(
   return process.env[envName]?.trim() || undefined;
 }
 
+function sameStringSet(left: string[] | undefined, right: string[] | undefined): boolean {
+  const a = [...(left ?? [])].sort();
+  const b = [...(right ?? [])].sort();
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
 export function assertDatabaseManifestContract(
   environment: string,
   path = DEFAULT_MANIFEST_PATH,
 ): void {
-  const primary = getDatabaseStore(environment, 'primary', path);
-  const cache = getDatabaseStore(environment, 'cache', path);
-  const audiobook = getDatabaseStore(environment, 'audiobook', path);
-  const documents = getDatabaseStore(environment, 'documents', path);
+  const manifest = loadDatabaseManifest(path);
+  const selected = manifest.environments[environment];
+  if (!selected) throw new Error(`database.yml has no environment '${environment}'.`);
 
-  if (primary.adapter !== 'postgresql') throw new Error('database.yml primary store must be PostgreSQL.');
-  if (cache.adapter !== 'redis') throw new Error('database.yml cache store must be Redis.');
-  if (audiobook.adapter !== 'postgresql' || audiobook.direct_url_env !== 'AUDIOBOOK_DATABASE_URL_UNPOOLED') {
-    throw new Error('database.yml audiobook store must use Neon PostgreSQL with its separate direct migration URL.');
+  const requiredEnvironments = ['u2eb', 'staging', 'production'];
+  for (const name of requiredEnvironments) {
+    if (!manifest.environments[name]) {
+      throw new Error('database.yml must define the u2eb, staging and production environments.');
+    }
   }
-  if (documents.adapter !== 'mongodb' || documents.url_env !== 'MONGODB_URI' || documents.required !== false) {
+
+  const primary = selected.primary;
+  const cache = selected.cache;
+  const audiobook = selected.audiobook;
+  const documents = selected.documents;
+
+  if (primary.adapter !== 'postgresql' || primary.url_env !== 'DATABASE_URL') {
+    throw new Error('database.yml primary store must use PostgreSQL DATABASE_URL.');
+  }
+  if (cache.adapter !== 'redis' || cache.url_env !== 'REDIS_URL' || cache.required !== false) {
+    throw new Error('database.yml Redis cache must remain optional; Netlify runtime state is PostgreSQL-backed.');
+  }
+  if (!audiobook || audiobook.adapter !== 'postgresql'
+    || audiobook.url_env !== 'AUDIOBOOK_DATABASE_URL'
+    || audiobook.direct_url_env !== 'AUDIOBOOK_DATABASE_URL_UNPOOLED'
+    || audiobook.required !== false) {
+    throw new Error('database.yml audiobook store must declare optional Neon PostgreSQL with a separate direct migration URL.');
+  }
+  if (!documents || documents.adapter !== 'mongodb'
+    || documents.url_env !== 'MONGODB_URI' || documents.required !== false) {
     throw new Error('database.yml documents store must declare optional MongoDB Atlas connectivity.');
   }
   if (primary.schema !== 'public') throw new Error('database.yml primary schema must be public.');
-  if (primary.required_tables?.includes('agent_runs') !== true) {
-    throw new Error('database.yml primary store must require public.agent_runs.');
-  }
 
+  const requiredPrimaryTables = [
+    'users', 'agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence',
+  ];
   const requiredRuntimeTables = [
-    'coding_tasks',
-    'communication_conversations',
-    'communication_messages',
-    'checkpoints',
-    'checkpoint_blobs',
-    'checkpoint_writes',
-    'checkpoint_migrations',
+    'coding_tasks', 'communication_conversations', 'communication_messages',
+    'checkpoints', 'checkpoint_blobs', 'checkpoint_writes', 'checkpoint_migrations',
+    'runtime_state', 'runtime_rate_limits',
   ];
 
+  for (const table of requiredPrimaryTables) {
+    if (primary.required_tables?.includes(table) !== true) {
+      throw new Error('database.yml ' + environment + ' primary store must require table: ' + table + '.');
+    }
+  }
   for (const table of requiredRuntimeTables) {
     if (primary.required_runtime_tables?.includes(table) !== true) {
       throw new Error('database.yml ' + environment + ' primary store must require runtime table: ' + table + '.');
+    }
+  }
+
+  // All three environments must describe the same schema contract while keeping
+  // connection secrets and endpoint values outside the committed manifest.
+  const canonical = manifest.environments.u2eb;
+  for (const name of requiredEnvironments) {
+    const candidate = manifest.environments[name];
+    if (candidate.primary.adapter !== canonical.primary.adapter
+      || candidate.primary.url_env !== canonical.primary.url_env
+      || candidate.primary.schema !== canonical.primary.schema
+      || !sameStringSet(candidate.primary.required_tables, canonical.primary.required_tables)
+      || !sameStringSet(candidate.primary.required_runtime_tables, canonical.primary.required_runtime_tables)
+      || candidate.cache.adapter !== canonical.cache.adapter
+      || candidate.cache.url_env !== canonical.cache.url_env
+      || candidate.cache.required !== canonical.cache.required
+      || candidate.audiobook?.adapter !== canonical.audiobook?.adapter
+      || candidate.audiobook?.url_env !== canonical.audiobook?.url_env
+      || candidate.audiobook?.direct_url_env !== canonical.audiobook?.direct_url_env
+      || candidate.audiobook?.required !== canonical.audiobook?.required
+      || !sameStringSet(candidate.audiobook?.required_tables, canonical.audiobook?.required_tables)
+      || candidate.documents?.adapter !== canonical.documents?.adapter
+      || candidate.documents?.url_env !== canonical.documents?.url_env
+      || candidate.documents?.required !== canonical.documents?.required) {
+      throw new Error('database.yml ' + name + ' environment schema contracts must match the canonical U2EB contract.');
     }
   }
 }

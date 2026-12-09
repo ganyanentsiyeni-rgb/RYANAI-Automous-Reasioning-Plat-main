@@ -82,7 +82,7 @@ function assertDatabaseUrlMatchesSupabaseProject(databaseUrl: string, supabaseUr
   }
 
   throw new Error(
-    'DATABASE_URL must target the Supabase project configured by SUPABASE_URL; do not use a separate Render PostgreSQL resource for the RyanAI primary database. Credentials are not logged.',
+    'DATABASE_URL must target the Supabase project configured by SUPABASE_URL. Credentials are not logged.',
   );
 }
 
@@ -101,6 +101,7 @@ export function resolveConnectionUrls(
   sslRootCertPath?: string,
   localCompose = false,
   allowLocalDisposableDatabase = false,
+  netlifyServerRuntime = process.env.RYANAI_NETLIFY_SERVER === 'true',
 ): ConnectionUrls {
   let database = databaseUrl?.trim();
   const redis = redisUrl?.trim();
@@ -180,7 +181,7 @@ export function resolveConnectionUrls(
   if (strictRuntime) {
     const missing = [
       !database ? primaryStore.url_env : undefined,
-      !redis ? cacheStore.url_env : undefined,
+      !redis && !netlifyServerRuntime ? cacheStore.url_env : undefined,
     ].filter(Boolean);
 
     if (missing.length) {
@@ -192,7 +193,7 @@ export function resolveConnectionUrls(
 
   return {
     databaseUrl: database || localDevelopmentDatabaseUrl(),
-    redisUrl: redis || 'redis://localhost:6379',
+    redisUrl: redis || (netlifyServerRuntime || strictRuntime ? '' : 'redis://localhost:6379'),
   };
 }
 
@@ -204,13 +205,13 @@ export function resolveConnectionUrls(
  */
 export function assertProductionDependencies(
   nodeEnv: string,
-  services: { database: boolean; redis: boolean; agentCheckpointer: boolean },
+  services: { database: boolean; runtimeStateStore: boolean; agentCheckpointer: boolean },
 ): void {
   if (nodeEnv !== 'production' && nodeEnv !== 'staging') return;
 
   const unavailable = [
     !services.database ? 'PostgreSQL' : undefined,
-    !services.redis ? 'Redis' : undefined,
+    !services.runtimeStateStore ? 'durable runtime-state store' : undefined,
     !services.agentCheckpointer ? 'agent checkpointer' : undefined,
   ].filter(Boolean);
 

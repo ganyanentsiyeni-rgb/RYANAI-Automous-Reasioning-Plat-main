@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+
+const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
+
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket] = await Promise.all([
+  read('netlify.toml'),
+  read('netlify/server/index.mjs'),
+  read('src/server/launcher.ts'),
+  read('src/config/databaseConfig.ts'),
+  read('package.json').then(JSON.parse),
+  read('src/config/frontendEnv.ts'),
+  read('src/lib/authenticatedFetch.ts'),
+  read('.github/workflows/deploy-platforms.yml'),
+  read('src/server/runtimeStateStore.ts'),
+  read('src/server/databaseSchema.ts'),
+  read('src/server/routes/phoneLink.ts'),
+  read('src/server/routes/realtimeVoice.ts'),
+  read('src/server/routes/quantStreamingRoutes.ts'),
+  read('src/api/websocket.ts'),
+]);
+
+test('Netlify builds static assets before the server output that shares dist/', () => {
+  const command = netlifyToml.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
+  assert.ok(command.indexOf('npm run build:web') >= 0);
+  assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
+  assert.equal(netlifyToml.includes('from = "/*"'), false);
+  assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
+});
+
+test('Netlify Server bootstraps the canonical Fastify runtime and awaits its listener', () => {
+  assert.match(serverEntry, /RYANAI_NETLIFY_SERVER\s*=\s*'true'/);
+  assert.match(serverEntry, /RYANAI_DATABASE_MANIFEST_PATH/);
+  assert.match(serverEntry, /RYANAI_NETLIFY_SPA_FILE/);
+  assert.match(serverEntry, /dist\/server\/server\/launcher\.js/);
+  assert.match(serverEntry, /await serverStarted/);
+  assert.match(launcher, /process\.env\.PORT/);
+  assert.match(launcher, /fastify\.listen\(\{ port: config\.port, host: config\.host \}\)/);
+  assert.match(launcher, /export const serverStarted = start\(\)/);
+});
+
+test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s into HTML', () => {
+  assert.match(launcher, /fastify\.setNotFoundHandler/);
+  assert.match(launcher, /pathname === '\/api' \|\| pathname\.startsWith\('\/api\/'\)/);
+  assert.match(launcher, /'\/livez', '\/health', '\/readyz', '\/studio-worker\/readyz', '\/ws'/);
+  assert.match(launcher, /Boolean\(extname\(pathname\)\)/);
+  assert.match(launcher, /request\.method === 'GET' \|\| request\.method === 'HEAD'/);
+  assert.match(netlifyToml, /"dist\/index\.html"/);
+});
+
+test('Netlify runtime cannot start uncoordinated scheduler or alert polling', () => {
+  assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
+  assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
+});
+
+test('hosted frontend API and Comms traffic use same-origin paths and the release builds the server', () => {
+  assert.match(frontendEnv, /hostedDeployment \? '\/api'/);
+  assert.match(frontendEnv, /hostedDeployment \? '\/api\/comms'/);
+  assert.match(authFetch, /new URL\(baseUrl, requestOrigin\)/);
+  assert.match(deployWorkflow, /VITE_API_BASE_URL: \/api/);
+  assert.match(deployWorkflow, /VITE_COMMS_BASE_URL: \/api\/comms/);
+  assert.match(deployWorkflow, /netlify deploy --prod --site/);
+  assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
+});
+
+test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
+  assert.match(databaseConfig, /RYANAI_DATABASE_MANIFEST_PATH/);
+  assert.match(serverEntry, /database\.yml/);
+  assert.match(netlifyToml, /"database\.yml"/);
+});
+
+test('the Netlify runtime contract test is part of the repository validation command', () => {
+  assert.equal(packageJson.scripts['test:netlify-server'], 'node --test scripts/netlify-server-contract.node-test.mjs');
+  assert.match(packageJson.scripts.validate, /npm run test:netlify-server/);
+});
+
+test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL storage', () => {
+  assert.match(launcher, /new PostgresRuntimeStateStore\(dbPool\)/);
+  assert.match(launcher, /store: createPostgresRateLimitStore\(dbPool\)/);
+  assert.match(launcher, /const canMonitorBrains = !isNetlifyServerRuntime/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
+  assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
+  assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.ATTACHMENT_SCANNER_ENABLED/);
+  assert.match(launcher, /if \(isNetlifyServerRuntime\) \{[\s\S]*?serviceStatus\.redis = false/);
+  assert.match(runtimeStateStore, /ON CONFLICT \(key\) DO UPDATE/);
+  assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
+  assert.match(runtimeStateStore, /DELETE FROM public\.runtime_state[\s\S]*?RETURNING value/);
+  assert.match(runtimeStateStore, /runtime_rate_limits\.count \+ 1/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_state'\)/);
+  assert.match(databaseSchema, /to_regclass\('public\.runtime_rate_limits'\)/);
+  for (const route of [phoneLink, realtimeVoice, quantStreaming, websocket]) {
+    assert.match(route, /fastify\.runtimeStateStore/);
+    assert.doesNotMatch(route, /fastify\.redis/);
+  }
+});

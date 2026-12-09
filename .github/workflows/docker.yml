@@ -35,6 +35,10 @@ jobs:
     steps:
       - name: Checkout exact workflow SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Enforce Docker hosting isolation boundary
+        run: node --test scripts/docker-provider-isolation.node-test.mjs
+      - name: Verify explicit local migration startup contract
+        run: node --test scripts/docker-up-contract.node-test.mjs
       - name: Validate Compose configuration with CI-only credentials
         shell: bash
         run: |
@@ -59,6 +63,7 @@ jobs:
   build-pr:
     name: Build ${{ matrix.image }}
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [compose-config]
     # Build-only PR validation is independent of lint/tests; publishing remains gated by validate.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -149,6 +154,7 @@ jobs:
   artifact-bundle:
     name: Export exact-SHA RyanAI topology artifact bundle
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [compose-config]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
