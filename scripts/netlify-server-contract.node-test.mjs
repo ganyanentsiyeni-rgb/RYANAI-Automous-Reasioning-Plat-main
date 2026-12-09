@@ -90,6 +90,7 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /netlify deploy --prod --site/);
   assert.match(deployWorkflow, /NETLIFY_READINESS_URL/);
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN/);
+  assert.match(deployWorkflow, /netlify env:set RYANAI_REQUIRE_THREE_DATABASES true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKER_TOKEN .*--secret/);
@@ -115,6 +116,9 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
+  assert.match(launcher, /RYANAI_REQUIRE_THREE_DATABASES/);
+  assert.match(launcher, /audiobookStatus\.configured[\s\S]*?audiobookReady[\s\S]*?mongoConfigured[\s\S]*?mongoReady/);
+  assert.match(launcher, /databaseStores: \{[\s\S]*?required: threeDatabaseStoresRequired[\s\S]*?ready: threeDatabaseStoresReady/);
   assert.match(launcher, /studioWorkerBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /studioWorkerBackgroundConfigured: serviceStatus\.studioWorkerBackgroundConfigured/);
   assert.match(launcher, /background_configured/);
