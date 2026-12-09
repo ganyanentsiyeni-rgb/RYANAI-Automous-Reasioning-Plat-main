@@ -10,7 +10,7 @@ on:
         required: true
         type: string
       push_deploy:
-        description: Explicitly authorize Netlify static web deployment after all release gates pass.
+        description: Explicitly authorize Netlify full-stack application deployment after all release gates pass.
         required: true
         type: choice
         options:
@@ -363,7 +363,7 @@ jobs:
           echo "- Web artifact: $(jq -r .artifacts.images.web.ref release-manifest.json)" >> "$GITHUB_STEP_SUMMARY"
 
   netlify:
-    name: Priority 1 — Netlify static web deploy and health verification
+    name: Netlify full-stack application deploy and health verification
     needs: manifest
     permissions:
       contents: read
@@ -384,16 +384,15 @@ jobs:
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
           NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
           NETLIFY_CLI_VERSION: ${{ vars.NETLIFY_CLI_VERSION }}
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_COMMS_BASE_URL: ${{ vars.VITE_COMMS_BASE_URL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           set -euo pipefail
-          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL NETLIFY_CLI_VERSION VITE_API_BASE_URL VITE_COMMS_BASE_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
+          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL NETLIFY_CLI_VERSION VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing Netlify production configuration: $key"; exit 1; }
           done
           [[ "$NETLIFY_HEALTH_URL" == https://* ]] || { echo "::error::Netlify health URL must use HTTPS"; exit 1; }
+          node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
 
@@ -403,20 +402,19 @@ jobs:
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
           NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
           VITE_APP_ENV: production
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
-          VITE_COMMS_BASE_URL: ${{ vars.VITE_COMMS_BASE_URL }}
+          VITE_API_BASE_URL: /api
+          VITE_COMMS_BASE_URL: /api/comms
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
-          npm run build:web
+          netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
           test -s dist/index.html
-          netlify deploy --prod --no-build --dir dist --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_HEALTH_URL" >/dev/null
-          echo "### Priority 1 — Netlify" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Netlify full-stack application" >> "$GITHUB_STEP_SUMMARY"
           echo "- Source SHA: $DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Build artifact: dist/" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build artifacts: static dist/ and Netlify Server" >> "$GITHUB_STEP_SUMMARY"
           echo "- Runtime health: passed" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Append Netlify deployment evidence
