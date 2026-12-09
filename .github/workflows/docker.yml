@@ -35,6 +35,8 @@ jobs:
     steps:
       - name: Checkout exact workflow SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Enforce Docker hosting isolation boundary
+        run: node --test scripts/docker-provider-isolation.node-test.mjs
       - name: Validate Compose configuration with CI-only credentials
         shell: bash
         run: |
