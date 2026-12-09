@@ -30,3 +30,12 @@ test('active Docker and database contracts stay independent of excluded hosting 
   });
   assert.deepEqual(violations, [], 'Excluded hosting-provider references must not enter active Docker contracts.');
 });
+
+
+test('manual API image publication uses the canonical API Dockerfile target', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/docker-publish.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /file: Dockerfile\\.api/);
+  assert.match(workflow, /target: api/);
+  assert.match(workflow, /dockerfile: 'Dockerfile\\.api'/);
+  assert.doesNotMatch(workflow, /^\\s*file: Dockerfile\\s*$/m);
+});
