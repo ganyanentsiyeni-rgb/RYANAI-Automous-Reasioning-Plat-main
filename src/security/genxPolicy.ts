@@ -132,9 +132,10 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   // PA may create an internal Comms task only after the authenticated owner
   // submits the task; this does not grant provider dispatch or message delivery.
   if (tool === 'comms_internal_task_create' && event.action === 'CREATE' &&
-      event.target === 'pa:internal-comms-task' && event.ownerAuthorized === true &&
-      (event.actorType === 'human' || event.actorType === 'agent')) {
-    return { decision: 'ALLOW', ruleId: 'GX-PA-INTERNAL-COMMS-001', reason: 'Owner-scoped internal Comms work may be queued; outbound provider dispatch remains separately gated.', severity: 'HIGH' };
+      event.target === 'pa:internal-comms-task' &&
+      ((event.actorType === 'human' && event.ownerAuthorized === true) ||
+       (event.actorType === 'agent' && event.approvedAgentRun === true))) {
+    return { decision: 'ALLOW', ruleId: 'GX-PA-INTERNAL-COMMS-001', reason: 'A verified owner route or a live approved owner-bound AgentRun may queue internal Comms work; outbound provider dispatch remains separately gated.', severity: 'HIGH' };
   }
   // A deployment dispatch is allowed only for the fixed Push Deploy workflow
   // after the authenticated owner explicitly supplied the exact release phrase.

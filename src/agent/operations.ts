@@ -687,7 +687,7 @@ async function processAgentRun(
           agentId: 'ryanai-pa', principal: run.user_id, toolName: 'comms_internal_task_create',
           action: 'CREATE', target: 'pa:internal-comms-task',
           environment: process.env.NODE_ENV === 'production' ? 'production' : process.env.NODE_ENV === 'staging' ? 'staging' : 'development',
-          actorType: 'agent', ownerAuthorized: true,
+          actorType: 'agent', approvedAgentRun: true,
         });
         if (commsPolicy.decision !== 'ALLOW') throw new Error('Gen-X denied comms.task.create at the worker execution boundary.');
         await assertExecutionLeaseActive();
