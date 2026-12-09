@@ -40,6 +40,7 @@ export default async function agentRunBackground(request) {
   }
 
   process.env.RYANAI_NETLIFY_SERVER = 'true';
+  process.env.RYANAI_REPOSITORY_ROOT = process.env.RYANAI_REPOSITORY_ROOT?.trim() || process.cwd();
   const { processOneAgentRunForNetlify } = await import('../../dist/server/agent/operations.js');
   const result = await processOneAgentRunForNetlify(runId);
   console.info('[netlify-agent-worker] Invocation completed.', {

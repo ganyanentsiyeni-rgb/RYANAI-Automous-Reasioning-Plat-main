@@ -39,6 +39,8 @@ test("the shared exact-SHA gate precedes the manifest and Netlify deployment", (
   assert.ok(netlify.includes("needs.manifest.result == 'success'"));
   assert.ok(netlify.includes("DEPLOY_SHA: \${{ needs.manifest.outputs.sha }}"));
   assert.ok(netlify.includes("NETLIFY_HEALTH_URL"));
+  assert.ok(netlify.includes("netlify build"), "manual Netlify deploy must build the configured server and static output first");
+  assert.ok(netlify.indexOf("netlify build") < netlify.indexOf("netlify deploy --prod"), "Netlify build must complete before the manual production upload");
   assert.ok(netlify.includes("Priority 1 — Netlify"));
 });
 

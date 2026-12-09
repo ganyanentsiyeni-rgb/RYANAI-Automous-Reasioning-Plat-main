@@ -43,6 +43,8 @@ describe('live dependency readiness', () => {
         agentQueueListenerRequired: true,
         agentQueueBackgroundConfigured: false,
         agentQueueBackgroundRequired: false,
+        studioWorkerBackgroundConfigured: false,
+        studioWorkerBackgroundRequired: false,
         api: true,
       },
     });
@@ -66,6 +68,8 @@ describe('live dependency readiness', () => {
       agentQueueListenerRequired: true,
       agentQueueBackgroundConfigured: false,
       agentQueueBackgroundRequired: false,
+      studioWorkerBackgroundConfigured: false,
+      studioWorkerBackgroundRequired: false,
       api: true,
     });
     expect(JSON.stringify(result)).not.toContain('sensitive');
@@ -232,6 +236,8 @@ describe('independent Studio worker heartbeat readiness', () => {
       agentQueueListenerRequired: false,
       agentQueueBackgroundRequired: true,
       agentQueueBackgroundConfigured: true,
+      studioWorkerBackgroundRequired: true,
+      studioWorkerBackgroundConfigured: true,
     });
     expect(result.ready).toBe(true);
     expect(result.services.agentQueueListener).toBe(false);
@@ -253,6 +259,24 @@ describe('independent Studio worker heartbeat readiness', () => {
     });
     expect(result.ready).toBe(false);
     expect(result.services.agentQueueBackgroundConfigured).toBe(false);
+  });
+
+  it('keeps Netlify readiness blocked until the Studio background worker is configured', async () => {
+    const result = await inspectReadiness({
+      database: healthy,
+      runtimeStateStore: healthy,
+      agentCheckpointerInitialized: true,
+      apiListening: true,
+      agentQueueListenerReady: false,
+      agentQueueListenerRequired: false,
+      agentQueueBackgroundRequired: true,
+      agentQueueBackgroundConfigured: true,
+      studioWorkerBackgroundRequired: true,
+      studioWorkerBackgroundConfigured: false,
+    });
+    expect(result.ready).toBe(false);
+    expect(result.services.studioWorkerBackgroundRequired).toBe(true);
+    expect(result.services.studioWorkerBackgroundConfigured).toBe(false);
   });
 
 });

@@ -324,6 +324,9 @@ jobs:
         run: |
           set -euo pipefail
           netlify build --context production --site "$NETLIFY_SITE_ID"
+          # Manual CLI deploys upload local output; they do not run the configured build command.
+          # Build the Netlify Server bundle and static site before uploading either artifact.
+          netlify build
           test -s dist/index.html
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
           curl --fail --silent --show-error --retry 18 --retry-all-errors --retry-delay 10 --retry-max-time 180 "$NETLIFY_HEALTH_URL" >/dev/null
