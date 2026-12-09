@@ -254,6 +254,25 @@ let redisClient: Awaited<ReturnType<typeof connectRedis>> | undefined;
 let redisClientManagedByFastify = false;
 let mongoClient: MongoRuntimeClient | null = null;
 let mongoReady = false;
+let audiobookReady = false;
+
+async function pingAudiobookRuntime(timeoutMs = 1500): Promise<boolean> {
+  if (!audiobookPrisma) return false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      audiobookPrisma.$queryRawUnsafe('SELECT 1'),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('Audiobook database ping timed out')), timeoutMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 // ============================================================================
 // API ROUTES REGISTRATION
@@ -306,12 +325,17 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
+    const audiobookConfigured = Boolean(audiobookPrisma);
+    audiobookReady = await pingAudiobookRuntime();
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
     reply.code(fullyReady ? 200 : 503);
     return {
-      optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
+      optionalStores: {
+        audiobook: { configured: audiobookConfigured, connected: audiobookReady },
+        mongo: { configured: mongoConfigured, connected: mongoReady },
+      },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
@@ -939,6 +963,18 @@ async function initializeMongo() {
   }
 }
 
+async function initializeAudiobook() {
+  if (!audiobookPrisma) {
+    audiobookReady = false;
+    fastify.log.info('Optional Neon audiobook database is not configured; audiobook routes remain disabled.');
+    return false;
+  }
+  audiobookReady = await pingAudiobookRuntime(5000);
+  if (audiobookReady) fastify.log.info('Neon audiobook database connected (read-only ping verified).');
+  else fastify.log.warn('Neon audiobook database is configured but unavailable; audiobook operations remain unavailable.');
+  return audiobookReady;
+}
+
 async function verifyRuntimeStateStore() {
   console.log('⚡ Initializing durable runtime-state storage...');
   try {
@@ -1134,6 +1170,7 @@ async function start() {
       verifyRuntimeStateStore(),
       verifyRedis(),
       initializeMongo(),
+      initializeAudiobook(),
     ]);
 
     assertProductionDependencies(config.nodeEnv, {
@@ -1217,20 +1254,8 @@ async function start() {
         };
         const probeNeon = async (): Promise<boolean | null> => {
           if (!audiobookPrisma) return null;
-          let timeout: ReturnType<typeof setTimeout> | undefined;
-          try {
-            await Promise.race([
-              audiobookPrisma.$queryRawUnsafe('SELECT 1'),
-              new Promise<never>((_, reject) => {
-                timeout = setTimeout(() => reject(new Error('Neon health probe timed out')), 1500);
-              }),
-            ]);
-            return true;
-          } catch {
-            return false;
-          } finally {
-            if (timeout) clearTimeout(timeout);
-          }
+          audiobookReady = await pingAudiobookRuntime();
+          return audiobookReady;
         };
         const [database, runtimeState, mcp, neon] = await Promise.allSettled([
           (async () => {
