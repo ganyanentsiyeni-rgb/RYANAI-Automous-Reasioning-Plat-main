@@ -114,6 +114,7 @@ export async function inspectReadiness(
     && services.agentCheckpointer
     && services.api
     && (!agentQueueListenerRequired || services.agentQueueListener)
+    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured);
     && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured)
     && (!studioWorkerBackgroundRequired || studioWorkerBackgroundConfigured);
 
