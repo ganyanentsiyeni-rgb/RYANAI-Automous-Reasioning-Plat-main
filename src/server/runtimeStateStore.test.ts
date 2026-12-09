@@ -62,6 +62,9 @@ describe('PostgresRuntimeStateStore', () => {
     await expect(store.ttl('missing')).resolves.toBe(-2);
     pool.query.mockResolvedValueOnce({ rows: [{ ttl: '19' }] });
     await expect(store.ttl('live')).resolves.toBe(19);
+    const [sql] = pool.query.mock.calls[1];
+    expect(sql).toContain('FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW())))');
+    expect(sql.match(/SELECT GREATEST/g)).toHaveLength(1);
   });
 
   it('validates positive ticket expiries', async () => {
