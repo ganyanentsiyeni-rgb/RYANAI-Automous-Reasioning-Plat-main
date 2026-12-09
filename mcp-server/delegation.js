@@ -56,6 +56,7 @@ export async function authorizeDelegatedTool({
   secret,
   serviceToken,
   apiBaseUrl,
+  signal,
   fetchImpl = fetch,
   nowSeconds = Math.floor(Date.now() / 1000),
 }) {
@@ -89,7 +90,7 @@ export async function authorizeDelegatedTool({
       'content-type': 'application/json',
     },
     body: JSON.stringify({ scope }),
-    signal: AbortSignal.timeout(5000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
   });
   if (!response.ok) throw new Error('RyanAI API denied MCP tool authorization.');
   const result = await response.json();
