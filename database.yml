@@ -35,7 +35,7 @@ environments:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
       direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
-      required: false
+      required: true
       required_tables:
         - supabase_identities
         - audiobook_projects
@@ -44,7 +44,7 @@ environments:
     documents:
       adapter: mongodb
       url_env: MONGODB_URI
-      required: false
+      required: true
 
   # U2EB primary application data uses the verified Supabase PostgreSQL project,
   # matching staging's DATABASE_URL + SUPABASE_URL + Session Pooler contract.
@@ -77,7 +77,7 @@ environments:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
       direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
-      required: false
+      required: true
       required_tables:
         - supabase_identities
         - audiobook_projects
@@ -86,7 +86,7 @@ environments:
     documents:
       adapter: mongodb
       url_env: MONGODB_URI
-      required: false
+      required: true
 
   production:
     primary:
@@ -117,7 +117,7 @@ environments:
       adapter: postgresql
       url_env: AUDIOBOOK_DATABASE_URL
       direct_url_env: AUDIOBOOK_DATABASE_URL_UNPOOLED
-      required: false
+      required: true
       required_tables:
         - supabase_identities
         - audiobook_projects
@@ -126,7 +126,7 @@ environments:
     documents:
       adapter: mongodb
       url_env: MONGODB_URI
-      required: false
+      required: true
 
 agent_runs:
   table: agent_runs
@@ -210,9 +210,12 @@ runtime:
     allow_tls_disable: false
   cache:
     client: postgresql_runtime_state
-  optional_stores:
+  stores:
     audiobook:
+      required: true
       schema_file: prisma/audiobook/schema.prisma
+    documents:
+      required: true
 
 governance:
   human_approval:
