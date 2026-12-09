@@ -1173,7 +1173,7 @@ async function start() {
             if (timeout) clearTimeout(timeout);
           }
         };
-        const [database, redis, mcp, neon] = await Promise.allSettled([
+        const [database, runtimeState, mcp, neon] = await Promise.allSettled([
           (async () => {
             if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
             await dbPool.query('SELECT 1');
@@ -1202,8 +1202,8 @@ async function start() {
         const snapshot = {
           api: fastify.server.listening,
           database: database.status === 'fulfilled',
-          runtimeStateStore: redis.status === 'fulfilled' && redis.value === 'PONG',
-          redis: !isNetlifyServerRuntime && redis.status === 'fulfilled' && redis.value === 'PONG',
+          runtimeStateStore: runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
+          redis: !isNetlifyServerRuntime && runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
           agentCheckpointer: serviceStatus.agentCheckpointer,
           agentQueueContract: serviceStatus.agentQueueContract,
           paRuntime: serviceStatus.paRuntime,
