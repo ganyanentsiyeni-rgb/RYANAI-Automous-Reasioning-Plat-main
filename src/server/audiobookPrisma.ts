@@ -5,6 +5,8 @@ import {
   resolveDatabaseEnvironment,
   type DatabaseEnvironment,
 } from '../config/databaseConfig.js';
+import { getDatabaseStore, getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type AudiobookPrismaClient = PrismaClient;
 
@@ -33,6 +35,9 @@ export function createAudiobookPrismaClient(connectionString: string): PrismaCli
  * Return the optional audiobook client for the explicitly selected deployment.
  * Missing AUDIOBOOK_DATABASE_URL disables audiobook routes without redirecting
  * them to the primary DATABASE_URL.
+ * Return the optional audiobook client for the selected deployment environment.
+ * Missing configuration disables audiobook routes; it never falls back to the
+ * primary DATABASE_URL.
  */
 export function getAudiobookPrismaClient(
   environment: DatabaseEnvironment = resolveDatabaseEnvironment(
@@ -41,6 +46,7 @@ export function getAudiobookPrismaClient(
   ),
 ): PrismaClient | null {
   const url = getDatabaseUrl(environment, 'audiobook');
+  const url = getDatabaseUrl(environment, 'audiobook')?.trim();
   if (!url) return null;
 
   if (prismaGlobal.__ryanaiAudiobookPrisma) {
@@ -69,6 +75,9 @@ export interface AudiobookStoreReadiness {
 /**
  * Read-only probe for the optional audiobook PostgreSQL store. A successful
  * TCP/query ping is insufficient unless all required database.yml tables exist.
+ * Read-only probe for the optional audiobook PostgreSQL store. Connectivity
+ * alone is not enough: the selected database must contain every table declared
+ * by the selected environment's database.yml contract.
  */
 export async function inspectAudiobookStore(
   client: PrismaClient | null,
@@ -82,6 +91,7 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
+    return { configured: false, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   try {
@@ -94,6 +104,7 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
+    return { configured: true, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
