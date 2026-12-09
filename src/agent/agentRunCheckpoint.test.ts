@@ -29,19 +29,19 @@ describe('AgentRun resumable checkpoint', () => {
   });
 
   it('rejects a checkpoint when the objective or approval binding changes', () => {
-    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint({ ...run, objective: 'Different objective' }, checkpoint, context)).toBeNull();
     expect(readAgentRunCheckpoint({ ...run, approved_commit_sha: 'changed' }, checkpoint, context)).toBeNull();
   });
 
   it('rejects altered checkpoint content and malformed reasoning plans', () => {
-    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint(run, { ...checkpoint, reasoningPlan: { ...reasoningPlan, synthesis: 'tampered' } }, context)).toBeNull();
     expect(readAgentRunCheckpoint(run, createAgentRunCheckpoint(run, { synthesis: 'incomplete' }, context), context)).toBeNull();
   });
 
   it('rejects checkpoints when execution scope or reasoning context changes', () => {
-    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan);
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint({ ...run, execution_scope: { source: 'owner-approved', capabilities: [] } }, checkpoint, context)).toBeNull();
     expect(readAgentRunCheckpoint(run, checkpoint, 'different memory snapshot')).toBeNull();
   });
