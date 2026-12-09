@@ -354,7 +354,6 @@ services:
       # Optional unless communications MCP tools are explicitly enabled.
       MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:-}
       RYANAI_API_BASE_URL: http://api:3000
-      RYANAI_API_HEALTH_URL: http://api:3000/readyz
       # These must be the same private credentials supplied to the API.
       RYANAI_MCP_SERVICE_TOKEN: ${RYANAI_MCP_SERVICE_TOKEN:?Set RYANAI_MCP_SERVICE_TOKEN in .env (minimum 32 characters)}
       RYANAI_MCP_DELEGATION_SECRET: ${RYANAI_MCP_DELEGATION_SECRET:?Set RYANAI_MCP_DELEGATION_SECRET in .env (minimum 32 characters)}

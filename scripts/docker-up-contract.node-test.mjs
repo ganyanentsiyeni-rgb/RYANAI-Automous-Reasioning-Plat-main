@@ -95,6 +95,11 @@ test('MCP platform health targets the API service readiness endpoint inside Comp
     mcpService.includes('RYANAI_API_HEALTH_URL: http://api:3000/readyz'),
     'MCP platform_health must probe the API readiness endpoint, not localhost inside the MCP container.',
   );
+  assert.equal(
+    mcpService.split('RYANAI_API_HEALTH_URL:').length - 1,
+    1,
+    'MCP service must define exactly one API health URL to avoid duplicate YAML environment keys.',
+  );
   const healthUrl = readFileSync(new URL('../mcp-server/health-url.js', import.meta.url), 'utf8');
   assert.ok(healthUrl.includes('requested.origin !== configured.origin || requested.pathname !== configured.pathname'));
 });
