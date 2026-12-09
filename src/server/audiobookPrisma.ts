@@ -33,7 +33,6 @@ export function createAudiobookPrismaClient(connectionString: string): PrismaCli
  * Return the optional audiobook client for the explicitly selected deployment.
  * Missing AUDIOBOOK_DATABASE_URL disables audiobook routes without redirecting
  * them to the primary DATABASE_URL.
- * Return the optional audiobook client for the selected deployment environment.
  * Missing configuration disables audiobook routes; it never falls back to the
  * primary DATABASE_URL.
  */
@@ -43,7 +42,6 @@ export function getAudiobookPrismaClient(
     process.env.RYANAI_DATABASE_ENVIRONMENT,
   ),
 ): PrismaClient | null {
-  const url = getDatabaseUrl(environment, 'audiobook');
   const url = getDatabaseUrl(environment, 'audiobook')?.trim();
   if (!url) return null;
 
@@ -89,7 +87,6 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
-    return { configured: false, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   try {
@@ -102,7 +99,6 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
-    return { configured: true, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
