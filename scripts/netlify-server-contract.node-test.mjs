@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -25,6 +25,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/agent/operations.ts'),
   read('src/server/routes/agentOperations.ts'),
   read('src/agent/diagnostics.ts'),
+  read('src/agent/netlifyQueueRecovery.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -110,6 +111,8 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
   assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
+  assert.match(netlifyQueueRecovery, /approval_status = 'approved'/);
   assert.match(agentRunRecovery, /Math\.min\(4, pending\)/);
   assert.match(queueNotifications, /RYANAI_NETLIFY_WORKERS_ENABLED/);
   assert.match(queueNotifications, /agent-run-background/);
