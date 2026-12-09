@@ -148,7 +148,8 @@ services:
       PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-nvidia}
       SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-qwen}
       LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-openai}
-      DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
+      # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
+      DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
       AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
@@ -267,7 +268,8 @@ services:
       RYANAI_LOCAL_COMPOSE: "true"
       HOST: 0.0.0.0
       PORT: 3000
-      DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
+      # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
+      DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
       AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
       AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
