@@ -30,6 +30,8 @@ export interface ReadinessProbeSet {
   agentQueueListenerRequired?: boolean;
   agentQueueBackgroundRequired?: boolean;
   agentQueueBackgroundConfigured?: boolean;
+  studioWorkerBackgroundRequired?: boolean;
+  studioWorkerBackgroundConfigured?: boolean;
 }
 
 export interface ReadinessResult {
@@ -42,6 +44,8 @@ export interface ReadinessResult {
     agentQueueListenerRequired: boolean;
     agentQueueBackgroundConfigured: boolean;
     agentQueueBackgroundRequired: boolean;
+    studioWorkerBackgroundConfigured: boolean;
+    studioWorkerBackgroundRequired: boolean;
     api: boolean;
   };
 }
@@ -91,6 +95,8 @@ export async function inspectReadiness(
   const agentQueueListenerRequired = probes.agentQueueListenerRequired ?? true;
   const agentQueueBackgroundRequired = probes.agentQueueBackgroundRequired ?? false;
   const agentQueueBackgroundConfigured = probes.agentQueueBackgroundConfigured ?? false;
+  const studioWorkerBackgroundRequired = probes.studioWorkerBackgroundRequired ?? false;
+  const studioWorkerBackgroundConfigured = probes.studioWorkerBackgroundConfigured ?? false;
   const services = {
     database,
     runtimeStateStore,
@@ -99,6 +105,8 @@ export async function inspectReadiness(
     agentQueueListenerRequired,
     agentQueueBackgroundConfigured,
     agentQueueBackgroundRequired,
+    studioWorkerBackgroundConfigured,
+    studioWorkerBackgroundRequired,
     api: probes.apiListening,
   };
   const ready = database
@@ -106,7 +114,8 @@ export async function inspectReadiness(
     && services.agentCheckpointer
     && services.api
     && (!agentQueueListenerRequired || services.agentQueueListener)
-    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured);
+    && (!agentQueueBackgroundRequired || agentQueueBackgroundConfigured)
+    && (!studioWorkerBackgroundRequired || studioWorkerBackgroundConfigured);
 
   return { ready, services };
 }
