@@ -578,13 +578,17 @@ describe('Studio worker queue lifecycle', () => {
   it('renews the task lease while a long-running handler is executing', async () => {
     vi.useFakeTimers();
     let releaseHandler: ((value: unknown) => void) | undefined;
+    let resultPromise: ReturnType<typeof runStudioWorkerOnce> | undefined;
     const handler = vi.fn().mockImplementation(() => new Promise((resolve) => {
       releaseHandler = resolve;
     }));
     const unregister = registerStudioTaskHandler('ci-failure', handler);
     try {
-      const resultPromise = runStudioWorkerOnce('worker-1', 'ci-diagnostics', 15);
-      await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce());
+      resultPromise = runStudioWorkerOnce('worker-1', 'ci-diagnostics', 15);
+      for (let attempt = 0; attempt < 30 && !handler.mock.calls.length; attempt += 1) {
+        await Promise.resolve();
+      }
+      expect(handler).toHaveBeenCalledOnce();
       await vi.advanceTimersByTimeAsync(5_000);
       expect(mocks.directTaskUpdateMany).toHaveBeenCalledWith(expect.objectContaining({
         where: expect.objectContaining({ id: 'task-1', status: 'running', leaseOwner: 'worker-1', leaseToken: 'lease-token-1' }),
@@ -593,6 +597,8 @@ describe('Studio worker queue lifecycle', () => {
       releaseHandler?.({ ok: true });
       await expect(resultPromise).resolves.toMatchObject({ state: 'completed', taskId: 'task-1' });
     } finally {
+      releaseHandler?.({ ok: true });
+      if (resultPromise) await resultPromise.catch(() => undefined);
       unregister();
       vi.useRealTimers();
     }
