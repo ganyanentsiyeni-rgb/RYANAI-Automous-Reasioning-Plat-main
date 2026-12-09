@@ -452,13 +452,41 @@ export async function runStudioWorkerOnce(workerId: string, workerProfileId: str
       });
       return { state: released ? 'interrupted' as const : 'lease_lost' as const, taskId: task.id };
     }
-    output = await handler({
-      workerId,
-      claimToken: task.leaseToken ?? '',
-      task,
-      signal,
-      heartbeat: () => heartbeatStudioTask(task.id, workerId, task.leaseToken ?? ''),
-    });
+    const safeLeaseSeconds = Math.max(15, Math.min(leaseSeconds, 600));
+    const leaseAbortController = new AbortController();
+    const handlerSignal = signal
+      ? AbortSignal.any([signal, leaseAbortController.signal])
+      : leaseAbortController.signal;
+    let heartbeatInFlight = false;
+    const leaseHeartbeat = setInterval(() => {
+      if (heartbeatInFlight || handlerSignal.aborted) return;
+      heartbeatInFlight = true;
+      void heartbeatStudioTask(task.id, workerId, task.leaseToken ?? '', safeLeaseSeconds)
+        .then((renewed) => {
+          if (!renewed) leaseAbortController.abort(new Error('Studio task lease was lost during handler execution.'));
+        })
+        .catch((error: unknown) => {
+          leaseAbortController.abort(error instanceof Error ? error : new Error('Studio task lease heartbeat failed.'));
+        })
+        .finally(() => { heartbeatInFlight = false; });
+    }, Math.max(1_000, Math.floor(safeLeaseSeconds * 1_000 / 3)));
+    leaseHeartbeat.unref?.();
+    try {
+      output = await handler({
+        workerId,
+        claimToken: task.leaseToken ?? '',
+        task,
+        signal: handlerSignal,
+        heartbeat: () => heartbeatStudioTask(task.id, workerId, task.leaseToken ?? '', safeLeaseSeconds),
+      });
+      if (handlerSignal.aborted) {
+        throw handlerSignal.reason instanceof Error
+          ? handlerSignal.reason
+          : new Error('Studio task execution was interrupted.');
+      }
+    } finally {
+      clearInterval(leaseHeartbeat);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Studio worker failed.';
     const exhausted = task.attempts >= task.maxAttempts;
