@@ -23,6 +23,7 @@ integration('audiobook PostgreSQL schema readiness against disposable CI databas
       connected: true,
       schemaReady: true,
       missingTables: [],
+      schemaCheckFailed: false,
     });
   });
 });
