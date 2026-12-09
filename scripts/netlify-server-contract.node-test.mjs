@@ -95,6 +95,9 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /agentQueueListenerRequired: !isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
+  assert.match(launcher, /studioWorkerBackgroundRequired: isNetlifyServerRuntime/);
+  assert.match(launcher, /studioWorkerBackgroundConfigured: serviceStatus\.studioWorkerBackgroundConfigured/);
+  assert.match(launcher, /background_configured/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) stopRuntimeTrend/);
   assert.match(launcher, /if \(!isNetlifyServerRuntime\) \{\s*const paObserver/);
   assert.match(launcher, /!isNetlifyServerRuntime && process\.env\.INTELLIGENCE_EVENT_WORKER_ENABLED/);
