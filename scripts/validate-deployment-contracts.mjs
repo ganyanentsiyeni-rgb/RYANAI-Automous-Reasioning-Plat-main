@@ -127,6 +127,7 @@ const databaseContract = read('database.yml');
 const apiLauncher = read('src/server/launcher.ts');
 const agentWorkerConfig = read('src/agent/agentTaskWorkerConfig.ts');
 const agentWorkerConfigTests = read('src/agent/agentTaskWorkerConfig.test.ts');
+const audiobookPrisma = read('src/server/audiobookPrisma.ts');
 
 function dockerStage(source, preferredNames) {
   const stages = [...source.matchAll(/^FROM\s+.+?\s+AS\s+([\w-]+)\s*$/gim)];
@@ -405,6 +406,10 @@ checks.push(
   ['API readiness probes and reports both optional audiobook PostgreSQL and MongoDB stores', apiLauncher.includes('audiobook: { configured: audiobookConfigured, connected: audiobookReady }') && apiLauncher.includes('mongo: { configured: mongoConfigured, connected: mongoReady }') && apiLauncher.includes('await initializeAudiobook()')],
   ['AgentRun worker configuration clamps invalid concurrency and recovery interval values instead of disabling queue draining with NaN', agentWorkerConfig.includes('Number.isFinite(requestedConcurrency)') && agentWorkerConfig.includes('Number.isFinite(requestedRecoveryInterval)') && agentWorkerConfig.includes('RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS') && agentWorkerConfigTests.includes('malformed or infinite')],
   ['AgentRun queue execution is not coupled to Redis availability because PostgreSQL is the durable queue of record', apiLauncher.includes('AgentRun is a PostgreSQL queue') && !apiLauncher.includes('const canRun = canMonitorBrains\n        && redisHealthy')],
+  ['Audiobook Prisma exposes one resolver and uses the central database manifest environment selector', (audiobookPrisma.match(/export function getAudiobookPrismaClient\\s*\\(/g) ?? []).length === 1 && audiobookPrisma.includes('resolveDatabaseEnvironment') && audiobookPrisma.includes("getDatabaseUrl(environment, 'audiobook')")],
+  ['API readiness exposes all three database connections without duplicate object keys', (apiLauncher.match(/^\\s+optionalStores:/gm) ?? []).length === 1 && apiLauncher.includes('primary: { configured: Boolean(config.database.url)') && apiLauncher.includes('audiobook: { configured: Boolean(audiobookPrisma)') && apiLauncher.includes('documents: { configured: mongoConfigured')],
+  ['MongoDB uses the same resolved environment as primary and audiobook database selection', apiLauncher.includes('mongoClient = createMongoRuntimeClient(databaseEnvironment)') && !apiLauncher.includes("config.nodeEnv === 'production' ? 'production' : 'staging'")],
+  ['Comms and API containers receive the same canonical Neon URL fallback', composeConfig.services.api.environment.AUDIOBOOK_DATABASE_URL === composeConfig.services.comms.environment.AUDIOBOOK_DATABASE_URL && composeConfig.services.comms.environment.AUDIOBOOK_DATABASE_URL === '${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}'],
 );
 
 const activeChecks = checks.filter(([name]) => !/(render|railway|vercel|u2eb|blueprint|staging)/i.test(name));
