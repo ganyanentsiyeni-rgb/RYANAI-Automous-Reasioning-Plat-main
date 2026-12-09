@@ -429,13 +429,13 @@ checks.push(
 
 // Provider snapshots are retained for audit/history only. They are reported separately
 // and can never fail the active Netlify/Docker contract gate.
-const historicalProviderCheckName = /\\b(?:render|railway|vercel|u2eb|blueprint|staging)\\b/i;
+const historicalProviderCheckName = /\b(?:render|railway|vercel|u2eb|blueprint|staging)\b/i;
 const historicalProviderChecks = checks.filter(([name]) => historicalProviderCheckName.test(name));
 const activeChecks = checks.filter(([name]) => !historicalProviderCheckName.test(name));
 for (const [name, passed] of activeChecks) console.log((passed ? 'PASS' : 'FAIL') + ' | ' + name);
 const failed = activeChecks.filter(([, passed]) => !passed);
 const historicalPassed = historicalProviderChecks.filter(([, passed]) => passed).length;
 for (const [name, passed] of historicalProviderChecks) console.log((passed ? 'HISTORICAL | MATCH' : 'HISTORICAL | DRIFT') + ' | ' + name);
-console.log('\\nDocker/Netlify active contract validation: ' + (activeChecks.length - failed.length) + '/' + activeChecks.length + ' passed.');
+console.log('\nDocker/Netlify active contract validation: ' + (activeChecks.length - failed.length) + '/' + activeChecks.length + ' passed.');
 console.log('Historical provider diagnostics (non-blocking): ' + historicalPassed + '/' + historicalProviderChecks.length + ' match preserved snapshots.');
 if (failed.length) process.exitCode = 1;
