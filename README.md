@@ -1321,9 +1321,10 @@ The default Compose stack includes PostgreSQL/pgvector, Redis, API, MCP HTTP ser
 # Start the Studio worker only after the local migration step completed.
 sudo docker compose --profile workers up -d studio-worker
 
-# Optional MCPJungle gateway; set unique local MCP_PROXY_DELEGATION_TOKEN
-# and MCPJUNGLE_DB_PASSWORD values in .env before enabling this profile.
-sudo docker compose --profile mcp-gateway up -d --build
+# MCPJungle/Caddy profile is currently CI smoke-test infrastructure only.
+# Its proxy pins one delegated JWT (maximum 120 seconds); a random token is invalid,
+# and a valid token will expire. Do not start this profile as a persistent local gateway.
+# A refresh-capable delegated-token broker is required before local/long-lived use.
 ~~~
 
 ### Local container health and logs
@@ -1441,11 +1442,10 @@ sudo docker compose --profile workers logs --tail=30 studio-worker
 Optional MCPJungle gateway:
 
 ~~~bash
-# Set unique local MCP_PROXY_DELEGATION_TOKEN and MCPJUNGLE_DB_PASSWORD
-# values in .env before enabling this profile.
-sudo docker compose --profile mcp-gateway up -d --build
-sudo docker compose ps
-sudo docker compose logs --tail=40 mcp-proxy mcpjungle-db mcpjungle
+# The current static-token Caddy bridge is CI-only and is not a supported
+# persistent local gateway. See docs/architecture/MCP_DELEGATED_RUNTIME.md.
+# Do not substitute a random value for MCP_PROXY_DELEGATION_TOKEN: the MCP server
+# requires an API-signed delegated JWT and rejects it after its short expiry.
 ~~~
 
 Inspect the MCP service contract without exposing secret values:
