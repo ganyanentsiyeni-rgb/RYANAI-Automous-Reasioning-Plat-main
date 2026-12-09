@@ -219,12 +219,12 @@ jobs:
 
       - name: Audit GitHub production environment against Docker runtime contract
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # GitHub returns names only; secret values are never fetched.
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/production-secrets.json"
-          gh api --paginate "repos/\${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/production-variables.json"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/production-secrets.json"
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/production-variables.json"
           node scripts/audit-production-environment-parity.mjs "$RUNNER_TEMP/production-secrets.json" "$RUNNER_TEMP/production-variables.json"
 
       - name: Collect exact-SHA required-check evidence
