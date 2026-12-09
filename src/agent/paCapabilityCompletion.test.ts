@@ -57,7 +57,7 @@ describe('PA capability receipt evidence binding', () => {
     const report = 'inspector report';
     const digest = createHashForTest(report);
     const receipt = { capability: 'ai-inspector.inspect' as const, status: 'passed' as const,
-      evidenceReferences: ['agent-run-evidence:ai-inspector.inspect'], reportDigest: digest,
+      evidenceReferences: ['agent-run-evidence:ai-inspector-inspect'], reportDigest: digest,
       reportSource: 'scripts/ai-inspector-audit.mjs' };
     const payload = { capability: 'ai-inspector.inspect', genxDecision: 'ALLOW', report, reportDigest: digest,
       reportSource: receipt.reportSource, readOnly: true, externalActions: 'none' };
