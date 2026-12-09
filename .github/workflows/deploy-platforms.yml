@@ -260,7 +260,6 @@ jobs:
         run: |
           set -euo pipefail
           # GitHub returns names only; secret values are never fetched.
-          # Read names from both scopes. GitHub never returns secret values from these endpoints.
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/environment-secrets.json"
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/environment-variables.json"
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets?per_page=100" > "$RUNNER_TEMP/repository-secrets.json"
@@ -394,6 +393,7 @@ jobs:
           done
           NETLIFY_READINESS_URL="${NETLIFY_READINESS_URL:-$(node -e 'const u = new URL(process.env.NETLIFY_HEALTH_URL); u.pathname = "/readyz"; u.search = ""; u.hash = ""; process.stdout.write(u.toString());')}"
           NETLIFY_CLI_VERSION="${NETLIFY_CLI_VERSION:-27.17.0}"
+          export NETLIFY_READINESS_URL NETLIFY_CLI_VERSION
           [[ "$NETLIFY_HEALTH_URL" == https://* ]] || { echo "::error::Netlify health URL must use HTTPS"; exit 1; }
           [[ "$NETLIFY_READINESS_URL" == https://* ]] || { echo "::error::Netlify readiness URL must use HTTPS"; exit 1; }
           node -e 'const u = new URL(process.env.NETLIFY_READINESS_URL); if (u.pathname !== "/readyz") { console.error("NETLIFY_READINESS_URL must target the /readyz endpoint."); process.exit(1); }'
