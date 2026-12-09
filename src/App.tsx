@@ -139,9 +139,11 @@ export default function App() {
   // Supabase redirects OAuth authorization requests to this real path (not a hash route).
   const isOAuthConsentRoute = window.location.pathname.replace(/\/+$/, '') === '/oauth/consent';
   const user = session?.user;
-  const isOwner = user?.email?.trim().toLowerCase() === 'rmnganyane@gmail.com' || user?.app_metadata?.owner === true || Boolean(user && verifiedIdentity?.userId === user.id && verifiedIdentity.isOwner);
-  // Owner identity is established by the verified API response; it always carries administrator UI access.
-  const isAdmin = user?.app_metadata?.role === 'admin' || verifiedIdentity?.role === 'admin' || isOwner;
+  // Elevated UI access is granted only after the API verifies the current session.
+  // Browser-visible JWT metadata is not a fallback when verification is unavailable.
+  const identityVerified = Boolean(user && verifiedIdentity?.userId === user.id && verifiedIdentity.serverVerified);
+  const isOwner = identityVerified && verifiedIdentity?.isOwner === true;
+  const isAdmin = identityVerified && (verifiedIdentity?.role === 'admin' || isOwner);
   const dashboardUiPreferences = normalizeDashboardUiPreferences(user?.user_metadata?.ryanai_dashboard_ui_preferences);
   const enabledUiIds = (Object.keys(dashboardUiPreferences) as DashboardUiId[]).filter((id) => dashboardUiPreferences[id]);
   const roleAccessDenied = Boolean(user && (
@@ -166,8 +168,6 @@ export default function App() {
   };
 
   const authenticatedUserId = user?.id;
-  const authenticatedUserEmail = user?.email;
-  const authenticatedOwnerClaim = user?.app_metadata?.owner === true;
 
   useEffect(() => {
     if (!authenticatedUserId) return;
@@ -189,14 +189,14 @@ export default function App() {
       .catch(() => {
         if (active) setVerifiedIdentity({
           userId: authenticatedUserId,
-          isOwner: authenticatedOwnerClaim,
-          role: authenticatedOwnerClaim ? 'admin' : (user?.app_metadata?.role === 'admin' ? 'admin' : 'user'),
+          isOwner: false,
+          role: 'user',
           displayName,
           serverVerified: false,
         });
       });
     return () => { active = false; };
-  }, [authenticatedUserId, authenticatedUserEmail, authenticatedOwnerClaim, displayName]);
+  }, [authenticatedUserId, displayName]);
 
   useEffect(() => {
     // Supabase OAuth returns to the origin (no hash) so its URL fragment can
