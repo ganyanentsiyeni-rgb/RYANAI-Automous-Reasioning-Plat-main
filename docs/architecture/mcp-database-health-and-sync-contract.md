@@ -1,128 +1,107 @@
 # MCP database health and synchronization contract
 
-Status: implementation contract; not evidence of live database synchronization.
+Status: **partial implementation; no hosted schema synchronization is implemented or proven.**
 
-## Objective
+## Scope and ownership
 
-Expose one authenticated, read-only RyanAI MCP capability that reports the health and schema-contract state of all configured data stores independently, in the active deployment environment. The contract covers:
+This contract covers independent stores and must not collapse them into one database:
 
-1. Supabase PostgreSQL — the core platform database.
-2. Neon PostgreSQL — the separate audiobook database, using only `AUDIOBOOK_DATABASE_URL`.
-3. MongoDB Atlas — the documents store resolved through `database.yml`.
-4. `Dockerfile.database` — a disposable local PostgreSQL/pgvector compatibility target used by CI, never a hosted database and never a replacement for any hosted store.
+- **Supabase PostgreSQL** — primary RyanAI application database. The primary Prisma schema and committed Prisma migrations define application-owned structures. Supabase-owned Auth, Storage, RLS and platform objects retain their Supabase SQL ownership.
+- **Neon PostgreSQL** — separate audiobook database. `prisma/audiobook/schema.prisma` and its migration directory are authoritative. It must never fall back to the primary `DATABASE_URL`.
+- **MongoDB Atlas** — optional documents store resolved through the `documents` entry in `database.yml`. Collection ownership and validators must be derived from actual application usage before being declared.
+- **Dockerfile.database** — disposable local PostgreSQL compatibility target used by CI. It is not a hosted database, replication target, or replacement for Supabase, Neon, or Atlas.
 
-The result must distinguish an unconfigured optional store from a failed configured store. A successful result for one store must not mask another store's failure.
+Runtime secrets remain environment variables; they must never be written to this contract or emitted in health responses.
 
-## Current repository evidence
+## Current implementation (verified in repository source)
 
-- `src/server/audiobookPrisma.ts` creates a dedicated audiobook Prisma client and explicitly forbids fallback to the platform `DATABASE_URL`.
-- `src/server/mongoRuntime.ts` resolves the documents URI through the database configuration contract and exposes a bounded, read-only MongoDB ping.
-- `src/server/routes/mcpDelegation.ts` currently delegates `platform_health`, but has no database-health scope.
-- `src/server/security/mcpDelegation.ts` maps the existing delegated scopes to canonical MCP tools and capabilities; a new scope must be added consistently there and in the canonical registry.
-- `src/mcp/canonical-tool-registry.json` currently has `platform_health`, but no dedicated database-health tool.
-- The MCP service is a protocol client. Database credentials and drivers remain in the API; MCP must call an authenticated API contract rather than connect directly to databases.
-- `Dockerfile.database` is a local disposable compatibility target. Its CI build or tests do not prove that hosted databases are reachable or schema-synchronized.
+### Authenticated API probe
 
-## API contract and current implementation
+`src/server/routes/mcpDelegation.ts` implements `GET /api/internal/mcp/database-health`.
 
-The branch now adds `GET /api/internal/mcp/database-health` behind both:
-## API contract to implement
+The route:
+- requires the MCP service token;
+- requires a short-lived delegated bearer identity with the `database_health` scope;
+- re-evaluates the Gen-X read policy at execution time;
+- resolves stores from `database.yml` for the active deployment environment;
+- checks required-table presence independently for the primary and audiobook PostgreSQL clients;
+- performs a bounded, read-only MongoDB admin ping and closes its short-lived client;
+- sets `cache-control: no-store`;
+- does not return connection strings or raw database exceptions.
 
-Add `GET /api/internal/mcp/database-health` (or an equivalent POST if the implementation's authentication middleware requires it) behind both:
+This is an **active-environment connectivity and required-table probe**, not a multi-environment synchronizer.
 
-- the existing MCP service-token authentication; and
-- a short-lived delegated user identity with a dedicated `database_health` scope, checked again at execution time through Gen-X policy.
+### Existing offline and CI structural evidence
 
-The response must be non-cacheable and contain no connection strings, credentials, hostnames, database names, raw exception messages, or customer data.
+- `scripts/audit-prisma-structural-contract.mjs` defines a read-only PostgreSQL catalog audit for a bounded set of core tables, their declared columns/defaults, indexes, primary/foreign keys, Auth bridge triggers/function and grants. Its test suite exercises missing and structurally incorrect fixtures and migration-source contracts.
+- `scripts/audit-prisma-migration-readiness.mjs` checks the Prisma migration ledger and selected schema requirements. It is a separate audit; it must only be pointed at an explicitly approved isolated target when run against a live database.
+- `scripts/audit-prisma-structural-contract.node-test.mjs` and the migration audit tests provide offline contract coverage.
+- `.github/workflows/database.yml` provisions disposable PostgreSQL databases, validates Prisma schemas, runs migration/structural tests, builds and smoke-tests the PostgreSQL target from `Dockerfile.database`, and exercises the audiobook schema/migrations against disposable PostgreSQL.
 
-Suggested response shape:
+These tools and CI jobs do **not** prove that live U2EB, staging, and production are synchronized.
 
-```json
-{
-  "status": "healthy | degraded",
-  "environment": "development | staging | production",
-  "contractVersion": "1",
-  "checkedAt": "ISO-8601 timestamp",
-  "stores": {
-    "supabase": { "configured": true, "reachable": true, "schema": "pass | fail | not_checked" },
-    "neonAudiobook": { "configured": true, "reachable": true, "schema": "pass | fail | not_checked" },
-    "mongoAtlas": { "configured": true, "reachable": true, "schema": "pass | fail | not_checked" },
-    "dockerDatabase": { "applicable": false, "ciContract": "not_run | pass | fail" }
-  }
-}
-```
+## Current gaps
 
-The current implementation reports schema as `not_checked` for all three stores. The exact schema validation mechanism must still be integrated with existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
-The exact schema validation mechanism must be selected against the existing migration/structural-contract tooling. Do not claim schema parity from a connectivity probe alone. A store can be reachable while its schema check fails or has not run.
+| Store / surface | Existing evidence | Missing capability |
+|---|---|---|
+| Supabase | Runtime required-table presence; offline structural contract for a limited core-table set; migration audit and disposable CI | A comprehensive live comparison covering all repository-owned columns, defaults, indexes, constraints, policies, grants, triggers and migration state |
+| Neon audiobook | Dedicated Prisma client; required-table presence; disposable schema/migration validation in CI | A bounded live comparison of the full audiobook schema and migration ledger |
+| MongoDB Atlas | Optional bounded ping | Verified collection ownership, expected indexes, validators and a read-only structural comparison |
+| Dockerfile.database | Disposable PostgreSQL build and smoke test in database CI | A durable CI evidence artifact linked to the exact commit and surfaced separately from runtime health |
+| Environments | Each API instance resolves one configured environment | Independent U2EB, staging and production evidence; no cross-environment credential sharing or implicit fan-out |
 
-## Required probe behavior
+## Target read-only drift contract
 
-### Supabase
+The next implementation should produce one independent result for each configured store and environment:
 
-- Probe the API's configured core PostgreSQL client with a bounded, read-only query (for example, `SELECT 1`).
-- Do not expose the URL or query result beyond a boolean/status.
+- `MATCH` — all declared, supported structural expectations were inspected and matched.
+- `DRIFT` — one or more inspected structures differ from the authoritative contract.
+- `UNAVAILABLE` — the store is configured but could not be inspected within bounded limits.
+- `NOT_CONFIGURED` — the store is optional and has no configured connection.
 
-### Neon audiobook
+Do not report `MATCH` when only connectivity or table presence was checked. A partial probe must identify its coverage and return a partial/not-checked state rather than imply full parity.
 
-- Use only the dedicated audiobook Prisma client created from `AUDIOBOOK_DATABASE_URL`.
-- If that URL is absent, report `configured: false`; do not silently use Supabase's `DATABASE_URL`.
-- Bound the operation and report a failed/unavailable result without taking down unrelated core API health.
+Each result should include the environment, store identifier, contract version, repository commit SHA, check timestamp, coverage, and sanitized findings. Never include hostnames, database names, connection strings, credentials, customer rows, or raw exception messages.
 
-### MongoDB Atlas
+### PostgreSQL comparison
 
-- Reuse the existing `pingMongoRuntime` bounded admin ping.
-- Do not create collections, write documents, run repairs, or mutate indexes as part of health reporting.
+1. Derive expected application-owned objects from the primary and audiobook Prisma schemas and their respective migration histories.
+2. Keep Supabase platform-owned objects under the Supabase SQL contract; do not treat Prisma introspection alone as their authority.
+3. Expand the existing structural audit incrementally, retaining explicit ownership boundaries and offline fixture tests.
+4. Query only PostgreSQL catalogs and migration metadata in a read-only transaction, with statement and connection timeouts.
+5. Distinguish missing objects from structurally incorrect objects. Do not emit automatic repair SQL.
 
-### Dockerfile.database
+### MongoDB comparison
 
-- Validate/build/test it only in CI using disposable local data.
-- Never copy hosted data into it.
-- Never treat its health as a substitute for any hosted store.
-- Report CI evidence separately from runtime store probes.
+1. First inventory actual collection names and access paths in application code.
+2. For each confirmed collection, define a versioned contract for validator and index expectations.
+3. Inspect collection metadata, validators and indexes using read-only metadata operations.
+4. Do not create collections, alter validators, build/drop indexes, or read application documents during health checks.
+5. If collection ownership is not established, report `NOT_CHECKED`; do not invent collections.
 
-## MCP registration and authorization
+### CI evidence and continuous monitoring
 
-The branch adds a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, audit required, no secret access, and no database mutation. Its delegated scope is added consistently to:
-Add a canonical read-only tool named `database_health` with capability `database.health.read`, bounded HTTP-read execution, a short timeout, audit required, no secret access, and no database mutation. Add its delegated scope consistently to:
+- Run structural fixture tests and disposable Docker compatibility checks on each relevant commit.
+- Publish an immutable, sanitized artifact tied to the exact commit SHA.
+- Run separately authorized, read-only environment probes for U2EB, staging and production. A result from one environment must never stand in for another.
+- Schedule recurring checks only after a supported credential and execution model is reviewed. A failed or missing scheduled run must not be interpreted as a match.
+- Alert on `DRIFT`, `UNAVAILABLE`, stale evidence, and missing environment coverage.
 
-- `MCP_READ_ONLY_SCOPES` and `MCP_DELEGATED_SCOPES`;
-- canonical scope-to-tool and scope-to-capability maps;
-- the API route's scope-to-Gen-X tool-name map;
-- the canonical MCP tool registry;
-- the MCP runtime tool implementation and explicit operator enablement list;
-- delegation and runtime tests.
+## Safety and release boundaries
 
-The MCP runtime now calls the API with its service token and delegated bearer token. It does not receive database URLs or add database drivers to the MCP package.
-The MCP runtime must call the API with its service token and delegated bearer token. It must not receive database URLs or add database drivers to the MCP package.
+This contract does not authorize migrations, `prisma db push`, schema repair, data copying, collection creation, validator changes, index changes, or any hosted database write. Each such operation requires separate explicit authorization for the exact environment and operation.
 
-## CI and release gates
+Do not trigger deployment providers as part of this work. Continue using commit → required exact-SHA CI/security checks → owner-controlled approval. Keep Docker build validation separate from provider deployment.
 
-Before merge or deployment, CI must prove:
+## Acceptance criteria
 
-- each provider probe is isolated: one provider failing does not overwrite another provider's result;
-- Neon never falls back to the core Supabase URL;
-- MongoDB probe is read-only and bounded;
-- all API and MCP calls require service authentication plus delegated scope and execution-time policy authorization;
-- no secrets, URLs, or raw database errors appear in responses or logs;
-- canonical registry, delegation maps, runtime tool allowlist, and tests remain consistent;
-- `Dockerfile.database` builds and its disposable integration checks pass;
-- schema validation is reported separately from reachability.
+The synchronization programme is not complete until:
 
-Deployment must remain commit → required CI → approved deployment. Verify U2EB, staging, and production independently against their own configured stores. A green U2EB result is not evidence for staging or production.
+1. PostgreSQL and MongoDB contracts are based on verified ownership and application usage.
+2. Read-only live comparison tests cover match, drift, unavailable and not-configured outcomes.
+3. Supabase, Neon and MongoDB results are independently reported for U2EB, staging and production.
+4. Dockerfile.database CI evidence is linked to the exact commit and is not confused with hosted-store health.
+5. No secret, customer data, or raw connection detail appears in artifacts or logs.
+6. Required exact-head CI/security checks pass and the repository owner approves the change.
 
-## Explicitly out of scope
-
-This health contract does not run migrations, `prisma db push`, schema repairs, data copies, writes, deletes, index changes, or production database mutations. Those operations require separate, explicit authorization for the specific environment and operation. It also does not merge the PR or deploy any environment.
-
-## Current implementation status
-
-Implemented on this branch: authenticated read-only API route; independent Supabase/primary PostgreSQL, Neon audiobook, and MongoDB Atlas connectivity probes; dedicated delegated scope and Gen-X execution-time check; canonical registry entry; MCP runtime tool; and a delegation-scope unit test.
-
-Not yet proven: API TypeScript compilation, full MCP test suite, provider-isolation integration tests, schema parity, Dockerfile.database CI evidence, or live U2EB/staging/production checks. The database probe uses bounded response waits; provider-side cancellation and end-to-end timeout behavior still require test coverage. MongoDB is optional and reports unavailable only when configured but unreachable. Dockerfile.database CI status remains external to this API response.
-
-## Acceptance evidence
-
-The work is complete only when implementation tests, required CI for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **runtime connectivity probe implemented on branch; schema synchronization and hosted-environment verification remain incomplete**.
-## Acceptance evidence
-
-The work is complete only when the implementation, tests, required CI run for the exact PR head SHA, and independent U2EB/staging/production evidence are linked. Until then, the status is **contract documented; runtime synchronization not yet implemented or verified**.
+Until those conditions are met, describe the system as **authenticated per-environment health probing plus partial offline structural audits**—not 24/7 database synchronization.
