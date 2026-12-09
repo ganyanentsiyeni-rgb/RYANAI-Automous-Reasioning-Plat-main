@@ -21,6 +21,16 @@ integration('audiobook PostgreSQL schema readiness against disposable CI databas
     if (client) await client.$disconnect();
   });
 
+  it('reports an absent optional store as unconfigured and not ready', async () => {
+    await expect(inspectAudiobookStore(null, 'u2eb')).resolves.toEqual({
+      configured: false,
+      connected: false,
+      schemaReady: false,
+      missingTables: [],
+      schemaCheckFailed: false,
+    });
+  });
+
   it('requires connectivity and every database.yml audiobook table', async () => {
     const readiness = await inspectAudiobookStore(client, 'u2eb');
     expect(readiness).toEqual({
