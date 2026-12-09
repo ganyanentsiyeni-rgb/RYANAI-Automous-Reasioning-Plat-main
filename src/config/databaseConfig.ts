@@ -2,6 +2,32 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
 
+
+export type DatabaseEnvironment = 'u2eb' | 'staging' | 'production';
+
+/**
+ * Resolve one deployment's database contract. A process connects to one
+ * environment at a time; it must never infer staging merely because NODE_ENV
+ * is not production. Local/test runtimes default to the isolated U2EB contract.
+ */
+export function resolveDatabaseEnvironment(
+  nodeEnvironment: string | undefined,
+  explicitEnvironment?: string,
+): DatabaseEnvironment {
+  const requested = explicitEnvironment?.trim().toLowerCase();
+  if (requested) {
+    if (requested === 'u2eb' || requested === 'staging' || requested === 'production') {
+      return requested;
+    }
+    throw new Error('RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production.');
+  }
+
+  const nodeEnv = nodeEnvironment?.trim().toLowerCase();
+  if (nodeEnv === 'production') return 'production';
+  if (nodeEnv === 'staging') return 'staging';
+  return 'u2eb';
+}
+
 export interface DatabaseStoreConfig {
   adapter: 'postgresql' | 'redis' | 'mongodb';
   url_env: string;

@@ -2,12 +2,27 @@ import { strict as assert } from 'node:assert';
 import { resolve } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { assertDatabaseManifestContract, getDatabaseStore, getDatabaseUrl, loadDatabaseManifest } from '../src/config/databaseConfig.js';
+import { assertDatabaseManifestContract, getDatabaseStore, getDatabaseUrl, loadDatabaseManifest, resolveDatabaseEnvironment } from '../src/config/databaseConfig.js';
 
 const root = resolve(process.cwd());
 const manifest = loadDatabaseManifest(resolve(root, 'database.yml'));
 
 assert.equal(manifest.version, 1);
+
+assert.equal(resolveDatabaseEnvironment('production'), 'production');
+assert.equal(resolveDatabaseEnvironment('staging'), 'staging');
+assert.equal(resolveDatabaseEnvironment('development'), 'u2eb',
+  'local development must use the isolated U2EB contract, not silently staging');
+assert.equal(resolveDatabaseEnvironment('test'), 'u2eb');
+assert.equal(resolveDatabaseEnvironment('production', 'u2eb'), 'u2eb',
+  'an explicit deployment environment must override NODE_ENV');
+assert.equal(resolveDatabaseEnvironment('development', 'staging'), 'staging');
+assert.throws(
+  () => resolveDatabaseEnvironment('production', 'preview'),
+  /RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production/,
+  'unknown explicit environments must fail closed rather than silently selecting another database',
+);
+
 assertDatabaseManifestContract('u2eb');
 assertDatabaseManifestContract('staging');
 assertDatabaseManifestContract('production');

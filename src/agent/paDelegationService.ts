@@ -222,13 +222,24 @@ export async function linkPACommsRun(ownerUserId: string, delegationId: string, 
     if (delegation.commsRunId && delegation.commsRunId !== commsRunId) {
       throw new Error('PA delegation already links a different Comms task.');
     }
-    const createdLink = delegation.commsRunId === null;
+    let createdLink = delegation.commsRunId === null;
     if (createdLink) {
       const linked = await tx.paDelegation.updateMany({
         where: { id: delegationId, ownerUserId, status: { in: ['approving', 'approved'] }, commsRunId: null },
         data: { commsRunId },
       });
-      if (linked.count !== 1) throw new Error('PA-to-Comms task link changed concurrently; retry the same delegation.');
+      if (linked.count !== 1) {
+        // Another retry may have committed the exact same idempotent child link.
+        // Accept that state, but never overwrite a different child.
+        const latest = await tx.paDelegation.findFirst({
+          where: { id: delegationId, ownerUserId },
+          select: { status: true, commsRunId: true },
+        });
+        if (!latest || !['approving', 'approved'].includes(latest.status) || latest.commsRunId !== commsRunId) {
+          throw new Error('PA-to-Comms task link changed concurrently; retry the same delegation.');
+        }
+        createdLink = false;
+      }
     }
     const activated = await tx.agentRun.updateMany({
       where: { id: delegation.agentRunId, userId: ownerUserId, status: 'queued', approvalStatus: 'pending' },

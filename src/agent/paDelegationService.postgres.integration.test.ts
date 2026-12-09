@@ -244,4 +244,48 @@ integration('PA delegation service concurrency with disposable PostgreSQL', () =
       expect(outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === true)).toBe(true);
     }
   });
+  it('rolls back the rejection claim when the parent AgentRun update fails', async () => {
+    const fixture = await createFixture('rejection-rollback');
+    const functionName = 'ryanai_test_fail_pa_delegation_rejection';
+    const triggerName = 'ryanai_test_fail_pa_delegation_rejection';
+
+    await prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION public.${functionName}()
+      RETURNS trigger
+      LANGUAGE plpgsql
+      AS $$
+      BEGIN
+        IF NEW.error = 'Rejected by the authenticated owner.' THEN
+          RAISE EXCEPTION 'synthetic PA rejection update failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $$
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER ${triggerName}
+      BEFORE UPDATE ON public.agent_runs
+      FOR EACH ROW
+      EXECUTE FUNCTION public.${functionName}()
+    `);
+
+    try {
+      await expect(rejectPADelegation(
+        fixture.ownerUserId,
+        fixture.delegationId,
+        fixture.ownerUserId,
+      )).rejects.toThrow('synthetic PA rejection update failure');
+
+      const state = await readState(fixture);
+      expect(state.delegation?.status).toBe('pending_approval');
+      expect(state.parent).toMatchObject({ status: 'queued', approvalStatus: 'pending' });
+      expect(state.approvalEvidence).toBe(0);
+      expect(state.approvalAudits).toBe(0);
+      expect(state.rejectionAudits).toBe(0);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${triggerName} ON public.agent_runs`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS public.${functionName}()`);
+    }
+  });
+
 });

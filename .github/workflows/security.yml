@@ -4,9 +4,9 @@ name: Security - Scan and Audit
 # container image scanning in container-security.yml.
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   schedule:
     - cron: '0 2 * * *'
   workflow_dispatch:
