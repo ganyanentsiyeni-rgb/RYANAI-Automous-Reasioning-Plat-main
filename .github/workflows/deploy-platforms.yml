@@ -314,7 +314,7 @@ jobs:
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
           # Check runtime variable names before changing settings or deploying. Never print values.
-          netlify env:list --plain --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env.txt"
+          netlify env:list --plain --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env.txt"
           node - "$RUNNER_TEMP/netlify-runtime-env.txt" <<'NODE'
           const fs = require('node:fs');
           const lines = fs.readFileSync(process.argv[2], 'utf8').split(/\r?\n/);
@@ -344,12 +344,12 @@ jobs:
         run: |
           set -euo pipefail
           # Enforce all three hosted stores in /readyz after the explicit release gate.
-          netlify env:set RYANAI_REQUIRE_THREE_DATABASES true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_REQUIRE_THREE_DATABASES true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           # Configure required request-scaled worker secrets only after the explicit
-          # PUSH DEPLOY release gate has passed. Runtime scope is required by Netlify Server.
-          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true --context production --scope runtime --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope runtime --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          # PUSH DEPLOY release gate has passed. Functions scope is required by Netlify Server.
+          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           netlify build --context production
           test -s dist/index.html
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
