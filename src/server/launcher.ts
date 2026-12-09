@@ -1229,7 +1229,7 @@ async function start() {
     paObserver.on('healthCheckFailed', (report) => fastify.log.warn({ pa: report }, 'PA observer health degraded'));
     paObserver.on('transition', (transition) => fastify.log.warn({ paTransition: transition }, 'PA dependency state transition'));
     setAgentPAObserver(paObserver);
-    await paObserver.export const serverStarted = start();
+    await paObserver.start();
     stopAgentPA = () => { ryanAIPaEventBridge.off('event', onRyanAIEvent); void paObserver.stop().finally(() => setAgentPAObserver(null)); };
 
     if (process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
@@ -1296,4 +1296,4 @@ const shutdown = async () => {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-start();
+export const serverStarted = start();
