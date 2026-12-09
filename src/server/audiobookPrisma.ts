@@ -43,7 +43,6 @@ export function getAudiobookPrismaClient(
     process.env.RYANAI_DATABASE_ENVIRONMENT,
   ),
 ): PrismaClient | null {
-  const url = getDatabaseUrl(environment, 'audiobook');
   const url = getDatabaseUrl(environment, 'audiobook')?.trim();
   if (!url) return null;
 
@@ -72,10 +71,8 @@ export interface AudiobookStoreReadiness {
 
 /**
  * Read-only probe for the optional audiobook PostgreSQL store. A successful
- * TCP/query ping is insufficient unless all required database.yml tables exist.
- * Read-only probe for the optional audiobook PostgreSQL store. Connectivity
- * alone is not enough: the selected database must contain every table declared
- * by the selected environment's database.yml contract.
+ * Connectivity alone is not enough: the selected database must contain every
+ * table declared by the selected environment's database.yml contract.
  */
 export async function inspectAudiobookStore(
   client: PrismaClient | null,
@@ -89,7 +86,6 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
-    return { configured: false, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   try {
@@ -102,7 +98,6 @@ export async function inspectAudiobookStore(
       missingTables: [],
       schemaCheckFailed: false,
     };
-    return { configured: true, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
