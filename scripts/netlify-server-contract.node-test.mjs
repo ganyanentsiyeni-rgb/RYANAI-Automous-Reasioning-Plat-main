@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import agentRunBackground from '../netlify/functions/agent-run-background.mjs';
 import studioTaskBackground from '../netlify/functions/studio-task-background.mjs';
+import agentRunRecovery from '../netlify/functions/agent-run-recovery.mjs';
+import studioTaskRecovery from '../netlify/functions/studio-task-recovery.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
@@ -126,6 +128,14 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
     assert.match(route, /fastify\.runtimeStateStore/);
     assert.doesNotMatch(route, /fastify\.redis/);
   }
+});
+
+
+test('Netlify scheduled recovery modules are importable and run on the documented minute cadence', () => {
+  assert.equal(agentRunRecovery && typeof agentRunRecovery, 'function');
+  assert.equal(studioTaskRecovery && typeof studioTaskRecovery, 'function');
+  assert.equal(agentRunRecovery.config?.schedule, '* * * * *');
+  assert.equal(studioTaskRecovery.config?.schedule, '* * * * *');
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
