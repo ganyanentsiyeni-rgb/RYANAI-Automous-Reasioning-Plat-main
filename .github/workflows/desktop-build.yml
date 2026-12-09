@@ -1,7 +1,7 @@
 name: Desktop - Build Tauri Installers
 
-# The Tauri shell bundles a Windows gateway sidecar (src-tauri/binaries), so
-# installers are built on Windows. Run manually or when a version tag is pushed.
+# Build the configured Tauri Windows desktop application on a Windows runner.
+# Run manually or when a version tag is pushed; this workflow does not deploy services.
 on:
   push:
     tags: ['v*.*.*']

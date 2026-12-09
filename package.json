@@ -100,7 +100,7 @@
     "mcp:system": "tsx src/mcp/runSystemServer.ts",
     "telemetry:collect": "node --import tsx/esm --import=./src/telemetry.ts src/mcp/systemServer.ts",
     "tauri": "tauri",
-    "release": "powershell -ExecutionPolicy Bypass -File ./build-installer.ps1",
+    "release": "npm run build:desktop",
     "ship": "npm run validate && npm run docker:build",
     "frontend:agent": "node scripts/frontend-platform-agent.mjs --audit",
     "frontend:agent:fix": "node scripts/frontend-platform-agent.mjs --fix",
