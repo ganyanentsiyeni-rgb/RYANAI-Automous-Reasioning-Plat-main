@@ -396,7 +396,7 @@ jobs:
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
 
-      - name: Build and deploy the exact gated web source
+      - name: Build and deploy the exact gated Netlify application (web and API)
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
