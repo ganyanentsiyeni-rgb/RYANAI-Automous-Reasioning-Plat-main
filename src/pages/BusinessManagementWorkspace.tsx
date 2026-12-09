@@ -25,7 +25,7 @@ const services = [
   { title: 'Cybersecurity', detail: 'Security engineering, cyber risk reduction and digital protection.', icon: Network },
 ];
 
-const emptyStates: Record<Exclude<Section, 'overview'>, { title: string; detail: string; icon: typeof Building2 }> = {
+const emptyStates: Record<Exclude<Section, 'overview'>, { title: string; detail: string; icon: LucideIcon }> = {
   customers: { title: 'Customer register is ready to be connected', detail: 'No customer records are loaded. The next integration should add verified organisations, contacts, consent, communication history and relationship ownership.', icon: Handshake },
   projects: { title: 'Project portfolio is ready to be connected', detail: 'No projects are recorded. Future project records should track scope, owner, milestones, delivery status, risks and supporting documents.', icon: FolderKanban },
   operations: { title: 'Operations register is ready to be connected', detail: 'No operational records are loaded. Planned controls include service delivery, sites, incidents, work orders, schedules and service-level tracking.', icon: ClipboardList },
@@ -34,7 +34,7 @@ const emptyStates: Record<Exclude<Section, 'overview'>, { title: string; detail:
   compliance: { title: 'Compliance register is ready to be connected', detail: 'No certificates or compliance evidence have been verified here. Track requirements, responsible owners, expiry dates and evidence only after secure document storage is available.', icon: ShieldCheck },
 };
 
-function Metric({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: typeof Building2 }) {
+function Metric({ label, value, note, icon: Icon }: { label: string; value: string; note: string; icon: LucideIcon }) {
   return <article className="rounded-2xl border border-white/10 bg-slate-900/60 p-4">
     <div className="flex items-center justify-between gap-3"><p className="text-xs font-medium text-slate-400">{label}</p><Icon className="h-4 w-4 text-cyan-200" /></div>
     <p className="mt-3 text-2xl font-semibold text-white">{value}</p><p className="mt-1 text-xs text-slate-500">{note}</p>
