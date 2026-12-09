@@ -1193,8 +1193,14 @@ export function startAgentTaskWorker(options: {
   if (options.testBrainInvoker && process.env.NODE_ENV !== 'test') {
     throw new Error('The deterministic reasoning adapter is available only in NODE_ENV=test.');
   }
-  const concurrency = Math.max(1, Math.min(8, Math.trunc(options.concurrency ?? Number(process.env.RYANAI_AGENT_WORKER_CONCURRENCY || 2))));
-  const recoveryIntervalMs = Math.max(10_000, options.recoveryIntervalMs ?? 30_000);
+  const configuredConcurrency = options.concurrency ?? Number(process.env.RYANAI_AGENT_WORKER_CONCURRENCY ?? 2);
+  const concurrency = Number.isFinite(configuredConcurrency)
+    ? Math.max(1, Math.min(8, Math.trunc(configuredConcurrency)))
+    : 2;
+  const configuredRecoveryInterval = options.recoveryIntervalMs ?? Number(process.env.RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS ?? 30_000);
+  const recoveryIntervalMs = Number.isFinite(configuredRecoveryInterval)
+    ? Math.max(10_000, Math.trunc(configuredRecoveryInterval))
+    : 30_000;
   const workerId = randomUUID();
   const startedAt = new Date().toISOString();
   let stopped = false;
