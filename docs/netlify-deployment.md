@@ -2,27 +2,27 @@
 
 Netlify is the sole application hosting target for RyanAI. The deployment includes the static Vite frontend and the canonical Fastify API through Netlify Server. Comms routes share the API runtime and use same-origin paths. Background workers, MCP workloads, and Redis-dependent operations are being migrated in staged changes; this document does not claim those conversions are complete.
 
-Production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, then deploys only the Netlify application.
-The production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, then deploys the Netlify application.
+Production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, synchronizes the approved runtime-secret allowlist, then deploys only the Netlify application.
 
 ## Netlify configuration
 
-Set these GitHub Actions values in the repository's production environment:
+The workflow reads names from both repository-level Actions secrets/variables and the `production` environment. For non-sensitive settings it accepts either a GitHub variable or secret, so existing repository secrets do not need to be recreated as variables.
 
-- NETLIFY_SITE_ID: existing Netlify site ID.
-- NETLIFY_HEALTH_URL: canonical HTTPS liveness endpoint on the Netlify site.
-- NETLIFY_READINESS_URL: canonical HTTPS `/readyz` endpoint on the Netlify site.
-- NETLIFY_CLI_VERSION: pinned Netlify CLI version 27.17.0 or later.
-- VITE_SUPABASE_URL: public Supabase project URL.
-- VITE_SUPABASE_PUBLISHABLE_KEY: public browser publishable key.
+- `NETLIFY_SITE_ID`: existing Netlify site ID.
+- `NETLIFY_HEALTH_URL`: canonical HTTPS liveness endpoint on the Netlify site.
+- `NETLIFY_READINESS_URL`: optional; if omitted, the workflow derives the HTTPS `/readyz` URL from `NETLIFY_HEALTH_URL`.
+- `NETLIFY_CLI_VERSION`: optional pinned Netlify CLI version; defaults to 27.17.0.
+- `VITE_SUPABASE_URL`: public Supabase project URL.
+- `VITE_SUPABASE_PUBLISHABLE_KEY`: public browser publishable key.
+- `NETLIFY_AUTH_TOKEN`: required GitHub Actions secret.
 
-Set `NETLIFY_AUTH_TOKEN` and `NETLIFY_WORKER_TOKEN` as GitHub Actions production-environment secrets. Never place them in repository variables, source files, or the browser build.
+During an explicitly authorized `PUSH DEPLOY`, the workflow generates a fresh worker token and stores it only in Netlify's production Functions secret scope. It also synchronizes the approved database and optional service-secret allowlist from GitHub secrets into that same Netlify scope. Secret values are never printed, committed, or baked into Docker images. Do not create a committed `.env` file or copy credentials into a Dockerfile.
 
 The API and Comms browser endpoints are same-origin: /api and /api/comms. The deployment workflow sets these paths explicitly; the frontend defaults to them for hosted builds and rejects cross-origin hosted API endpoints.
 
 ## Required runtime database configuration
 
-Configure these values in the Netlify production environment with the **Functions scope** (the scope used by Netlify Server and background/scheduled Functions); do not put credentials in GitHub variables, source files, or build-time browser variables:
+Store the source values as GitHub Actions repository secrets or production-environment secrets. During an explicitly authorized release, the workflow copies the required values into Netlify's production **Functions scope** (the scope used by Netlify Server and background/scheduled Functions). Credentials must not be stored in GitHub variables, source files, or build-time browser variables:
 
 - `DATABASE_URL` — primary Supabase PostgreSQL connection string (secret).
 - `SUPABASE_URL` — the matching Supabase project URL.
@@ -52,7 +52,7 @@ The workflow checks out the exact SHA from the immutable release manifest, insta
 - The current server is capped at one instance until worker ownership is moved to durable Netlify-triggered workloads.
 - Netlify Server can scale to zero when idle; it is not treated as an always-on polling daemon. Scheduler and alert polling remain disabled in this runtime until Scheduled Function adapters and durable idempotency/lease checks exist.
 - Redis is not provided as a Netlify container. Redis-backed tickets, rate limiting, and coordination must be migrated to supported Netlify primitives or a reviewed PostgreSQL-backed contract before the full application is ready.
-- Existing Supabase, audiobook PostgreSQL, and MongoDB data remain under their current ownership. No hosted migration, schema write, secret change, DNS change, or production traffic cutover is included.
+- Existing Supabase, audiobook PostgreSQL, and MongoDB data remain under their current ownership. No hosted migration, schema write, DNS change, or production traffic cutover is included. Netlify runtime secret synchronization occurs only inside the explicitly authorized, exact-SHA Push Deploy workflow.
 - Deploy Preview and runtime readiness validation must pass before enabling API traffic.
 
 ## Safety and billing

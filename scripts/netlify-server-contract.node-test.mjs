@@ -109,9 +109,14 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
 test('Netlify production deploy step declares each environment key exactly once', () => {
   const deployStep = deployWorkflow.match(/- name: Build then deploy the exact gated Netlify application \(web and API\)[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
   assert.ok(deployStep, 'the production deployment step must exist');
-  for (const key of ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID', 'NETLIFY_HEALTH_URL', 'NETLIFY_READINESS_URL', 'NETLIFY_WORKER_TOKEN']) {
+  for (const key of ['NETLIFY_AUTH_TOKEN', 'NETLIFY_SITE_ID', 'NETLIFY_HEALTH_URL']) {
     assert.equal((deployStep.match(new RegExp('^\\s+' + key + ':', 'gm')) ?? []).length, 1, key + ' must be declared exactly once');
   }
+  assert.match(deployWorkflow, /secrets\\.NETLIFY_SITE_ID \\|\\| vars\\.NETLIFY_SITE_ID/);
+  assert.match(deployWorkflow, /secrets\\.VITE_SUPABASE_PUBLISHABLE_KEY \\|\\| vars\\.VITE_SUPABASE_PUBLISHABLE_KEY/);
+  assert.match(deployWorkflow, /gh api --paginate --slurp "repos\\/\\$\\{GITHUB_REPOSITORY\\}\\/actions\\/secrets/);
+  assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\\$\\(openssl rand -hex 32\\)"/);
+  assert.match(deployWorkflow, /netlify env:set "\\$key" "\\$\\{!key\\}" --context production --scope functions --secret/);
 });
 
 test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {

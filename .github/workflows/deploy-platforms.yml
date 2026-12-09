@@ -218,9 +218,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/production-secrets.json"
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/production-variables.json"
-          node scripts/audit-production-environment-parity.mjs "$RUNNER_TEMP/production-secrets.json" "$RUNNER_TEMP/production-variables.json"
+          # Read names from both scopes. GitHub never returns secret values from these endpoints.
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/environment-secrets.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/environment-variables.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets?per_page=100" > "$RUNNER_TEMP/repository-secrets.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/variables?per_page=100" > "$RUNNER_TEMP/repository-variables.json"
+          node scripts/audit-production-environment-parity.mjs \
+            "$RUNNER_TEMP/environment-secrets.json" \
+            "$RUNNER_TEMP/environment-variables.json" \
+            "$RUNNER_TEMP/repository-secrets.json" \
+            "$RUNNER_TEMP/repository-variables.json"
 
   manifest:
     name: Immutable release manifest and source gate
@@ -253,9 +260,15 @@ jobs:
         run: |
           set -euo pipefail
           # GitHub returns names only; secret values are never fetched.
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/production-secrets.json"
-          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/production-variables.json"
-          node scripts/audit-production-environment-parity.mjs "$RUNNER_TEMP/production-secrets.json" "$RUNNER_TEMP/production-variables.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/secrets?per_page=100" > "$RUNNER_TEMP/environment-secrets.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/environments/production/variables?per_page=100" > "$RUNNER_TEMP/environment-variables.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets?per_page=100" > "$RUNNER_TEMP/repository-secrets.json"
+          gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/variables?per_page=100" > "$RUNNER_TEMP/repository-variables.json"
+          node scripts/audit-production-environment-parity.mjs \
+            "$RUNNER_TEMP/environment-secrets.json" \
+            "$RUNNER_TEMP/environment-variables.json" \
+            "$RUNNER_TEMP/repository-secrets.json" \
+            "$RUNNER_TEMP/repository-variables.json"
 
       - name: Collect exact-SHA required-check evidence
         env:
@@ -332,28 +345,80 @@ jobs:
           ref: ${{ needs.manifest.outputs.sha }}
           persist-credentials: false
 
-      - name: Validate Netlify target and pinned CLI
+      - name: Validate and synchronize Netlify production runtime configuration
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
-          NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
-          NETLIFY_READINESS_URL: ${{ vars.NETLIFY_READINESS_URL }}
-          NETLIFY_WORKER_TOKEN: ${{ secrets.NETLIFY_WORKER_TOKEN }}
-          NETLIFY_CLI_VERSION: ${{ vars.NETLIFY_CLI_VERSION }}
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID || vars.NETLIFY_SITE_ID }}
+          NETLIFY_HEALTH_URL: ${{ secrets.NETLIFY_HEALTH_URL || vars.NETLIFY_HEALTH_URL }}
+          NETLIFY_READINESS_URL: ${{ secrets.NETLIFY_READINESS_URL || vars.NETLIFY_READINESS_URL }}
+          NETLIFY_CLI_VERSION: ${{ secrets.NETLIFY_CLI_VERSION || vars.NETLIFY_CLI_VERSION || '27.17.0' }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
+          SUPABASE_SESSION_POOLER_HOST: ${{ secrets.SUPABASE_SESSION_POOLER_HOST || vars.SUPABASE_SESSION_POOLER_HOST }}
+          AUDIOBOOK_DATABASE_URL: ${{ secrets.AUDIOBOOK_DATABASE_URL }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          AUDIOBOOK_DATABASE_URL_UNPOOLED: ${{ secrets.AUDIOBOOK_DATABASE_URL_UNPOOLED }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          QWEN_API_KEY: ${{ secrets.QWEN_API_KEY }}
+          TOGETHER_API_KEY: ${{ secrets.TOGETHER_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          DASHSCOPE_API_KEY: ${{ secrets.DASHSCOPE_API_KEY }}
+          LOGIC_API_KEY: ${{ secrets.LOGIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          TINYFISH_API_KEY: ${{ secrets.TINYFISH_API_KEY }}
+          TWILIO_ACCOUNT_SID: ${{ secrets.TWILIO_ACCOUNT_SID }}
+          TWILIO_AUTH_TOKEN: ${{ secrets.TWILIO_AUTH_TOKEN }}
+          TWILIO_PHONE_NUMBER: ${{ secrets.TWILIO_PHONE_NUMBER }}
+          TWILIO_WHATSAPP_CONTENT_SID: ${{ secrets.TWILIO_WHATSAPP_CONTENT_SID }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          RYANAI_ADMIN_ACCESS_TOKEN: ${{ secrets.RYANAI_ADMIN_ACCESS_TOKEN }}
+          RYANAI_PHONE_LINK_HOST: ${{ secrets.RYANAI_PHONE_LINK_HOST }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
         run: |
           set -euo pipefail
-          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL NETLIFY_READINESS_URL NETLIFY_WORKER_TOKEN NETLIFY_CLI_VERSION VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY; do
-            [[ -n "${!key:-}" ]] || { echo "::error::Missing Netlify production configuration: $key"; exit 1; }
+          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
+            [[ -n "${!key:-}" ]] || { echo "::error::Missing required GitHub configuration: $key"; exit 1; }
           done
+          NETLIFY_READINESS_URL="${NETLIFY_READINESS_URL:-$(node -e 'const u = new URL(process.env.NETLIFY_HEALTH_URL); u.pathname = "/readyz"; u.search = ""; u.hash = ""; process.stdout.write(u.toString());')}"
+          NETLIFY_CLI_VERSION="${NETLIFY_CLI_VERSION:-27.17.0}"
+          export NETLIFY_READINESS_URL NETLIFY_CLI_VERSION
           [[ "$NETLIFY_HEALTH_URL" == https://* ]] || { echo "::error::Netlify health URL must use HTTPS"; exit 1; }
           [[ "$NETLIFY_READINESS_URL" == https://* ]] || { echo "::error::Netlify readiness URL must use HTTPS"; exit 1; }
           node -e 'const u = new URL(process.env.NETLIFY_READINESS_URL); if (u.pathname !== "/readyz") { console.error("NETLIFY_READINESS_URL must target the /readyz endpoint."); process.exit(1); }'
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
+          # The worker token is generated per approved release and stored only in Netlify's secret Functions scope.
+          NETLIFY_WORKER_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$NETLIFY_WORKER_TOKEN"
+          {
+            printf 'NETLIFY_READINESS_URL=%s\n' "$NETLIFY_READINESS_URL"
+            printf 'NETLIFY_CLI_VERSION=%s\n' "$NETLIFY_CLI_VERSION"
+            printf 'NETLIFY_WORKER_TOKEN=%s\n' "$NETLIFY_WORKER_TOKEN"
+          } >> "$GITHUB_ENV"
           npm ci --legacy-peer-deps
-          npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
-          # Check runtime variable names before changing settings or deploying. Never print values.
+          npm install --global "netlify-cli@$NETLIFY_CLI_VERSION"
+          # Synchronize only the explicit production runtime allowlist. Values are never echoed.
+          for key in DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
+            netlify env:set "$key" "${!key}" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          done
+          for key in AUDIOBOOK_DATABASE_URL_UNPOOLED REDIS_URL SUPABASE_SECRET_KEY SUPABASE_SERVICE_ROLE_KEY NVIDIA_API_KEY QWEN_API_KEY TOGETHER_API_KEY OPENROUTER_API_KEY DASHSCOPE_API_KEY LOGIC_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY GOOGLE_API_KEY XAI_API_KEY TINYFISH_API_KEY TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_PHONE_NUMBER TWILIO_WHATSAPP_CONTENT_SID JWT_SECRET RYANAI_ADMIN_ACCESS_TOKEN RYANAI_PHONE_LINK_HOST AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_ENDPOINT_URL_S3; do
+            value="${!key:-}"
+            if [[ -n "$value" ]]; then
+              netlify env:set "$key" "$value" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+            fi
+          done
+          # Confirm required runtime names after synchronization; never print values.
           netlify env:list --plain --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" > "$RUNNER_TEMP/netlify-runtime-env.txt"
           node - "$RUNNER_TEMP/netlify-runtime-env.txt" <<'NODE'
           const fs = require('node:fs');
@@ -365,21 +430,18 @@ jobs:
             console.error('Missing Netlify production runtime variable names: ' + missing.join(', '));
             process.exit(1);
           }
-          console.log('Verified required Netlify runtime variable names are present; values were not printed.');
+          console.log('Synchronized and verified required Netlify runtime names; values were not printed.');
           NODE
-
       - name: Build then deploy the exact gated Netlify application (web and API)
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
-          NETLIFY_HEALTH_URL: ${{ vars.NETLIFY_HEALTH_URL }}
-          NETLIFY_READINESS_URL: ${{ vars.NETLIFY_READINESS_URL }}
-          NETLIFY_WORKER_TOKEN: ${{ secrets.NETLIFY_WORKER_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID || vars.NETLIFY_SITE_ID }}
+          NETLIFY_HEALTH_URL: ${{ secrets.NETLIFY_HEALTH_URL || vars.NETLIFY_HEALTH_URL }}
           VITE_APP_ENV: production
           VITE_API_BASE_URL: /api
           VITE_COMMS_BASE_URL: /api/comms
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           DEPLOY_SHA: ${{ needs.manifest.outputs.sha }}
         run: |
           set -euo pipefail
