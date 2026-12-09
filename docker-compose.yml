@@ -319,6 +319,7 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      RYANAI_LOCAL_COMPOSE: "true"
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       STUDIO_WORKER_ENABLED: "true"
       RYANAI_STUDIO_WORKER_ID: ${RYANAI_STUDIO_WORKER_ID:-}
