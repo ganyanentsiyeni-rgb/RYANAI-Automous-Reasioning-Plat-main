@@ -124,3 +124,24 @@ test("manifest rejects missing operator dispatch mode, noncanonical provider ord
   assert.ok(errors.some((error) => error.includes("provider_order")));
   assert.ok(errors.some((error) => error.includes("created_at")));
 });
+
+
+test("Netlify release manifest binds the built application to the exact source SHA without image artifacts", () => {
+  const manifest = validManifest();
+  manifest.artifacts = {
+    application: {
+      provider: "netlify",
+      source_commit_sha: commit,
+      build_contract: "netlify.toml",
+    },
+  };
+  assert.deepEqual(validateReleaseManifest(manifest), []);
+  manifest.artifacts.application.source_commit_sha = "c".repeat(40);
+  assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("exact source SHA")));
+  manifest.artifacts.application.source_commit_sha = commit;
+  manifest.artifacts.application.provider = "render";
+  assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("must be netlify")));
+  manifest.artifacts.application.provider = "netlify";
+  manifest.artifacts.images = { api: { ref: "ghcr.io/example/api:latest", digest } };
+  assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("must not include unused container image artifacts")));
+});
