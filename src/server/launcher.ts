@@ -236,6 +236,7 @@ const serviceStatus = {
   database: false,
   redis: false,
   runtimeStateStore: false,
+  agentQueueBackgroundConfigured: false,
   agentCheckpointer: false,
   agentQueueContract: false,
   paRuntime: false,
@@ -270,6 +271,9 @@ function registerCoreRoutes() {
       agentCheckpointerInitialized: serviceStatus.agentCheckpointer,
       apiListening: serviceStatus.api,
       agentQueueListenerReady: isAgentWorkerReady(getAgentTaskWorkerStatus()),
+      agentQueueListenerRequired: !isNetlifyServerRuntime,
+      agentQueueBackgroundRequired: isNetlifyServerRuntime,
+      agentQueueBackgroundConfigured: serviceStatus.agentQueueBackgroundConfigured,
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
@@ -1034,6 +1038,10 @@ async function registerPlugins() {
 async function start() {
   try {
     console.log('\n🔧 Registering plugins and health routes...\n');
+    serviceStatus.agentQueueBackgroundConfigured = isNetlifyServerRuntime
+      && process.env.RYANAI_NETLIFY_WORKERS_ENABLED === 'true'
+      && Boolean(process.env.RYANAI_NETLIFY_WORKER_TOKEN?.trim())
+      && Boolean(process.env.URL?.trim() || process.env.DEPLOY_PRIME_URL?.trim());
     dbPool = new Pool({
       connectionString: config.database.url,
       max: 20,
