@@ -41,19 +41,28 @@ test('rejects a tampered signature and missing signing secret', () => {
 test('requires tool scope and API-side execution-time authorization', async () => {
   const token = tokenFor();
   let called = false;
+  const requestController = new AbortController();
+  const requestSignal = requestController.signal;
+  let downstreamSignal;
   const result = await authorizeDelegatedTool({
     token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
     apiBaseUrl: 'https://ryanai-api.example.test',
+    signal: requestSignal,
     fetchImpl: async (url, init) => {
       called = true;
       assert.equal(String(url), 'https://ryanai-api.example.test/api/internal/mcp/authorize');
       assert.equal(init.headers['x-ryanai-service-token'], serviceToken);
+      downstreamSignal = init.signal;
+      assert.notEqual(downstreamSignal, requestSignal);
+      assert.equal(downstreamSignal.aborted, false);
       assert.deepEqual(JSON.parse(init.body), { scope: 'platform_health' });
       return { ok: true, json: async () => ({ allowed: true, scope: 'platform_health', principalId: 'user-123' }) };
     },
   });
   assert.equal(called, true);
   assert.equal(result.claims.sub, 'user-123');
+  requestController.abort();
+  assert.equal(downstreamSignal.aborted, true);
   await assert.rejects(() => authorizeDelegatedTool({
     token, nowSeconds: 1_800_000_010, toolName: 'repository_status', secret, serviceToken,
     apiBaseUrl: 'https://ryanai-api.example.test',
@@ -138,4 +147,27 @@ test('database_health requires its dedicated delegated scope and API-side author
     apiBaseUrl: 'https://ryanai-api.example.test',
     fetchImpl: async () => { throw new Error('must not call API without scope'); },
   }), /does not grant/);
+});
+
+test('aborting the MCP request cancels in-flight delegated authorization', async () => {
+  const token = tokenFor();
+  const controller = new AbortController();
+  let downstreamSignal;
+  const pending = authorizeDelegatedTool({
+    token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
+    apiBaseUrl: 'https://ryanai-api.example.test',
+    signal: controller.signal,
+    fetchImpl: async (_url, init) => {
+      downstreamSignal = init.signal;
+      return new Promise((_resolve, reject) => {
+        if (init.signal.aborted) reject(init.signal.reason);
+        else init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  assert.ok(downstreamSignal);
+  assert.equal(downstreamSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.equal(downstreamSignal.aborted, true);
 });

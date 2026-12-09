@@ -29,12 +29,15 @@ test('MCP fails closed without delegated identity or service authentication', as
 
 test('all providers route through the API with delegated identity and no provider credential', async () => {
   let request;
+  const requestController = new AbortController();
+  const requestSignal = requestController.signal;
   const result = await routeReasoning('Hello from MCP', 'deepseek', 'deepseek-test-model', {
     env,
     delegatedToken,
     responseFormat: 'json_object',
+    signal: requestSignal,
     fetch: async (url, init) => {
-      request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
+      request = { url: String(url), headers: init.headers, body: JSON.parse(init.body), signal: init.signal };
       return new Response(JSON.stringify({
         success: true, providerId: 'deepseek', model: 'deepseek-test-model',
         response: '{"ok":true}', usage: { inputTokens: 2, outputTokens: 3 },
@@ -43,6 +46,10 @@ test('all providers route through the API with delegated identity and no provide
   });
   assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
   assert.equal(request.headers.authorization, 'Bearer ' + delegatedToken);
+  assert.notEqual(request.signal, requestSignal);
+  assert.equal(request.signal.aborted, false);
+  requestController.abort();
+  assert.equal(request.signal.aborted, true);
   assert.equal(request.headers['x-ryanai-service-token'], env.RYANAI_MCP_SERVICE_TOKEN);
   assert.deepEqual(request.body, {
     providerId: 'deepseek', model: 'deepseek-test-model',
@@ -85,6 +92,7 @@ test('rejects a response whose provider/model does not match the request', async
       success: true, providerId: 'deepseek', model: 'other', response: 'unexpected',
     }), { status: 200 }),
   }), /invalid response/);
+});
 
 test('each of the nine provider selections is forwarded unchanged to the API gateway', async () => {
   for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
@@ -132,4 +140,22 @@ test('GigaChat evaluation intent is explicit and never inferred by MCP', async (
   });
 });
 
+test('aborting the MCP request cancels an in-flight provider gateway fetch', async () => {
+  const controller = new AbortController();
+  let downstreamSignal;
+  const pending = routeReasoning('cancel me', 'deepseek', 'deepseek-test-model', {
+    env, delegatedToken, signal: controller.signal,
+    fetch: async (_url, init) => {
+      downstreamSignal = init.signal;
+      return new Promise((_resolve, reject) => {
+        if (init.signal.aborted) reject(init.signal.reason);
+        else init.signal.addEventListener('abort', () => reject(init.signal.reason), { once: true });
+      });
+    },
+  });
+  assert.ok(downstreamSignal);
+  assert.equal(downstreamSignal.aborted, false);
+  controller.abort();
+  await assert.rejects(pending, (error) => error?.name === 'AbortError');
+  assert.equal(downstreamSignal.aborted, true);
 });
