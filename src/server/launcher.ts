@@ -22,6 +22,7 @@ import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runti
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
+import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
@@ -102,6 +103,7 @@ console.log('==================================\n');
 
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
+const databaseEnvironment = resolveDatabaseEnvironment(nodeEnv, process.env.RYANAI_DATABASE_ENVIRONMENT);
 const runtimeRole = resolveRyanAIRuntimeRole(process.env.RYANAI_SERVICE_ROLE);
 const connectionUrls = resolveConnectionUrls(
   nodeEnv,
@@ -190,7 +192,7 @@ fastify.addHook('onResponse', async (request, reply) => {
 
 // Initialize the core platform Prisma client and the separate optional Neon audiobook client.
 fastify.decorate('prisma', prisma);
-const audiobookPrisma = getAudiobookPrismaClient();
+const audiobookPrisma = getAudiobookPrismaClient(databaseEnvironment);
 fastify.decorate('audiobookPrisma', audiobookPrisma);
 if (!audiobookPrisma) {
   fastify.log.warn('Audiobook routes are disabled because AUDIOBOOK_DATABASE_URL is not configured.');
@@ -306,11 +308,26 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
+    let audiobookReady = false;
+    if (audiobookPrisma) {
+      try {
+        await audiobookPrisma.$queryRaw\`SELECT 1\`;
+        audiobookReady = true;
+      } catch {
+        audiobookReady = false;
+      }
+    }
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
     reply.code(fullyReady ? 200 : 503);
     return {
+      databaseEnvironment,
+      databases: {
+        primary: { configured: Boolean(config.database.url), connected: readiness.services.database },
+        audiobook: { configured: Boolean(audiobookPrisma), connected: audiobookReady },
+        documents: { configured: mongoConfigured, connected: mongoReady },
+      },
       optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
@@ -920,7 +937,6 @@ async function initializeDatabase() {
 }
 
 async function initializeMongo() {
-  const databaseEnvironment = config.nodeEnv === 'production' ? 'production' : 'staging';
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
