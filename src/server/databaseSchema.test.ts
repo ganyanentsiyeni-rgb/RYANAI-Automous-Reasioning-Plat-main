@@ -43,7 +43,6 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
@@ -74,7 +73,6 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledOnce();
@@ -113,7 +111,6 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
@@ -133,7 +130,6 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
@@ -228,7 +224,6 @@ describe('feature-specific schema contracts', () => {
       approvalThreadBinding: false,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
   });
@@ -245,7 +240,6 @@ describe('feature-specific schema contracts', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: false,
       releaseControlPlane: true,
-    runtimeStateStore: true,
       runtimeStateStore: true,
     });
   });
