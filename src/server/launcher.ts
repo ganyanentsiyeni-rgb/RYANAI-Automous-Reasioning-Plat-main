@@ -356,9 +356,6 @@ function registerCoreRoutes() {
           schemaManaged: false,
           schemaReady: null,
         },
-        primary: { configured: Boolean(config.database.url), connected: readiness.services.database, schemaReady: serviceStatus.database },
-        audiobook: audiobookStatus,
-        documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
       },
       optionalStores: {
         audiobook: audiobookStatus,
