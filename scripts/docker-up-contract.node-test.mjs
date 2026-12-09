@@ -53,7 +53,7 @@ test('dedicated Studio worker image includes the canonical database manifest req
 
 test('Compose dependent services wait for API readiness while liveness remains independently available', () => {
   const apiStart = compose.indexOf('  api:');
-  const nextService = compose.indexOf('\\n  ', apiStart + 6);
+  const nextService = compose.indexOf('\n  ', apiStart + 6);
   const apiService = compose.slice(apiStart, nextService > apiStart ? nextService : undefined);
   assert.ok(apiService.includes("fetch('http://127.0.0.1:3000/readyz'"), 'API container health must represent dependency readiness for Compose startup ordering.');
   assert.ok(launcher.includes("fastify.get('/livez', livenessCheck)"));
@@ -62,9 +62,9 @@ test('Compose dependent services wait for API readiness while liveness remains i
   for (const serviceName of ['web:', 'comms:', 'mcp-server:']) {
     const serviceStart = compose.indexOf('  ' + serviceName);
     assert.ok(serviceStart >= 0, 'Expected dependent service ' + serviceName);
-    const serviceEnd = compose.indexOf('\\n  ', serviceStart + 4);
+    const serviceEnd = compose.indexOf('\n  ', serviceStart + 4);
     const service = compose.slice(serviceStart, serviceEnd > serviceStart ? serviceEnd : undefined);
-    assert.ok(service.includes('api:\\n        condition: service_healthy'), serviceName + ' must wait for the API readiness health state.');
+    assert.ok(service.includes('api:\n        condition: service_healthy'), serviceName + ' must wait for the API readiness health state.');
   }
 });
 
