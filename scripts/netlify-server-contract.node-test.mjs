@@ -6,7 +6,7 @@ import studioTaskBackground from '../netlify/functions/studio-task-background.mj
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -34,6 +34,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/studioNativeCore.ts'),
   read('src/server/engineering/netlifyStudioWorker.ts'),
   read('src/server/engineering/studioApprovals.ts'),
+  read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -162,6 +163,12 @@ test('Netlify Studio worker delegates exactly one mandatory Gen-X admission chec
   assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
   assert.match(studioWorker, /runStudioWorkerOnce\(workerId, profile\.id, leaseSeconds\)/);
   assert.doesNotMatch(studioWorker, /const authorize = async \(task\).*?authorizeStudioTaskWithGenX/s);
+});
+
+test('Docker Studio runtime delegates Gen-X admission exactly once to the native core', () => {
+  assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
+  assert.match(studioWorkerRuntime, /runStudioWorkerOnce\(id, profileId, seconds, undefined, signal\)/);
+  assert.doesNotMatch(studioWorkerRuntime, /authorizeStudioTaskWithGenX/);
 });
 
 test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
