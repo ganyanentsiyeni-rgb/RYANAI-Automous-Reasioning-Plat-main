@@ -47,4 +47,21 @@ describe('PA diagnostics collector', () => {
     await expect(collectPADiagnostics(healthyProbes(), 0)).rejects.toThrow('timeout must be an integer');
     await expect(collectPADiagnostics(healthyProbes(), 30_001)).rejects.toThrow('timeout must be an integer');
   });
+  it('marks Redis not required for the Netlify PostgreSQL runtime without masking other failures', async () => {
+    const snapshot = await collectPADiagnostics({
+      postgres: healthy,
+      redis: unavailable,
+      redisRequired: false,
+      queue: async () => ({ running: true, claimReady: true }),
+      brains: { primary: healthy, secondary: healthy, logic: healthy },
+    });
+
+    expect(snapshot.checks.redis).toMatchObject({
+      status: 'not_required',
+      code: 'REDIS_NOT_REQUIRED_ON_NETLIFY',
+    });
+    expect(snapshot.checks.postgres.status).toBe('passed');
+    expect(snapshot.checks.queue.status).toBe('passed');
+  });
+
 });
