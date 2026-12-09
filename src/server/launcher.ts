@@ -234,6 +234,7 @@ let dbPool: pg.Pool;
 // Service health status
 const serviceStatus = {
   database: false,
+  communications: false,
   redis: false,
   runtimeStateStore: false,
   agentQueueBackgroundConfigured: false,
@@ -263,7 +264,7 @@ function registerCoreRoutes() {
     if (runtimeRole === 'comms') {
       const [database, runtimeStateStore] = await Promise.all([
         (async () => {
-          if (!dbPool || !serviceStatus.database) throw new Error('Comms database schema is unavailable');
+          if (!dbPool || !serviceStatus.database || !serviceStatus.communications) throw new Error('Comms database schema is unavailable');
           await dbPool.query('SELECT 1');
           return true;
         })().then(() => true, () => false),
@@ -876,6 +877,7 @@ async function initializeDatabase() {
 
     console.log(`✓ Database connected: ${result.rows[0].now}`);
     serviceStatus.database = true;
+    serviceStatus.communications = schema.communications;
     serviceStatus.runtimeStateStore = schema.runtimeStateStore;
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
     serviceStatus.agentQueueContract = schema.agentQueueContract;
@@ -1236,6 +1238,7 @@ async function start() {
             await dbPool.query('SELECT 1');
             const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
             serviceStatus.database = schema.requiredTables;
+            serviceStatus.communications = schema.communications;
             serviceStatus.agentCheckpointer = schema.agentCheckpointer;
             serviceStatus.agentQueueContract = schema.agentQueueContract;
             serviceStatus.paRuntime = schema.paRuntime;
