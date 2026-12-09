@@ -309,7 +309,7 @@ jobs:
           done
           [[ "$NETLIFY_HEALTH_URL" == https://* ]] || { echo "::error::Netlify health URL must use HTTPS"; exit 1; }
           [[ "$NETLIFY_READINESS_URL" == https://* ]] || { echo "::error::Netlify readiness URL must use HTTPS"; exit 1; }
-          node -e 'const u = new URL(process.env.NETLIFY_READINESS_URL); if (u.pathname.replace(/\\/$/, "") !== "/readyz") { console.error("NETLIFY_READINESS_URL must target the /readyz endpoint."); process.exit(1); }'
+          node -e 'const u = new URL(process.env.NETLIFY_READINESS_URL); if (u.pathname !== "/readyz") { console.error("NETLIFY_READINESS_URL must target the /readyz endpoint."); process.exit(1); }'
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
