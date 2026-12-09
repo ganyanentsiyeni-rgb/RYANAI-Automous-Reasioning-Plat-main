@@ -54,5 +54,12 @@ jobs:
               for key in missing:
                   print(f"::error file=docker-compose.yml::Compose variable is missing from .env.example: {key}")
               sys.exit(1)
-          print(f"Verified {len(seen)} names-only keys and {len(references)} Docker Compose variable references.")
+          deploy_workflow = pathlib.Path(".github/workflows/deploy-platforms.yml").read_text(encoding="utf-8")
+          release_refs = set(re.findall(r"\\$\\{\\{\\s*(?:vars|secrets)\\.([A-Z][A-Z0-9_]*)", deploy_workflow))
+          missing_release = sorted(release_refs - seen)
+          if missing_release:
+              for key in missing_release:
+                  print(f"::error file=.env.example::Netlify release workflow variable is missing from .env.example: {key}")
+              sys.exit(1)
+          print(f"Verified {len(seen)} names-only keys, {len(references)} Docker Compose references, and {len(release_refs)} release-workflow variables.")
           PY
