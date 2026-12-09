@@ -220,6 +220,11 @@ jobs:
       - name: Apply isolated audiobook migrations to disposable PostgreSQL
         run: npm run db:audiobook:migrate
 
+      - name: Verify audiobook connection and required schema readiness
+        env:
+          RUN_AUDIOBOOK_POSTGRES_INTEGRATION: "true"
+        run: npx vitest run src/server/audiobookPrisma.postgres.integration.test.ts
+
       - name: Verify Neon audiobook identity bridge and ownership constraints
         env:
           PGPASSWORD: ci_password
