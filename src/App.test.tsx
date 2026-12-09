@@ -113,6 +113,7 @@ const canonicalOwnerSession = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(authenticatedFetch).mockReset().mockRejectedValue(new Error('API unavailable'));
   auth.listener = null;
   auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
   auth.signOut.mockResolvedValue({ error: null });
@@ -295,6 +296,7 @@ describe('application authentication boundary', () => {
 
   it('exposes the tender readiness workspace only to the verified owner account', async () => {
     auth.getSession.mockResolvedValue({ data: { session: ownerSession }, error: null });
+    vi.mocked(authenticatedFetch).mockResolvedValue({ ok: true, json: async () => ({ user: { isOwner: true, role: 'admin' } }) } as Response);
     await mount('/tenders');
     await expectContent('Private tender readiness workspace');
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/tenders"]')).not.toBeNull();
@@ -310,6 +312,7 @@ describe('application authentication boundary', () => {
 
   it('opens Business Management for the company owner', async () => {
     auth.getSession.mockResolvedValue({ data: { session: ownerSession }, error: null });
+    vi.mocked(authenticatedFetch).mockResolvedValue({ ok: true, json: async () => ({ user: { isOwner: true, role: 'admin' } }) } as Response);
     await mount('/business');
     await expectContent('Private business management workspace');
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/business"]')).not.toBeNull();
@@ -427,8 +430,9 @@ describe('application authentication boundary', () => {
     expect(container.querySelector('nav[aria-label="Mobile navigation"] a[href="#/operations"]')).not.toBeNull();
   });
 
-  it('treats the canonical owner email as owner/admin for UI access even without client role metadata', async () => {
+  it('treats the canonical owner as owner/admin only after API identity verification', async () => {
     auth.getSession.mockResolvedValue({ data: { session: canonicalOwnerSession }, error: null });
+    vi.mocked(authenticatedFetch).mockResolvedValue({ ok: true, json: async () => ({ user: { isOwner: true, role: 'admin' } }) } as Response);
     await mount('/dashboard');
     await expectContent('Private dashboard');
     expect(container.querySelector('nav a[href="#/admin"]')).not.toBeNull();
@@ -436,8 +440,9 @@ describe('application authentication boundary', () => {
     expect(container.textContent).toContain('Owner account');
   });
 
-  it('makes owner-only Comms available to an authenticated owner', async () => {
+  it('makes owner-only Comms available after API owner verification', async () => {
     auth.getSession.mockResolvedValue({ data: { session: ownerSession }, error: null });
+    vi.mocked(authenticatedFetch).mockResolvedValue({ ok: true, json: async () => ({ user: { isOwner: true, role: 'admin' } }) } as Response);
     await mount('/comms');
     await expectContent('Private communications');
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/comms"]')).not.toBeNull();
@@ -478,14 +483,34 @@ describe('application authentication boundary', () => {
     expect(container.querySelector('nav a[href="#/admin"]')).toBeNull();
   });
 
-  it('makes Admin Console available to an admin session', async () => {
+  it('makes Admin Console available only after API admin verification', async () => {
     auth.getSession.mockResolvedValue({ data: { session: adminSession }, error: null });
+    vi.mocked(authenticatedFetch).mockResolvedValue({ ok: true, json: async () => ({ user: { isOwner: false, role: 'admin' } }) } as Response);
     await mount('/admin');
     await expectContent('Private admin console admin-user');
     for (const nav of ['Main navigation', 'Mobile navigation']) {
       expect(container.querySelector('nav[aria-label="' + nav + '"] a[href="#/admin"]')).not.toBeNull();
       expect(container.querySelector('nav[aria-label="' + nav + '"] a[href="#/operator"]')).not.toBeNull();
     }
+  });
+
+
+  it('fails closed when browser-visible owner or admin claims cannot be verified by the API', async () => {
+    const staleOwnerSession = {
+      user: {
+        id: 'stale-owner',
+        email: 'owner@example.com',
+        user_metadata: {},
+        app_metadata: { owner: true, role: 'admin' },
+      },
+    } as Session;
+    auth.getSession.mockResolvedValue({ data: { session: staleOwnerSession }, error: null });
+    await mount('/business');
+    await expectContent('Your account does not have permission to open this RyanAI workspace.');
+    expect(container.textContent).not.toContain('Private business management workspace');
+    expect(container.querySelector('nav a[href="#/business"]')).toBeNull();
+    expect(container.querySelector('nav a[href="#/admin"]')).toBeNull();
+    expect(container.textContent).not.toContain('Owner account');
   });
 
   it('shows protected destinations after an authenticated session is restored', async () => {
