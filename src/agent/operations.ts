@@ -28,7 +28,8 @@ import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
 import { runRyanAIInspectorAudit } from '../server/engineering/ryanaiSpecialistTaskHandlers.js';
 import type { PACapabilityReceipt } from './paCapabilityCompletion.js';
 import type { ExecutionChange } from './executionPlanner.js';
-import { recordRunEvidence, appendRunEvidence } from './engineeringEvidence.js';
+import { recordRunEvidence, appendRunEvidence, verifyEvidenceChain } from './engineeringEvidence.js';
+import { createAgentRunCheckpoint, readAgentRunCheckpoint } from './agentRunCheckpoint.js';
 import { withTelemetrySpan } from '../telemetry/core.js';
 import { captureQueueTraceContextForStorage, runWithQueueTraceContext } from '../telemetry/queueContext.js';
 import { buildRunHandoffUpdateWhere } from './handoffReconciliation.js';
@@ -778,9 +779,41 @@ async function processAgentRun(
     activeRegion = 'reasoning';
     await recordRegion('reasoning', 'started', { brains: ['primary', 'secondary', 'logic'] });
     await assertExecutionLeaseActive();
-    const reasoningPlan = await executeThreeBrainPlan(sharedObjective, (brain, prompt, signal) => testBrainInvoker
+
+    // Reuse only a fully hash-chain-verified checkpoint bound to this exact objective,
+    // approval tuple, and PA execution scope. Test invokers remain isolated from durable state.
+    let resumedReasoningPlan: Awaited<ReturnType<typeof executeThreeBrainPlan>> | null = null;
+    if (!testBrainInvoker) {
+      const evidenceEvents = await prisma.agentRunEvidence.findMany({
+        where: { runId: run.id },
+        orderBy: { sequence: 'asc' },
+        select: { runId: true, sequence: true, eventType: true, actorId: true, payload: true, previousHash: true, hash: true },
+      });
+      const evidenceIntegrity = verifyEvidenceChain(evidenceEvents);
+      const latestCheckpoint = evidenceIntegrity.valid
+        ? [...evidenceEvents].reverse().find((event) => event.eventType === 'execution.checkpoint')
+        : undefined;
+      const checkpoint = latestCheckpoint ? readAgentRunCheckpoint(run, latestCheckpoint.payload) : null;
+      if (checkpoint) {
+        resumedReasoningPlan = checkpoint as Awaited<ReturnType<typeof executeThreeBrainPlan>>;
+        await recordRunEvidence({
+          runId: run.id,
+          eventType: 'execution.checkpoint.resumed',
+          payload: { phase: 'reasoning.completed', checkpointDigest: (latestCheckpoint?.payload as { digest?: string }).digest ?? null },
+        });
+      }
+    }
+
+    const reasoningPlan = resumedReasoningPlan ?? await executeThreeBrainPlan(sharedObjective, (brain, prompt, signal) => testBrainInvoker
       ? testBrainInvoker(brain, prompt, signal)
       : invokeWithRecovery(brain, prompt, signal, run, brain === 'logic' ? run.requested_model ?? undefined : undefined), cancellation.signal);
+    if (!resumedReasoningPlan && !testBrainInvoker) {
+      await recordRunEvidence({
+        runId: run.id,
+        eventType: 'execution.checkpoint',
+        payload: createAgentRunCheckpoint(run, reasoningPlan),
+      });
+    }
     const plan = { ...reasoningPlan, capabilityReceipts };
     observedOutputs = plan.outputs;
     if (plan.degraded) {
@@ -801,7 +834,12 @@ async function processAgentRun(
           (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
       }
     }
-    await recordRegion('reasoning', 'completed', { brains: plan.outputs.map((item) => item.brain), degraded: plan.degraded, fallbackStrategy: plan.fallbackStrategy });
+    await recordRegion('reasoning', 'completed', {
+      brains: plan.outputs.map((item) => item.brain),
+      degraded: plan.degraded,
+      fallbackStrategy: plan.fallbackStrategy,
+      resumed: Boolean(resumedReasoningPlan),
+    });
     activeRegion = null;
     activeRegion = 'verification';
     await recordRegion('verification', 'started');
