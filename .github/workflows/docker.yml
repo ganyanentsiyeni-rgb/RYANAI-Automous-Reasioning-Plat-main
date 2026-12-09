@@ -61,6 +61,7 @@ jobs:
   build-pr:
     name: Build ${{ matrix.image }}
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [compose-config]
     # Build-only PR validation is independent of lint/tests; publishing remains gated by validate.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -151,6 +152,7 @@ jobs:
   artifact-bundle:
     name: Export exact-SHA RyanAI topology artifact bundle
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [compose-config]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
