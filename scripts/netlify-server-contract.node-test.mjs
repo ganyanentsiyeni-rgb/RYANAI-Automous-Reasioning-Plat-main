@@ -109,6 +109,14 @@ test('Netlify production deploy step declares each environment key exactly once'
   }
 });
 
+test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {
+  assert.match(agentRunBackground, /config = \{ background: true \}/);
+  assert.match(agentRunRecovery, /schedule: '\\* \\* \\* \\* \\*'/);
+  assert.match(netlifyDeploymentDocs, /maximum execution duration of 15 minutes/);
+  assert.match(netlifyDeploymentDocs, /not a permanently resident 24\/7 worker/);
+  assert.match(netlifyDeploymentDocs, /resumable checkpoints/);
+});
+
 test('Netlify runtime can resolve the committed database contract without relying on cwd', () => {
   assert.match(databaseConfig, /RYANAI_DATABASE_MANIFEST_PATH/);
   assert.match(serverEntry, /database\.yml/);
