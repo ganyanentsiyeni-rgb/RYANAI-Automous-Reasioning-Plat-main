@@ -40,3 +40,31 @@ test('manual API image publication uses the canonical API Dockerfile target', ()
   assert.ok(workflow.includes("dockerfile: 'Dockerfile.api'"));
   assert.ok(!lines.some((line) => line.trim() === 'file: Dockerfile'));
 });
+
+
+test('Compose build services point to existing Dockerfile targets', () => {
+  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  const serviceSection = compose.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
+  const serviceBlocks = serviceSection
+    .split(/(?=^  [A-Za-z0-9_-]+:\s*$)/m)
+    .filter((block) => /^  [A-Za-z0-9_-]+:\s*$/m.test(block));
+  const violations = [];
+
+  for (const block of serviceBlocks) {
+    if (!/^\s+build:\s*$/m.test(block)) continue;
+    const service = block.match(/^  ([A-Za-z0-9_-]+):\s*$/m)?.[1] ?? 'unknown';
+    const dockerfile = block.match(/^\s+dockerfile:\s*([^\s#]+)/m)?.[1];
+    const target = block.match(/^\s+target:\s*([^\s#]+)/m)?.[1];
+    if (!dockerfile || !target) {
+      violations.push({ service, reason: 'build must declare both dockerfile and target' });
+      continue;
+    }
+    const source = readFileSync(new URL('../' + dockerfile, import.meta.url), 'utf8');
+    const targetExists = source.split(/\r?\n/).some((line) =>
+      line.trim().startsWith('FROM ') && line.includes(' AS ' + target));
+    if (!targetExists) violations.push({ service, dockerfile, target });
+  }
+
+  assert.ok(serviceBlocks.length > 0, 'Compose services must be discoverable for target validation.');
+  assert.deepEqual(violations, [], 'Every Compose build service must reference an existing Dockerfile target.');
+});
