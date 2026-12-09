@@ -10,6 +10,7 @@ import { PA_DELEGATION_CAPABILITIES, type PADelegationCapability } from '../../a
 import { PA_WORKER_IMPLEMENTED_CAPABILITIES } from '../../agent/agentRunExecution.js';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { appendRunEvidence, verifyEvidenceChain } from '../../agent/engineeringEvidence.js';
+import { verifyAIInspectorEvidenceDigest } from '../../agent/aiInspectorEvidence.js';
 import { approveRyanAIEvaluationRun } from '../../agent/evaluationApproval.js';
 import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from '../comms/agentRuns.js';
 import { linkPACommsRun } from '../../agent/paDelegationService.js';
@@ -673,6 +674,65 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         eventCount: timeline.length,
         firstInvalidSequence: integrity.firstInvalidSequence,
         finalHash: truncated ? null : integrity.finalHash,
+      },
+    };
+  });
+
+  // AI Inspector evidence is exposed only after both the report digest and the
+  // complete AgentRun evidence chain have been checked server-side.
+  fastify.get<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/inspector-evidence', async (request, reply) => {
+    const user = request.authUser;
+    if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (!PA_DELEGATION_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid mission reference.' });
+    const run = await fastify.prisma.agentRun.findFirst({
+      where: { id: request.params.id, userId: user.id },
+      select: { id: true, status: true, createdAt: true, completedAt: true },
+    });
+    if (!run) return reply.code(404).send({ error: 'Mission not found.' });
+    const evidence = await fastify.prisma.agentRunEvidence.findMany({
+      where: { runId: run.id },
+      orderBy: { sequence: 'asc' },
+      take: 501,
+      select: { runId: true, sequence: true, eventType: true, payload: true, previousHash: true, hash: true, createdAt: true },
+    });
+    const truncated = evidence.length > 500;
+    const integrity = verifyEvidenceChain(evidence);
+    const reports = evidence.slice(0, 500)
+      .filter((event) => {
+        if (event.eventType !== 'pa.capability.executed' || !event.payload
+          || typeof event.payload !== 'object' || Array.isArray(event.payload)) return false;
+        return (event.payload as Record<string, unknown>).capability === 'ai-inspector.inspect';
+      })
+      .map((event) => {
+        const verified = verifyAIInspectorEvidenceDigest(event);
+        const payload = verified.payload && typeof verified.payload === 'object' && !Array.isArray(verified.payload)
+          ? verified.payload as Record<string, unknown> : {};
+        return {
+          evidenceId: event.sequence,
+          sequence: event.sequence,
+          recordedAt: event.createdAt,
+          report: typeof payload.report === 'string' ? payload.report : null,
+          reportSource: typeof payload.reportSource === 'string' ? payload.reportSource : null,
+          reportDigest: typeof payload.reportDigest === 'string' ? payload.reportDigest : null,
+          digestVerified: payload.reportDigestVerified === true,
+          reportSourceVerified: false,
+          exitCode: payload.reportExitCode === 0 || payload.reportExitCode === 1 ? payload.reportExitCode : null,
+          findings: Array.isArray(payload.findings) ? payload.findings : [],
+        };
+      });
+    return {
+      mission: { id: run.id, status: run.status, createdAt: run.createdAt, completedAt: run.completedAt },
+      reports,
+      integrity: {
+        valid: truncated ? null : integrity.valid,
+        complete: !truncated,
+        eventCount: Math.min(evidence.length, 500),
+        firstInvalidSequence: truncated ? null : integrity.firstInvalidSequence,
+        finalHash: truncated ? null : integrity.finalHash,
+      },
+      provenance: {
+        sourceAuthenticityVerified: false,
+        note: 'A matching report digest proves content consistency only; it does not authenticate the report source or execution environment.',
       },
     };
   });

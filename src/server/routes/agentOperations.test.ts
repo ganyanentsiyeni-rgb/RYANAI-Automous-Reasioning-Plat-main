@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const paService = vi.hoisted(() => ({
@@ -277,6 +278,56 @@ describe('agent operations routes', () => {
     expect(evidence.verifyEvidenceChain).toHaveBeenCalledWith(expect.arrayContaining([
       expect.objectContaining({ runId, sequence: 1, hash: 'event-hash' }),
     ]));
+  });
+
+  it('returns Inspector reports only with separate digest and evidence-chain integrity results', async () => {
+    const runId = '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101';
+    const report = 'AI Inspector report: one reviewed finding.';
+    const reportDigest = createHash('sha256').update(report, 'utf8').digest('hex');
+    const createdAt = new Date('2026-12-09T06:00:00.000Z');
+    database.agentRun.findFirst.mockResolvedValue({ id: runId, status: 'completed', createdAt, completedAt: createdAt });
+    database.agentRunEvidence.findMany.mockResolvedValue([{
+      runId, sequence: 7, eventType: 'pa.capability.executed', actorId: 'pa-worker',
+      payload: {
+        capability: 'ai-inspector.inspect', report, reportSource: 'scripts/ai-inspector-audit.mjs',
+        reportDigest, reportExitCode: 1, findings: [{ id: 'F-1', severity: 'high', message: 'Review required.' }],
+      },
+      previousHash: 'previous-hash', hash: 'event-hash', createdAt,
+    }]);
+    evidence.verifyEvidenceChain.mockReturnValue({ valid: true, eventCount: 1, firstInvalidSequence: null, finalHash: 'verified-chain-hash' });
+
+    const response = await app.inject({
+      method: 'GET', url: '/api/agent/ops/tasks/' + runId + '/inspector-evidence',
+      headers: { 'x-test-user': 'user-1' },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      mission: { id: runId, status: 'completed' },
+      reports: [{
+        sequence: 7, report, reportSource: 'scripts/ai-inspector-audit.mjs',
+        reportDigest, digestVerified: true, reportSourceVerified: false, exitCode: 1,
+      }],
+      integrity: { valid: true, complete: true, eventCount: 1, finalHash: 'verified-chain-hash' },
+      provenance: { sourceAuthenticityVerified: false },
+    });
+    expect(evidence.verifyEvidenceChain).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ runId, sequence: 7, hash: 'event-hash' }),
+    ]));
+    expect(database.agentRun.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: runId, userId: 'user-1' },
+    }));
+  });
+
+  it('does not expose Inspector evidence for another owner', async () => {
+    const runId = '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101';
+    database.agentRun.findFirst.mockResolvedValue(null);
+    const response = await app.inject({
+      method: 'GET', url: '/api/agent/ops/tasks/' + runId + '/inspector-evidence',
+      headers: { 'x-test-user': 'user-2' },
+    });
+    expect(response.statusCode).toBe(404);
+    expect(database.agentRunEvidence.findMany).not.toHaveBeenCalled();
   });
 
   it('requires authentication before dispatch', async () => {
