@@ -26,7 +26,7 @@ describe('Netlify same-origin frontend environment boundary', () => {
     },
   );
 
-  it.each(['/other', '//evil.example/api', '/api?next=https://evil.example', '/api#fragment'])(
+  it.each(['/other', '//evil.example/api', '/api?next=https://evil.example', '/api#fragment', '/api/../admin', '/api/%2e%2e/admin', '/api\\\\admin'])(
     'rejects unsafe API path %s',
     (path) => {
       expect(() => validateFrontendEnvironment({ VITE_API_BASE_URL: path }, 'production'))
