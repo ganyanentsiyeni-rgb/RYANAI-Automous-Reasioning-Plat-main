@@ -46,8 +46,6 @@ environments:
 
   # U2EB primary application data uses the verified Supabase PostgreSQL project,
   # matching staging's DATABASE_URL + SUPABASE_URL + Session Pooler contract.
-  # render.u2eb-db.yaml describes a separate Render PostgreSQL resource; it is
-  # not the RyanAI primary database and must never be bound to the API DATABASE_URL.
   u2eb:
     primary:
       adapter: postgresql

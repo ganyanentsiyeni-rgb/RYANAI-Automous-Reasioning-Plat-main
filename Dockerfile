@@ -82,7 +82,7 @@ CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate
 
 # Keep the API runtime contract aligned with Dockerfile.api.
 # pg_dump is required by the optional, non-blocking startup backup.
-# The npm CLI is deliberately absent; Render must use this image's default CMD.
+# The npm CLI is deliberately absent; runtime startup uses this image's default CMD.
 FROM node:24-alpine AS api
 LABEL org.opencontainers.image.description="RyanAI API runtime image"
 WORKDIR /app
@@ -186,8 +186,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 ENTRYPOINT ["/usr/local/bin/ryanai-web-entrypoint.sh"]
 CMD ["nginx", "-g", "daemon off;"]
 
-# Railway's current service is auto-detecting the root Dockerfile. Keep the API
-# as the default final stage so a builder that does not honor railway.json's
-# Dockerfile.api setting cannot accidentally ship the nginx-only web image.
+# Keep the API as the default final stage so a generic root-Dockerfile build
+# cannot accidentally ship the nginx-only web image.
 # Explicit Compose targets (api, web, migrate, studio-worker) remain unchanged.
 FROM api AS default-api
