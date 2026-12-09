@@ -28,6 +28,30 @@ Therefore:
 4. Keep Cloudflare API access out of the gateway until credential storage, client identity, per-principal delegation, revocation and authorization tests pass. Read-only Cloudflare documentation may be evaluated separately without exposing the gateway.
 5. Cloudflare Access is only an edge policy; it does not replace RyanAI MCP authentication, API-issued delegation, Gen-X checks or per-client tool allow-lists.
 
+## RyanAI-native MCP transport is the default path
+
+RyanAI already ships a dedicated Streamable HTTP MCP service in
+`mcp-server/http.js`. It accepts an API-issued delegated bearer directly,
+validates the issuer/audience/signature/expiry/scope, applies host and origin
+checks and per-subject rate limiting, then reauthorizes each tool invocation
+through the RyanAI API and Gen-X. The API derives the principal from the
+verified Supabase bearer when issuing the delegation; clients cannot choose
+their own subject or role.
+
+For integrations that can connect directly to a Streamable HTTP MCP endpoint,
+use this native service and omit MCPJungle entirely. It avoids the vulnerable
+gateway's initialization endpoint, static upstream-token proxy, and unresolved
+per-client identity translation. Keep the operator tool allowlist enabled and
+do not expose non-delegated Comms, write, shell, database or deployment
+capabilities through the delegated HTTP transport.
+
+An additional gateway is justified only when a concrete client-routing or
+multi-server aggregation requirement cannot be met by the native endpoint.
+Any future gateway must first pass the product security gate below and
+demonstrate verified per-principal OAuth/OIDC propagation end-to-end. A
+gateway's own client token or a Cloudflare Access edge decision is not a
+substitute for RyanAI's delegated identity and per-tool Gen-X checks.
+
 ## Pinned gateway security advisory (2026-12-09)
 
 The currently pinned MCPJungle image is **0.4.7**. GitHub Security Advisory
