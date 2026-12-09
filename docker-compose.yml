@@ -379,7 +379,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Private auth bridge for MCPJungle's static upstream registration.
+  # CI smoke-test bridge only: this proxy pins one delegated JWT whose lifetime is <=120s.
+  # Do not use this static-token bridge for a persistent MCPJungle deployment; it will expire.
   # No host port is published; only containers on ryanai-net can reach this proxy.
   mcp-proxy:
     profiles: [mcp-gateway]
