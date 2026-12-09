@@ -412,6 +412,7 @@ checks.push(
   ['Comms and API containers receive the same canonical Neon URL fallback', composeConfig.services.api.environment.AUDIOBOOK_DATABASE_URL === composeConfig.services.comms.environment.AUDIOBOOK_DATABASE_URL && composeConfig.services.comms.environment.AUDIOBOOK_DATABASE_URL === '${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}'],
   ['API readiness declares audiobook configuration and schema readiness exactly once', apiLauncher.split('const audiobookStatus =').length - 1 === 1 && apiLauncher.split('audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady').length - 1 === 1],
   ['API readiness response has exactly one databases object and one primary/audiobook/documents entry', apiLauncher.split('databases: {').length - 1 === 1 && apiLauncher.split('primary: {').length - 1 === 1 && apiLauncher.split('audiobook: audiobookStatus').length - 1 === 2 && apiLauncher.split('documents: {').length - 1 === 2],
+  ['Audiobook readiness uses one connection and schema inspection result without an extra ping', apiLauncher.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1 === 1 && apiLauncher.includes('audiobookReady = audiobookStatus.connected')],
 );
 
 const activeChecks = checks.filter(([name]) => !/(render|railway|vercel|u2eb|blueprint|staging)/i.test(name));
