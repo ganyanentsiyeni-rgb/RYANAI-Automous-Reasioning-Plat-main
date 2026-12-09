@@ -144,6 +144,11 @@ services:
       NODE_ENV: production
       RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
+      # Local Docker is the persistent AgentRun + scheduled-task runtime.
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      ALERTS_ENABLED: ${ALERTS_ENABLED:-false}
+      RYANAI_AGENT_WORKER_CONCURRENCY: ${RYANAI_AGENT_WORKER_CONCURRENCY:-2}
+      RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS: ${RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS:-30000}
       HOST: 0.0.0.0
       PORT: 3000
       PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-nvidia}
@@ -152,7 +157,7 @@ services:
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-}
+      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
       AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
       MONGODB_URI: ${MONGODB_URI:-}
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
