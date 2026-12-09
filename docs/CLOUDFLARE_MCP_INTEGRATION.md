@@ -28,6 +28,39 @@ Therefore:
 4. Keep Cloudflare API access out of the gateway until credential storage, client identity, per-principal delegation, revocation and authorization tests pass. Read-only Cloudflare documentation may be evaluated separately without exposing the gateway.
 5. Cloudflare Access is only an edge policy; it does not replace RyanAI MCP authentication, API-issued delegation, Gen-X checks or per-client tool allow-lists.
 
+## Pinned gateway security advisory (2026-12-09)
+
+The currently pinned MCPJungle image is **0.4.7**. GitHub Security Advisory
+[GHSA-cmc5-fj2v-47vr](https://github.com/advisories/GHSA-cmc5-fj2v-47vr)
+(CVE-2026-145359) reports an unauthenticated initialization vulnerability in
+`POST /init` affecting MCPJungle versions 0.1.11 through 0.4.7. The reported
+impact includes unauthorized enterprise initialization and potential
+administrative access or disabling authentication. The advisory rates this
+critical (CVSS 9.2). No fixed version is identified in the advisory sources
+reviewed on 2026-12-09.
+
+Consequences for RyanAI:
+
+1. Do not use MCPJungle 0.4.7 for a persistent local, shared, hosted, Jarvis or
+   Cloudflare gateway.
+2. Keep the existing Compose service behind the explicitly opt-in
+   `ci-mcp-gateway` profile, bound only to loopback, and restricted to
+   disposable CI runs with generated credentials. Never publish its port or
+   expose it through a tunnel, reverse proxy or public interface.
+3. Do not interpret loopback binding or the CI-only profile as a vendor fix.
+   They are containment controls, not remediation of `POST /init`.
+4. Before any future activation, require a vendor-fixed release, verify the
+   fix in the exact image digest/source revision, and add a regression test
+   proving unauthenticated initialization is rejected. Re-run the complete
+   gateway authentication, authorization and ACL test suite against that
+   exact release.
+5. Do not attempt to work around this issue by switching to development mode,
+   disabling enterprise authentication, or relying only on the Caddy proxy.
+
+The separate per-principal identity-broker requirement remains in force.
+Passing the identity-broker tests does not waive this product-level security
+gate.
+
 ## Domain and hostname
 
 The owner selected `ryanai.dev`; the intended gateway hostname is `mcp.ryanai.dev`. A registrar availability result is not a registration or proof of ownership. The domain has not been purchased, transferred, or added to Cloudflare. Do not create DNS or Tunnel routes until the owner separately authorizes registration/Cloudflare account changes and confirms the domain is active in the Cloudflare zone.
