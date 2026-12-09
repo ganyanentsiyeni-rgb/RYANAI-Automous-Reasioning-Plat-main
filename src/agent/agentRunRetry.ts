@@ -11,11 +11,12 @@ export function getAgentRunRetryDelayMs(attempts: number): number {
 }
 
 
-/** Run at most two provider attempts, but never retry after parent lease cancellation. */
+/** Run at most two attempts, but only retry errors known to have occurred before dispatch. */
 export async function invokeWithCancellationRetry<T>(
   invoke: (attempt: number) => Promise<T>,
   cancellationSignal?: AbortSignal,
   retryDelayMs = 400,
+  canRetryAfterError: (error: unknown) => boolean = () => true,
 ): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -33,7 +34,13 @@ export async function invokeWithCancellationRetry<T>(
           ? cancellationSignal.reason
           : new Error('Invocation cancelled because the worker no longer owns its lease.');
       }
-      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      // A provider timeout/reset can occur after the provider accepted the request.
+      // Retry only when the caller can prove dispatch had not started.
+      if (attempt === 0 && canRetryAfterError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs));
+      } else {
+        break;
+      }
     }
   }
   throw lastError instanceof Error ? lastError : new Error(String(lastError));

@@ -2,11 +2,11 @@
 
 This directory contains explicit MCPJungle configuration, not generated credentials.
 
-## Prerequisites
+## Status and security boundary
 
-1. Start the optional gateway profile: `docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle`.
-2. Initialize MCPJungle enterprise mode once using its supported CLI flow: `mcpjungle --registry http://127.0.0.1:8080 init-server`. Protect the resulting admin token in the operator's local secret store.
-3. Ensure the RyanAI MCP server is healthy and reachable from the Compose network.
+**Not enabled for persistent local, hosted, Jarvis, or Cloudflare use.** The Compose `ci-mcp-gateway` profile is reserved for disposable CI authentication/ACL smoke tests. Its Caddy upstream pins one delegated JWT with a maximum 120-second lifetime; it cannot refresh per-user identity. Do not start or expose this gateway. A per-principal, refresh-capable token broker plus integration tests for Supabase identity, scope filtering, Gen-X reauthorization, expiry and revocation are prerequisites.
+
+The CLI examples below are reference material for the isolated CI fixture only; they are not operator deployment instructions.
 
 ## Register the RyanAI MCP server
 

@@ -1,4 +1,6 @@
 import { PrismaClient } from '../generated/audiobook-prisma/index.js';
+import { getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type AudiobookPrismaClient = PrismaClient;
 
@@ -31,8 +33,17 @@ export function createAudiobookPrismaClient(connectionString: string): PrismaCli
  * Return the API's optional audiobook client. If AUDIOBOOK_DATABASE_URL is
  * absent, audiobook endpoints fail closed while the rest of RyanAI can start.
  */
+export function getAudiobookPrismaClient(
+  environment: DatabaseEnvironment = resolveDatabaseEnvironment(
+    process.env.NODE_ENV,
+    process.env.RYANAI_DATABASE_ENVIRONMENT,
+  ),
+): PrismaClient | null {
+  const url = getDatabaseUrl(environment, 'audiobook');
 export function getAudiobookPrismaClient(): PrismaClient | null {
-  const url = process.env.AUDIOBOOK_DATABASE_URL?.trim();
+  const environment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
+    || (process.env.NODE_ENV === 'production' ? 'production' : 'staging');
+  const url = getDatabaseUrl(environment, 'audiobook')?.trim();
   if (!url) return null;
 
   if (prismaGlobal.__ryanaiAudiobookPrisma) {

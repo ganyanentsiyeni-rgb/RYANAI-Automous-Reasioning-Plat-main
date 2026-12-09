@@ -2,9 +2,9 @@ name: Container Security Scan
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   pull_request:
-    branches: [main, master]
+    branches: [main, master, "repair/**"]
   schedule:
     - cron: '0 4 * * 1'
   workflow_dispatch:

@@ -43,6 +43,24 @@ Names only; this change does not create or modify credentials.
 
 Production HTTP startup fails when the API origin, service credential or delegation secret is missing. A deployed host must be explicitly allowlisted. No provider setting, environment variable or deployment is changed by this PR.
 
+## Static Caddy/MCPJungle gateway limitation
+
+The current Compose Caddy bridge injects one fixed `MCP_PROXY_DELEGATION_TOKEN` into every upstream request. Delegated assertions have a hard maximum lifetime of 120 seconds. This is suitable only for the disposable CI smoke test, which mints a narrowly scoped test assertion immediately before probing/registering the gateway. It is not a supported persistent local or hosted gateway design: a random string is not a valid assertion, and a valid assertion expires. Do not leave a long-running MCPJungle instance dependent on this static token.
+
+Before enabling a persistent gateway, implement a refresh-capable broker that obtains a new API-signed assertion from a verified principal, preserves the separate MCP service credential, constrains the requested scope, and fails closed when refresh or Gen-X authorization fails. Do not extend assertion TTLs or weaken signature, identity, scope, or per-call authorization checks to make the static proxy appear persistent.
+
+## Refresh-broker integration boundary
+
+RyanAI already has the API-side primitives needed for a brokered exchange:
+
+- `POST /api/internal/mcp/delegation` requires the separate MCP service credential and a verified Supabase user bearer. The API derives the subject, role and actor type from the authenticated principal; it does not accept a caller-supplied subject.
+- The API evaluates Gen-X for every requested allowlisted scope before issuing an assertion. Assertions are audience-bound to `ryanai-mcp`, have a unique `jti`, and are capped at 120 seconds.
+- `POST /api/internal/mcp/authorize` verifies the assertion, checks that the requested scope is present, and re-evaluates Gen-X at tool execution time.
+
+The missing piece is not token renewal in isolation; it is a trusted downstream identity hand-off. The current MCPJungle configuration authenticates downstream clients with static client bearer tokens and registers one static upstream bearer token. It does not establish that a downstream client token represents a verified Supabase user, nor does the static Caddy proxy receive a trustworthy per-request user assertion. A broker must not infer a user from an MCPJungle client name, accept an unsigned identity header, or exchange one shared gateway credential for arbitrary user identities.
+
+Before implementation, select and test a downstream OAuth/OIDC mechanism that binds each MCP client session to a verified RyanAI/Supabase principal. The broker must validate that identity, derive scopes from the approved client/principal policy, call the API delegation endpoint using the authenticated user bearer plus the separate MCP service credential, and inject only the resulting short-lived assertion into that request's upstream MCP call. Preserve per-call Gen-X authorization, expiry, revocation/session invalidation, request correlation and fail-closed behavior. If the pinned MCPJungle release cannot propagate a verifiable downstream identity to an upstream adapter, build or select a supported identity-aware gateway adapter rather than weakening the API contract.
+
 ## STDIO boundary
 
 STDIO is a local process transport, not a remotely exposed HTTP endpoint. It remains a separately managed local-operator boundary. Do not expose the process to untrusted local clients or treat its presence as proof that the delegated HTTP topology is deployed.

@@ -138,6 +138,11 @@ services:
       NODE_ENV: production
       RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
+      # Local Docker is the persistent AgentRun + scheduled-task runtime.
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      ALERTS_ENABLED: ${ALERTS_ENABLED:-false}
+      RYANAI_AGENT_WORKER_CONCURRENCY: ${RYANAI_AGENT_WORKER_CONCURRENCY:-2}
+      RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS: ${RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS:-30000}
       HOST: 0.0.0.0
       PORT: 3000
       PRIMARY_REASONING_PROVIDER: ${PRIMARY_REASONING_PROVIDER:-nvidia}
@@ -146,7 +151,7 @@ services:
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-}
+      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
       AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
       MONGODB_URI: ${MONGODB_URI:-}
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
@@ -232,7 +237,7 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:3000/livez',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        - "fetch('http://127.0.0.1:3000/readyz',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 15s
       timeout: 5s
       retries: 5
@@ -278,7 +283,7 @@ services:
     networks: [ryanai-net]
     depends_on:
       api:
-        condition: service_healthy
+        condition: service_started
       postgres:
         condition: service_healthy
       redis:
@@ -311,6 +316,7 @@ services:
         required: false
     environment:
       NODE_ENV: production
+      RYANAI_LOCAL_COMPOSE: "true"
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       STUDIO_WORKER_ENABLED: "true"
       RYANAI_STUDIO_WORKER_ID: ${RYANAI_STUDIO_WORKER_ID:-}
@@ -349,7 +355,8 @@ services:
       RYANAI_MCP_DELEGATION_SECRET: ${RYANAI_MCP_DELEGATION_SECRET:?Set RYANAI_MCP_DELEGATION_SECRET in .env (minimum 32 characters)}
       MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],mcp-server}
       # Keep the default allowlist read-only; reasoning_route requires an explicit operator opt-in.
-      RYANAI_MCP_ENABLED_TOOLS: ${RYANAI_MCP_ENABLED_TOOLS:-platform_health,repository_status,ryanai_stack_manifest}
+      # The dedicated image has no Git checkout or Git CLI; only enable tools present in its runtime.
+      RYANAI_MCP_ENABLED_TOOLS: ${RYANAI_MCP_ENABLED_TOOLS:-platform_health,ryanai_stack_manifest}
     networks: [ryanai-net]
     depends_on:
       api:
@@ -369,10 +376,11 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Private auth bridge for MCPJungle's static upstream registration.
+  # CI-only smoke-test bridge: it pins one delegated JWT (maximum 120 seconds).
+  # A refresh-capable broker is required before any persistent MCPJungle runtime.
   # No host port is published; only containers on ryanai-net can reach this proxy.
   mcp-proxy:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -394,10 +402,10 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Optional self-hosted MCP gateway. Enterprise mode is opt-in and uses its own DB.
-  # Start with: docker compose --profile mcp-gateway up -d mcpjungle-db mcpjungle
+  # CI-only MCPJungle smoke-test services. Do not enable as a persistent gateway
+  # until the per-principal delegated-token refresh broker is implemented and tested.
   mcpjungle-db:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -419,7 +427,7 @@ services:
     restart: unless-stopped
 
   mcpjungle:
-    profiles: [mcp-gateway]
+    profiles: [ci-mcp-gateway]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -444,9 +452,9 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
-  # Cloudflare-first edge connector. No host port is published.
-  # Configure the named Tunnel's public hostname to route to http://mcpjungle:8080.
-  # Start with BOTH profiles enabled after the Tunnel and Access policies are configured.
+  # Future-only Cloudflare connector. Do not activate while MCPJungle uses a static CI token.
+  # Persistent exposure requires a refresh-capable per-principal broker and security tests.
+  # No host port is published; current dependency on ci-mcp-gateway intentionally blocks standalone activation.
   cloudflared:
     profiles: [cloudflare-edge]
     image: "${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.10.0}"

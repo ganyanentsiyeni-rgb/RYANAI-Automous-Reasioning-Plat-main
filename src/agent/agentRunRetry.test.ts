@@ -51,4 +51,19 @@ describe('lease cancellation and provider retry boundary', () => {
     await expect(invokeWithCancellationRetry(invoke, controller.signal)).rejects.toThrow('lease already lost');
     expect(invoke).not.toHaveBeenCalled();
   });
+
+  it('does not retry when the provider request may already have been dispatched', async () => {
+    const invoke = vi.fn().mockRejectedValue(new Error('connection reset after dispatch'));
+    await expect(invokeWithCancellationRetry(invoke, undefined, 0, () => false))
+      .rejects.toThrow('connection reset after dispatch');
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a retry when the caller confirms dispatch never started', async () => {
+    const invoke = vi.fn()
+      .mockRejectedValueOnce(new Error('pre-dispatch preparation failed'))
+      .mockResolvedValueOnce('ok');
+    await expect(invokeWithCancellationRetry(invoke, undefined, 0, () => true)).resolves.toBe('ok');
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
 });

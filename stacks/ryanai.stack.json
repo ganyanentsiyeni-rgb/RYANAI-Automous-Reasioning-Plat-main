@@ -131,7 +131,7 @@
         "mcp-server"
       ],
       "profiles": [
-        "mcp-gateway"
+        "ci-mcp-gateway"
       ],
       "network": "ryanai-net"
     },
@@ -144,7 +144,7 @@
       "persistentVolume": "mcpjungle_data",
       "requiresSecret": "MCPJUNGLE_DB_PASSWORD",
       "profiles": [
-        "mcp-gateway"
+        "ci-mcp-gateway"
       ],
       "network": "ryanai-net"
     },
@@ -160,7 +160,7 @@
         "mcp-proxy"
       ],
       "profiles": [
-        "mcp-gateway"
+        "ci-mcp-gateway"
       ],
       "network": "ryanai-net"
     },

@@ -50,8 +50,9 @@ describe('Studio worker lease fencing', () => {
     };
     prismaMock.$transaction.mockImplementation(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx));
 
-    const result = await recoverExpiredStudioLeases();
+    const result = await recoverExpiredStudioLeases(25);
 
+    expect(tx.studioTask.findMany).toHaveBeenCalledWith(expect.objectContaining({ take: 25 }));
     expect(result).toEqual({ inspected: 2, recovered: 1, failed: 0 });
     expect(tx.studioTask.updateMany).toHaveBeenCalledTimes(2);
     expect(tx.studioTask.updateMany).toHaveBeenCalledWith(expect.objectContaining({

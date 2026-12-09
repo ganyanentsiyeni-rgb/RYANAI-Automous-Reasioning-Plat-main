@@ -207,7 +207,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
               receipt: delegation.receipt,
             });
             const status = presentation.status;
-            const pending = delegation.agentRun?.approvalStatus === 'pending' && delegation.agentRun.status === 'queued';
+            const pending = delegation.status === 'pending_approval' && delegation.agentRun?.approvalStatus === 'pending' && delegation.agentRun.status === 'queued';
             return (
               <article key={delegation.id} className="rounded-xl border border-white/10 bg-black/20 p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">

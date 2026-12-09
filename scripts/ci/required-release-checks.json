@@ -41,5 +41,6 @@
   "Validate Docker Compose configuration",
   "Scan comms image",
   "Scan studio-worker-standalone image",
-  "Scan web-runtime image"
+  "Scan web-runtime image",
+  "Inspect release quality"
 ]

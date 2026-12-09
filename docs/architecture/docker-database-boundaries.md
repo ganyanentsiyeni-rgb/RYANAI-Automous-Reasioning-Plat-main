@@ -13,7 +13,7 @@ This repository's Compose stack is a local development and integration-test topo
 ## Cache and infrastructure databases
 
 - **Redis/Valkey** is cache and queue transport, not a fourth application database. Hosted environments use the platform-managed service; Compose Redis is local-only and isolated by its own volume and password. Never store authoritative identity or durable business records only in Redis.
-- The optional MCPJungle PostgreSQL service is an infrastructure dependency for the opt-in `mcp-gateway` Compose profile; it is not one of the three RyanAI application databases.
+- The optional MCPJungle PostgreSQL service is an infrastructure dependency for the CI-only `ci-mcp-gateway` Compose profile; it is not one of the three RyanAI application databases.
 
 ## Image responsibilities
 

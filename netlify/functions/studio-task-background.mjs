@@ -29,7 +29,7 @@ export default async function studioTaskBackground(request) {
   } catch {
     return new Response('Invalid JSON body.', { status: 400 });
   }
-  if (!payload || typeof payload !== 'object'
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)
     || typeof payload.workerProfileId !== 'string'
     || payload.workerProfileId.length < 1
     || payload.workerProfileId.length > 128) {

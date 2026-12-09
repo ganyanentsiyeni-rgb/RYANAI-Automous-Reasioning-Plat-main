@@ -15,7 +15,7 @@ Internal Jarvis task creation, initial handoff creation and the `task.queued` au
 
 ## MCPJungle
 
-The existing optional `mcp-gateway` Compose profile is paired with explicit server and tool-group manifests under `mcpjungle/`. The registration points to `http://mcp-server:8765/mcp` and resolves the MCP bearer token from an operator-provided environment variable. The read-only group is defined separately from the opt-in diagnostics group. An administrator must initialize enterprise mode, register the server, create groups and provision a dedicated client token using the MCPJungle CLI. No token is generated or committed by this PR.
+The `ci-mcp-gateway` Compose profile is a disposable CI smoke-test fixture only. Its Caddy proxy pins a short-lived delegated JWT and cannot refresh a per-principal identity. Persistent Jarvis/MCPJungle activation, operator registration, client provisioning and public exposure remain disabled until a refresh-capable broker and its authorization tests are implemented.
 
 ## Operational boundary
 

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { getWorkerProfile } from '../../agent/workerRegistry.js';
 import { recoverExpiredStudioLeases, runStudioWorkerOnce } from './studioNativeCore.js';
-import { authorizeStudioTaskWithGenX } from './studioGenXPolicy.js';
 import { prisma } from '../../lib/prisma.js';
 
 export type RyanAIStudioWorkerStatus = 'starting' | 'healthy' | 'degraded' | 'stopped';
@@ -98,13 +97,10 @@ export function createRyanAIStudioWorkerRuntime(
     });
   });
 
-  const executeOnce = options.executeOnce ?? (async (id, profileId, seconds, signal) => {
-    const authorize = async (task: Parameters<typeof authorizeStudioTaskWithGenX>[0]) => {
-      const decision = await authorizeStudioTaskWithGenX(task, id);
-      if (!decision.allowed) throw new Error('Gen-X denied Studio task execution: ' + decision.reason);
-    };
-    return runStudioWorkerOnce(id, profileId, seconds, authorize, signal);
-  });
+  // runStudioWorkerOnce owns the mandatory Gen-X admission check. Do not
+  // pass a second authorizer here: the native core would evaluate policy twice.
+  const executeOnce = options.executeOnce ?? (async (id, profileId, seconds, signal) =>
+    runStudioWorkerOnce(id, profileId, seconds, undefined, signal));
 
   const recover = options.recoverExpiredLeases ?? recoverExpiredStudioLeases;
 

@@ -827,7 +827,7 @@ docker compose up -d --build --wait
 docker compose ps -a
 ```
 
-The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations`, `workers`, `mcp-gateway` and `cloudflare-edge` profiles start only when you name them with `--profile`.
+The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations` and `workers` profiles are operator-invoked local jobs. `ci-mcp-gateway` is CI-only; `cloudflare-edge` is blocked future scaffolding and must not be started.
 
 Container endpoints: API `http://127.0.0.1:3000/livez`, MCP `http://127.0.0.1:8765/health`, and web `http://127.0.0.1:9090/`.
 
@@ -1321,9 +1321,10 @@ The default Compose stack includes PostgreSQL/pgvector, Redis, API, MCP HTTP ser
 # Start the Studio worker only after the local migration step completed.
 sudo docker compose --profile workers up -d studio-worker
 
-# Optional MCPJungle gateway; set unique local MCP_PROXY_DELEGATION_TOKEN
-# and MCPJUNGLE_DB_PASSWORD values in .env before enabling this profile.
-sudo docker compose --profile mcp-gateway up -d --build
+# MCPJungle/Caddy profile is currently CI smoke-test infrastructure only.
+# Its proxy pins one delegated JWT (maximum 120 seconds); a random token is invalid,
+# and a valid token will expire. Do not start this profile as a persistent local gateway.
+# A refresh-capable delegated-token broker is required before local/long-lived use.
 ~~~
 
 ### Local container health and logs
@@ -1438,20 +1439,19 @@ sudo docker compose --profile workers up -d --force-recreate studio-worker
 sudo docker compose --profile workers logs --tail=30 studio-worker
 ~~~
 
-Optional MCPJungle gateway:
+MCPJungle gateway status:
 
 ~~~bash
-# Set unique local MCP_PROXY_DELEGATION_TOKEN and MCPJUNGLE_DB_PASSWORD
-# values in .env before enabling this profile.
-sudo docker compose --profile mcp-gateway up -d --build
-sudo docker compose ps
-sudo docker compose logs --tail=40 mcp-proxy mcpjungle-db mcpjungle
+# The current static-token Caddy bridge is CI-only and is not a supported
+# persistent local gateway. See docs/architecture/MCP_DELEGATED_RUNTIME.md.
+# Do not substitute a random value for MCP_PROXY_DELEGATION_TOKEN: the MCP server
+# requires an API-signed delegated JWT and rejects it after its short expiry.
 ~~~
 
 Inspect the MCP service contract without exposing secret values:
 
 ~~~bash
-grep -E '^MCP_PROXY_DELEGATION_TOKEN=|^MCPJUNGLE_DB_PASSWORD=' .env || true
+for name in MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do if grep -q "^${name}=.*" .env; then printf '%s is set\\n' "$name"; else printf '%s is unset\\n' "$name"; fi; done
 sudo docker compose logs --tail=60 mcp-server
 ~~~
 
@@ -1537,7 +1537,7 @@ A successful image build does not prove that a container is healthy or that a de
 
 ### Docker Compose
 
-The default Compose stack provides local PostgreSQL/pgvector, Redis, API, MCP HTTP server, and web. The migration, Studio worker, and MCPJungle services are enabled through profiles.
+The default Compose stack provides local PostgreSQL/pgvector, Redis, API, MCP HTTP server, and web. Migrations and Studio workers are opt-in; MCPJungle is reserved for the disposable `ci-mcp-gateway` smoke-test profile and is not a persistent runtime.
 
 ~~~bash
 # Validate the merged Compose configuration.
@@ -1555,8 +1555,8 @@ docker compose exec postgres psql -U ryanai -d ryanai_db -c "\dt"
 # Start the Studio worker after migrations complete.
 docker compose --profile workers up -d studio-worker
 
-# Start the MCPJungle gateway and private Caddy proxy.
-docker compose --profile mcp-gateway up -d --build
+# CI-only fixture. Do not start as a persistent local gateway.
+# docker compose --profile ci-mcp-gateway up -d --build
 
 # Inspect containers.
 docker compose ps -a
@@ -2283,7 +2283,7 @@ The disposable MCPJungle registry connects to RyanAI through the private Caddy p
 
 ## MCPJungle gateway verification
 
-The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.
+The CI-only Compose gateway fixture pins MCPJungle 0.4.7. It is not a supported persistent runtime. Its CI test verifies the delegated-auth proxy path independently before registration, then still requires Enterprise registration and allowlist/ACL smoke tests to pass. A successful proxy preflight alone is not considered a successful gateway integration.
 
 
 ## Database runtime update — 29 November 2026

@@ -105,8 +105,8 @@ WITH candidate AS (
     AND ($4::text IS NULL OR task.assigned_worker_id = $4::text)
     AND (NOT task.approval_required OR task.approval_status = 'approved')
     AND NOT EXISTS (
-      SELECT 1 FROM unnest(task.depends_on_ids) AS dependency_id
-      LEFT JOIN studio_tasks AS dependency ON dependency.id = dependency_id
+      SELECT 1 FROM unnest(task.depends_on_ids) AS dep(dependency_id)
+      LEFT JOIN studio_tasks AS dependency ON dependency.id = dep.dependency_id
       WHERE dependency.id IS NULL OR dependency.status <> 'completed'
     )
   ORDER BY task.priority DESC, task.created_at ASC
@@ -227,13 +227,29 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
   }
   const rows = await prisma.$queryRaw<Array<{ count: bigint | number; oldest_created_at: Date | null }>>`
     SELECT COUNT(*)::bigint AS count, MIN(created_at) AS oldest_created_at
-      FROM public.studio_tasks
+      FROM public.studio_tasks AS studio_task
      WHERE status = 'queued'
        AND task_type = ANY(${profile.taskTypes}::text[])
        AND assigned_worker_id = ${profile.id}
        AND available_at <= NOW()
        AND attempts < max_attempts
        AND (approval_required = false OR approval_status = 'approved')
+       -- Match the claim path: defer tasks waiting on live dependencies, but
+       -- keep terminal/missing dependencies visible so claimStudioTask can fail them.
+       AND (
+         NOT EXISTS (
+           SELECT 1
+             FROM unnest(studio_task.depends_on_ids) AS dep(dependency_id)
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dep.dependency_id
+            WHERE dependency.id IS NULL OR dependency.status <> 'completed'
+         )
+         OR EXISTS (
+           SELECT 1
+             FROM unnest(studio_task.depends_on_ids) AS dep(dependency_id)
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dep.dependency_id
+            WHERE dependency.id IS NULL OR dependency.status IN ('failed', 'cancelled')
+         )
+       )
   `;
   return {
     workerProfileId: profile.id,
@@ -242,12 +258,13 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
   };
 }
 
-export async function recoverExpiredStudioLeases() {
+export async function recoverExpiredStudioLeases(batchSize = 250) {
+  const safeBatchSize = Number.isInteger(batchSize) ? Math.max(1, Math.min(250, batchSize)) : 250;
   return prisma.$transaction(async (tx) => {
     const now = new Date();
     const expired = await tx.studioTask.findMany({
       where: { status: 'running', leaseExpiresAt: { lte: now } },
-      select: { id: true, projectId: true, ownerUserId: true, leaseOwner: true, attempts: true, maxAttempts: true, leaseToken: true }, take: 250,
+      select: { id: true, projectId: true, ownerUserId: true, leaseOwner: true, attempts: true, maxAttempts: true, leaseToken: true }, take: safeBatchSize,
     });
     let recovered = 0;
     let failed = 0;
@@ -275,6 +292,7 @@ export async function recoverExpiredStudioLeases() {
 }
 
 /** Read-only queue count used by Netlify's scheduled Studio recovery function. */
+
 export interface StudioWorkerContext { workerId: string; claimToken: string; task: StudioTask; heartbeat: () => Promise<boolean>; signal?: AbortSignal; }
 export type StudioTaskHandler = (context: StudioWorkerContext) => Promise<unknown>;
 const taskHandlers = new Map<string, StudioTaskHandler>();

@@ -22,6 +22,7 @@ import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runti
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
+import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
@@ -102,6 +103,7 @@ console.log('==================================\n');
 
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
+const databaseEnvironment = resolveDatabaseEnvironment(nodeEnv, process.env.RYANAI_DATABASE_ENVIRONMENT);
 const runtimeRole = resolveRyanAIRuntimeRole(process.env.RYANAI_SERVICE_ROLE);
 const connectionUrls = resolveConnectionUrls(
   nodeEnv,
@@ -190,7 +192,7 @@ fastify.addHook('onResponse', async (request, reply) => {
 
 // Initialize the core platform Prisma client and the separate optional Neon audiobook client.
 fastify.decorate('prisma', prisma);
-const audiobookPrisma = getAudiobookPrismaClient();
+const audiobookPrisma = getAudiobookPrismaClient(databaseEnvironment);
 fastify.decorate('audiobookPrisma', audiobookPrisma);
 if (!audiobookPrisma) {
   fastify.log.warn('Audiobook routes are disabled because AUDIOBOOK_DATABASE_URL is not configured.');
@@ -234,6 +236,7 @@ let dbPool: pg.Pool;
 // Service health status
 const serviceStatus = {
   database: false,
+  communications: false,
   redis: false,
   runtimeStateStore: false,
   agentQueueBackgroundConfigured: false,
@@ -253,6 +256,25 @@ let redisClient: Awaited<ReturnType<typeof connectRedis>> | undefined;
 let redisClientManagedByFastify = false;
 let mongoClient: MongoRuntimeClient | null = null;
 let mongoReady = false;
+let audiobookReady = false;
+
+async function pingAudiobookRuntime(timeoutMs = 1500): Promise<boolean> {
+  if (!audiobookPrisma) return false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      audiobookPrisma.$queryRawUnsafe('SELECT 1'),
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error('Audiobook database ping timed out')), timeoutMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
 
 // ============================================================================
 // API ROUTES REGISTRATION
@@ -260,6 +282,31 @@ let mongoReady = false;
 
 function registerCoreRoutes() {
   const healthCheck = async (_request: FastifyRequest, reply: FastifyReply) => {
+    if (runtimeRole === 'comms') {
+      const [database, runtimeStateStore] = await Promise.all([
+        (async () => {
+          if (!dbPool || !serviceStatus.database || !serviceStatus.communications) throw new Error('Comms database schema is unavailable');
+          await dbPool.query('SELECT 1');
+          return true;
+        })().then(() => true, () => false),
+        (async () => {
+          if (!fastify.hasDecorator('runtimeStateStore') || !serviceStatus.runtimeStateStore) {
+            throw new Error('Comms runtime-state store is unavailable');
+          }
+          await fastify.runtimeStateStore.ping();
+          return true;
+        })().then(() => true, () => false),
+      ]);
+      const ready = database && runtimeStateStore;
+      reply.code(ready ? 200 : 503);
+      return {
+        status: ready ? 'ready' : 'degraded',
+        service: 'ryanai-comms',
+        timestamp: new Date().toISOString(),
+        services: { database, runtimeStateStore },
+      };
+    }
+
     const readiness = await inspectReadiness({
       database: async () => {
         if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
@@ -280,12 +327,33 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
+    let audiobookReady = false;
+    if (audiobookPrisma) {
+      try {
+        await audiobookPrisma.$queryRaw`SELECT 1`;
+        audiobookReady = true;
+      } catch {
+        audiobookReady = false;
+      }
+    }
+    const audiobookConfigured = Boolean(audiobookPrisma);
+    audiobookReady = await pingAudiobookRuntime();
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
     reply.code(fullyReady ? 200 : 503);
     return {
+      databaseEnvironment,
+      databases: {
+        primary: { configured: Boolean(config.database.url), connected: readiness.services.database },
+        audiobook: { configured: Boolean(audiobookPrisma), connected: audiobookReady },
+        documents: { configured: mongoConfigured, connected: mongoReady },
+      },
       optionalStores: { mongo: { configured: mongoConfigured, connected: mongoReady } },
+      optionalStores: {
+        audiobook: { configured: audiobookConfigured, connected: audiobookReady },
+        mongo: { configured: mongoConfigured, connected: mongoReady },
+      },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
@@ -851,6 +919,7 @@ async function initializeDatabase() {
 
     console.log(`✓ Database connected: ${result.rows[0].now}`);
     serviceStatus.database = true;
+    serviceStatus.communications = schema.communications;
     serviceStatus.runtimeStateStore = schema.runtimeStateStore;
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
     serviceStatus.agentQueueContract = schema.agentQueueContract;
@@ -893,7 +962,8 @@ async function initializeDatabase() {
 }
 
 async function initializeMongo() {
-  const databaseEnvironment = config.nodeEnv === 'production' ? 'production' : 'staging';
+  const databaseEnvironment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
+    || (config.nodeEnv === 'production' ? 'production' : 'staging');
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
@@ -910,6 +980,18 @@ async function initializeMongo() {
     fastify.log.warn('Optional MongoDB Atlas initialization failed; URI and credentials are omitted. Primary API startup remains independent.');
     return false;
   }
+}
+
+async function initializeAudiobook() {
+  if (!audiobookPrisma) {
+    audiobookReady = false;
+    fastify.log.info('Optional Neon audiobook database is not configured; audiobook routes remain disabled.');
+    return false;
+  }
+  audiobookReady = await pingAudiobookRuntime(5000);
+  if (audiobookReady) fastify.log.info('Neon audiobook database connected (read-only ping verified).');
+  else fastify.log.warn('Neon audiobook database is configured but unavailable; audiobook operations remain unavailable.');
+  return audiobookReady;
 }
 
 async function verifyRuntimeStateStore() {
@@ -1107,6 +1189,7 @@ async function start() {
       verifyRuntimeStateStore(),
       verifyRedis(),
       initializeMongo(),
+      initializeAudiobook(),
     ]);
 
     assertProductionDependencies(config.nodeEnv, {
@@ -1132,7 +1215,7 @@ async function start() {
     fastify.log.info({ startupSummary: startupSummary(serviceStatus) }, 'RyanAI startup dependency summary');
 
     if (runtimeRole === 'api') {
-    const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
+    const syncAgentWorker = (databaseHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
       const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
@@ -1145,9 +1228,9 @@ async function start() {
         fastify.log.warn('Brain health monitor stopped because database/checkpointer readiness was lost.');
       }
 
-      // Durable agent execution additionally requires Redis and its queue listener.
+      // AgentRun is a PostgreSQL queue: LISTEN/NOTIFY is its wake-up path and the
+      // recovery sweep is authoritative. Redis is not a queue dependency.
       const canRun = canMonitorBrains
-        && redisHealthy
         && serviceStatus.agentQueueContract
         && serviceStatus.paRuntime;
       if (canRun && !stopAgentWorker) {
@@ -1159,7 +1242,7 @@ async function start() {
         fastify.log.warn('Durable agent task worker stopped because a required dependency is unavailable.');
       }
     };
-    syncAgentWorker(databaseReady, redisReady);
+    syncAgentWorker(databaseReady);
 
     if (!isNetlifyServerRuntime && process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
       stopIntelligenceEventWorker = startIntelligenceEventWorker(prisma, intelligenceEventHandlers, {
@@ -1190,20 +1273,8 @@ async function start() {
         };
         const probeNeon = async (): Promise<boolean | null> => {
           if (!audiobookPrisma) return null;
-          let timeout: ReturnType<typeof setTimeout> | undefined;
-          try {
-            await Promise.race([
-              audiobookPrisma.$queryRawUnsafe('SELECT 1'),
-              new Promise<never>((_, reject) => {
-                timeout = setTimeout(() => reject(new Error('Neon health probe timed out')), 1500);
-              }),
-            ]);
-            return true;
-          } catch {
-            return false;
-          } finally {
-            if (timeout) clearTimeout(timeout);
-          }
+          audiobookReady = await pingAudiobookRuntime();
+          return audiobookReady;
         };
         const [database, runtimeState, mcp, neon] = await Promise.allSettled([
           (async () => {
@@ -1211,6 +1282,7 @@ async function start() {
             await dbPool.query('SELECT 1');
             const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
             serviceStatus.database = schema.requiredTables;
+            serviceStatus.communications = schema.communications;
             serviceStatus.agentCheckpointer = schema.agentCheckpointer;
             serviceStatus.agentQueueContract = schema.agentQueueContract;
             serviceStatus.paRuntime = schema.paRuntime;
@@ -1257,7 +1329,7 @@ async function start() {
         serviceStatus.studioArtifactIdempotency = snapshot.studioArtifactIdempotency;
         serviceStatus.releaseControlPlane = snapshot.releaseControlPlane;
         if (!snapshot.database) serviceStatus.agentCheckpointer = false;
-        syncAgentWorker(snapshot.database, snapshot.redis);
+        syncAgentWorker(snapshot.database);
         return snapshot;
       },
     });
@@ -1330,30 +1402,41 @@ let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
 let stopIntelligenceEventWorker: (() => void) | undefined;
 let stopRuntimeTrend: (() => void) | undefined;
-const shutdown = async () => {
-  console.log('\n📴 Shutting down gracefully...');
-  stopScheduler?.();
-  stopBrainMonitor?.();
-  stopAgentWorker?.();
-  stopAttachmentScanner?.();
-  stopAttachmentOrphanCleanup?.();
-  stopAlerts?.();
-  stopAgentPA?.();
-  stopIntelligenceEventWorker?.();
-  stopRuntimeTrend?.();
-  if (redisClient && !redisClientManagedByFastify) {
-    redisClient.disconnect();
-  }
-  if (dbPool) await dbPool.end();
-  if (prisma) await prisma.$disconnect();
-  if (audiobookPrisma) await audiobookPrisma.$disconnect();
-  if (mongoClient) await mongoClient.close();
-  await fastify.close();
-  await shutdownTelemetry();
-  process.exit(0);
+let shutdownPromise: Promise<void> | undefined;
+
+const shutdown = (): Promise<void> => {
+  if (shutdownPromise) return shutdownPromise;
+
+  shutdownPromise = (async () => {
+    console.log('\n📴 Shutting down gracefully...');
+    stopScheduler?.();
+    stopBrainMonitor?.();
+    stopAgentWorker?.();
+    stopAttachmentScanner?.();
+    stopAttachmentOrphanCleanup?.();
+    stopAlerts?.();
+    stopAgentPA?.();
+    stopIntelligenceEventWorker?.();
+    stopRuntimeTrend?.();
+
+    // Drain HTTP requests and let @fastify/websocket close upgraded sessions
+    // before releasing the shared stores those requests may still be using.
+    await fastify.close();
+
+    if (redisClient && !redisClientManagedByFastify) {
+      redisClient.disconnect();
+    }
+    if (dbPool) await dbPool.end();
+    if (prisma) await prisma.$disconnect();
+    if (audiobookPrisma) await audiobookPrisma.$disconnect();
+    if (mongoClient) await mongoClient.close();
+    await shutdownTelemetry();
+  })();
+
+  return shutdownPromise;
 };
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => { void shutdown(); });
+process.on('SIGINT', () => { void shutdown(); });
 
 export const serverStarted = start();

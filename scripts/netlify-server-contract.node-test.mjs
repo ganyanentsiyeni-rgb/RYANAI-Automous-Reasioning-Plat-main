@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
+import agentRunBackground from '../netlify/functions/agent-run-background.mjs';
+import studioTaskBackground from '../netlify/functions/studio-task-background.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -32,6 +34,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/studioNativeCore.ts'),
   read('src/server/engineering/netlifyStudioWorker.ts'),
   read('src/server/engineering/studioApprovals.ts'),
+  read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -54,6 +57,9 @@ test('Netlify Server bootstraps the canonical Fastify runtime and awaits its lis
   assert.match(launcher, /process\.env\.PORT/);
   assert.match(launcher, /fastify\.listen\(\{ port: config\.port, host: config\.host \}\)/);
   assert.match(launcher, /export const serverStarted = start\(\)/);
+  assert.match(launcher, /await fastify\.close\(\);[\s\S]*?if \(dbPool\) await dbPool\.end\(\)/, 'Fastify must drain requests and WebSockets before shared stores close');
+  assert.doesNotMatch(launcher, /process\.exit\(0\)/, 'Netlify graceful shutdown must not force process exit');
+  assert.match(launcher, /let shutdownPromise: Promise<void> \| undefined/, 'SIGTERM and SIGINT must share one shutdown operation');
 });
 
 test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s into HTML', () => {
@@ -123,7 +129,7 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
-  assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(\)/);
+  assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(25\)/);
   assert.match(studioTaskRecovery, /recovered: recovery\.recovered/);
   assert.doesNotMatch(studioTaskRecovery, /\brecovered\s*,/);
   assert.match(studioNativeCore, /return \{ inspected: expired\.length, recovered, failed \}/);
@@ -153,12 +159,26 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
 });
 
+test('Netlify Studio worker delegates exactly one mandatory Gen-X admission check to the native core', () => {
+  assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
+  assert.match(studioWorker, /runStudioWorkerOnce\(workerId, profile\.id, leaseSeconds\)/);
+  assert.doesNotMatch(studioWorker, /const authorize = async \(task\).*?authorizeStudioTaskWithGenX/s);
+});
+
+test('Docker Studio runtime delegates Gen-X admission exactly once to the native core', () => {
+  assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
+  assert.match(studioWorkerRuntime, /runStudioWorkerOnce\(id, profileId, seconds, undefined, signal\)/);
+  assert.doesNotMatch(studioWorkerRuntime, /authorizeStudioTaskWithGenX/);
+});
+
 test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
   assert.match(netlifyToml, /\[functions\."studio-task-background"\]/);
   assert.match(studioTaskWorker, /background: true/);
   assert.match(studioTaskWorker, /timingSafeEqual/);
   assert.match(studioTaskWorker, /processOneStudioTaskForNetlify/);
   assert.match(studioTaskWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.doesNotMatch(agentRunWorker, /if \(payload && typeof payload !== 'object'\)\s*\{\s*if \(!payload/, 'valid AgentRun payload processing must not be nested under the invalid-payload guard');
+  assert.match(agentRunWorker, /const result = await processOneAgentRunForNetlify\(runId\)/);
   assert.match(studioTaskRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(studioTaskRecovery, /recoverExpiredStudioLeases/);
   assert.match(studioTaskRecovery, /countReadyStudioTasksForNetlify/);
@@ -169,7 +189,64 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
   assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
   assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
+  assert.match(studioNativeCore, /FROM public\.studio_tasks AS studio_task[\s\S]*?unnest\(studio_task\.depends_on_ids\)[\s\S]*?dependency\.status <> 'completed'/, 'recovery counts must exclude tasks waiting on live dependencies');
+  assert.match(studioNativeCore, /dependency\.status IN \('failed', 'cancelled'\)/, 'terminal dependencies must remain visible so the claim path can persist failure');
+  assert.equal((studioNativeCore.match(/export async function countReadyStudioTasksForNetlify/g) ?? []).length, 1);
   assert.match(studioNativeCore, /Studio task lease was lost during handler execution/);
   assert.match(studioDispatch, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
   assert.match(studioApprovals, /dispatchNetlifyStudioTaskWakeup\(result\.workerProfileId\)/);
+});
+
+
+test('Netlify AgentRun background rejects null and array JSON payloads before processing', async (context) => {
+  const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  const previousEnabled = process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+  process.env.RYANAI_NETLIFY_WORKER_TOKEN = 'contract-test-worker-token';
+  process.env.RYANAI_NETLIFY_WORKERS_ENABLED = 'true';
+  context.after(() => {
+    if (previousToken === undefined) delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+    else process.env.RYANAI_NETLIFY_WORKER_TOKEN = previousToken;
+    if (previousEnabled === undefined) delete process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+    else process.env.RYANAI_NETLIFY_WORKERS_ENABLED = previousEnabled;
+  });
+
+  for (const body of ['null', '[]']) {
+    const response = await agentRunBackground(new Request('https://ryanai.invalid/.netlify/functions/agent-run-background', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer contract-test-worker-token',
+        'content-type': 'application/json',
+      },
+      body,
+    }));
+    assert.equal(response.status, 400, 'invalid JSON object shapes must be rejected before loading the worker');
+    assert.equal(await response.text(), 'Invalid worker payload.');
+  }
+});
+
+
+test('Netlify Studio background rejects null and array payloads before worker loading', async (context) => {
+  const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  const previousEnabled = process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED;
+  process.env.RYANAI_NETLIFY_WORKER_TOKEN = 'contract-test-worker-token';
+  process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED = 'true';
+  context.after(() => {
+    if (previousToken === undefined) delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+    else process.env.RYANAI_NETLIFY_WORKER_TOKEN = previousToken;
+    if (previousEnabled === undefined) delete process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED;
+    else process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED = previousEnabled;
+  });
+
+  for (const body of ['null', '[]']) {
+    const response = await studioTaskBackground(new Request('https://ryanai.invalid/.netlify/functions/studio-task-background', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer contract-test-worker-token',
+        'content-type': 'application/json',
+      },
+      body,
+    }));
+    assert.equal(response.status, 400, 'invalid JSON object shapes must be rejected before loading the worker');
+    assert.equal(await response.text(), 'Invalid Studio worker profile.');
+  }
 });
