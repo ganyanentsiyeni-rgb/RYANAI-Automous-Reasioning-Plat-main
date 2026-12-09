@@ -88,6 +88,19 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
 });
 
+test('MCPJungle services are isolated to the CI-only Compose profile', () => {
+  const proxy = composeServiceBlock('mcp-proxy');
+  const database = composeServiceBlock('mcpjungle-db');
+  const gateway = composeServiceBlock('mcpjungle');
+  const edge = composeServiceBlock('cloudflared');
+  for (const service of [proxy, database, gateway]) {
+    assert.match(service, /profiles:\s*\[ci-mcp-gateway\]/);
+    assert.doesNotMatch(service, /profiles:\s*\[mcp-gateway\]/);
+  }
+  assert.match(edge, /profiles:\s*\[cloudflare-edge\]/);
+  assert.match(edge, /mcpjungle:\n        condition: service_started/);
+  assert.match(edge, /Do not activate while MCPJungle uses a static CI token/);
+});
 test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests', () => {
   const proxyService = composeServiceBlock('mcp-proxy');
   assert.ok(proxyService.includes('CI smoke-test bridge only'));
