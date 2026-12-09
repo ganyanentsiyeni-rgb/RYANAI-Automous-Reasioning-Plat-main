@@ -3,7 +3,6 @@ import { prisma } from '../../lib/prisma.js';
 import { getWorkerProfile } from '../../agent/workerRegistry.js';
 import { createRyanAIStudioWorkerRuntime } from './ryanaiStudioWorkerRuntime.js';
 import { createStudioArtifact, getStudioWorkerHandlerReadiness, registerStudioTaskHandler, runStudioWorkerOnce } from './studioNativeCore.js';
-import { authorizeStudioTaskWithGenX } from './studioGenXPolicy.js';
 import { storeStudioArtifact } from './studioArtifactStorage.js';
 import { registerRyanAISpecialistTaskHandlers } from './ryanaiSpecialistTaskHandlers.js';
 import { registerRyanAICiDiagnosticsTaskHandlers } from './ryanaiCiDiagnosticsTask.js';
