@@ -278,3 +278,14 @@ test('reports a missing Prisma ledger as unknown without fabricating pending/app
   assert.equal(result.databaseOnly, null);
   assert.match(result.note, /history is unknown/);
 });
+
+
+test('live migration readiness audit enforces a read-only PostgreSQL session and transaction', async () => {
+  const source = await readFile(new URL('./audit-prisma-migration-readiness.mjs', import.meta.url), 'utf8');
+  assert.match(source, /default_transaction_read_only=on/);
+  assert.match(source, /client\s*=\s*await pool\.connect\(\)/);
+  assert.match(source, /await client\.query\('BEGIN READ ONLY'\)/);
+  assert.match(source, /await client\.query\('COMMIT'\)/);
+  assert.match(source, /client\.query\('ROLLBACK'\)\.catch/);
+  assert.doesNotMatch(source, /await pool\.query\(/);
+});

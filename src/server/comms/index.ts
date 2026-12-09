@@ -426,6 +426,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const outboundBody = deliveryBody || '[WhatsApp approved template]';
     const approvalId = typeof request.body?.approvalId === 'string' ? request.body.approvalId.trim() : '';
     if (!/^[0-9a-f-]{36}$/i.test(approvalId)) return reply.code(400).send({ success: false, error: 'A valid owner approval ID is required.' });
+    // Reject unsupported httpSMS attachments before creating reservations or
+    // consuming the one-time owner approval. A capability error must be side-effect free.
+    if (channel === 'sms' && smsProvider === 'httpsms' && attachmentIds.length) {
+      return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
+    }
     const actionPayload = buildCommsActionPayload({
       channel, recipient: target, body: outboundBody, subject: emailSubject,
       contentSid: approvedTemplateSid || null,
@@ -467,6 +472,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       dispatch = await reserveOutboundCommsDispatch(fastify.prisma, {
         communicationMessageId: reservation.id,
         agentRunId: typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() || null : null,
+        approvalId,
         channel,
         recipient: target,
         idempotencyKey: key,
@@ -552,9 +558,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
     try {
       if (channel === 'sms' && smsProvider === 'httpsms') {
-        if (attachmentUrls.length) {
-          return reply.code(400).send({ success: false, error: 'httpSMS SMS sends do not support RyanAI attachment URLs.' });
-        }
         const sent = await httpSms!.send({
           from,
           to: target,
@@ -565,7 +568,6 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
         await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
         return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
-        return reply.code(202).send({ success: true, channel, provider: smsAdapter!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
         const sent = await client!.messages.create({

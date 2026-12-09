@@ -48,24 +48,30 @@ describe('outbound Comms dispatch', () => {
   });
 
   it('deduplicates outbound idempotency reservations and binds replay to provider', async () => {
-    const create = vi.fn().mockResolvedValue({ id: 'dispatch-1', state: 'reserved', providerMessageId: null });
-    const findUnique = vi.fn();
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
+    const row = {
+      id: 'dispatch-1', state: 'reserved', providerMessageId: null,
+      communicationMessageId: 'message-1', agentRunId: 'run-1', approvalId: 'approval-1',
+      channel: 'sms', recipient: '+27710000000', provider: 'twilio',
+    };
+    const findUnique = vi.fn().mockResolvedValue(row);
     const prisma = {
-      outboundCommsDispatch: { create, findUnique, updateMany: vi.fn() },
+      outboundCommsDispatch: { createMany, findUnique, updateMany: vi.fn() },
     } as unknown as PrismaClient;
 
     await expect(reserveOutboundCommsDispatch(prisma, {
-      communicationMessageId: 'message-1', agentRunId: 'run-1', channel: 'sms',
+      communicationMessageId: 'message-1', agentRunId: 'run-1', approvalId: 'approval-1', channel: 'sms',
       recipient: '+27710000000', idempotencyKey: 'outbound-key-0001', provider: 'twilio',
     })).resolves.toEqual({ id: 'dispatch-1', state: 'reserved', providerMessageId: null, replayed: false });
 
-    create.mockRejectedValueOnce({ code: 'P2002' });
+    createMany.mockResolvedValueOnce({ count: 0 });
     findUnique.mockResolvedValueOnce({
       id: 'dispatch-1',
       state: 'reserved',
       providerMessageId: null,
       communicationMessageId: 'message-1',
       agentRunId: 'run-1',
+      approvalId: 'approval-1',
       channel: 'sms',
       recipient: '+27710000000',
       provider: 'twilio',
@@ -75,7 +81,7 @@ describe('outbound Comms dispatch', () => {
       recipient: '+27710000000', idempotencyKey: 'outbound-key-0001', provider: 'twilio',
     })).resolves.toMatchObject({ id: 'dispatch-1', replayed: true });
 
-    create.mockRejectedValueOnce({ code: 'P2002' });
+    createMany.mockResolvedValueOnce({ count: 0 });
     findUnique.mockResolvedValueOnce({
       id: 'dispatch-1',
       state: 'reserved',
@@ -92,6 +98,32 @@ describe('outbound Comms dispatch', () => {
       channel: 'sms',
       recipient: '+27710000000',
       idempotencyKey: 'outbound-key-0001',
+      provider: 'twilio',
+    })).rejects.toThrow('already bound to a different dispatch.');
+  });
+
+  it('rejects an idempotency replay bound to a different owner approval', async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 0 });
+    const findUnique = vi.fn().mockResolvedValue({
+      id: 'dispatch-approval-bound',
+      state: 'reserved',
+      providerMessageId: null,
+      communicationMessageId: 'message-1',
+      agentRunId: 'run-1',
+      approvalId: 'approval-original',
+      channel: 'sms',
+      recipient: '+27710000000',
+      provider: 'twilio',
+    });
+    const prisma = { outboundCommsDispatch: { createMany, findUnique } } as unknown as PrismaClient;
+
+    await expect(reserveOutboundCommsDispatch(prisma, {
+      communicationMessageId: 'message-1',
+      agentRunId: 'run-1',
+      approvalId: 'approval-replayed',
+      channel: 'sms',
+      recipient: '+27710000000',
+      idempotencyKey: 'outbound-key-approval',
       provider: 'twilio',
     })).rejects.toThrow('already bound to a different dispatch.');
   });
@@ -275,11 +307,11 @@ describe('outbound Comms dispatch', () => {
 
 describe('append-only Comms delivery receipts', () => {
   it('deduplicates the same authenticated provider callback without updating the prior receipt', async () => {
-    const existing = vi.fn().mockResolvedValue(null);
-    const create = vi.fn().mockResolvedValue({ id: 'receipt-1' });
+    const existing = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'receipt-1' }).mockResolvedValueOnce({ id: 'receipt-1' });
+    const createMany = vi.fn().mockResolvedValue({ count: 1 });
     const prisma = {
       outboundCommsDispatch: { findUnique: vi.fn().mockResolvedValue({ communicationMessageId: 'message-1', providerMessageId: 'SM' + 'a'.repeat(32) }) },
-      commsDeliveryReceipt: { findUnique: existing, create },
+      commsDeliveryReceipt: { findUnique: existing, createMany },
     } as unknown as PrismaClient;
 
     const input = {
@@ -294,10 +326,9 @@ describe('append-only Comms delivery receipts', () => {
     await expect(appendCommsDeliveryReceiptIdempotent(prisma, input))
       .resolves.toEqual({ receiptId: 'receipt-1', replayed: false });
 
-    existing.mockResolvedValueOnce({ id: 'receipt-1' });
     await expect(appendCommsDeliveryReceiptIdempotent(prisma, input))
       .resolves.toEqual({ receiptId: 'receipt-1', replayed: true });
-    expect(create).toHaveBeenCalledTimes(1);
+    expect(createMany).toHaveBeenCalledTimes(1);
   });
 
   it('uses a deterministic provider event key for replay protection', () => {

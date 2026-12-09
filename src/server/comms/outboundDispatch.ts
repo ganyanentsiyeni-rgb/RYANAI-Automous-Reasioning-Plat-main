@@ -15,6 +15,7 @@ const DEFAULT_STALE_AFTER_MS = 5 * 60 * 1000;
 export interface ReserveOutboundCommsDispatchInput {
   communicationMessageId: string;
   agentRunId?: string | null;
+  approvalId?: string | null;
   channel: string;
   recipient: string;
   idempotencyKey: string;
@@ -37,58 +38,57 @@ export async function reserveOutboundCommsDispatch(
   prisma: PrismaClient,
   input: ReserveOutboundCommsDispatchInput,
 ): Promise<OutboundCommsDispatchResult> {
-  try {
-    const created = await prisma.outboundCommsDispatch.create({
-      data: {
-        communicationMessageId: input.communicationMessageId,
-        agentRunId: input.agentRunId ?? null,
-        channel: input.channel,
-        recipient: input.recipient,
-        idempotencyKey: input.idempotencyKey,
-        provider: input.provider,
-        state: 'reserved',
-        ...(input.metadata ? { metadata: input.metadata } : {}),
-      },
-      select: { id: true, state: true, providerMessageId: true },
-    });
-    return { ...created, replayed: false };
-  } catch (error) {
-    const code = typeof error === 'object' && error !== null && 'code' in error
-      ? (error as { code?: unknown }).code : undefined;
-    if (code !== 'P2002') throw error;
+  const inserted = await prisma.outboundCommsDispatch.createMany({
+    data: [{
+      communicationMessageId: input.communicationMessageId,
+      agentRunId: input.agentRunId ?? null,
+      approvalId: input.approvalId ?? null,
+      channel: input.channel,
+      recipient: input.recipient,
+      idempotencyKey: input.idempotencyKey,
+      provider: input.provider,
+      state: 'reserved',
+      ...(input.metadata ? { metadata: input.metadata } : {}),
+    }],
+    skipDuplicates: true,
+  });
 
-    const existing = await prisma.outboundCommsDispatch.findUnique({
-      where: { idempotencyKey: input.idempotencyKey },
-      select: {
-        id: true,
-        state: true,
-        providerMessageId: true,
-        communicationMessageId: true,
-        agentRunId: true,
-        channel: true,
-        recipient: true,
-        provider: true,
-      },
-    });
-    if (!existing) throw error;
-
-    if (
-      existing.communicationMessageId !== input.communicationMessageId
-      || existing.channel !== input.channel
-      || existing.provider !== input.provider
-      || existing.recipient !== input.recipient
-      || (existing.agentRunId ?? null) !== (input.agentRunId ?? null)
-    ) {
-      throw new Error('This outbound idempotency key is already bound to a different dispatch.', { cause: error });
+  const existing = await prisma.outboundCommsDispatch.findUnique({
+    where: { idempotencyKey: input.idempotencyKey },
+    select: {
+      id: true, state: true, providerMessageId: true,
+      communicationMessageId: true, agentRunId: true, approvalId: true,
+      channel: true, recipient: true, provider: true,
+    },
+  });
+  if (!existing) {
+    if (input.approvalId) {
+      const approvalBound = await prisma.outboundCommsDispatch.findUnique({
+        where: { approvalId: input.approvalId },
+        select: { id: true },
+      });
+      if (approvalBound) throw new Error('This owner approval is already bound to another outbound dispatch.');
     }
-
-    return {
-      id: existing.id,
-      state: existing.state,
-      providerMessageId: existing.providerMessageId,
-      replayed: true,
-    };
+    throw new Error('Outbound dispatch reservation could not be read after insert.');
   }
+
+  if (
+    existing.communicationMessageId !== input.communicationMessageId
+    || existing.channel !== input.channel
+    || existing.provider !== input.provider
+    || existing.recipient !== input.recipient
+    || (existing.agentRunId ?? null) !== (input.agentRunId ?? null)
+    || (existing.approvalId ?? null) !== (input.approvalId ?? null)
+  ) {
+    throw new Error('This outbound idempotency key is already bound to a different dispatch.');
+  }
+
+  return {
+    id: existing.id,
+    state: existing.state,
+    providerMessageId: existing.providerMessageId,
+    replayed: inserted.count === 0,
+  };
 }
 
 /**

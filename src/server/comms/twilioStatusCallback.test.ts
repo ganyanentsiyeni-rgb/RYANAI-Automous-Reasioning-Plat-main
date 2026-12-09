@@ -14,6 +14,7 @@ const prisma = {
     findUnique: vi.fn().mockResolvedValue({
       id: 'dispatch-1',
       communicationMessageId: 'message-1',
+      approvalId: 'approval-1',
       providerMessageId: sid,
       state: 'accepted',
       agentRunId: 'run-1',
@@ -95,6 +96,8 @@ describe('Twilio delivery status callback', () => {
       expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
       const approvalUpdate = prisma.$executeRawUnsafe.mock.calls[0][0] as string;
       expect(approvalUpdate).toContain('public.comms_delivery_receipts');
+      expect(approvalUpdate).toContain('WHERE id = $1::uuid');
+      expect(approvalUpdate).toContain('AND provider_message_id = $2');
       expect(approvalUpdate).toContain('ORDER BY occurred_at DESC, created_at DESC');
       expect(approvalUpdate).toContain("status IN ('dispatching', 'accepted', 'unknown', 'failed')");
       expect(approvalUpdate).toContain('FROM public.outbound_comms_dispatch');
@@ -127,6 +130,26 @@ describe('Twilio delivery status callback', () => {
     } finally {
       ryanAIPaEventBridge.off('event', received);
     }
+  });
+
+  it('does not update an owner approval for inbound automated replies without an approval binding', async () => {
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+      id: 'dispatch-inbound-reply',
+      communicationMessageId: 'message-inbound-reply',
+      approvalId: null,
+      providerMessageId: sid,
+      state: 'accepted',
+      agentRunId: 'run-inbound-reply',
+      channel: 'sms',
+    });
+    const response = await post({
+      AccountSid: 'AC' + 'c'.repeat(32),
+      MessageSid: sid,
+      MessageStatus: 'delivered',
+    });
+    expect(response.statusCode).toBe(202);
+    expect(prisma.commsDeliveryReceipt.create).toHaveBeenCalledTimes(1);
+    expect(prisma.$executeRawUnsafe).not.toHaveBeenCalled();
   });
 
   it.each([

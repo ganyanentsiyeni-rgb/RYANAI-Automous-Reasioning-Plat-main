@@ -47,8 +47,8 @@ export async function appendCommsDeliveryReceipt(
   });
   if (existing) return { receiptId: existing.id, replayed: true };
 
-  const created = await prisma.commsDeliveryReceipt.create({
-    data: {
+  const inserted = await prisma.commsDeliveryReceipt.createMany({
+    data: [{
       dispatchId: input.dispatchId,
       communicationMessageId: input.communicationMessageId,
       providerMessageId: input.providerMessageId,
@@ -58,11 +58,15 @@ export async function appendCommsDeliveryReceipt(
       providerReferenceHash: createHash('sha256').update(input.providerMessageId).digest('hex'),
       ...(input.metadata ? { metadata: input.metadata } : {}),
       ...(input.occurredAt ? { occurredAt: input.occurredAt } : {}),
-    },
+    }],
+    skipDuplicates: true,
+  });
+  const persisted = await prisma.commsDeliveryReceipt.findUnique({
+    where: { providerEventKey },
     select: { id: true },
   });
-
-  return { receiptId: created.id, replayed: false };
+  if (!persisted) throw new Error('Delivery receipt could not be read after insert.');
+  return { receiptId: persisted.id, replayed: inserted.count === 0 };
 }
 
 /**
@@ -73,23 +77,7 @@ export async function appendCommsDeliveryReceiptIdempotent(
   prisma: PrismaClient,
   input: AppendCommsDeliveryReceiptInput,
 ): Promise<{ receiptId: string; replayed: boolean }> {
-  try {
-    return await appendCommsDeliveryReceipt(prisma, input);
-  } catch (error) {
-    const code = typeof error === 'object' && error !== null && 'code' in error
-      ? (error as { code?: unknown }).code : undefined;
-    if (code !== 'P2002') throw error;
-    const providerEventKey = buildCommsProviderEventKey({
-      providerMessageId: input.providerMessageId,
-      providerStatus: input.providerStatus,
-      deliveryState: input.deliveryState,
-      metadata: input.metadata,
-    });
-    const existing = await prisma.commsDeliveryReceipt.findUnique({
-      where: { providerEventKey },
-      select: { id: true },
-    });
-    if (!existing) throw error;
-    return { receiptId: existing.id, replayed: true };
-  }
+  // createMany(skipDuplicates) in appendCommsDeliveryReceipt is safe inside an
+  // interactive transaction: a duplicate event key does not abort the transaction.
+  return appendCommsDeliveryReceipt(prisma, input);
 }

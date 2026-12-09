@@ -157,30 +157,39 @@ async function main() {
     return { name: entry.name, checksum: createHash('sha256').update(sql).digest('hex') };
   }));
   const { Pool } = await import('pg');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 8000 });
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 1,
+    connectionTimeoutMillis: 8000,
+    // Defense in depth: every statement in this audit must remain read-only.
+    options: '-c default_transaction_read_only=on',
+  });
+  let client;
   try {
-    const ledgerPresence = await pool.query("SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present");
+    client = await pool.connect();
+    await client.query('BEGIN READ ONLY');
+    const ledgerPresence = await client.query("SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present");
     const ledgerPresent = ledgerPresence.rows[0]?.present === true;
     let state;
     if (ledgerPresent) {
-      const migrationResult = await pool.query('SELECT migration_name, checksum, started_at, finished_at, rolled_back_at, logs, applied_steps_count FROM public._prisma_migrations ORDER BY migration_name, started_at');
+      const migrationResult = await client.query('SELECT migration_name, checksum, started_at, finished_at, rolled_back_at, logs, applied_steps_count FROM public._prisma_migrations ORDER BY migration_name, started_at');
       state = { status: 'available', ledgerPresent: true, ...assessMigrationLedger(localMigrations, migrationResult.rows) };
     } else {
       state = assessMissingMigrationLedger(localMigrations);
     }
     const [columnResult, tableResult, indexResult, extensionResult, memoryColumnResult, cacheColumnResult, sharedColumnResult, attemptColumnResult, attemptConstraintResult, attemptIndexResult, attemptRlsResult, checkpointWritePrimaryKeyResult] = await Promise.all([
-      pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_runs'"),
-      pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"),
-      pool.query("SELECT indexname FROM pg_indexes WHERE schemaname='public'"),
-      pool.query("SELECT extname FROM pg_extension WHERE extname='vector'"),
-      pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_memory'"),
-      pool.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='reasoning_cache'"),
-      pool.query("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('profiles','conversations','messages','memory_entries','rooms','room_members','room_messages')"),
-      pool.query("SELECT a.attname AS column_name, format_type(a.atttypid, a.atttypmod) AS formatted_type FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='intelligence_event_attempts' AND a.attnum > 0 AND NOT a.attisdropped"),
-      pool.query("SELECT conname, pg_get_constraintdef(oid, true) AS definition FROM pg_constraint WHERE conrelid=to_regclass('public.intelligence_event_attempts')"),
-      pool.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='intelligence_event_attempts'"),
-      pool.query("SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass('public.intelligence_event_attempts')"),
-      pool.query("SELECT array_agg(a.attname::text ORDER BY key_column.ordinality) AS columns FROM pg_constraint c CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_column(attnum, ordinality) JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key_column.attnum WHERE c.conrelid=to_regclass('public.checkpoint_writes') AND c.contype='p' GROUP BY c.oid"),
+      client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_runs'"),
+      client.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"),
+      client.query("SELECT indexname FROM pg_indexes WHERE schemaname='public'"),
+      client.query("SELECT extname FROM pg_extension WHERE extname='vector'"),
+      client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_memory'"),
+      client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='reasoning_cache'"),
+      client.query("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('profiles','conversations','messages','memory_entries','rooms','room_members','room_messages')"),
+      client.query("SELECT a.attname AS column_name, format_type(a.atttypid, a.atttypmod) AS formatted_type FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='intelligence_event_attempts' AND a.attnum > 0 AND NOT a.attisdropped"),
+      client.query("SELECT conname, pg_get_constraintdef(oid, true) AS definition FROM pg_constraint WHERE conrelid=to_regclass('public.intelligence_event_attempts')"),
+      client.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname='public' AND tablename='intelligence_event_attempts'"),
+      client.query("SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass('public.intelligence_event_attempts')"),
+      client.query("SELECT array_agg(a.attname::text ORDER BY key_column.ordinality) AS columns FROM pg_constraint c CROSS JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS key_column(attnum, ordinality) JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum=key_column.attnum WHERE c.conrelid=to_regclass('public.checkpoint_writes') AND c.contype='p' GROUP BY c.oid"),
     ]);
     const schema = assessSchema({
       columns: new Set(columnResult.rows.map((row) => row.column_name)),
@@ -196,12 +205,17 @@ async function main() {
       eventAttemptRlsEnabled: attemptRlsResult.rows[0]?.relrowsecurity ?? false,
       checkpointWritePrimaryKeyColumns: checkpointWritePrimaryKeyResult.rows[0]?.columns ?? null,
     });
+    await client.query('COMMIT');
     console.log(JSON.stringify({ mode: 'read-only', migrationState: state, schema, remediation: 'Review each pending migration against live schema before applying. This command never applies DDL.' }, null, 2));
     if (!state.ledgerPresent || (state.pending?.length ?? 0) || (state.databaseOnly?.length ?? 0) || (state.checksumMismatches?.length ?? 0) || (state.unresolved?.length ?? 0) || (state.duplicateCompleted?.length ?? 0) || schema.missingColumns.length || schema.missingTables.length || schema.missingSharedColumns.length || schema.missingAgentRunIndexes.length || !schema.vector.extensionPresent || schema.vector.missingTables.length || schema.vector.missingMemoryColumns.length || schema.vector.missingCacheColumns.length || schema.vector.missingIndexes.length || !schema.eventAttempts.tablePresent || schema.eventAttempts.missingColumns.length || schema.eventAttempts.mismatchedColumns.length || schema.eventAttempts.missingConstraints.length || schema.eventAttempts.mismatchedConstraints.length || schema.eventAttempts.missingIndexes.length || schema.eventAttempts.mismatchedIndexes.length || schema.eventAttempts.rlsEnabled !== true || !schema.checkpointWrites.primaryKeyMatches) process.exitCode = 1;
   } catch {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('BLOCKED: migration metadata/schema audit failed. Check database connectivity and permissions; connection details were suppressed.');
     process.exitCode = 2;
-  } finally { await pool.end(); }
+  } finally {
+    client?.release();
+    await pool.end();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(() => { console.error('BLOCKED: migration audit could not complete; error details suppressed.'); process.exitCode = 2; });
