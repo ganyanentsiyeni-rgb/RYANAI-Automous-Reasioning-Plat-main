@@ -41,7 +41,9 @@ test('rejects a tampered signature and missing signing secret', () => {
 test('requires tool scope and API-side execution-time authorization', async () => {
   const token = tokenFor();
   let called = false;
-  const requestSignal = new AbortController().signal;
+  const requestController = new AbortController();
+  const requestSignal = requestController.signal;
+  let downstreamSignal;
   const result = await authorizeDelegatedTool({
     token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
     apiBaseUrl: 'https://ryanai-api.example.test',
@@ -50,13 +52,17 @@ test('requires tool scope and API-side execution-time authorization', async () =
       called = true;
       assert.equal(String(url), 'https://ryanai-api.example.test/api/internal/mcp/authorize');
       assert.equal(init.headers['x-ryanai-service-token'], serviceToken);
-      assert.equal(init.signal, requestSignal);
+      downstreamSignal = init.signal;
+      assert.notEqual(downstreamSignal, requestSignal);
+      assert.equal(downstreamSignal.aborted, false);
       assert.deepEqual(JSON.parse(init.body), { scope: 'platform_health' });
       return { ok: true, json: async () => ({ allowed: true, scope: 'platform_health', principalId: 'user-123' }) };
     },
   });
   assert.equal(called, true);
   assert.equal(result.claims.sub, 'user-123');
+  requestController.abort();
+  assert.equal(downstreamSignal.aborted, true);
   await assert.rejects(() => authorizeDelegatedTool({
     token, nowSeconds: 1_800_000_010, toolName: 'repository_status', secret, serviceToken,
     apiBaseUrl: 'https://ryanai-api.example.test',
