@@ -2,6 +2,7 @@ import { createServer as createHttpServer } from 'node:http';
 import process from 'node:process';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer } from './index.js';
+import { beginHttpShutdown, MCP_HTTP_SHUTDOWN_GRACE_MS } from './http-lifecycle.js';
 import { verifyMcpDelegationToken } from './delegation.js';
 import {
   createPrincipalRateLimiter,
@@ -43,7 +44,14 @@ if (!['127.0.0.1', '::1', 'localhost'].includes(host)
   throw new Error('MCP_ALLOWED_HOSTS must explicitly include the deployed MCP hostname.');
 }
 
+let draining = false;
+let shutdownPromise;
 const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, async (request, response) => {
+  if (draining) {
+    response.writeHead(503, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'retry-after': '5' });
+    response.end(JSON.stringify({ error: 'MCP server is shutting down.' }));
+    return;
+  }
   const requestUrl = new URL(request.url || '/', 'http://localhost');
 
   if (requestUrl.pathname === '/health' && request.method === 'GET') {
@@ -146,13 +154,19 @@ httpServer.listen(port, host, () => {
 });
 
 async function shutdown(signal) {
-  console.error(`Received ${signal}; closing RyanAI MCP Manager.`);
-  httpServer.close((error) => {
-    if (error) {
+  if (shutdownPromise) return shutdownPromise;
+  draining = true;
+  console.error(`Received ${signal}; draining RyanAI MCP Manager.`);
+  shutdownPromise = beginHttpShutdown(httpServer, {
+    graceMs: MCP_HTTP_SHUTDOWN_GRACE_MS,
+    onError: (error) => {
       console.error('MCP HTTP server shutdown failed:', error.message);
       process.exitCode = 1;
-    }
+    },
+  }).then(({ forced }) => {
+    if (forced) console.error('MCP HTTP shutdown grace period elapsed; active connections were closed.');
   });
+  return shutdownPromise;
 }
 
 process.once('SIGINT', () => void shutdown('SIGINT'));
