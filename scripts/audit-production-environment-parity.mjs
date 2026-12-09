@@ -17,7 +17,7 @@ const variables = names(variablesPayload, 'variables');
 const missingSecrets = config.required_secrets.filter((name) => !secrets.has(name));
 const missingVariables = config.required_variables.filter((name) => !variables.has(name));
 const productionTemplate = fs.readFileSync(path.join(root, '.env.production.example'), 'utf8');
-const productionTemplateNames = new Set(productionTemplate.split(/\\r?\\n/).map((line) => line.match(/^\\s*([A-Z][A-Z0-9_]*)\\s*=/)?.[1]).filter(Boolean));
+const productionTemplateNames = new Set(productionTemplate.split(/\r?\n/).map((line) => line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=/)?.[1]).filter(Boolean));
 const missingDockerRuntimeTemplateNames = config.docker_runtime_required_secrets.filter((name) => !productionTemplateNames.has(name));
 const optionalMissing = config.optional_provider_secrets.filter((name) => !secrets.has(name));
 const optionalVariablesMissing = (config.optional_variables ?? []).filter((name) => !variables.has(name));
