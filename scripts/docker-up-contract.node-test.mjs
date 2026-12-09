@@ -113,6 +113,20 @@ test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests'
   assert.ok(readme.includes('refresh-capable delegated-token broker is required'));
   const architecture = readFileSync(new URL('docs/architecture/MCP_DELEGATED_RUNTIME.md', root), 'utf8');
   assert.ok(architecture.includes('It is not a supported persistent local or hosted gateway design'));
+test('MCP Compose default allowlist contains only tools available in the dedicated image', () => {
+  const mcpService = composeServiceBlock('mcp-server');
+  const allowlistLine = mcpService.split('\n').find((line) => line.trimStart().startsWith('RYANAI_MCP_ENABLED_TOOLS:'));
+  assert.ok(allowlistLine, 'MCP service must declare an explicit default tool allowlist.');
+  const defaultTools = allowlistLine.slice(allowlistLine.indexOf(':-') + 2).replaceAll('}', '').split(',');
+  assert.deepEqual(
+    defaultTools.map((name) => name.trim()).sort(),
+    ['platform_health', 'ryanai_stack_manifest'].sort(),
+    'The dedicated image has no .git metadata or Git CLI, so repository_status must not be enabled by default.',
+  );
+  const mcpDockerfile = readFileSync(new URL('Dockerfile.mcp', root), 'utf8');
+  const runtime = mcpDockerfile.slice(mcpDockerfile.indexOf('FROM node:24-alpine AS mcp-server'));
+  assert.equal(runtime.includes('apk add --no-cache git'), false);
+  assert.equal(runtime.includes('.git'), false);
 });
 
 test('MCP platform health targets the API service readiness endpoint inside Compose', () => {
