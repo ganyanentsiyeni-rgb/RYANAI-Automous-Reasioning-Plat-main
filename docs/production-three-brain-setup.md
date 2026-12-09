@@ -118,11 +118,10 @@ A provider status must distinguish `UNCONFIGURED`, `DEGRADED` and `HEALTHY`. Con
 
 ## 7. Hosting and release boundaries
 
-- **Netlify** is the selected static-web delivery path. It builds the Vite frontend; it does not host the existing Fastify API, MCP or durable workers as Docker containers.
-- **API hosting remains unselected.** Netlify Server compatibility is an assessment, not an approved production runtime.
-- **Persistent workload hosting remains unselected** for MCP, Comms, Studio Worker and other resident processes.
-- Render, Railway and Vercel are historical provider outcomes only. Their deployment, repair, migration, auto-deploy and runtime-secret-sync workflows are excluded from new deployment execution. Do not use their failures as Docker or application build failures.
-- Dockerfiles and the exact-SHA artifact bundle remain independently build- and security-validated. Building an image does not publish or deploy it.
+- **Netlify** is the sole application hosting target. The Vite frontend uses static publishing, the Fastify API is being adapted to Netlify Server, and remaining workers/gateways must be converted to Netlify Functions, Background Functions, Scheduled Functions or durable server work.
+- Dockerfiles and the exact-SHA artifact bundle remain independently build- and security-validated for local and CI reproducibility. Building an image does not publish or deploy it.
+- Existing managed database ownership and data are preserved. No migration, schema write, credential change or production traffic cutover is implied by the Netlify runtime conversion.
+- Netlify Server's current scale-to-zero and Early Access limits mean polling loops are not treated as 24/7 services. Scheduled and durable work requires explicit event/lease/idempotency design.
 - The release workflow is Netlify-only and manual. A production web deployment requires all required checks to pass on the exact current `main` SHA and the explicit `PUSH DEPLOY` phrase. No deployment is authorized by this document.
 - No hosted U2EB, staging or production database migration, write, restore or data transfer is authorized here. Database schema delivery remains a separately reviewed commit → CI → deployment process with environment-specific approval.
 
