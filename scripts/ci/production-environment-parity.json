@@ -3,7 +3,6 @@
   "environment": "production",
   "required_secrets": [
     "DATABASE_URL",
-    "REDIS_URL",
     "AUDIOBOOK_DATABASE_URL",
     "MONGODB_URI",
     "NETLIFY_AUTH_TOKEN",
@@ -39,5 +38,11 @@
     "REDIS_URL",
     "AUDIOBOOK_DATABASE_URL",
     "MONGODB_URI"
+  ],
+  "optional_runtime_secrets": [
+    "REDIS_URL",
+    "AUDIOBOOK_DATABASE_URL_UNPOOLED",
+    "SUPABASE_SECRET_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY"
   ]
 }
