@@ -88,6 +88,22 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
 });
 
+test('MCP Compose default allowlist contains only tools available in the dedicated image', () => {
+  const mcpService = composeServiceBlock('mcp-server');
+  const allowlistLine = mcpService.split('\n').find((line) => line.trimStart().startsWith('RYANAI_MCP_ENABLED_TOOLS:'));
+  assert.ok(allowlistLine, 'MCP service must declare an explicit default tool allowlist.');
+  const defaultTools = allowlistLine.slice(allowlistLine.indexOf(':-') + 2).replaceAll('}', '').split(',');
+  assert.deepEqual(
+    defaultTools.map((name) => name.trim()).sort(),
+    ['platform_health', 'ryanai_stack_manifest'].sort(),
+    'The dedicated image has no .git metadata or Git CLI, so repository_status must not be enabled by default.',
+  );
+  const mcpDockerfile = readFileSync(new URL('Dockerfile.mcp', root), 'utf8');
+  const runtime = mcpDockerfile.slice(mcpDockerfile.indexOf('FROM node:24-alpine AS mcp-server'));
+  assert.equal(runtime.includes('apk add --no-cache git'), false);
+  assert.equal(runtime.includes('.git'), false);
+});
+
 test('MCP platform health targets the API service readiness endpoint inside Compose', () => {
   const mcpService = composeServiceBlock('mcp-server');
   assert.ok(mcpService.includes('RYANAI_API_BASE_URL: http://api:3000'));
