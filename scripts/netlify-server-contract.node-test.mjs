@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -26,6 +26,12 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/routes/agentOperations.ts'),
   read('src/agent/diagnostics.ts'),
   read('src/agent/netlifyQueueRecovery.ts'),
+  read('netlify/functions/studio-task-background.mjs'),
+  read('netlify/functions/studio-task-recovery.mjs'),
+  read('src/server/engineering/studioWorker.ts'),
+  read('src/server/engineering/studioNativeCore.ts'),
+  read('src/server/engineering/netlifyStudioWorker.ts'),
+  read('src/server/engineering/studioApprovals.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -129,4 +135,24 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
   assert.match(agentOperationsRoute, /publishAgentTaskNotification\(request\.params\.id/);
   assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
+});
+
+test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
+  assert.match(netlifyToml, /\[functions\."studio-task-background"\]/);
+  assert.match(studioTaskWorker, /background: true/);
+  assert.match(studioTaskWorker, /timingSafeEqual/);
+  assert.match(studioTaskWorker, /processOneStudioTaskForNetlify/);
+  assert.match(studioTaskWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.match(studioTaskRecovery, /schedule: '\* \* \* \* \*'/);
+  assert.match(studioTaskRecovery, /recoverExpiredStudioLeases/);
+  assert.match(studioTaskRecovery, /countReadyStudioTasksForNetlify/);
+  assert.match(studioTaskRecovery, /slice\(0, 4\)/);
+  assert.match(studioWorker, /export function registerStudioTaskHandlers/);
+  assert.match(studioWorker, /export async function processOneStudioTaskForNetlify/);
+  assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
+  assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
+  assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
+  assert.match(studioNativeCore, /Studio task lease was lost during handler execution/);
+  assert.match(studioDispatch, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.match(studioApprovals, /dispatchNetlifyStudioTaskWakeup\(result\.workerProfileId\)/);
 });
