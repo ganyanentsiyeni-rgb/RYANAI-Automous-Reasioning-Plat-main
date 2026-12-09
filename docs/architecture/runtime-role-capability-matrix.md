@@ -18,13 +18,14 @@ The standalone Studio worker is a separate executable and Docker image, not a th
 |---|---|---|
 | Netlify static web | Vite build published from `dist`; CDN serves static assets | No server-side secrets or database access in browser code |
 | Netlify Server | Canonical Fastify API, Comms routes, HTTP/WebSocket ingress | Request-scaled runtime; not a 24/7 polling daemon |
+| Netlify Background Functions | Authenticated AgentRun and profile-scoped Studio task invocations | Implemented as opt-in, one-task bounded invocations; minute recovery schedules use durable DB leases; runtime validation pending |
 | Netlify Functions | Webhooks, short request/event handlers and scheduled triggers | Preserve signature verification, auth, idempotency and durable claims |
-| Netlify Background Functions | Bounded background tasks | 15-minute execution ceiling; longer tasks need Netlify Server background work and durable recovery |
-| API role | Full application routes, WebSocket route, AgentRun worker, brain-health monitor, PA observer, optional event worker, attachment scanner/cleanup, scheduler and alerts | Requires a persistent Node process and shared durable dependencies |
+| Netlify Scheduled Functions | Minute AgentRun/Studio recovery sweeps | Implemented; disabled unless each worker feature flag is enabled; general scheduler/alert polling remains off |
+| API role (Docker/persistent runtime) | Full application routes, WebSocket route, resident AgentRun worker, brain-health monitor, PA observer, optional event worker, attachment scanner/cleanup, scheduler and alerts | Compose API uses Redis and resident loops; these resident services are intentionally disabled in the request-scaled Netlify Server |
 | Comms role | Existing Comms plugins, Twilio status callback/webhook, Slack interactions and Comms authorization routes | Still initializes shared authentication and PostgreSQL/Redis dependencies; it is not a stateless webhook function |
-| Studio worker | Separate `dist/server/server/engineering/studioWorker.js` process | Independently built by `Dockerfile.studio-worker`; uses durable shared storage/queue |
+| Studio worker | Separate `dist/server/server/engineering/studioWorker.js` process in Compose; profile-scoped background invocation in Netlify | Docker image remains available; Netlify handler claims one task per invocation with durable lease fencing and recovery; live behavior still needs testing |
 | MCP server | Separate HTTP MCP process | Calls the API through its delegated service boundary; not a substitute for the API |
-| Database targets | Supabase/primary PostgreSQL, separate Neon audiobook database, optional MongoDB, Redis | Preserve each store's ownership and contract; no hosting move implies schema or data migration |
+| Database targets | Supabase/primary PostgreSQL, separate Neon audiobook database, optional MongoDB; Redis for Compose | Netlify runtime uses PostgreSQL-backed runtime-state/rate-limit stores for covered paths; no hosted schema/data migration implied |
 
 ## Route and ingress observations
 
@@ -34,7 +35,7 @@ Before directing provider webhooks to a dedicated Comms service, the ingress con
 
 The API also exposes:
 
-- `/ws` through the Fastify WebSocket plugin, with one-time Redis-backed tickets and durable event replay.
+- `/ws` through the Fastify WebSocket plugin, with PostgreSQL-backed one-time tickets in Netlify mode and Redis-backed tickets in the Compose runtime; durable event replay remains subject to adapter validation.
 - Server-sent event reasoning responses using a hijacked raw HTTP response and `text/event-stream`.
 - Twilio webhook handlers that validate the provider signature against the configured URL and parsed request body.
 - Long-running reasoning and durable AgentRun workflows.
@@ -53,15 +54,15 @@ The serialized PA status explicitly reports:
 
 These fields must remain visible as capability limits. Do not describe the observer as an autonomous repair executor, a kernel firewall, or proof that every PA skill is live.
 
-The API role currently owns the AgentRun worker, brain-health monitor and PA observer. Scheduler and alerts are opt-in through explicit environment flags. Attachment scanning, orphan cleanup and the intelligence event worker are also conditional. The Studio worker is already a separate process. Any future extraction must preserve the durable queue's claim/lease/recovery behavior, idempotency, heartbeats, graceful shutdown and evidence ownership.
+In the Docker/persistent runtime, the API role owns the resident AgentRun worker, brain-health monitor and PA observer. Those resident loops are disabled on Netlify Server. Netlify has opt-in AgentRun and Studio Background Function handlers plus minute lease-recovery schedules; the Studio handler processes one profile-scoped task per invocation. Scheduler/alerts, attachment scanning, orphan cleanup and the intelligence event worker remain conditional or disabled. Preserve queue claims, fencing, idempotency, heartbeats, graceful shutdown and evidence ownership across both runtime modes.
 
 ## Hosting decision
 
-1. Keep Netlify responsible for the static Vite frontend.
-2. Keep the Fastify API on a continuously running Node-compatible service until a specific supported runtime proves the complete route contract.
-3. Keep Comms as a separately deployable long-running role where needed, with one authoritative ingress route per callback provider.
-4. Keep Studio and other durable consumers as independent worker processes; do not attach their lifecycle to HTTP function invocations.
-5. Do not create a new generic worker role merely to match hosting terminology. Define each worker's queue ownership, health contract, idempotency and recovery semantics first.
+1. Netlify is the sole approved application platform: static Vite assets use the CDN and the canonical Fastify API uses the Netlify Server adapter, subject to complete route/streaming validation.
+2. Comms routes remain inside the canonical Fastify API for this deployment slice; preserve exactly one authoritative ingress route per provider callback.
+3. AgentRun and Studio work use authenticated, bounded Background Function invocations with durable database claims/leases and scheduled recovery; do not rely on resident polling loops in the request-scaled Server.
+4. PostgreSQL-backed Netlify runtime-state/rate-limit stores cover the identified Redis-dependent request paths; audit all remaining Redis references before claiming full parity.
+5. Keep MCP/MCPJungle and any other long-running or stateful Compose services explicitly marked as unmigrated until a Netlify-compatible design and tests exist. Do not create a new generic worker role merely to match hosting terminology.
 
 ## Required validation before any hosting or routing change
 
@@ -75,4 +76,4 @@ The API role currently owns the AgentRun worker, brain-health monitor and PA obs
 
 ## Explicit non-goals
 
-This assessment does not authorize Netlify Functions implementation, deployment, DNS or routing changes, hosted database access or writes, migrations, secret changes, provider workflow retries, external Comms sends, or replacement of any existing worker. Render, Railway and Vercel workflows remain untouched.
+This assessment does not authorize production deployment, DNS or routing changes, hosted database access or writes, migrations, secret changes, provider workflow retries, external Comms sends, or replacement of any existing worker. Render, Railway and Vercel workflows remain untouched.

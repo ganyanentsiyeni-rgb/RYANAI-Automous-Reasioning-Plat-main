@@ -32,6 +32,7 @@ export default async function agentRunBackground(request) {
     return new Response('Invalid JSON body.', { status: 400 });
   }
   if (payload && typeof payload !== 'object') {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     return new Response('Invalid worker payload.', { status: 400 });
   }
   const runId = payload.runId;

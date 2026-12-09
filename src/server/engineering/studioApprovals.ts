@@ -1,10 +1,11 @@
 import { prisma } from '../../lib/prisma.js';
+import { dispatchNetlifyStudioTaskWakeup } from './netlifyStudioWorker.js';
 import { studioTaskApprovalDigest, STUDIO_TASK_APPROVAL_DIGEST_VERSION } from './studioTaskApprovalDigest.js';
 
 /** Owner-authenticated approval for one immutable Studio task content revision. */
 export async function approveStudioTask(taskId: string, ownerUserId: string, actorId: string) {
   if (!taskId || !ownerUserId || actorId !== ownerUserId) throw new Error('A verified project owner is required to approve this task.');
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const task = await tx.studioTask.findFirst({
       where: { id: taskId, ownerUserId },
       select: {
@@ -29,7 +30,7 @@ export async function approveStudioTask(taskId: string, ownerUserId: string, act
         : null;
       if (existing && payloadRecord?.taskContentDigestVersion === STUDIO_TASK_APPROVAL_DIGEST_VERSION
         && payloadRecord.taskContentSha256 === taskContentSha256) {
-        return { taskId, state: 'already_approved' as const, approvalReference: existing.id, taskContentSha256 };
+        return { taskId, state: 'already_approved' as const, approvalReference: existing.id, taskContentSha256, workerProfileId: task.assignedWorkerId };
       }
     }
 
@@ -55,6 +56,18 @@ export async function approveStudioTask(taskId: string, ownerUserId: string, act
       },
       select: { id: true },
     });
-    return { taskId, state: 'approved' as const, approvalReference: event.id, taskContentSha256 };
+    return { taskId, state: 'approved' as const, approvalReference: event.id, taskContentSha256, workerProfileId: task.assignedWorkerId };
   });
+  if (process.env.RYANAI_NETLIFY_SERVER === 'true'
+    && process.env.RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED === 'true'
+    && result.workerProfileId) {
+    const dispatched = await dispatchNetlifyStudioTaskWakeup(result.workerProfileId);
+    if (!dispatched) {
+      console.warn('[netlify-studio-worker] Approved task wake-up was not dispatched; scheduled recovery remains authoritative.', {
+        taskId: result.taskId,
+        workerProfileId: result.workerProfileId,
+      });
+    }
+  }
+  return result;
 }

@@ -1,49 +1,51 @@
 # Studio worker liveness and readiness
 
-The Studio worker is a separate process from the RyanAI API. API liveness at
-`/health` and API dependency readiness at `/readyz` do not prove that the
-Studio worker is running. Build the worker with the dedicated
-`Dockerfile.studio-worker`; it has no API HTTP healthcheck and starts the
-compiled worker entrypoint by default. CI builds this standalone image without
-publishing it.
+RyanAI Studio has two runtime modes:
 
-## Worker heartbeat
+- **Local Docker validation:** the opt-in `Dockerfile.studio-worker` process runs the persistent worker loop and reports a live heartbeat.
+- **Netlify hosting:** the API does not run a resident Studio worker. `studio-task-background` executes one profile-scoped task per Background Function invocation; `studio-task-recovery` runs once per minute, recovers expired leases, and dispatches up to four profiles with the oldest eligible queued work.
 
-When `STUDIO_WORKER_ENABLED=true`, the worker upserts its process heartbeat
-into `studio_worker_heartbeats` at startup and every 10 seconds. A graceful
-SIGTERM/SIGINT shutdown records `stopped`. The disabled-by-default worker
-does not create or refresh a heartbeat and does not claim queued work.
+Both modes use the same PostgreSQL Studio task queue, lease tokens, approval digest, Gen-X authorization, registered task handlers, and lifecycle events. Netlify does not use the Docker worker container.
 
-The table stores only a generated worker ID, lifecycle state, timestamps and
-non-secret hostname metadata. It contains no credentials, task payloads or
-authorization grants. The table is internal; row-level security is enabled
-without client policies and client-role table privileges are revoked.
+## Netlify worker invocation
 
-## Readiness endpoint
+The authenticated function accepts only a worker profile ID from the RyanAI worker roster. Each invocation:
 
-`GET /studio-worker/readyz` evaluates the latest 50 worker instances:
+1. Registers only that profile's supported task handlers.
+2. Verifies that the profile has registered handlers.
+3. Creates a unique `netlify-studio-<profile>-<uuid>` worker ID and writes an invocation heartbeat.
+4. Claims one eligible task with the existing PostgreSQL lease and `FOR UPDATE SKIP LOCKED` contract.
+5. Revalidates Gen-X policy and owner approval before invoking the handler.
+6. Renews the task lease during long-running handler execution. A failed lease heartbeat aborts the handler signal; a lost lease cannot commit completion.
+7. Records a stopped invocation heartbeat with the final execution state and unregisters the profile handlers.
 
-- `200 healthy`: at least one instance has status `healthy` and a heartbeat
-  no older than 30 seconds.
-- `503 degraded / missing`: no worker has ever reported a heartbeat.
-- `503 degraded / stale`: the most recent worker heartbeat has expired.
-- `503 degraded / stopped`: the most recent worker has shut down.
-- `503 degraded / starting`: the latest worker has not reported healthy yet.
+The scheduled recovery function calls `recoverExpiredStudioLeases` before its read-only profile queue counts. It orders eligible profiles by oldest queued task and dispatches no more than four invocations per minute. Tasks with pending dependencies remain unclaimable; the queue claim is still the final authority.
 
-A fresh heartbeat from any instance wins over stopped or stale records from
-other instances. The endpoint is independent of `/health` and `/readyz`;
-worker absence must not make API liveness fail or trigger an API restart.
+Netlify Background Functions have a 15-minute execution limit. If a task cannot complete inside that window, it must be split into smaller resumable tasks; lease expiry and scheduled recovery provide retry, not permission to bypass task approvals or idempotency.
+
+## Configuration and readiness
+
+Set these in the Netlify site's runtime environment only; never commit real values:
+
+- `RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED=true`
+- `RYANAI_NETLIFY_WORKER_TOKEN`: the same dedicated high-entropy secret used by the AgentRun background function.
+- Existing approved database, Supabase Storage, GitHub, and provider credentials required by the selected worker profile.
+
+The API `/readyz` contract requires the Studio background worker configuration when running on Netlify. `GET /studio-worker/readyz` returns `200 configured` with state `background_configured` when the enable flag, token, and Netlify site URL are present. This is a configuration check only; it does not prove that a function has executed successfully. Invocation heartbeats are recorded separately for audit.
+
+If the enable flag or token is absent, dispatch fails closed and the Studio task remains durable in PostgreSQL. Do not mark Studio execution ready or report a completed task in that state.
+
+## Platform availability gate
+
+Netlify Server is currently in Early Access and is scheduled for GA on January 7, 2027. It is available only on eligible credit-based plans or Enterprise with credits enabled. Background Functions are also limited to credit-based plans; legacy plans do not support them except Enterprise. The repository cannot verify the site's plan or Early Access entitlement. Do not deploy this topology until the Netlify account confirms both capabilities.
 
 ## Acceptance
 
-1. Apply the additive migration only to an isolated staging/test database.
-2. Generate the Prisma client from the updated schema.
-3. Run readiness unit tests and the disabled-worker integration test.
-4. Confirm `/health` stays live while `/studio-worker/readyz` reports missing
-   when no worker is enabled.
-5. In an explicitly authorized staging session, enable one worker and verify
-   fresh heartbeat, stale detection, and graceful stopped state.
-6. Keep the worker disabled until staging acceptance is explicitly approved.
+1. Run Studio worker lease-heartbeat and profile handler unit tests.
+2. Run the Netlify server/function contract test and Docker build validation.
+3. Confirm `/health` remains independent of Studio worker readiness.
+4. Confirm `/readyz` remains blocked until the AgentRun and Studio background worker configuration gates are satisfied.
+5. In a Netlify deploy preview, manually invoke scheduled functions using the Netlify Functions UI; scheduled functions do not run automatically on previews.
+6. In an explicitly authorized staging session, verify one approved task, one expired-lease recovery, and the stopped invocation heartbeat.
 
-No production migration, service activation or deployment is authorized by
-this change.
+No hosted migration, database write from this repository change, Netlify account mutation, production deployment, or worker activation is performed here.
