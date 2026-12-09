@@ -180,11 +180,7 @@
   "deploymentTargets": {
     "dockerCompose": "docker-compose.yml",
     "netlify": "netlify.toml",
-    "kubernetes": [
-      "k8s/kustomization.yaml",
-      "k8s/ryanai-apps.yaml",
-      "k8s/ryanai-databases.yaml"
-    ]
+    "kubernetes": []
   },
   "integrations": {
     "jarvis": {
