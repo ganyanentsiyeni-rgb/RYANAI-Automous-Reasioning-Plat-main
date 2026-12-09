@@ -330,8 +330,8 @@ function registerCoreRoutes() {
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
     audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
-    const audiobookConfigured = Boolean(audiobookPrisma);
-    audiobookReady = await pingAudiobookRuntime();
+    const audiobookConfigured = audiobookStatus.configured;
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
