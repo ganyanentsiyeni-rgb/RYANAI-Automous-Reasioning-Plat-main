@@ -379,7 +379,7 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
       attachmentIds: attachmentIds as string[],
     });
     const payloadHash = hashCommsActionPayload(payload);
-    const policy = evaluateRyanAICommsAuthorization({ action: 'request', ownerAuthenticated: true, destinationVerified: verified });
+    const policy = evaluateRyanAICommsAuthorization({ action: 'request', ownerId: userId, ownerAuthenticated: true, destinationVerified: verified });
     if (policy.decision === 'DENY') return reply.code(403).send({ error: policy.reason, ruleId: policy.ruleId });
     const id = randomUUID();
     try {
