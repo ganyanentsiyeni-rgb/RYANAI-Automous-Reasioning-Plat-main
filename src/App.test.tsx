@@ -50,6 +50,8 @@ vi.mock('@/pages/QuantLab', () => ({
 vi.mock('@/pages/TradingTerminal', () => ({
   default: () => <div>Private trading terminal</div>,
 }));
+vi.mock('@/pages/ConferenceWorkspace', () => ({ default: () => <div>Private conference workspace</div> }));
+vi.mock('@/pages/TenderWorkspace', () => ({ default: () => <div>Private tender readiness workspace</div> }));
 vi.mock('@/components/CommunicationsCenter', () => ({
   default: () => <div>Private communications</div>,
 }));
@@ -273,6 +275,28 @@ describe('application authentication boundary', () => {
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/audiobook"]')).toBeNull();
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/comms"]')).toBeNull();
     expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/admin"]')).toBeNull();
+  });
+
+  it('allows regular authenticated users into Conference but hides and blocks the owner-only tender workspace', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await mount('/conference');
+    await expectContent('Private conference workspace');
+    expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/conference"]')).not.toBeNull();
+    expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/tenders"]')).toBeNull();
+
+    await act(async () => {
+      window.location.hash = '/tenders';
+      window.dispatchEvent(new Event('hashchange'));
+    });
+    await expectContent('Your account does not have permission');
+    expect(container.textContent).not.toContain('Private tender readiness workspace');
+  });
+
+  it('exposes the tender readiness workspace only to the verified owner account', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: ownerSession }, error: null });
+    await mount('/tenders');
+    await expectContent('Private tender readiness workspace');
+    expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/tenders"]')).not.toBeNull();
   });
 
   it('keeps dashboard cards aligned with legacy workspace visibility preferences', async () => {
