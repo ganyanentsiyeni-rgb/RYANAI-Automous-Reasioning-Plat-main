@@ -1203,6 +1203,44 @@ describe('private RyanAI in-app Comms chat', () => {
 });
 
 describe('outbound Comms request validation', () => {
+  it('rejects unsupported httpSMS attachments before approval lookup or reservation', async () => {
+    vi.stubEnv('RYANAI_SMS_PROVIDER', 'httpsms');
+    vi.stubEnv('HTTPSMS_API_KEY', 'test-httpsms-api-key');
+    vi.stubEnv('HTTPSMS_WEBHOOK_SIGNING_KEY', 'test-httpsms-webhook-key');
+    vi.stubEnv('HTTPSMS_PHONE_NUMBER', '+15555550000');
+    vi.stubEnv('COMMUNICATION_ATTACHMENTS_ENABLED', 'true');
+    vi.stubEnv('ATTACHMENT_SCANNER_ENABLED', 'true');
+
+    const app = Fastify();
+    apps.push(app);
+    installAuthentication(app);
+    app.addHook('onRequest', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true, pluginPreferences: {} };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/comms/send',
+      payload: {
+        channel: 'sms',
+        recipient: '+15555550123',
+        message: 'This unsupported attachment send must be rejected safely.',
+        idempotencyKey: 'comms-httpsms-attachment-0001',
+        approvalId: '00000000-0000-4000-8000-000000000001',
+        attachmentIds: ['00000000-0000-4000-8000-000000000002'],
+      },
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toContain('httpSMS SMS sends do not support');
+    expect(prismaMock.$queryRawUnsafe).not.toHaveBeenCalled();
+    expect(prismaMock.communicationConversation.upsert).not.toHaveBeenCalled();
+    expect(prismaMock.communicationMessage.create).not.toHaveBeenCalled();
+    expect(prismaMock.outboundCommsDispatch.create).not.toHaveBeenCalled();
+  });
+
   it('blocks provider dispatch when explicit test authorization is absent', async () => {
     vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'false');
     const response = await send('/api/comms/send', '', {});
