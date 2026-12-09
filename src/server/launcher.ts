@@ -330,9 +330,17 @@ function registerCoreRoutes() {
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
     const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
+    const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true';
+    const threeDatabaseStoresReady = Boolean(config.database.url)
+      && readiness.services.database
+      && audiobookStatus.configured
+      && audiobookReady
+      && mongoConfigured
+      && mongoReady;
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
-      && serviceStatus.paRuntime;
+      && serviceStatus.paRuntime
+      && (!threeDatabaseStoresRequired || threeDatabaseStoresReady);
     reply.code(fullyReady ? 200 : 503);
     return {
       databaseEnvironment,
@@ -353,6 +361,10 @@ function registerCoreRoutes() {
       optionalStores: {
         audiobook: audiobookStatus,
         documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
+      },
+      databaseStores: {
+        required: threeDatabaseStoresRequired,
+        ready: threeDatabaseStoresReady,
       },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
