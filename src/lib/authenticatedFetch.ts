@@ -18,7 +18,13 @@ async function authenticatedFetchToBase(
   if (!baseUrl) {
     throw new Error('API base URL is not configured for this runtime.');
   }
-  const api = new URL(baseUrl);
+  const requestOrigin = typeof window === 'undefined' ? undefined : window.location.origin;
+  let api: URL;
+  try {
+    api = new URL(baseUrl, requestOrigin);
+  } catch {
+    throw new Error('API base URL must be absolute or a same-origin path.');
+  }
   const target = new URL(input, api);
   if (target.origin !== api.origin || !target.pathname.startsWith('/api/')) {
     throw new Error('Authenticated requests must target the configured API.');
