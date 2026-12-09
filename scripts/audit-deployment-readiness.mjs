@@ -3,7 +3,7 @@ import process from 'node:process';
 
 const targets = [{
   name: 'Netlify',
-  role: 'priority-1-static-web-delivery',
+  role: 'sole-application-hosting-target',
   default: true,
   gate: 'NETLIFY_DEPLOY_ENABLED',
   required: ['NETLIFY_AUTH_TOKEN','NETLIFY_SITE_ID','NETLIFY_HEALTH_URL','NETLIFY_CLI_VERSION'],
