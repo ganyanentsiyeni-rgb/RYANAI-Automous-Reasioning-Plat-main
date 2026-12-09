@@ -9,9 +9,14 @@ const activeDockerContracts = [
   'Dockerfile.database',
   'Dockerfile.studio-worker',
   'Dockerfile.mcp',
+  'Dockerfile.ryanai_artifact',
+  'Dockerfile.CI',
+  'Dockerfile.Environment_secrets',
   'docker-compose.yml',
   'database.yml',
   '.github/workflows/docker.yml',
+  '.github/workflows/docker-build.yml',
+  '.github/workflows/docker-publish.yml',
 ];
 
 const forbiddenProviderReference = /\b(?:render|railway|vercel)\b/i;
