@@ -57,6 +57,9 @@ test('Netlify Server bootstraps the canonical Fastify runtime and awaits its lis
   assert.match(launcher, /process\.env\.PORT/);
   assert.match(launcher, /fastify\.listen\(\{ port: config\.port, host: config\.host \}\)/);
   assert.match(launcher, /export const serverStarted = start\(\)/);
+  assert.match(launcher, /await fastify\.close\(\);[\s\S]*?if \(dbPool\) await dbPool\.end\(\)/, 'Fastify must drain requests and WebSockets before shared stores close');
+  assert.doesNotMatch(launcher, /process\.exit\(0\)/, 'Netlify graceful shutdown must not force process exit');
+  assert.match(launcher, /let shutdownPromise: Promise<void> \| undefined/, 'SIGTERM and SIGINT must share one shutdown operation');
 });
 
 test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s into HTML', () => {
