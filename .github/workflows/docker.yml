@@ -58,7 +58,7 @@ jobs:
           echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
-          docker compose --profile mcp-gateway --profile cloudflare-edge config --quiet
+          docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
   build-pr:
     name: Build ${{ matrix.image }}
