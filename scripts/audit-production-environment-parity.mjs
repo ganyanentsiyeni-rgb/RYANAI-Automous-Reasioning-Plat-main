@@ -17,6 +17,7 @@ const variables = names(variablesPayload, 'variables');
 const missingSecrets = config.required_secrets.filter((name) => !secrets.has(name));
 const missingVariables = config.required_variables.filter((name) => !variables.has(name));
 const optionalMissing = config.optional_provider_secrets.filter((name) => !secrets.has(name));
+const optionalVariablesMissing = (config.optional_variables ?? []).filter((name) => !variables.has(name));
 const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile.Environment_secrets'), 'utf8');
 const dockerSecretNames = new Set([...dockerfile.matchAll(/\b([A-Z][A-Z0-9_]*(?:API_KEY|AUTH_KEY|AUTH_TOKEN))=""/g)].map((match) => match[1]));
 const undeclaredDockerSecrets = config.optional_provider_secrets.filter((name) => !dockerSecretNames.has(name));
@@ -31,6 +32,7 @@ const report = {
   missing_required_secrets: missingSecrets,
   missing_required_variables: missingVariables,
   optional_provider_secrets_absent: optionalMissing,
+  optional_variables_absent: optionalVariablesMissing,
   values_read_or_printed: false
 };
 console.log(JSON.stringify(report, null, 2));
