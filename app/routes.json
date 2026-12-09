@@ -125,6 +125,11 @@
       "id": "tenders",
       "label": "Tender Readiness",
       "path": "/tenders"
+    },
+    {
+      "id": "business",
+      "label": "Business Management",
+      "path": "/business"
     }
   ]
 }
