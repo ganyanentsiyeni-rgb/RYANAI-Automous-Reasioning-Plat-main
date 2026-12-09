@@ -34,10 +34,10 @@ describe('Netlify AgentRun background dispatch', () => {
 
     await expect(dispatchNetlifyAgentRunWakeup('run-123')).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledOnce();
-    const [url, options] = fetchMock.mock.calls[0];
+    const [url, options] = fetchMock.mock.calls[0] as unknown as [string | URL, RequestInit];
     expect(String(url)).toBe('https://ryanai.example.test/.netlify/functions/agent-run-background');
-    expect(options.headers.authorization).toBe('Bearer test-only-worker-secret');
-    expect(JSON.parse(options.body)).toEqual({ runId: 'run-123' });
+    expect(new Headers(options.headers).get('authorization')).toBe('Bearer test-only-worker-secret');
+    expect(JSON.parse(String(options.body))).toEqual({ runId: 'run-123' });
   });
 
   it('fails closed when the worker enable flag or token is absent', async () => {
