@@ -268,6 +268,20 @@ describe('Gen-X deterministic security enforcement', () => {
     })).not.toMatchObject({ decision: 'ALLOW' });
   });
 
+  it('keeps Push Deploy dispatch human-owner-only; an approved AgentRun cannot impersonate the owner route', () => {
+    const request = {
+      agentId: 'ryanai-pa', principal: 'owner-user',
+      toolName: 'github_workflow_dispatch', action: 'CREATE' as const,
+      target: 'pa:push-deploy:main', ownerAuthorized: true, ownerConfirmed: true,
+    };
+    expect(evaluateGenXSecurityEvent({ ...request, actorType: 'human' }))
+      .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-PA-PUSH-DEPLOY-001' });
+    expect(evaluateGenXSecurityEvent({ ...request, actorType: 'agent', approvedAgentRun: true }))
+      .not.toMatchObject({ decision: 'ALLOW' });
+    expect(evaluateGenXSecurityEvent({ ...request, actorType: 'agent', approvedAgentRun: true, ownerAuthorized: false }))
+      .not.toMatchObject({ decision: 'ALLOW' });
+  });
+
   it('requires both an approved AgentRun and request-specific owner confirmation for agent memory writes', () => {
     const write = {
       agentId: 'ryanai-agent-worker', principal: 'owner-user',

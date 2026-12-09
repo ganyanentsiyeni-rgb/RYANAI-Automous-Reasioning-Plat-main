@@ -106,7 +106,7 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
     return { decision: 'ALLOW', ruleId: 'GX-HUMAN-REASONING-001', reason: 'Verified user requested reasoning through the configured provider policy.', severity: 'LOW' };
   }
   // An approved, owner-bound AgentRun may invoke only the configured reasoning
-  // provider through the API-owned gateway. The worker sets ownerAuthorized only
+  // provider through the API-owned gateway. The worker sets approvedAgentRun only
   // after loading the approved run and validating its live lease.
   if (event.actorType === 'agent' && event.approvedAgentRun === true &&
       event.toolName === 'api_agent_reasoning_request' && event.action === 'NETWORK' &&
@@ -140,8 +140,8 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   // A deployment dispatch is allowed only for the fixed Push Deploy workflow
   // after the authenticated owner explicitly supplied the exact release phrase.
   if (tool === 'github_workflow_dispatch' && event.action === 'CREATE' &&
-      event.target === 'pa:push-deploy:main' && event.ownerAuthorized === true &&
-      event.ownerConfirmed === true && (event.actorType === 'human' || event.actorType === 'agent')) {
+      event.target === 'pa:push-deploy:main' && event.actorType === 'human' &&
+      event.ownerAuthorized === true && event.ownerConfirmed === true) {
     return { decision: 'ALLOW', ruleId: 'GX-PA-PUSH-DEPLOY-001', reason: 'The owner explicitly requested Push Deploy for the fixed main-branch release workflow; its exact-SHA CI/security gate still decides whether provider jobs may start.', severity: 'CRITICAL' };
   }
   // An authenticated owner may create a pending review-request record for a canonical main PR.

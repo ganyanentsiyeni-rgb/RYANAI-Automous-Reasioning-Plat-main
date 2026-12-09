@@ -683,6 +683,8 @@ async function processAgentRun(
         });
       }
       if (paScope.capabilities.includes('comms.task.create')) {
+        // Revalidate the live owner-bound lease immediately before creating trusted Gen-X context.
+        await assertExecutionLeaseActive();
         const commsPolicy = evaluateGenXSecurityEvent({
           agentId: 'ryanai-pa', principal: run.user_id, toolName: 'comms_internal_task_create',
           action: 'CREATE', target: 'pa:internal-comms-task',
