@@ -103,16 +103,23 @@ test('MCPJungle services are isolated to the CI-only Compose profile', () => {
 });
 test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests', () => {
   const proxyService = composeServiceBlock('mcp-proxy');
-  assert.ok(proxyService.includes('CI smoke-test bridge only'));
-  assert.ok(proxyService.includes('Do not use this static-token bridge for a persistent MCPJungle deployment'));
+  assert.ok(proxyService.includes('CI-only smoke-test bridge'));
+  assert.ok(proxyService.includes('A refresh-capable broker is required before any persistent MCPJungle runtime'));
+  assert.match(proxyService, /profiles:\s*\[ci-mcp-gateway\]/);
+  const gatewayService = composeServiceBlock('mcpjungle');
+  assert.match(gatewayService, /profiles:\s*\[ci-mcp-gateway\]/);
+  const edgeService = composeServiceBlock('cloudflared');
+  assert.match(edgeService, /profiles:\s*\[cloudflare-edge\]/);
+  assert.ok(edgeService.includes('Do not activate while MCPJungle uses a static CI token'));
   const caddyfile = readFileSync(new URL('Caddyfile', root), 'utf8');
   assert.ok(caddyfile.includes('{$MCP_PROXY_DELEGATION_TOKEN}'), 'Current Caddy bridge pins one token rather than refreshing per request.');
   const delegation = readFileSync(new URL('mcp-server/delegation.js', root), 'utf8');
   assert.ok(delegation.includes('const MAX_TTL_SECONDS = 120'));
   const readme = readFileSync(new URL('README.md', root), 'utf8');
-  assert.ok(readme.includes('refresh-capable delegated-token broker is required'));
+  assert.ok(readme.includes('A refresh-capable delegated-token broker is required before local/long-lived use.'));
   const architecture = readFileSync(new URL('docs/architecture/MCP_DELEGATED_RUNTIME.md', root), 'utf8');
   assert.ok(architecture.includes('It is not a supported persistent local or hosted gateway design'));
+});
 test('MCP Compose default allowlist contains only tools available in the dedicated image', () => {
   const mcpService = composeServiceBlock('mcp-server');
   const allowlistLine = mcpService.split('\n').find((line) => line.trimStart().startsWith('RYANAI_MCP_ENABLED_TOOLS:'));
