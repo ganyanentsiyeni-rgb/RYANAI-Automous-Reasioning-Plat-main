@@ -5,6 +5,7 @@ beforeEach(() => {
   vi.resetModules();
   vi.stubEnv('VITE_API_BASE_URL', '');
   vi.stubEnv('VITE_API_URL', '');
+  vi.stubEnv('VITE_APP_ENV', '');
   vi.stubGlobal('window', undefined);
 });
 afterEach(() => {
@@ -13,29 +14,23 @@ afterEach(() => {
 });
 
 it.each([
-  [
-    ' https://primary.example/// ',
-    'https://legacy.example',
-    'https://primary.example',
-  ],
-  ['   ', ' https://legacy.example/// ', 'https://legacy.example'],
-  ['', '', ''],
-])(
-  'normalizes API configuration (%j, %j)',
-  async (primary, legacy, expected) => {
-    vi.stubEnv('VITE_API_BASE_URL', primary);
-    vi.stubEnv('VITE_API_URL', legacy);
-    expect((await import('./apiBaseUrl')).API_BASE_URL).toBe(expected);
-  },
-);
+  ['https://api.example.test///', 'https://api.example.test'],
+  ['/api///', '/api'],
+  ['', undefined],
+])('normalizes API path %j', (input, expected) => {
+  expect(normalizeApiBaseUrl(input)).toBe(expected);
+});
 
-it('uses the browser origin when both configured URLs contain only whitespace', async () => {
-  vi.stubEnv('VITE_API_BASE_URL', '  ');
-  vi.stubEnv('VITE_API_URL', '\t');
-  vi.stubGlobal('window', { location: { origin: 'https://web.example' } });
-  expect((await import('./apiBaseUrl')).API_BASE_URL).toBe(
-    'https://web.example',
-  );
+it('defaults hosted browser requests to the same-origin API path', async () => {
+  vi.stubEnv('VITE_APP_ENV', 'production');
+  vi.stubGlobal('window', { location: { origin: 'https://ryanai.example.test' } });
+  expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('/api');
+  expect((await import('./apiBaseUrl')).COMMS_API_BASE_URL).toBe('/api/comms');
+});
+
+it('preserves the browser origin when no development API is configured', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://web.example.test' } });
+  expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('https://web.example.test');
 });
 
 describe('development API proxy resolution', () => {
@@ -44,36 +39,20 @@ describe('development API proxy resolution', () => {
     'http://localhost:3001',
     'http://[::1]:3001',
   ])('routes loopback API target %s through the frontend origin', (target) => {
-    expect(
-      resolveApiBaseUrl(target, true, 'https://codespace-1421.app.github.dev'),
-    ).toBe('https://codespace-1421.app.github.dev');
+    expect(resolveApiBaseUrl(target, true, 'https://dev.example.test')).toBe('https://dev.example.test');
   });
 
-  it('keeps a separately hosted API URL direct in development', () => {
-    expect(
-      resolveApiBaseUrl(
-        'https://ryanai-api.onrender.com/',
-        true,
-        'https://codespace-1421.app.github.dev',
-      ),
-    ).toBe('https://ryanai-api.onrender.com');
+  it('keeps a remote API URL direct in development', () => {
+    expect(resolveApiBaseUrl('https://api.example.test/', true, 'https://dev.example.test'))
+      .toBe('https://api.example.test');
+  });
+
+  it('keeps same-origin API paths in every environment', () => {
+    expect(resolveApiBaseUrl('/api/', false, 'https://ryanai.example.test')).toBe('/api');
   });
 
   it('does not rewrite loopback URLs in production', () => {
-    expect(
-      resolveApiBaseUrl(
-        'http://127.0.0.1:3001',
-        false,
-        'https://web.example',
-      ),
-    ).toBe('http://127.0.0.1:3001');
-  });
-
-  it.each([
-    ['localhost:3001', 'http://localhost:3001'],
-    ['127.0.0.1:3001', 'http://127.0.0.1:3001'],
-    ['ryanai-api.onrender.com', 'https://ryanai-api.onrender.com'],
-  ])('normalizes host-only API target %s', (target, expected) => {
-    expect(normalizeApiBaseUrl(target)).toBe(expected);
+    expect(resolveApiBaseUrl('http://127.0.0.1:3001', false, 'https://web.example.test'))
+      .toBe('http://127.0.0.1:3001');
   });
 });
