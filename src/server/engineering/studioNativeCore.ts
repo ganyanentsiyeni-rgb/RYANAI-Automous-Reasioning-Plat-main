@@ -258,12 +258,13 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
   };
 }
 
-export async function recoverExpiredStudioLeases() {
+export async function recoverExpiredStudioLeases(batchSize = 250) {
+  const safeBatchSize = Number.isInteger(batchSize) ? Math.max(1, Math.min(250, batchSize)) : 250;
   return prisma.$transaction(async (tx) => {
     const now = new Date();
     const expired = await tx.studioTask.findMany({
       where: { status: 'running', leaseExpiresAt: { lte: now } },
-      select: { id: true, projectId: true, ownerUserId: true, leaseOwner: true, attempts: true, maxAttempts: true, leaseToken: true }, take: 250,
+      select: { id: true, projectId: true, ownerUserId: true, leaseOwner: true, attempts: true, maxAttempts: true, leaseToken: true }, take: safeBatchSize,
     });
     let recovered = 0;
     let failed = 0;
