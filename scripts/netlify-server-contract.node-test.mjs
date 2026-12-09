@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson] = await Promise.all([
 const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
@@ -32,6 +33,7 @@ test('Netlify builds static assets before the server output that shares dist/', 
   const command = netlifyToml.match(/^\s*command\s*=\s*"([^"]+)"/m)?.[1] ?? '';
   assert.ok(command.indexOf('npm run build:web') >= 0);
   assert.ok(command.indexOf('npm run build:server') > command.indexOf('npm run build:web'));
+  assert.equal(netlifyToml.includes('from = "/*"'), false, 'a catch-all rewrite must not shadow the API server');
   assert.equal(netlifyToml.includes('from = "/*"'), false);
   assert.match(netlifyToml, /\[server\.scale\][\s\S]*?max = 1/);
 });
@@ -53,6 +55,9 @@ test('Netlify SPA fallback never converts API, health, WebSocket, or asset 404s 
   assert.match(launcher, /'\/livez', '\/health', '\/readyz', '\/studio-worker\/readyz', '\/ws'/);
   assert.match(launcher, /Boolean\(extname\(pathname\)\)/);
   assert.match(launcher, /request\.method === 'GET' \|\| request\.method === 'HEAD'/);
+  assert.match(launcher, /Scheduler remains disabled on the request-scaled Netlify Server/);
+  assert.match(launcher, /Alert polling remains disabled on the request-scaled Netlify Server/);
+  assert.match(netlifyToml, /"dist\/index\.html"/);
   assert.match(netlifyToml, /"dist\/index\.html"/);
 });
 

@@ -25,6 +25,23 @@
   ]
 
 [server.scale]
+  # Keep a single API instance until background-worker ownership is migrated
+  # to durable Netlify-triggered workloads with cross-instance lease guarantees.
+  max = 1
+
+
+[server]
+  # Runtime-read assets required by the existing Fastify server.
+  includedFiles = [
+    "database.yml",
+    "dist/index.html",
+    "dist/app/**",
+    "dist/models/**",
+    "dist/stacks/**",
+    "dist/server/generated/audiobook-prisma/**"
+  ]
+
+[server.scale]
   # Keep one API instance until background-worker ownership is moved to durable
   # Netlify-triggered workloads with cross-instance lease guarantees.
   max = 1
