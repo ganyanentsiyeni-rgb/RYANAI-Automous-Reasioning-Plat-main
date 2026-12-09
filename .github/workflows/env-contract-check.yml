@@ -48,7 +48,7 @@ jobs:
                   print(f"::error file=.env.example::{error}")
               sys.exit(1)
           compose = pathlib.Path("docker-compose.yml").read_text(encoding="utf-8")
-          references = set(re.findall(r"\\$\\{([A-Z][A-Z0-9_]*)", compose))
+          references = set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", compose))
           missing = sorted(references - seen)
           if missing:
               for key in missing:
