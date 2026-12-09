@@ -3,7 +3,10 @@ name: Desktop - Build Tauri Installers
 # Build the configured Tauri Windows desktop application on a Windows runner.
 # Run manually or when a version tag is pushed; this workflow does not deploy services.
 on:
+  pull_request:
+    branches: [main]
   push:
+    branches: [main]
     tags: ['v*.*.*']
   workflow_dispatch:
 
