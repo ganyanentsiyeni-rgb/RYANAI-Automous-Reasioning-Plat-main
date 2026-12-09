@@ -1,0 +1,89 @@
+import { createHash } from 'node:crypto';
+
+type CheckpointRunBinding = {
+  objective: string;
+  plan_hash: string | null;
+  approved_plan_hash: string | null;
+  approved_commit_sha: string | null;
+  approved_diff_hash: string | null;
+  execution_scope: unknown;
+};
+
+type AgentRunCheckpoint = {
+  version: 1;
+  phase: 'reasoning.completed';
+  binding: {
+    objectiveSha256: string;
+    planHash: string | null;
+    approvedPlanHash: string | null;
+    approvedCommitSha: string | null;
+    approvedDiffHash: string | null;
+    executionScopeSha256: string;
+  };
+  reasoningPlan: unknown;
+  digest: string;
+};
+
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  const record = value as Record<string, unknown>;
+  return '{' + Object.keys(record).sort().map((key) => JSON.stringify(key) + ':' + canonical(record[key])).join(',') + '}';
+}
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function bindingFor(run: CheckpointRunBinding): AgentRunCheckpoint['binding'] {
+  return {
+    objectiveSha256: sha256(run.objective),
+    planHash: run.plan_hash,
+    approvedPlanHash: run.approved_plan_hash,
+    approvedCommitSha: run.approved_commit_sha,
+    approvedDiffHash: run.approved_diff_hash,
+    executionScopeSha256: sha256(canonical(run.execution_scope)),
+  };
+}
+
+function digestFor(checkpoint: Omit<AgentRunCheckpoint, 'digest'>): string {
+  return sha256(canonical(checkpoint));
+}
+
+/** Store only completed reasoning output, bound to the exact approved run inputs. */
+export function createAgentRunCheckpoint(run: CheckpointRunBinding, reasoningPlan: unknown): AgentRunCheckpoint {
+  const checkpoint = {
+    version: 1 as const,
+    phase: 'reasoning.completed' as const,
+    binding: bindingFor(run),
+    reasoningPlan,
+  };
+  return { ...checkpoint, digest: digestFor(checkpoint) };
+}
+
+/** Reject stale, malformed, tampered, or differently-approved checkpoint payloads. */
+export function readAgentRunCheckpoint(run: CheckpointRunBinding, value: unknown): unknown | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const candidate = value as Partial<AgentRunCheckpoint>;
+  if (candidate.version !== 1 || candidate.phase !== 'reasoning.completed' ||
+      !candidate.binding || typeof candidate.binding !== 'object' ||
+      typeof candidate.digest !== 'string' || !candidate.reasoningPlan ||
+      typeof candidate.reasoningPlan !== 'object' || Array.isArray(candidate.reasoningPlan)) return null;
+
+  const expectedBinding = bindingFor(run);
+  if (canonical(candidate.binding) !== canonical(expectedBinding)) return null;
+
+  const unsigned = {
+    version: candidate.version,
+    phase: candidate.phase,
+    binding: candidate.binding,
+    reasoningPlan: candidate.reasoningPlan,
+  };
+  if (candidate.digest !== digestFor(unsigned as Omit<AgentRunCheckpoint, 'digest'>)) return null;
+
+  const plan = candidate.reasoningPlan as Record<string, unknown>;
+  if (!Array.isArray(plan.outputs) || typeof plan.synthesis !== 'string' ||
+      typeof plan.degraded !== 'boolean' || !Array.isArray(plan.failures) ||
+      !Array.isArray(plan.handoffs) || !plan.verification || typeof plan.verification !== 'object') return null;
+  return candidate.reasoningPlan;
+}
