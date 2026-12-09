@@ -328,8 +328,8 @@ function registerCoreRoutes() {
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
-    const audiobookConfigured = Boolean(audiobookPrisma);
-    audiobookReady = await pingAudiobookRuntime();
+    const audiobookConfigured = audiobookStatus.configured;
+    audiobookReady = audiobookStatus.connected;
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
@@ -342,8 +342,8 @@ function registerCoreRoutes() {
         documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
       },
       optionalStores: {
-        audiobook: { configured: audiobookConfigured, connected: audiobookReady },
-        documents: { configured: mongoConfigured, connected: mongoReady },
+        audiobook: audiobookStatus,
+        documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
       },
       status: fullyReady ? 'online' : 'degraded',
       service: 'ryanai-api-gateway',
