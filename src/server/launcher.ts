@@ -27,7 +27,7 @@ import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
 import { startupSummary } from './startupDiagnostics.js';
-import { evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
 
 import { API_ROUTES } from '../config/core.js';
 import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
@@ -331,12 +331,16 @@ function registerCoreRoutes() {
     const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
     const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true';
-    const threeDatabaseStoresReady = Boolean(config.database.url)
-      && readiness.services.database
-      && audiobookStatus.configured
-      && audiobookReady
-      && mongoConfigured
-      && mongoReady;
+    const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
+      primaryConfigured: Boolean(config.database.url),
+      primaryConnected: readiness.services.database,
+      primarySchemaReady: serviceStatus.database,
+      audiobookConfigured: audiobookStatus.configured,
+      audiobookConnected: audiobookStatus.connected,
+      audiobookSchemaReady: audiobookStatus.schemaReady,
+      documentsConfigured: mongoConfigured,
+      documentsConnected: mongoReady,
+    });
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime
