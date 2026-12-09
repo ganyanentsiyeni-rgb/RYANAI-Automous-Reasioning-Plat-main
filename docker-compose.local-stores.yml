@@ -12,13 +12,13 @@ services:
     environment:
       # Require all three stores when this explicit local topology is selected.
       RYANAI_REQUIRE_THREE_DATABASES: "true"
-      # Preserve hosted Neon values when explicitly supplied; otherwise use the
-      # local profile's isolated audiobook PostgreSQL volume.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}}
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}
-      # Preserve a configured Atlas URI; otherwise connect to the local MongoDB
-      # container. Use URL-safe characters in MONGODB_ROOT_PASSWORD.
-      MONGODB_URI: ${MONGODB_URI:-mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin}
+      # The explicit local topology always uses its own audiobook volume; hosted
+      # Neon credentials in .env must never redirect this local test stack.
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      # The explicit local topology always uses its own MongoDB container.
+      # Use URL-safe characters in MONGODB_ROOT_PASSWORD.
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin
 
   comms:
     depends_on:
@@ -27,6 +27,35 @@ services:
       mongodb:
         condition: service_healthy
     environment:
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}}
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}
-      MONGODB_URI: ${MONGODB_URI:-mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin}
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin
+
+
+  # Separate one-shot migration for the isolated local audiobook PostgreSQL store.
+  # This migration service is pinned to the local Compose volume. It deliberately ignores
+  # AUDIOBOOK_DATABASE_URL/NEON_DATABASE_URL so this command cannot migrate hosted data.
+  migrate-audiobook:
+    profiles: [migrations]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrate
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: test
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+    command:
+      - node
+      - node_modules/prisma/build/index.js
+      - migrate
+      - deploy
+      - --schema=prisma/audiobook/schema.prisma
+    networks: [ryanai-net]
+    depends_on:
+      audiobook-postgres:
+        condition: service_healthy
+    restart: "no"
