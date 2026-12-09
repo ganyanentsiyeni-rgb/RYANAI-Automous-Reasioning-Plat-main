@@ -34,8 +34,9 @@ test('active Docker and database contracts stay independent of excluded hosting 
 
 test('manual API image publication uses the canonical API Dockerfile target', () => {
   const workflow = readFileSync(new URL('../.github/workflows/docker-publish.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /file: Dockerfile\\.api/);
-  assert.match(workflow, /target: api/);
-  assert.match(workflow, /dockerfile: 'Dockerfile\\.api'/);
-  assert.doesNotMatch(workflow, /^\\s*file: Dockerfile\\s*$/m);
+  const lines = workflow.split(String.fromCharCode(10));
+  assert.ok(workflow.includes('file: Dockerfile.api'));
+  assert.ok(workflow.includes('target: api'));
+  assert.ok(workflow.includes("dockerfile: 'Dockerfile.api'"));
+  assert.ok(!lines.some((line) => line.trim() === 'file: Dockerfile'));
 });
