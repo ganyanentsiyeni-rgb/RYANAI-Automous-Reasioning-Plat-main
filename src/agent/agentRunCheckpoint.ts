@@ -23,6 +23,7 @@ type AgentRunCheckpoint = {
     approvedCommitSha: string | null;
     approvedDiffHash: string | null;
     executionScopeSha256: string;
+    contextSha256: string;
   };
   reasoningPlan: unknown;
   digest: string;
