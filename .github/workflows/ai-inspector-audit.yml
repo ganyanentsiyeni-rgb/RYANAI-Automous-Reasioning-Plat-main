@@ -33,13 +33,11 @@ jobs:
         run: npm run platform:wiring:check
       - name: Generate read-only eight-layer application audit
         id: application-layer-audit
-        continue-on-error: true
         run: |
           mkdir -p reports
           node scripts/audit-application-layers.mjs > reports/application-layer-audit.json
       - name: Test application-layer audit
         if: always()
-        continue-on-error: true
         run: npm run test:application-layers
       - name: Typecheck and build
         run: |
