@@ -41,13 +41,16 @@ test('rejects a tampered signature and missing signing secret', () => {
 test('requires tool scope and API-side execution-time authorization', async () => {
   const token = tokenFor();
   let called = false;
+  const requestSignal = new AbortController().signal;
   const result = await authorizeDelegatedTool({
     token, nowSeconds: 1_800_000_010, toolName: 'platform_health', secret, serviceToken,
     apiBaseUrl: 'https://ryanai-api.example.test',
+    signal: requestSignal,
     fetchImpl: async (url, init) => {
       called = true;
       assert.equal(String(url), 'https://ryanai-api.example.test/api/internal/mcp/authorize');
       assert.equal(init.headers['x-ryanai-service-token'], serviceToken);
+      assert.equal(init.signal, requestSignal);
       assert.deepEqual(JSON.parse(init.body), { scope: 'platform_health' });
       return { ok: true, json: async () => ({ allowed: true, scope: 'platform_health', principalId: 'user-123' }) };
     },
