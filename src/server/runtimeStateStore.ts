@@ -208,7 +208,7 @@ export class PostgresRateLimitStore {
 
 export function createPostgresRateLimitStore(pool: Pool) {
   return class NetlifyPostgresRateLimitStore extends PostgresRateLimitStore {
-    constructor(options: Record<string, unknown>) {
+    constructor(options: object) {
       super(options, pool);
     }
   };
