@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import { API_BASE_URL } from '@/lib/apiBaseUrl';
 import { useRyanOperations } from '@/hooks/useRyanOperations';
 
 type EvidenceRecord = {
@@ -19,6 +22,17 @@ type InspectorReport = {
   exitCode: 0 | 1;
   findings: Array<{ id: string; severity: string; message: string; evidenceFiles: string[] }>;
 };
+
+type InspectorVerification = {
+  reports: Array<{ evidenceId: number; digestVerified: boolean; reportDigest: string | null; reportSourceVerified: boolean }>;
+  integrity: { valid: boolean | null; complete: boolean; eventCount: number; firstInvalidSequence: number | null; finalHash: string | null };
+  provenance: { sourceAuthenticityVerified: boolean; note: string };
+};
+
+type VerificationState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'loaded'; data: InspectorVerification };
 
 function recordInspectorReport(value: unknown): InspectorReport | null {
   if (!value || typeof value !== 'object') return null;
@@ -67,6 +81,37 @@ function taskEvidence(task: unknown): EvidenceRecord[] {
 /** Read-only view of durable AI Inspector evidence returned with authenticated AgentRuns. */
 export default function AIInspectorEvidencePanel() {
   const { tasks, loading, error, lastConfirmedAt, refresh, refreshing } = useRyanOperations();
+  const [verification, setVerification] = useState<Record<string, VerificationState>>({});
+
+  async function verifyEvidenceChain(taskId: string) {
+    setVerification((current) => ({ ...current, [taskId]: { status: 'loading' } }));
+    try {
+      const response = await authenticatedFetch(
+        `${API_BASE_URL}/api/agent/ops/tasks/${encodeURIComponent(taskId)}/inspector-evidence`,
+        { headers: { Accept: 'application/json' } },
+      );
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message = payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
+          ? (payload as { error: string }).error
+          : `Evidence verification failed (HTTP ${response.status}).`;
+        throw new Error(message);
+      }
+      if (!payload || typeof payload !== 'object') throw new Error('Evidence verification returned an invalid response.');
+      const data = payload as InspectorVerification;
+      if (!data.integrity || typeof data.integrity.complete !== 'boolean'
+        || !(data.integrity.valid === true || data.integrity.valid === false || data.integrity.valid === null)
+        || !Array.isArray(data.reports) || !data.provenance) {
+        throw new Error('Evidence verification response did not match its contract.');
+      }
+      setVerification((current) => ({ ...current, [taskId]: { status: 'loaded', data } }));
+    } catch (cause) {
+      setVerification((current) => ({
+        ...current,
+        [taskId]: { status: 'error', message: cause instanceof Error ? cause.message : 'Evidence verification failed.' },
+      }));
+    }
+  }
   const inspectorTasks = tasks.filter((task) =>
     /ai[\s_-]*inspector/i.test(task.objective ?? '')
     || taskEvidence(task).some((event) => event.eventType === 'pa.capability.executed'
@@ -111,8 +156,31 @@ export default function AIInspectorEvidencePanel() {
                     <p className="text-sm font-medium text-slate-100">{task.objective || task.id}</p>
                     <p className="mt-1 break-all font-mono text-[10px] text-slate-500">AgentRun {task.id}</p>
                   </div>
-                  <span className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-slate-300">AgentRun: {taskStatus}</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-slate-300">AgentRun: {taskStatus}</span>
+                    <button type="button" onClick={() => void verifyEvidenceChain(task.id)}
+                      disabled={verification[task.id]?.status === 'loading'}
+                      className="rounded-lg border border-violet-300/30 px-2 py-1 text-[10px] text-violet-200 disabled:opacity-50">
+                      {verification[task.id]?.status === 'loading' ? 'Verifying…' : 'Verify evidence chain'}
+                    </button>
+                  </div>
                 </div>
+                {verification[task.id]?.status === 'error' && <p role="alert" className="mt-3 text-xs text-amber-200">{verification[task.id].message}</p>}
+                {verification[task.id]?.status === 'loaded' && (() => {
+                  const result = verification[task.id].data;
+                  const chainLabel = result.integrity.complete && result.integrity.valid === true
+                    ? 'Valid and complete'
+                    : result.integrity.complete ? 'Invalid' : 'Incomplete — validity not established';
+                  return (
+                    <div className="mt-3 rounded-lg border border-violet-300/20 bg-violet-300/5 p-3 text-xs text-slate-300">
+                      <p><strong>Evidence chain:</strong> {chainLabel}</p>
+                      <p className="mt-1">Events checked: {result.integrity.eventCount}</p>
+                      <p className="mt-1"><strong>Report digests:</strong> {result.reports.filter((report) => report.digestVerified).length} verified / {result.reports.length} returned</p>
+                      <p className="mt-1"><strong>Source authenticity:</strong> {result.provenance.sourceAuthenticityVerified ? 'verified' : 'not verified'}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{result.provenance.note}</p>
+                    </div>
+                  );
+                })()}
                 {malformed && <p role="alert" className="mt-3 text-xs text-amber-200">An Inspector evidence event exists but its report contract is incomplete or malformed. It is not treated as a valid report.</p>}
                 {reports.length === 0 && !malformed && <p className="mt-3 text-xs text-slate-400">No persisted Inspector report evidence is attached to this AgentRun yet.</p>}
                 {reports.map((report) => (
