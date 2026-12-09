@@ -6,7 +6,7 @@ declare module 'fastify' {
     cppEngine?: {
       evaluate: (prompt: string) => unknown;
     };
-    runtimeStateStore: RuntimeStateStore;
+    runtimeStateStore?: RuntimeStateStore;
     transcend?: {
       evaluate: (payload: Record<string, unknown>) => { allow: boolean; requires_human_approval: boolean; violations: string[] };
     };
