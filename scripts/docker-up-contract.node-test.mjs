@@ -67,10 +67,23 @@ test('Compose dependent services wait for API readiness while liveness remains i
   assert.ok(launcher.includes("fastify.get('/livez', livenessCheck)"));
   assert.ok(launcher.includes("fastify.get('/health', livenessCheck)"));
   assert.ok(launcher.includes("fastify.get('/readyz', healthCheck)"));
-  for (const serviceName of ['web:', 'comms:', 'mcp-server:']) {
+  for (const serviceName of ['web:', 'mcp-server:']) {
     const service = composeServiceBlock(serviceName.replace(/:$/, ''));
     assert.ok(service.includes('api:\n        condition: service_healthy'), serviceName + ' must wait for the API readiness health state.');
   }
+});
+
+test('dedicated Comms readiness checks only its own durable dependencies', () => {
+  const commsService = composeServiceBlock('comms');
+  const dockerComms = apiDockerfile.slice(apiDockerfile.indexOf('FROM api-runtime AS comms'));
+  assert.ok(launcher.includes("if (runtimeRole === 'comms')"));
+  assert.ok(launcher.includes("service: 'ryanai-comms'"));
+  assert.ok(launcher.includes("await dbPool.query('SELECT 1')"));
+  assert.ok(launcher.includes('await fastify.runtimeStateStore.ping()'));
+  assert.ok(dockerComms.includes("+'/readyz'"), 'Comms health must use role-aware readiness, not liveness.');
+  assert.ok(commsService.includes('api:\\n        condition: service_started'), 'Comms must not wait for API-only worker readiness.');
+  assert.ok(commsService.includes('postgres:\\n        condition: service_healthy'));
+  assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
 });
 
 test('application startup remains DDL-free; migration is a separate one-shot container', () => {
