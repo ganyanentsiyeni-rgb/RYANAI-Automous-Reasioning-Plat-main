@@ -203,9 +203,8 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
     }
 
     const commitSha = (
-      process.env.VERCEL_GIT_COMMIT_SHA
-      || process.env.RENDER_GIT_COMMIT
-      || process.env.RAILWAY_GIT_COMMIT_SHA
+      process.env.NETLIFY_COMMIT_REF
+      || process.env.COMMIT_REF
       || process.env.GITHUB_SHA
       || ''
     ).trim();
