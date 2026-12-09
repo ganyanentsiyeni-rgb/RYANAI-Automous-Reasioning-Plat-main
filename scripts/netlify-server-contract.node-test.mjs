@@ -154,6 +154,12 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(diagnostics, /REDIS_NOT_REQUIRED_ON_NETLIFY/);
 });
 
+test('Netlify Studio worker delegates exactly one mandatory Gen-X admission check to the native core', () => {
+  assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
+  assert.match(studioWorker, /runStudioWorkerOnce\(workerId, profile\.id, leaseSeconds\)/);
+  assert.doesNotMatch(studioWorker, /const authorize = async \(task\).*?authorizeStudioTaskWithGenX/s);
+});
+
 test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
   assert.match(netlifyToml, /\[functions\."studio-task-background"\]/);
   assert.match(studioTaskWorker, /background: true/);
