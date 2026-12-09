@@ -378,6 +378,12 @@
         "value": "web-runtime"
       },
       "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Inspect release quality",
+      "workflow": ".github/workflows/ai-inspector-audit.yml",
+      "job": "inspect",
+      "job_name": "Inspect release quality"
     }
   ]
 }
