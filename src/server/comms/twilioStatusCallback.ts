@@ -82,6 +82,7 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
       select: {
         id: true,
         communicationMessageId: true,
+        approvalId: true,
         state: true,
         agentRunId: true,
         channel: true,
@@ -131,7 +132,7 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
     });
     // Queued and unknown callbacks are persisted as evidence, but they do not
     // prove provider acceptance and must not advance the owner approval.
-    if (deliveryState !== 'queued' && deliveryState !== 'unknown') {
+    if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
       await fastify.prisma.$executeRawUnsafe(
       `UPDATE public.comms_send_approvals
           SET status = CASE
@@ -157,7 +158,8 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
                  LIMIT 1
               ), $2),
               updated_at = NOW()
-        WHERE provider_message_id = $1
+        WHERE id = $1::uuid
+          AND provider_message_id = $2
           AND status IN ('dispatching', 'accepted', 'unknown', 'failed')`,
       providerMessageId,
       providerStatus,
