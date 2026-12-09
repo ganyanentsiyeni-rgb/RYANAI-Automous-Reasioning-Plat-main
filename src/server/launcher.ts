@@ -22,7 +22,7 @@ import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runti
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
-import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseStore, resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
@@ -330,7 +330,9 @@ function registerCoreRoutes() {
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
     const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
-    const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true';
+    const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true'
+      || (getDatabaseStore(databaseEnvironment, 'audiobook').required === true
+        && getDatabaseStore(databaseEnvironment, 'documents').required === true);
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
       primaryConnected: readiness.services.database,
