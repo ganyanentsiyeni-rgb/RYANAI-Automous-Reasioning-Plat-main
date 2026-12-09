@@ -49,3 +49,9 @@ test('missing required production variable fails closed', () => {
   const report = JSON.parse(result.stdout);
   assert.ok(report.missing_required_variables.includes(config.required_variables[0]));
 });
+
+test('optional runtime secrets are not simultaneously required by the Docker parity contract', () => {
+  const required = new Set(config.docker_runtime_required_secrets);
+  const contradictory = (config.optional_runtime_secrets ?? []).filter((name) => required.has(name));
+  assert.deepEqual(contradictory, []);
+});
