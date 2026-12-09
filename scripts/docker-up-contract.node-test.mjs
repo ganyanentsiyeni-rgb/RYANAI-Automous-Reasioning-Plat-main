@@ -10,6 +10,15 @@ const migrationRunner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8')
 const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
 const launcher = readFileSync(new URL('src/server/launcher.ts', root), 'utf8');
 
+function composeServiceBlock(name) {
+  const lines = compose.split(/\r?\n/);
+  const start = lines.findIndex((line) => line === \`  \${name}:\`);
+  assert.ok(start >= 0, \`Expected Compose service \${name}.\`);
+  let end = start + 1;
+  while (end < lines.length && !/^  [A-Za-z0-9_-]+:\s*$/.test(lines[end])) end += 1;
+  return lines.slice(start, end).join('\n');
+}
+
 test('docker:up applies committed migrations to the isolated Compose database before API startup', () => {
   assert.equal(packageText.split('"validate":').length - 1, 1, 'package.json must define the validate script exactly once.');
   assert.equal(
@@ -52,18 +61,13 @@ test('dedicated Studio worker image includes the canonical database manifest req
 });
 
 test('Compose dependent services wait for API readiness while liveness remains independently available', () => {
-  const apiStart = compose.indexOf('  api:');
-  const nextService = compose.indexOf('\n  ', apiStart + 6);
-  const apiService = compose.slice(apiStart, nextService > apiStart ? nextService : undefined);
+  const apiService = composeServiceBlock('api');
   assert.ok(apiService.includes("fetch('http://127.0.0.1:3000/readyz'"), 'API container health must represent dependency readiness for Compose startup ordering.');
   assert.ok(launcher.includes("fastify.get('/livez', livenessCheck)"));
   assert.ok(launcher.includes("fastify.get('/health', livenessCheck)"));
   assert.ok(launcher.includes("fastify.get('/readyz', healthCheck)"));
   for (const serviceName of ['web:', 'comms:', 'mcp-server:']) {
-    const serviceStart = compose.indexOf('  ' + serviceName);
-    assert.ok(serviceStart >= 0, 'Expected dependent service ' + serviceName);
-    const serviceEnd = compose.indexOf('\n  ', serviceStart + 4);
-    const service = compose.slice(serviceStart, serviceEnd > serviceStart ? serviceEnd : undefined);
+    const service = composeServiceBlock(serviceName.replace(/:$/, ''));
     assert.ok(service.includes('api:\n        condition: service_healthy'), serviceName + ' must wait for the API readiness health state.');
   }
 });
