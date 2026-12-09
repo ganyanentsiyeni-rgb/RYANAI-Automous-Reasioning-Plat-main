@@ -1,31 +1,38 @@
-<!-- Consolidated copy from `docs/netlify-deployment.md`; source remains authoritative. -->
+<!-- Consolidated copy from docs/netlify-deployment.md; source remains authoritative. -->
 
-# Netlify production web deployment
+# Netlify full-stack application deployment
 
-Netlify is the canonical static frontend target for RyanAI. Render remains the API/runtime platform and Railway remains a persistent-workload target. The release order is Render, Railway, then Netlify.
+Netlify is the sole application hosting target for RyanAI. The deployment includes the static Vite frontend and the canonical Fastify API through Netlify Server. Comms routes share the API runtime and use same-origin paths. Background workers, MCP workloads, and Redis-dependent operations are being migrated in staged changes; this document does not claim those conversions are complete.
 
-The production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from `main`, supply the exact current 40-character `main` SHA, and select the exact confirmation phrase `PUSH DEPLOY`. The workflow re-runs the reusable exact-SHA CI/CD validation, checks every required CI/security producer, creates the immutable release manifest, then deploys providers in the declared order.
+Production deployment is manual and exact-SHA gated. A successful CI run does not deploy anything. The operator must dispatch **Push Deploy** from main, provide the exact current 40-character main SHA, and select the exact confirmation phrase **PUSH DEPLOY**. The workflow re-runs reusable exact-SHA CI/CD validation, checks required CI/security producers, creates the immutable release manifest, then deploys only the Netlify application.
 
 ## Netlify configuration
 
-Create or connect the RyanAI static site in Netlify and set these GitHub Actions values in the repository's production environment:
+Set these GitHub Actions values in the repository's production environment:
 
-- `NETLIFY_SITE_ID`: the existing Netlify site ID
-- `NETLIFY_HEALTH_URL`: the site's canonical HTTPS URL (used for post-deploy health verification)
-- `NETLIFY_CLI_VERSION`: an explicitly pinned Netlify CLI version
-- `VITE_API_BASE_URL`: the canonical HTTPS API origin
-- `VITE_COMMS_BASE_URL`: the canonical HTTPS Comms origin
-- `VITE_SUPABASE_URL`: the public Supabase project URL
-- `VITE_SUPABASE_PUBLISHABLE_KEY`: the public browser publishable key
+- NETLIFY_SITE_ID: existing Netlify site ID.
+- NETLIFY_HEALTH_URL: canonical HTTPS health endpoint on the Netlify site.
+- NETLIFY_CLI_VERSION: pinned Netlify CLI version 27.17.0 or later.
+- VITE_SUPABASE_URL: public Supabase project URL.
+- VITE_SUPABASE_PUBLISHABLE_KEY: public browser publishable key.
 
-Store `NETLIFY_AUTH_TOKEN` as a GitHub Actions production-environment secret. Never place it in repository variables, source files, or the frontend build.
+Set NETLIFY_AUTH_TOKEN as a GitHub Actions production-environment secret. Never place it in repository variables, source files, or the browser build.
 
-The workflow checks out the exact SHA from the immutable release manifest, installs the lockfile dependencies, runs `npm run build:web`, verifies `dist/index.html`, and uploads the built `dist/` directory using the pinned Netlify CLI with `--prod --no-build`. It then checks the configured HTTPS health URL and appends a Netlify release-evidence event.
+The API and Comms browser endpoints are same-origin: /api and /api/comms. The deployment workflow sets these paths explicitly; the frontend defaults to them for hosted builds and rejects cross-origin hosted API endpoints.
+
+The workflow checks out the exact SHA from the immutable release manifest, installs dependencies and the pinned Netlify CLI, then runs the Netlify build-and-deploy command. Netlify executes the committed build command, builds the Vite frontend first, compiles the Fastify API second, bundles the Netlify Server entrypoint, and deploys the static assets and server together. It then verifies the configured HTTPS health endpoint and appends Netlify release evidence.
+
+## Runtime and data safety
+
+- Netlify Server uses Node.js 24 and the platform-assigned PORT.
+- The current server is capped at one instance until worker ownership is moved to durable Netlify-triggered workloads.
+- Netlify Server can scale to zero when idle; it is not treated as an always-on polling daemon. Scheduler and alert polling remain disabled in this runtime until Scheduled Function adapters and durable idempotency/lease checks exist.
+- Redis is not provided as a Netlify container. Redis-backed tickets, rate limiting, and coordination must be migrated to supported Netlify primitives or a reviewed PostgreSQL-backed contract before the full application is ready.
+- Existing Supabase, audiobook PostgreSQL, and MongoDB data remain under their current ownership. No hosted migration, schema write, secret change, DNS change, or production traffic cutover is included.
+- Deploy Preview and runtime readiness validation must pass before enabling API traffic.
 
 ## Safety and billing
 
-- No Netlify site is created, linked, or deployed by this repository change.
+- No deployment is triggered by pull requests or ordinary pushes from this document change.
 - No token, site ID, domain, or public environment value is invented or committed.
-- No deploy occurs on pull requests or ordinary pushes.
-- Netlify's Free plan remains the intended no-subscription target; monitor its monthly credit allowance and pause behavior. No paid upgrade or auto-recharge is authorized.
-- Render's existing U2EB static site is not deleted by this change. It remains a separate legacy/test resource with auto-deploy disabled; it is not the canonical web target.
+- Netlify's Free plan remains the intended no-subscription target; no paid upgrade or auto-recharge is authorized.
