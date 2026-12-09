@@ -193,7 +193,7 @@ export function resolveConnectionUrls(
 
   return {
     databaseUrl: database || localDevelopmentDatabaseUrl(),
-    redisUrl: redis || (netlifyServerRuntime ? '' : 'redis://localhost:6379'),
+    redisUrl: redis || (netlifyServerRuntime || strictRuntime ? '' : 'redis://localhost:6379'),
   };
 }
 
