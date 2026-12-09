@@ -18,6 +18,7 @@ import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
+import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
 import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
@@ -234,6 +235,7 @@ let dbPool: pg.Pool;
 const serviceStatus = {
   database: false,
   redis: false,
+  runtimeStateStore: false,
   agentCheckpointer: false,
   agentQueueContract: false,
   paRuntime: false,
@@ -261,9 +263,9 @@ function registerCoreRoutes() {
         if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
         await dbPool.query('SELECT 1');
       },
-      redis: async () => {
-        if (!fastify.hasDecorator('redis')) throw new Error('Redis client is unavailable');
-        await fastify.redis.ping();
+      runtimeStateStore: async () => {
+        if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+        await fastify.runtimeStateStore.ping();
       },
       agentCheckpointerInitialized: serviceStatus.agentCheckpointer,
       apiListening: serviceStatus.api,
@@ -328,7 +330,7 @@ function registerCoreRoutes() {
     services: {
       api: fastify.server.listening,
       database: serviceStatus.database,
-      redis: serviceStatus.redis,
+      runtimeStateStore: serviceStatus.runtimeStateStore,
       agentCheckpointer: serviceStatus.agentCheckpointer,
       agentQueueContract: serviceStatus.agentQueueContract,
       paRuntime: serviceStatus.paRuntime,
@@ -341,7 +343,7 @@ function registerCoreRoutes() {
   fastify.get('/livez', livenessCheck);
   fastify.get('/health', livenessCheck);
 
-  // Readiness probes live PostgreSQL and Redis connections on every request.
+  // Readiness probes live PostgreSQL and durable runtime-state connections on every request.
   fastify.get('/readyz', healthCheck);
 
   // Studio runs as an independent process; its liveness must not change API liveness.
@@ -802,13 +804,6 @@ function registerCoreRoutes() {
 async function initializeDatabase() {
   console.log('📡 Initializing Database...');
   try {
-    dbPool = new Pool({
-      connectionString: config.database.url,
-      max: 20,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 2000,
-    });
-
     const result = await dbPool.query('SELECT NOW()');
     const databaseIdentity = await dbPool.query(`
       SELECT
@@ -824,14 +819,15 @@ async function initializeDatabase() {
     }));
     const schema = await inspectDatabaseSchema((sql) => dbPool!.query(sql));
 
-    if (!schema.requiredTables) {
+    if (!schema.requiredTables || (isNetlifyServerRuntime && !schema.runtimeStateStore)) {
       throw new Error(
-        'Required application database tables are missing (users, agent_runs, agent_handoffs, agent_brain_health, agent_run_evidence, coding_tasks, communication tables, or LangGraph checkpoint tables). Validate and apply the approved versioned migration in staging; production migration requires separate approval.',
+        'Required application database tables are missing or incompatible, including the durable runtime-state tables required by Netlify. Validate the reviewed versioned migration only after environment-specific approval.',
       );
     }
 
     console.log(`✓ Database connected: ${result.rows[0].now}`);
     serviceStatus.database = true;
+    serviceStatus.runtimeStateStore = schema.runtimeStateStore;
     serviceStatus.agentCheckpointer = schema.agentCheckpointer;
     serviceStatus.agentQueueContract = schema.agentQueueContract;
     serviceStatus.paRuntime = schema.paRuntime;
@@ -892,7 +888,25 @@ async function initializeMongo() {
   }
 }
 
+async function verifyRuntimeStateStore() {
+  console.log('⚡ Initializing durable runtime-state storage...');
+  try {
+    if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+    const pong = await fastify.runtimeStateStore.ping();
+    console.log(`✓ Runtime-state store connected: ${pong}`);
+    serviceStatus.runtimeStateStore = true;
+    return true;
+  } catch {
+    console.error('✗ Runtime-state store connection failed:', 'The durable PostgreSQL state probe failed. Raw connection details are omitted.');
+    return false;
+  }
+}
+
 async function verifyRedis() {
+  if (isNetlifyServerRuntime) {
+    serviceStatus.redis = false;
+    return false;
+  }
   console.log('⚡ Initializing Redis...');
   try {
     if (!fastify.hasDecorator('redis')) throw new Error('Redis client is unavailable');
@@ -901,10 +915,7 @@ async function verifyRedis() {
     serviceStatus.redis = true;
     return true;
   } catch {
-    console.error(
-      `✗ Redis connection failed:`,
-      'Redis health probe failed. Raw error details are omitted to protect credentials.',
-    );
+    console.error('✗ Redis connection failed:', 'Redis health probe failed. Raw error details are omitted to protect credentials.');
     return false;
   }
 }
@@ -916,49 +927,44 @@ async function verifyRedis() {
 async function registerPlugins() {
   // Register liveness/readiness routes before optional infrastructure plugins.
   registerCoreRoutes();
-  const redis = await connectRedis(config.redis.url, isNetlifyServerRuntime ? 1500 : 5000, true);
-  redisClient = redis;
-  registerRedisDiagnosticProbe(() => redis.ping());
-  const redisReadyAtStartup = isRedisReady(redis);
-
-  // Register foundational Fastify plugins first. @fastify/redis waits for a
-  // ready client during boot; registering a reconnecting client makes Avvio
-  // time out and prevents the HTTP listener from completing startup.
   await fastify.register(fastifyWebsocket);
 
-  if (redisReadyAtStartup) {
-    await fastify.register(fastifyRedis, {
-      client: redis,
-      closeClient: true,
+  if (isNetlifyServerRuntime) {
+    if (!dbPool) throw new Error('Primary PostgreSQL pool must be initialized before Netlify route registration.');
+    fastify.decorate('runtimeStateStore', new PostgresRuntimeStateStore(dbPool));
+    await fastify.register(fastifyRateLimit, {
+      max: 100,
+      timeWindow: '1 minute',
+      store: createPostgresRateLimitStore(dbPool),
+      skipOnError: false,
     });
-    redisClientManagedByFastify = true;
   } else {
-    // Keep the reconnecting ioredis client available to dependency probes and
-    // Redis-backed handlers. They remain unavailable until PING succeeds, but
-    // their outage must not prevent liveness routes and the API listener.
-    // The plugin augments FastifyRedis with a namespace index signature.
-    // Degraded mode attaches the same ioredis client directly and does not use
-    // namespace lookups, so align the decorator value with Fastify's declared type.
-    // In degraded startup the reconnecting ioredis client is attached directly.
-    // The plugin type augmentation models a different namespaced client shape.
-    fastify.decorate('redis', redis as never);
-    fastify.log.warn(
-      { redisStatus: redis.status },
-      'Redis is not ready at startup; continuing in degraded mode while the client reconnects.',
-    );
-  }
+    const redis = await connectRedis(config.redis.url, 5000, true);
+    redisClient = redis;
+    registerRedisDiagnosticProbe(() => redis.ping());
+    const redisReadyAtStartup = isRedisReady(redis);
 
-  // When Redis is unavailable, @fastify/rate-limit uses its process-local store.
-  // This preserves per-process limits without blocking startup on a network dependency.
-  await fastify.register(fastifyRateLimit, {
-    max: 100,
-    timeWindow: '1 minute',
-    ...(redisReadyAtStartup ? { redis: fastify.redis } : {}),
-  });
-  if (!redisReadyAtStartup) {
-    fastify.log.warn(
-      'Distributed rate limiting is unavailable; process-local limits are active until Redis is ready.',
-    );
+    if (redisReadyAtStartup) {
+      await fastify.register(fastifyRedis, { client: redis, closeClient: true });
+      redisClientManagedByFastify = true;
+      fastify.decorate('runtimeStateStore', fastify.redis as never);
+    } else {
+      fastify.decorate('redis', redis as never);
+      fastify.decorate('runtimeStateStore', redis as never);
+      fastify.log.warn(
+        { redisStatus: redis.status },
+        'Redis is not ready at startup; continuing in degraded mode while the client reconnects.',
+      );
+    }
+
+    await fastify.register(fastifyRateLimit, {
+      max: 100,
+      timeWindow: '1 minute',
+      ...(redisReadyAtStartup ? { redis: fastify.redis } : {}),
+    });
+    if (!redisReadyAtStartup) {
+      fastify.log.warn('Redis-backed features remain unavailable until the local Redis client reconnects.');
+    }
   }
 
   // 2. Register the shared authentication layer before any protected routes.
@@ -1028,6 +1034,12 @@ async function registerPlugins() {
 async function start() {
   try {
     console.log('\n🔧 Registering plugins and health routes...\n');
+    dbPool = new Pool({
+      connectionString: config.database.url,
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 2000,
+    });
     try {
       await registerPlugins();
       if (netlifySpaHtml) {
@@ -1058,22 +1070,23 @@ async function start() {
     // Production/staging startup is fail-closed: perform required dependency
     // probes before binding the HTTP listener. Local development retains the
     // existing degraded-start behavior.
-    const [databaseReady, redisReady] = await Promise.all([
+    const [databaseReady, runtimeStateReady, redisReady] = await Promise.all([
       initializeDatabase(),
+      verifyRuntimeStateStore(),
       verifyRedis(),
       initializeMongo(),
     ]);
 
     assertProductionDependencies(config.nodeEnv, {
       database: databaseReady,
-      redis: redisReady,
+      runtimeStateStore: runtimeStateReady,
       agentCheckpointer: serviceStatus.agentCheckpointer,
     });
 
     console.log('\n🚀 Starting Fastify Server...\n');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
-    stopRuntimeTrend = startRuntimeMetricsSampler();
+    if (!isNetlifyServerRuntime) stopRuntimeTrend = startRuntimeMetricsSampler();
 
     console.log('\n✓ RyanAI API Gateway is running!');
     console.log('\n📍 Endpoints:');
@@ -1090,7 +1103,7 @@ async function start() {
     const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
-      const canMonitorBrains = databaseHealthy && serviceStatus.agentCheckpointer;
+      const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
       if (canMonitorBrains && !stopBrainMonitor) {
         stopBrainMonitor = startBrainHealthMonitor();
         fastify.log.info('Brain health monitor started after database/checkpointer readiness.');
@@ -1116,13 +1129,14 @@ async function start() {
     };
     syncAgentWorker(databaseReady, redisReady);
 
-    if (process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
+    if (!isNetlifyServerRuntime && process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
       stopIntelligenceEventWorker = startIntelligenceEventWorker(prisma, intelligenceEventHandlers, {
         onError: (error) => fastify.log.error({ err: error }, 'Intelligence event worker iteration failed.'),
       }) ?? undefined;
       if (stopIntelligenceEventWorker) fastify.log.info({ handlers: intelligenceEventHandlers.supportedEventTypes() }, 'Intelligence event worker started.');
       else fastify.log.warn('Intelligence event worker requested but remains inactive: no trusted event handlers are registered.');
     }
+    if (!isNetlifyServerRuntime) {
     const paObserver = new AgentPAScript({
       fastifyPort: config.port,
       heartbeatIntervalMs: Number(process.env.PA_HEARTBEAT_INTERVAL_MS ?? 15000),
@@ -1159,7 +1173,7 @@ async function start() {
             if (timeout) clearTimeout(timeout);
           }
         };
-        const [database, redis, mcp, neon] = await Promise.allSettled([
+        const [database, runtimeState, mcp, neon] = await Promise.allSettled([
           (async () => {
             if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
             await dbPool.query('SELECT 1');
@@ -1178,8 +1192,8 @@ async function start() {
             }
           })(),
           (async () => {
-            if (!fastify.hasDecorator('redis')) throw new Error('Redis client is unavailable');
-            return fastify.redis.ping();
+            if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
+            return fastify.runtimeStateStore.ping();
           })(),
           probeMcp(),
           probeNeon(),
@@ -1188,7 +1202,8 @@ async function start() {
         const snapshot = {
           api: fastify.server.listening,
           database: database.status === 'fulfilled',
-          redis: redis.status === 'fulfilled' && redis.value === 'PONG',
+          runtimeStateStore: runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
+          redis: !isNetlifyServerRuntime && runtimeState.status === 'fulfilled' && runtimeState.value === 'PONG',
           agentCheckpointer: serviceStatus.agentCheckpointer,
           agentQueueContract: serviceStatus.agentQueueContract,
           paRuntime: serviceStatus.paRuntime,
@@ -1203,6 +1218,7 @@ async function start() {
         };
         serviceStatus.database = snapshot.database;
         serviceStatus.redis = snapshot.redis;
+        serviceStatus.runtimeStateStore = snapshot.runtimeStateStore;
         serviceStatus.agentQueueContract = snapshot.agentQueueContract;
         serviceStatus.paRuntime = snapshot.paRuntime;
         serviceStatus.approvalThreadBinding = snapshot.approvalThreadBinding;
@@ -1232,10 +1248,14 @@ async function start() {
     await paObserver.start();
     stopAgentPA = () => { ryanAIPaEventBridge.off('event', onRyanAIEvent); void paObserver.stop().finally(() => setAgentPAObserver(null)); };
 
-    if (process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
+    } else {
+      fastify.log.warn('PA observer heartbeat is disabled on the request-scaled Netlify Server; PA routes remain request-driven until a durable worker adapter is enabled.');
+    }
+
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
       stopAttachmentScanner = startAttachmentScanner();
     }
-    if (process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
       stopAttachmentOrphanCleanup = startAttachmentOrphanCleanup();
     }
 

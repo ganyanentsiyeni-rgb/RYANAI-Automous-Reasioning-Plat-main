@@ -87,7 +87,7 @@ describe('PostgresRateLimitStore', () => {
     const [sql, params] = pool.query.mock.calls[0];
     expect(sql).toContain('ON CONFLICT (key) DO UPDATE');
     expect(sql).toContain('runtime_rate_limits.count + 1');
-    expect(params).toEqual(['ip:127.0.0.1', 60000]);
+    expect(params).toEqual(['global:ip:127.0.0.1', 60000]);
   });
 
   it('resets an expired counter atomically', async () => {
@@ -116,4 +116,17 @@ describe('PostgresRateLimitStore', () => {
     await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
     expect(callback.mock.calls[0][0]).toMatchObject({ message: 'database unavailable' });
   });
+  it('isolates per-route rate-limit counters from the global counter', async () => {
+    const pool = createPool();
+    pool.query.mockResolvedValueOnce({ rows: [{ current: '1', ttl: 60000 }] });
+    const Store = createPostgresRateLimitStore(pool);
+    const child = new Store({ max: 5, timeWindow: 60000 }).child({
+      routeInfo: { method: 'POST', url: '/api/login' },
+    });
+    const callback = vi.fn();
+    child.incr('ip:127.0.0.1', callback, 60000);
+    await vi.waitFor(() => expect(callback).toHaveBeenCalledOnce());
+    expect(pool.query.mock.calls[0][1]).toEqual(['POST:/api/login:ip:127.0.0.1', 60000]);
+  });
+
 });
