@@ -12,10 +12,15 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(resolveTrustedActorType({ actor_type: 'service' })).toBe('service');
     expect(resolveTrustedActorType({ actor_type: 'unknown' })).toBe('human');
   });
-  it('allows known read-only diagnostics and the PA AI Inspector report target', () => {
+  it('allows human read-only diagnostics but requires an approved AgentRun for PA worker reads', () => {
     expect(evaluateGenXSecurityEvent(base).decision).toBe('ALLOW');
-    expect(evaluateGenXSecurityEvent({ ...base, target: 'pa:ai-inspector-audit-report', actorType: 'agent' }))
-      .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
+    for (const target of ['pa:runtime-diagnostics', 'pa:repository-status', 'pa:ai-inspector-audit-report']) {
+      const request = { ...base, toolName: target === 'pa:repository-status' ? 'mcp_repository_status' : 'system_diagnostics', target, actorType: 'agent' as const };
+      expect(evaluateGenXSecurityEvent(request))
+        .toMatchObject({ decision: 'DENY', ruleId: 'GX-APPROVED-PA-READ-001' });
+      expect(evaluateGenXSecurityEvent({ ...request, approvedAgentRun: true }))
+        .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
+    }
   });
   it('allows the explicitly scoped MCP database-health read', () => {
     expect(evaluateGenXSecurityEvent({
