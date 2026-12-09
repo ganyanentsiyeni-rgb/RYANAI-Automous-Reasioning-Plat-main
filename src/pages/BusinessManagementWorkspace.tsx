@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import {
-  Activity, BriefcaseBusiness, Building2, CalendarDays, ChartNoAxesCombined,
+  Activity, BarChart3, BriefcaseBusiness, Building2, CalendarDays,
   CheckCircle2, CircleDollarSign, ClipboardList, Code2, Cpu, ExternalLink,
-  FolderKanban, Handshake, Network, Plus, ShieldCheck, Users, Wifi,
+  FolderKanban, Handshake, Network, Plus, ShieldCheck, Users, Wifi, type LucideIcon,
 } from 'lucide-react';
 
 type Section = 'overview' | 'customers' | 'projects' | 'operations' | 'finance' | 'people' | 'compliance';
 
-const navigation: { id: Section; label: string; icon: typeof Building2 }[] = [
+const navigation: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'overview', label: 'Overview', icon: Building2 },
   { id: 'customers', label: 'Customers & CRM', icon: Handshake },
   { id: 'projects', label: 'Projects', icon: FolderKanban },
@@ -80,7 +80,7 @@ export default function BusinessManagementWorkspace() {
       </section>
       <section className="grid gap-3 md:grid-cols-2">
         <article className="rounded-2xl border border-white/10 bg-slate-900/50 p-5"><div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-cyan-200" /><h2 className="font-semibold text-white">Management priorities</h2></div><ul className="mt-4 space-y-3 text-sm text-slate-300"><li className="flex gap-2"><span className="text-cyan-200">01</span> Establish the customer and supplier registers.</li><li className="flex gap-2"><span className="text-cyan-200">02</span> Track projects, service delivery and operational work.</li><li className="flex gap-2"><span className="text-cyan-200">03</span> Connect finance, people and asset records securely.</li><li className="flex gap-2"><span className="text-cyan-200">04</span> Verify compliance evidence and renewal dates.</li></ul></article>
-        <article className="rounded-2xl border border-white/10 bg-slate-900/50 p-5"><div className="flex items-center gap-2"><ChartNoAxesCombined className="h-5 w-5 text-cyan-200" /><h2 className="font-semibold text-white">Company profile links</h2></div><p className="mt-3 text-sm leading-6 text-slate-400">The LinkedIn company profile was located. A Facebook page has not yet been confidently matched to this legal entity, so no Facebook link is published here.</p><a href="https://za.linkedin.com/company/uncle-security-services" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-cyan-200 hover:text-cyan-100">Open LinkedIn profile <ExternalLink className="h-4 w-4" /></a></article>
+        <article className="rounded-2xl border border-white/10 bg-slate-900/50 p-5"><div className="flex items-center gap-2"><BarChart3 className="h-5 w-5 text-cyan-200" /><h2 className="font-semibold text-white">Company profile links</h2></div><p className="mt-3 text-sm leading-6 text-slate-400">The LinkedIn company profile was located. A Facebook page has not yet been confidently matched to this legal entity, so no Facebook link is published here.</p><a href="https://za.linkedin.com/company/uncle-security-services" target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-2 text-sm font-semibold text-cyan-200 hover:text-cyan-100">Open LinkedIn profile <ExternalLink className="h-4 w-4" /></a></article>
       </section>
     </> : <section className="rounded-2xl border border-white/10 bg-slate-900/50 p-6 sm:p-8">
       {(() => { const EmptyIcon = emptyStates[section].icon; return <><div className="flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-300/20 bg-cyan-300/[0.06]"><EmptyIcon className="h-5 w-5 text-cyan-200" /></div><h2 className="mt-4 text-lg font-semibold text-white">{emptyStates[section].title}</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{emptyStates[section].detail}</p><p className="mt-5 inline-flex items-center gap-2 rounded-lg border border-amber-300/15 bg-amber-300/[0.04] px-3 py-2 text-xs text-amber-100"><Plus className="h-3.5 w-3.5" /> Data integration required before records can be created</p></>; })()}
