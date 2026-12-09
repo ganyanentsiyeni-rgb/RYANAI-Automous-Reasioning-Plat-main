@@ -17,6 +17,8 @@ const readyTables = {
   checkpoint_blobs: true,
   checkpoint_writes: true,
   checkpoint_migrations: true,
+  runtime_state: true,
+  runtime_rate_limits: true,
   checkpoint_task_path: true,
   agent_runs_contract: true,
   agent_runs_pending_approval_default: true,
@@ -41,6 +43,8 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0][0]).toContain("'plan_snapshot'");
@@ -70,6 +74,8 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -88,6 +94,7 @@ describe('inspectDatabaseSchema', () => {
     approvalThreadBinding: true,
     studioArtifactIdempotency: true,
     releaseControlPlane: true,
+    runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -106,6 +113,8 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -124,6 +133,8 @@ describe('inspectDatabaseSchema', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledTimes(2);
   });
@@ -142,6 +153,7 @@ describe('inspectDatabaseSchema', () => {
     approvalThreadBinding: true,
     studioArtifactIdempotency: true,
     releaseControlPlane: true,
+    runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -160,6 +172,7 @@ describe('inspectDatabaseSchema', () => {
     approvalThreadBinding: true,
     studioArtifactIdempotency: true,
     releaseControlPlane: true,
+    runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -178,6 +191,7 @@ describe('inspectDatabaseSchema', () => {
     approvalThreadBinding: true,
     studioArtifactIdempotency: true,
     releaseControlPlane: true,
+    runtimeStateStore: true,
     });
   });
 
@@ -195,6 +209,7 @@ describe('inspectDatabaseSchema', () => {
     approvalThreadBinding: true,
     studioArtifactIdempotency: true,
     releaseControlPlane: true,
+    runtimeStateStore: true,
     });
     expect(query).toHaveBeenCalledOnce();
   });
@@ -213,6 +228,8 @@ describe('feature-specific schema contracts', () => {
       approvalThreadBinding: false,
       studioArtifactIdempotency: true,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
   });
 
@@ -228,6 +245,8 @@ describe('feature-specific schema contracts', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: false,
       releaseControlPlane: true,
+    runtimeStateStore: true,
+      runtimeStateStore: true,
     });
   });
 
@@ -243,6 +262,22 @@ describe('feature-specific schema contracts', () => {
       approvalThreadBinding: true,
       studioArtifactIdempotency: true,
       releaseControlPlane: false,
+      runtimeStateStore: true,
+    });
+  });
+});
+
+
+describe('Netlify runtime-state schema contract', () => {
+  it('reports missing runtime-state tables independently from core database readiness', async () => {
+    const query = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ ...readyTables, runtime_rate_limits: false }] })
+      .mockResolvedValueOnce({ rows: [{ version: 5 }] });
+
+    await expect(inspectDatabaseSchema(query)).resolves.toMatchObject({
+      requiredTables: true,
+      agentCheckpointer: true,
+      runtimeStateStore: false,
     });
   });
 });
