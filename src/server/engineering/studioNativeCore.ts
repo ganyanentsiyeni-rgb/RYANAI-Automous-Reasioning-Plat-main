@@ -274,6 +274,37 @@ export async function recoverExpiredStudioLeases() {
   });
 }
 
+/** Read-only queue count used by Netlify's scheduled Studio recovery function. */
+export async function countReadyStudioTasksForNetlify(workerProfileId: string): Promise<{
+  workerProfileId: string;
+  count: number;
+  oldestCreatedAt: Date | null;
+}> {
+  const profile = RYANAI_WORKER_ROSTER.find((worker) => worker.id === workerProfileId);
+  if (!profile) throw new Error('Unknown RyanAI Studio worker profile: ' + workerProfileId);
+  if (process.env.RYANAI_NETLIFY_SERVER !== 'true') {
+    throw new Error('Netlify Studio queue inspection is available only in the Netlify runtime.');
+  }
+  if (profile.taskTypes.length === 0) {
+    return { workerProfileId: profile.id, count: 0, oldestCreatedAt: null };
+  }
+  const rows = await prisma.$queryRaw<Array<{ count: bigint | number; oldest_created_at: Date | null }>>`
+    SELECT COUNT(*)::bigint AS count, MIN(created_at) AS oldest_created_at
+      FROM public.studio_tasks
+     WHERE status = 'queued'
+       AND task_type = ANY(${profile.taskTypes}::text[])
+       AND assigned_worker_id = ${profile.id}
+       AND available_at <= NOW()
+       AND attempts < max_attempts
+       AND (approval_required = false OR approval_status = 'approved')
+  `;
+  return {
+    workerProfileId: profile.id,
+    count: Number(rows[0]?.count ?? 0),
+    oldestCreatedAt: rows[0]?.oldest_created_at ?? null,
+  };
+}
+
 export interface StudioWorkerContext { workerId: string; claimToken: string; task: StudioTask; heartbeat: () => Promise<boolean>; signal?: AbortSignal; }
 export type StudioTaskHandler = (context: StudioWorkerContext) => Promise<unknown>;
 const taskHandlers = new Map<string, StudioTaskHandler>();
