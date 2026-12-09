@@ -260,6 +260,31 @@ let mongoReady = false;
 
 function registerCoreRoutes() {
   const healthCheck = async (_request: FastifyRequest, reply: FastifyReply) => {
+    if (runtimeRole === 'comms') {
+      const [database, runtimeStateStore] = await Promise.all([
+        (async () => {
+          if (!dbPool || !serviceStatus.database) throw new Error('Comms database schema is unavailable');
+          await dbPool.query('SELECT 1');
+          return true;
+        })().then(() => true, () => false),
+        (async () => {
+          if (!fastify.hasDecorator('runtimeStateStore') || !serviceStatus.runtimeStateStore) {
+            throw new Error('Comms runtime-state store is unavailable');
+          }
+          await fastify.runtimeStateStore.ping();
+          return true;
+        })().then(() => true, () => false),
+      ]);
+      const ready = database && runtimeStateStore;
+      reply.code(ready ? 200 : 503);
+      return {
+        status: ready ? 'ready' : 'degraded',
+        service: 'ryanai-comms',
+        timestamp: new Date().toISOString(),
+        services: { database, runtimeStateStore },
+      };
+    }
+
     const readiness = await inspectReadiness({
       database: async () => {
         if (!dbPool) throw new Error('PostgreSQL pool is unavailable');
