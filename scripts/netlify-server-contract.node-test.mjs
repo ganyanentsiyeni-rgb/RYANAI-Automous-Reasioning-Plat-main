@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import agentRunBackground from '../netlify/functions/agent-run-background.mjs';
 import studioTaskBackground from '../netlify/functions/studio-task-background.mjs';
-import agentRunRecovery from '../netlify/functions/agent-run-recovery.mjs';
-import studioTaskRecovery from '../netlify/functions/studio-task-recovery.mjs';
+import agentRunRecoveryHandler from '../netlify/functions/agent-run-recovery.mjs';
+import studioTaskRecoveryHandler from '../netlify/functions/studio-task-recovery.mjs';
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime, netlifyDeploymentDocs] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -37,6 +37,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/netlifyStudioWorker.ts'),
   read('src/server/engineering/studioApprovals.ts'),
   read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
+  read('docs/netlify-deployment.md'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -162,10 +163,10 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
 
 
 test('Netlify scheduled recovery modules are importable and run on the documented minute cadence', () => {
-  assert.equal(agentRunRecovery && typeof agentRunRecovery, 'function');
-  assert.equal(studioTaskRecovery && typeof studioTaskRecovery, 'function');
-  assert.equal(agentRunRecovery.config?.schedule, '* * * * *');
-  assert.equal(studioTaskRecovery.config?.schedule, '* * * * *');
+  assert.equal(typeof agentRunRecoveryHandler, 'function');
+  assert.equal(typeof studioTaskRecoveryHandler, 'function');
+  assert.equal(agentRunRecoveryHandler.config?.schedule, '* * * * *');
+  assert.equal(studioTaskRecoveryHandler.config?.schedule, '* * * * *');
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
