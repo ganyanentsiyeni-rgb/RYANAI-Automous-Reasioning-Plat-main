@@ -334,6 +334,9 @@ function registerCoreRoutes() {
     const audiobookConfigured = audiobookStatus.configured;
     const audiobookConfigured = audiobookStatus.configured;
     audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
+    const audiobookConfigured = audiobookStatus.configured;
+    const audiobookConfigured = audiobookStatus.configured;
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
       && serviceStatus.paRuntime;
