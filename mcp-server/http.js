@@ -3,6 +3,7 @@ import process from 'node:process';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createMcpServer } from './index.js';
 import { beginHttpShutdown, MCP_HTTP_SHUTDOWN_GRACE_MS } from './http-lifecycle.js';
+import { createHttpRequestAbortSignal } from './http-request-signal.js';
 import { verifyMcpDelegationToken } from './delegation.js';
 import {
   createPrincipalRateLimiter,
@@ -128,20 +129,31 @@ const httpServer = createHttpServer({ maxHeaderSize: 16 * 1024 }, async (request
     sessionIdGenerator: undefined,
     maxRequestBodySize: MCP_HTTP_MAX_REQUEST_BODY_BYTES,
   });
-  const server = createMcpServer({ delegatedToken: bearer, requireDelegation: true });
+  const requestAbort = createHttpRequestAbortSignal(request, response);
+  let server;
   try {
+    server = createMcpServer({
+      delegatedToken: bearer,
+      requireDelegation: true,
+      transportSignal: requestAbort.signal,
+    });
     await server.connect(transport);
     await transport.handleRequest(request, response);
   } catch (error) {
-    console.error('MCP HTTP request failed:', error instanceof Error ? error.message : String(error));
-    if (!response.headersSent) {
-      response.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
-      response.end(JSON.stringify({ error: 'MCP request failed' }));
+    if (!requestAbort.signal.aborted) {
+      console.error('MCP HTTP request failed:', error instanceof Error ? error.message : String(error));
+      if (!response.headersSent) {
+        response.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        response.end(JSON.stringify({ error: 'MCP request failed' }));
+      }
     }
   } finally {
-    await server.close().catch((error) => {
-      console.error('Could not close MCP request server:', error instanceof Error ? error.message : String(error));
-    });
+    requestAbort.dispose();
+    if (server) {
+      await server.close().catch((error) => {
+        console.error('Could not close MCP request server:', error instanceof Error ? error.message : String(error));
+      });
+    }
   }
 });
 
