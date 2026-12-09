@@ -304,3 +304,23 @@ test('Netlify Studio background rejects null and array payloads before worker lo
     assert.equal(await response.text(), 'Invalid Studio worker profile.');
   }
 });
+
+
+test('Netlify production runtime sync carries Ollama credentials and provider routing configuration', () => {
+  const syncStep = deployWorkflow.match(/- name: Validate and synchronize Netlify production runtime configuration[\\s\\S]*?(?=\\n      - name:)/)?.[0] ?? '';
+  assert.ok(syncStep, 'the production runtime synchronization step must exist');
+  for (const line of [
+    'OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN }}',
+    'OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}',
+    'OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL || vars.OLLAMA_BASE_URL }}',
+    'OLLAMA_URL: ${{ secrets.OLLAMA_URL || vars.OLLAMA_URL }}',
+    'OLLAMA_MODEL: ${{ secrets.OLLAMA_MODEL || vars.OLLAMA_MODEL }}',
+    'OLLAMA_MODEL_ALLOWLIST: ${{ secrets.OLLAMA_MODEL_ALLOWLIST || vars.OLLAMA_MODEL_ALLOWLIST }}',
+    'PRIMARY_REASONING_PROVIDER: ${{ secrets.PRIMARY_REASONING_PROVIDER || vars.PRIMARY_REASONING_PROVIDER }}',
+    'SECONDARY_REASONING_PROVIDER: ${{ secrets.SECONDARY_REASONING_PROVIDER || vars.SECONDARY_REASONING_PROVIDER }}',
+    'LOGIC_REASONING_PROVIDER: ${{ secrets.LOGIC_REASONING_PROVIDER || vars.LOGIC_REASONING_PROVIDER }}',
+  ]) assert.ok(syncStep.includes(line), 'missing Netlify provider configuration: ' + line);
+  assert.ok(syncStep.includes('OLLAMA_AUTH_TOKEN OLLAMA_API_KEY'), 'Ollama credential aliases must be copied');
+  assert.ok(syncStep.includes('netlify env:set "$key" "$value" --context production --scope functions --secret'), 'provider configuration must be stored in Functions scope without plaintext downgrade');
+  assert.equal(syncStep.includes('GIGACHAT_AUTH_KEY'), false, 'GigaChat remains evaluation-only and is not copied into production');
+});
