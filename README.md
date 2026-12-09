@@ -827,7 +827,7 @@ docker compose up -d --build --wait
 docker compose ps -a
 ```
 
-The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations`, `workers`, `mcp-gateway` and `cloudflare-edge` profiles start only when you name them with `--profile`.
+The default profile starts `postgres`, `redis`, `api`, `mcp-server` and `web`. The `migrations`, `workers`, `ci-mcp-gateway` and `cloudflare-edge` profiles start only when you name them with `--profile`.
 
 Container endpoints: API `http://127.0.0.1:3000/livez`, MCP `http://127.0.0.1:8765/health`, and web `http://127.0.0.1:9090/`.
 
@@ -1556,7 +1556,7 @@ docker compose exec postgres psql -U ryanai -d ryanai_db -c "\dt"
 docker compose --profile workers up -d studio-worker
 
 # Start the MCPJungle gateway and private Caddy proxy.
-docker compose --profile mcp-gateway up -d --build
+docker compose --profile ci-mcp-gateway up -d --build
 
 # Inspect containers.
 docker compose ps -a
