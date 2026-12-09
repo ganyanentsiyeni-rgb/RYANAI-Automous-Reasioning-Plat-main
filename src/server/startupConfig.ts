@@ -82,7 +82,7 @@ function assertDatabaseUrlMatchesSupabaseProject(databaseUrl: string, supabaseUr
   }
 
   throw new Error(
-    'DATABASE_URL must target the Supabase project configured by SUPABASE_URL; do not use a separate Render PostgreSQL resource for the RyanAI primary database. Credentials are not logged.',
+    'DATABASE_URL must target the Supabase project configured by SUPABASE_URL. Credentials are not logged.',
   );
 }
 
