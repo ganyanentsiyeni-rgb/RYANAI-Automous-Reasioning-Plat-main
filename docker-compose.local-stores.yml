@@ -14,8 +14,8 @@ services:
       RYANAI_REQUIRE_THREE_DATABASES: "true"
       # Preserve hosted Neon values when explicitly supplied; otherwise use the
       # local profile's isolated audiobook PostgreSQL volume.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}}
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook}
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
       # Preserve a configured Atlas URI; otherwise connect to the local MongoDB
       # container. Use URL-safe characters in MONGODB_ROOT_PASSWORD.
       MONGODB_URI: ${MONGODB_URI:-mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin}
@@ -33,8 +33,8 @@ services:
 
 
   # Separate one-shot migration for the isolated local audiobook PostgreSQL store.
-  # This never targets the hosted Neon database unless an operator explicitly supplies
-  # an external AUDIOBOOK_DATABASE_URL; the three-store startup command defaults local.
+  # This migration service is pinned to the local Compose volume. It deliberately ignores
+  # AUDIOBOOK_DATABASE_URL/NEON_DATABASE_URL so this command cannot migrate hosted data.
   migrate-audiobook:
     profiles: [migrations]
     build:
