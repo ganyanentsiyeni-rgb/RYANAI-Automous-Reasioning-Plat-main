@@ -18,7 +18,25 @@ export type RateLimitCallback = (error: Error | null, result?: { current: number
 
 /** PostgreSQL-backed atomic ticket/state operations for Netlify Server. */
 export class PostgresRuntimeStateStore implements RuntimeStateStore {
+  private cleanupCount = 0;
+
   constructor(private readonly pool: Pool) {}
+
+  private cleanupExpiredRows(): void {
+    this.cleanupCount += 1;
+    if (this.cleanupCount % 100 !== 0) return;
+    void this.pool.query(
+      `WITH expired AS (
+         SELECT key FROM public.runtime_state
+          WHERE expires_at <= NOW()
+          ORDER BY expires_at
+          LIMIT 100
+          FOR UPDATE SKIP LOCKED
+       )
+       DELETE FROM public.runtime_state AS state USING expired
+        WHERE state.key = expired.key`,
+    ).catch(() => undefined);
+  }
 
   get status(): string {
     return 'ready';
@@ -41,6 +59,7 @@ export class PostgresRuntimeStateStore implements RuntimeStateStore {
       throw new Error('Runtime state SET requires a key, value, and positive EX lifetime.');
     }
 
+    this.cleanupExpiredRows();
     if (condition === 'NX') {
       const result = await this.pool.query<{ key: string }>(
         `INSERT INTO public.runtime_state (key, value, expires_at)
@@ -122,10 +141,19 @@ export class PostgresRuntimeStateStore implements RuntimeStateStore {
 
 /** Custom @fastify/rate-limit store with atomic, database-time-based counters. */
 export class PostgresRateLimitStore {
-  constructor(
-    private readonly options: Record<string, unknown>,
-    private readonly pool: Pool,
-  ) {}
+  private cleanupCount = 0;
+
+  private readonly options: Record<string, unknown>;
+
+  constructor(options: object, private readonly pool: Pool) {
+    this.options = options as Record<string, unknown>;
+  }
+
+  private scopedKey(key: string): string {
+    const routeInfo = this.options.routeInfo as { method?: string; url?: string; path?: string } | undefined;
+    const route = routeInfo ? `${routeInfo.method ?? 'ANY'}:${routeInfo.url ?? routeInfo.path ?? 'route'}` : 'global';
+    return `${route}:${key}`;
+  }
 
   incr(key: string, callback: RateLimitCallback, timeWindow: number): void {
     if (!key || !Number.isFinite(timeWindow) || timeWindow <= 0) {
@@ -133,6 +161,20 @@ export class PostgresRateLimitStore {
       return;
     }
 
+    this.cleanupCount += 1;
+    if (this.cleanupCount % 100 === 0) {
+      void this.pool.query(
+        `WITH expired AS (
+           SELECT key FROM public.runtime_rate_limits
+            WHERE expires_at <= NOW()
+            ORDER BY expires_at
+            LIMIT 100
+            FOR UPDATE SKIP LOCKED
+         )
+         DELETE FROM public.runtime_rate_limits AS limits USING expired
+          WHERE limits.key = expired.key`,
+      ).catch(() => undefined);
+    }
     void this.pool.query<RateLimitRow>(
       `INSERT INTO public.runtime_rate_limits (key, count, expires_at)
        VALUES ($1, 1, NOW() + ($2::double precision * INTERVAL '1 millisecond'))
@@ -149,7 +191,7 @@ export class PostgresRateLimitStore {
              updated_at = NOW()
        RETURNING count::text AS current,
          GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl`,
-      [key, timeWindow],
+      [this.scopedKey(key), timeWindow],
     ).then((result) => {
       const row = result.rows[0];
       if (!row) throw new Error('Rate-limit store did not return its atomic counter.');
@@ -159,14 +201,14 @@ export class PostgresRateLimitStore {
     });
   }
 
-  child(routeOptions: Record<string, unknown>): PostgresRateLimitStore {
+  child(routeOptions: object): PostgresRateLimitStore {
     return new PostgresRateLimitStore({ ...this.options, ...routeOptions }, this.pool);
   }
 }
 
 export function createPostgresRateLimitStore(pool: Pool) {
   return class NetlifyPostgresRateLimitStore extends PostgresRateLimitStore {
-    constructor(options: Record<string, unknown>) {
+    constructor(options: object) {
       super(options, pool);
     }
   };
