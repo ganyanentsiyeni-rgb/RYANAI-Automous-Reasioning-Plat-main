@@ -88,6 +88,7 @@ test('rejects a response whose provider/model does not match the request', async
       success: true, providerId: 'deepseek', model: 'other', response: 'unexpected',
     }), { status: 200 }),
   }), /invalid response/);
+});
 
 test('each of the nine provider selections is forwarded unchanged to the API gateway', async () => {
   for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
