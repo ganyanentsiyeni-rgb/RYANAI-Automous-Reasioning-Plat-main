@@ -793,7 +793,7 @@ async function processAgentRun(
       const latestCheckpoint = evidenceIntegrity.valid
         ? [...evidenceEvents].reverse().find((event) => event.eventType === 'execution.checkpoint')
         : undefined;
-      const checkpoint = latestCheckpoint ? readAgentRunCheckpoint(run, latestCheckpoint.payload) : null;
+      const checkpoint = latestCheckpoint ? readAgentRunCheckpoint(run, latestCheckpoint.payload, sharedObjective) : null;
       if (checkpoint) {
         await assertExecutionLeaseActive();
         resumedReasoningPlan = checkpoint as Awaited<ReturnType<typeof executeThreeBrainPlan>>;
@@ -814,7 +814,7 @@ async function processAgentRun(
       await recordRunEvidence({
         runId: run.id,
         eventType: 'execution.checkpoint',
-        payload: createAgentRunCheckpoint(run, reasoningPlan),
+        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
       });
     }
     const plan = { ...reasoningPlan, capabilityReceipts };
