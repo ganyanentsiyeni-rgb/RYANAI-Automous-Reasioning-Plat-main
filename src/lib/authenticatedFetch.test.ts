@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
 vi.mock('./supabase', () => ({ supabase: { auth: { getSession } } }));
-vi.mock('./apiBaseUrl', () => ({ API_BASE_URL: 'https://api.example.test', COMMS_API_BASE_URL: 'https://comms.example.test' }));
+vi.mock('./apiBaseUrl', () => ({ API_BASE_URL: '/api', COMMS_API_BASE_URL: '/api/comms' }));
 import { authenticatedCommsFetch, authenticatedFetch } from './authenticatedFetch';
 
 beforeEach(() => {
+  vi.stubGlobal('window', { location: { origin: 'https://ryanai.example.test' } });
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}')));
   getSession.mockReset().mockResolvedValue({
     data: { session: { access_token: 'current-session' } },
@@ -17,14 +18,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('attaches the current access token to JSON and streaming API requests', async () => {
   const signal = new AbortController().signal;
-  await authenticatedFetch('https://api.example.test/api/reasoning/stream', {
+  await authenticatedFetch('/api/reasoning/stream', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'stale' },
     body: '{}',
     signal,
   });
   const [url, init] = vi.mocked(fetch).mock.calls[0];
-  expect(url).toBe('https://api.example.test/api/reasoning/stream');
+  expect(url).toBe('https://ryanai.example.test/api/reasoning/stream');
   expect(new Headers(init?.headers).get('authorization')).toBe(
     'Bearer current-session',
   );
@@ -66,10 +67,10 @@ it.each([
 it.each([
   'https://other.example/api/reason',
   '//other.example/api/reason',
-  'https://api.example.test/health',
-  'http://api.example.test/api/reason',
-  'https://api.example.test:8443/api/reason',
-  'https://api.example.test.attacker.test/api/reason',
+  'https://ryanai.example.test/health',
+  'http://ryanai.example.test/api/reason',
+  'https://ryanai.example.test:8443/api/reason',
+  'https://ryanai.example.test.attacker.test/api/reason',
   '/api/../health',
   '/api/%2e%2e/health',
   '/apiary/reason',
@@ -91,7 +92,7 @@ it('preserves caller headers without mutating them and overrides unsafe fetch op
   });
   expect(headers.get('authorization')).toBe('stale');
   const [url, init] = vi.mocked(fetch).mock.calls[0];
-  expect(url).toBe('https://api.example.test/api/reason?mode=fast');
+  expect(url).toBe('https://ryanai.example.test/api/reason?mode=fast');
   expect(new Headers(init?.headers).get('x-request-id')).toBe('fixture-id');
   expect(init).toMatchObject({ credentials: 'omit', redirect: 'error' });
 });
@@ -136,7 +137,7 @@ it('sends a queued request only with the matching account session', async () => 
 it('sends authenticated Comms requests only to the configured Comms origin', async () => {
   await authenticatedCommsFetch('/api/comms/status');
   const [url, init] = vi.mocked(fetch).mock.calls[0];
-  expect(url).toBe('https://comms.example.test/api/comms/status');
+  expect(url).toBe('https://ryanai.example.test/api/comms/status');
   expect(new Headers(init?.headers).get('authorization')).toBe('Bearer current-session');
   await expect(authenticatedCommsFetch('https://attacker.example/api/comms/status')).rejects.toThrow('configured API');
   expect(fetch).toHaveBeenCalledTimes(1);
