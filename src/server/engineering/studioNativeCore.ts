@@ -227,7 +227,7 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
   }
   const rows = await prisma.$queryRaw<Array<{ count: bigint | number; oldest_created_at: Date | null }>>`
     SELECT COUNT(*)::bigint AS count, MIN(created_at) AS oldest_created_at
-      FROM public.studio_tasks
+      FROM public.studio_tasks AS studio_task
      WHERE status = 'queued'
        AND task_type = ANY(${profile.taskTypes}::text[])
        AND assigned_worker_id = ${profile.id}
@@ -239,7 +239,7 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
        AND (
          NOT EXISTS (
            SELECT 1
-             FROM unnest(studio_tasks.depends_on_ids) AS dependency_id
+             FROM unnest(studio_task.depends_on_ids) AS dependency_id
              LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dependency_id
             WHERE dependency.id IS NULL OR dependency.status <> 'completed'
          )
