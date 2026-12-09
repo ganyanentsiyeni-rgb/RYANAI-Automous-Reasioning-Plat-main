@@ -367,14 +367,18 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
   });
 
   fastify.post<{ Body: CommsBody }>('/api/comms/send', async (request, reply) => {
-    if (!request.authUser?.isOwner) return reply.code(403).send({ success: false, error: 'Owner access is required for outbound communications.' });
+    const authenticatedUser = request.authUser;
+    if (!authenticatedUser || !authenticatedUser.isOwner || !authenticatedUser.id) {
+      return reply.code(403).send({ success: false, error: 'Owner access is required for outbound communications.' });
+    }
+    const ownerUserId = authenticatedUser.id;
     if (!isCommunicationsEnabled()) return reply.code(503).send({ success: false, error: 'Outbound communications are disabled by configuration. Comms history and workspace access remain available.' });
     if (!isCommunicationsTestAuthorized()) return reply.code(503).send({ success: false, error: 'Outbound provider dispatch is disabled until an owner explicitly authorizes a communications test.' });
     const { channel, recipient, message, subject, contentSid, contentVariables, idempotencyKey, attachmentIds = [] } = request.body ?? {};
     const requestedAgentRunId = typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() : '';
     if (requestedAgentRunId) {
       const ownedRun = await fastify.prisma.agentRun.findFirst({
-        where: { id: requestedAgentRunId, userId: request.authUser.id },
+        where: { id: requestedAgentRunId, userId: ownerUserId },
         select: { id: true },
       });
       if (!ownedRun) {
@@ -438,16 +442,16 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       idempotencyKey: key, attachmentIds,
     });
     try {
-      await assertCommsActionAuthorized(fastify.prisma, request.authUser.id, approvalId, actionPayload);
+      await assertCommsActionAuthorized(fastify.prisma, ownerUserId, approvalId, actionPayload);
     } catch (error) {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'A current owner approval is required.' });
     }
     let attachmentUrls: string[] = [];
     if (attachmentIds.length) {
       try {
-        const states = await getCommsAttachmentStatuses(fastify.prisma, request.authUser.id, attachmentIds);
+        const states = await getCommsAttachmentStatuses(fastify.prisma, ownerUserId, attachmentIds);
         if (states.length !== attachmentIds.length || states.some(item => item.status !== 'clean')) return reply.code(409).send({ success: false, error: 'Attachments are not ready. All malware scans must be clean before sending.' });
-        attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, request.authUser.id, attachmentIds, 900)).values()];
+        attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, ownerUserId, attachmentIds, 900)).values()];
       } catch (error) {
         request.log.warn({ err: error }, 'Attachment validation blocked outbound send');
         return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'Attachments are not ready.' });
@@ -466,7 +470,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           externalAddress: target,
           body: outboundBody,
           idempotencyKey: key,
-          ownerUserId: request.authUser.id,
+          ownerUserId: ownerUserId,
         });
         const dispatchReservation = await reserveOutboundCommsDispatch(tx, {
           communicationMessageId: messageReservation.id,
@@ -491,7 +495,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
 
         // This conditional UPDATE is the one-winner owner-approval boundary.
         // Any failure rolls back both new reservations and the dispatch claim.
-        await claimCommsAction(tx, request.authUser.id, approvalId, actionPayload);
+        await claimCommsAction(tx, ownerUserId, approvalId, actionPayload);
         return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: claim };
       });
       reservation = governed.reservation;

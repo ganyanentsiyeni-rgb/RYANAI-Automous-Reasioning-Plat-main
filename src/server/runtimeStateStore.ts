@@ -11,6 +11,11 @@ export interface RuntimeStateStore {
   close?(): Promise<void>;
 }
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    runtimeStateStore: RuntimeStateStore;
+  }
+}
 type RuntimeStateRow = { value: string };
 type TtlRow = { ttl: number | string };
 type RateLimitRow = { current: number | string; ttl: number | string };
@@ -123,7 +128,6 @@ export class PostgresRuntimeStateStore implements RuntimeStateStore {
   async ttl(key: string): Promise<number> {
     const result = await this.pool.query<TtlRow>(
       `SELECT GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW()))))::integer AS ttl
-      `SELECT GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW()))))::integer AS ttl
          FROM public.runtime_state
         WHERE key = $1
           AND expires_at > NOW()
@@ -217,7 +221,6 @@ export class PostgresRateLimitStore {
              updated_at = NOW()
        RETURNING count::text AS current,
          GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl`,
-         GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl`,
       [this.scopedKey(key), timeWindow],
     ).then((result) => {
       const row = result.rows[0];
@@ -233,7 +236,7 @@ export class PostgresRateLimitStore {
   }
 }
 
-export function createPostgresRateLimitStore(pool: Pool) {
+export function createPostgresRateLimitStore(pool: Pool): new (options: object) => PostgresRateLimitStore {
   return class NetlifyPostgresRateLimitStore extends PostgresRateLimitStore {
     constructor(options: object) {
       super(options, pool);

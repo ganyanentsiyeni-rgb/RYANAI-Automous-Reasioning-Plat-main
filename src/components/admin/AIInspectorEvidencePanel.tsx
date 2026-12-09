@@ -147,7 +147,9 @@ export default function AIInspectorEvidencePanel() {
             const reports = parsed.filter((item): item is InspectorReport => item !== null);
             const malformed = events.length > reports.length;
             const taskStatus = String(task.status ?? 'unreported');
-            const taskVerification = verification[task.id];
+            const verificationState = verification[task.id];
+            const verificationResult = verificationState?.status === 'loaded' ? verificationState.data : null;
+            const verificationError = verificationState?.status === 'error' ? verificationState.message : null;
             return (
               <li key={task.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -158,15 +160,15 @@ export default function AIInspectorEvidencePanel() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded-full border border-white/10 px-2 py-1 text-[10px] text-slate-300">AgentRun: {taskStatus}</span>
                     <button type="button" onClick={() => void verifyEvidenceChain(task.id)}
-                      disabled={verification[task.id]?.status === 'loading'}
+                      disabled={verificationState?.status === 'loading'}
                       className="rounded-lg border border-violet-300/30 px-2 py-1 text-[10px] text-violet-200 disabled:opacity-50">
-                      {verification[task.id]?.status === 'loading' ? 'Verifying…' : 'Verify evidence chain'}
+                      {verificationState?.status === 'loading' ? 'Verifying…' : 'Verify evidence chain'}
                     </button>
                   </div>
                 </div>
-                {taskVerification?.status === 'error' && <p role="alert" className="mt-3 text-xs text-amber-200">{taskVerification.message}</p>}
-                {taskVerification?.status === 'loaded' && (() => {
-                  const result = taskVerification.data;
+                {verificationError && <p role="alert" className="mt-3 text-xs text-amber-200">{verificationError}</p>}
+                {verificationResult && (() => {
+                  const result = verificationResult!;
                   const chainLabel = result.integrity.complete && result.integrity.valid === true
                     ? 'Valid and complete'
                     : result.integrity.complete ? 'Invalid' : 'Incomplete — validity not established';

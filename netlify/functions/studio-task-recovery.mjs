@@ -21,6 +21,7 @@ export default async function studioTaskRecovery() {
   ]);
 
   const recovery = await recoverExpiredStudioLeases();
+  const recoveredCount = recovery.recovered;
   const counts = await Promise.all(
     RYANAI_WORKER_ROSTER.map((profile) => countReadyStudioTasksForNetlify(profile.id)),
   );
@@ -39,16 +40,16 @@ export default async function studioTaskRecovery() {
   const dispatched = results.filter(Boolean).length;
   if (dispatched !== eligible.length) {
     console.error('[netlify-studio-recovery] Some Studio worker invocations could not be dispatched.', {
-      recovered: recovery.recovered,
+      recovered: recoveredCount,
       eligibleProfiles: eligible.map((profile) => profile.workerProfileId),
       dispatched,
     });
-    return Response.json({ recovered: recovery.recovered, eligible: eligible.length, dispatched }, { status: 503 });
+    return Response.json({ recovered: recoveredCount, eligible: eligible.length, dispatched }, { status: 503 });
   }
   return Response.json({
-    recovered: recovery.recovered,
     eligible: eligible.length,
     dispatched,
     profiles: eligible.map((profile) => profile.workerProfileId),
+    recovered: recovery.recovered
   });
 }

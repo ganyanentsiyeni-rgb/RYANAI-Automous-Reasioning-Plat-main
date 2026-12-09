@@ -129,26 +129,6 @@ export function assertDatabaseManifestContract(
   }
   if (primary.schema !== 'public') throw new Error('database.yml primary schema must be public.');
 
-  const requiredPrimaryTables = [
-    'users', 'agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence',
-  ];
-  const requiredRuntimeTables = [
-    'coding_tasks', 'communication_conversations', 'communication_messages',
-    'checkpoints', 'checkpoint_blobs', 'checkpoint_writes', 'checkpoint_migrations',
-    'runtime_state', 'runtime_rate_limits',
-  ];
-
-  for (const table of requiredPrimaryTables) {
-    if (primary.required_tables?.includes(table) !== true) {
-      throw new Error('database.yml ' + environment + ' primary store must require table: ' + table + '.');
-    }
-  }
-  for (const table of requiredRuntimeTables) {
-    if (primary.required_runtime_tables?.includes(table) !== true) {
-      throw new Error('database.yml ' + environment + ' primary store must require runtime table: ' + table + '.');
-    }
-  }
-
   // All three environments must describe the same schema contract while keeping
   // connection secrets and endpoint values outside the committed manifest.
   const canonical = manifest.environments.u2eb;
@@ -173,4 +153,24 @@ export function assertDatabaseManifestContract(
       throw new Error('database.yml ' + name + ' environment schema contracts must match the canonical U2EB contract.');
     }
   }
+  const requiredPrimaryTables = [
+    'users', 'agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence',
+  ];
+  const requiredRuntimeTables = [
+    'coding_tasks', 'communication_conversations', 'communication_messages',
+    'checkpoints', 'checkpoint_blobs', 'checkpoint_writes', 'checkpoint_migrations',
+    'runtime_state', 'runtime_rate_limits',
+  ];
+
+  for (const table of requiredPrimaryTables) {
+    if (primary.required_tables?.includes(table) !== true) {
+      throw new Error('database.yml ' + environment + ' primary store must require table: ' + table + '.');
+    }
+  }
+  for (const table of requiredRuntimeTables) {
+    if (primary.required_runtime_tables?.includes(table) !== true) {
+      throw new Error('database.yml ' + environment + ' primary store must require runtime table: ' + table + '.');
+    }
+  }
+
 }

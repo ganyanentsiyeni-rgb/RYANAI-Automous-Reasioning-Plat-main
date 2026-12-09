@@ -64,6 +64,7 @@
     }
   },
   "include": [
+    "src/agent/paDelegationPresentation.ts",
     "src/vite-env.d.ts",
     "store/useLogStore.ts",
     "app/page.tsx",
