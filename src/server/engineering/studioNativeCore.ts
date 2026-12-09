@@ -234,6 +234,22 @@ export async function countReadyStudioTasksForNetlify(workerProfileId: string): 
        AND available_at <= NOW()
        AND attempts < max_attempts
        AND (approval_required = false OR approval_status = 'approved')
+       -- Match the claim path: defer tasks waiting on live dependencies, but
+       -- keep terminal/missing dependencies visible so claimStudioTask can fail them.
+       AND (
+         NOT EXISTS (
+           SELECT 1
+             FROM unnest(studio_tasks.depends_on_ids) AS dependency_id
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dependency_id
+            WHERE dependency.id IS NULL OR dependency.status <> 'completed'
+         )
+         OR EXISTS (
+           SELECT 1
+             FROM unnest(studio_tasks.depends_on_ids) AS dependency_id
+             LEFT JOIN public.studio_tasks AS dependency ON dependency.id = dependency_id
+            WHERE dependency.id IS NULL OR dependency.status IN ('failed', 'cancelled')
+         )
+       )
   `;
   return {
     workerProfileId: profile.id,
