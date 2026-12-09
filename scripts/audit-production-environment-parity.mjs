@@ -16,6 +16,9 @@ const secrets = names(secretsPayload, 'secrets');
 const variables = names(variablesPayload, 'variables');
 const missingSecrets = config.required_secrets.filter((name) => !secrets.has(name));
 const missingVariables = config.required_variables.filter((name) => !variables.has(name));
+const productionTemplate = fs.readFileSync(path.join(root, '.env.production.example'), 'utf8');
+const productionTemplateNames = new Set(productionTemplate.split(/\\r?\\n/).map((line) => line.match(/^\\s*([A-Z][A-Z0-9_]*)\\s*=/)?.[1]).filter(Boolean));
+const missingDockerRuntimeTemplateNames = config.docker_runtime_required_secrets.filter((name) => !productionTemplateNames.has(name));
 const optionalMissing = config.optional_provider_secrets.filter((name) => !secrets.has(name));
 const optionalVariablesMissing = (config.optional_variables ?? []).filter((name) => !variables.has(name));
 const dockerfile = fs.readFileSync(path.join(root, 'Dockerfile.Environment_secrets'), 'utf8');
@@ -31,9 +34,10 @@ const report = {
   required_variable_names: config.required_variables.length,
   missing_required_secrets: missingSecrets,
   missing_required_variables: missingVariables,
+  missing_docker_runtime_template_names: missingDockerRuntimeTemplateNames,
   optional_provider_secrets_absent: optionalMissing,
   optional_variables_absent: optionalVariablesMissing,
   values_read_or_printed: false
 };
 console.log(JSON.stringify(report, null, 2));
-if (missingSecrets.length || missingVariables.length) process.exit(1);
+if (missingSecrets.length || missingVariables.length || missingDockerRuntimeTemplateNames.length) process.exit(1);
