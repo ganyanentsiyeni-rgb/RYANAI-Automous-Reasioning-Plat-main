@@ -66,6 +66,7 @@ export interface AudiobookStoreReadiness {
   connected: boolean;
   schemaReady: boolean;
   missingTables: string[];
+  schemaCheckFailed: boolean;
 }
 
 /**
@@ -78,30 +79,36 @@ export async function inspectAudiobookStore(
   environment: DatabaseEnvironment,
 ): Promise<AudiobookStoreReadiness> {
   if (!client) {
-    return { configured: false, connected: false, schemaReady: false, missingTables: [] };
+    return { configured: false, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   try {
     await client.$queryRawUnsafe('SELECT 1');
   } catch {
-    return { configured: true, connected: false, schemaReady: false, missingTables: [] };
+    return { configured: true, connected: false, schemaReady: false, missingTables: [], schemaCheckFailed: false };
   }
 
   const requiredTables = getDatabaseStore(environment, 'audiobook').required_tables ?? [];
   const missingTables: string[] = [];
+  let schemaCheckFailed = false;
   for (const table of requiredTables) {
-    const rows = await client.$queryRawUnsafe<Array<{ exists: boolean }>>(
-      'SELECT to_regclass($1) IS NOT NULL AS exists',
-      'public.' + table,
-    );
-    if (rows[0]?.exists !== true) missingTables.push(table);
+    try {
+      const rows = await client.$queryRawUnsafe<Array<{ exists: boolean }>>(
+        'SELECT to_regclass($1) IS NOT NULL AS exists',
+        'public.' + table,
+      );
+      if (rows[0]?.exists !== true) missingTables.push(table);
+    } catch {
+      schemaCheckFailed = true;
+    }
   }
 
   return {
     configured: true,
     connected: true,
-    schemaReady: missingTables.length === 0,
+    schemaReady: missingTables.length === 0 && !schemaCheckFailed,
     missingTables,
+    schemaCheckFailed,
   };
 }
 
