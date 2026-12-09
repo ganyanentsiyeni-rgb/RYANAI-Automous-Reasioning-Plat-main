@@ -35,4 +35,11 @@ jobs:
           gradle-version: "8.11.1"
       - name: Assemble PhoneLink
         working-directory: android
-        run: gradle --no-daemon :phonelink:assembleDebug
+        env:
+          RYANAI_PHONE_LINK_HOST: ${{ vars.RYANAI_PHONE_LINK_HOST }}
+        run: |
+          if [ -z "$RYANAI_PHONE_LINK_HOST" ]; then
+            echo "::error::Set the repository variable RYANAI_PHONE_LINK_HOST to the approved Netlify production hostname."
+            exit 1
+          fi
+          gradle --no-daemon -PphonelinkRyanaiHost="$RYANAI_PHONE_LINK_HOST" :phonelink:assembleDebug
