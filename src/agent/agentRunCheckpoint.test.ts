@@ -43,6 +43,12 @@ describe('AgentRun resumable checkpoint', () => {
     expect(readAgentRunCheckpoint(run, createAgentRunCheckpoint(run, { synthesis: 'incomplete' }, context), context)).toBeNull();
   });
 
+  it('rejects checkpoints for runs whose approval is no longer active', () => {
+    const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
+    expect(readAgentRunCheckpoint({ ...run, approval_status: 'revoked' }, checkpoint, context)).toBeNull();
+    expect(() => createAgentRunCheckpoint({ ...run, approval_status: 'pending' }, reasoningPlan, context)).toThrow(/Only approved AgentRuns/);
+  });
+
   it('rejects checkpoints copied across runs or owners', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint({ ...run, id: 'run-2' }, checkpoint, context)).toBeNull();
