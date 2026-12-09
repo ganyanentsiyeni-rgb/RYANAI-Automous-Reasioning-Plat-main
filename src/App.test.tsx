@@ -64,6 +64,9 @@ vi.mock('@/pages/AudiobookStudio', () => ({
 vi.mock('@/pages/CodingStudio', () => ({
   default: () => <div>Private RyanAI Studio</div>,
 }));
+vi.mock('@/pages/BusinessManagementWorkspace', () => ({
+  default: () => <div>Private business management workspace</div>,
+}));
 vi.mock('@/components/dashboard/RyanAICockpit', () => ({
   default: () => <div>Private cockpit</div>,
 }));
@@ -427,6 +430,22 @@ describe('application authentication boundary', () => {
     for (const nav of ['Main navigation', 'Mobile navigation']) {
       expect(container.querySelector(`nav[aria-label="${nav}"] a[href="#/studio"]`)).not.toBeNull();
     }
+  });
+
+  it('restricts Business Management to the company owner', async () => {
+    auth.getSession.mockResolvedValue({ data: { session }, error: null });
+    await mount('/business');
+    await expectContent('Your account does not have permission to open this RyanAI workspace.');
+    expect(container.textContent).not.toContain('Private business management workspace');
+    expect(container.querySelector('nav a[href="#/business"]')).toBeNull();
+  });
+
+  it('opens Business Management for the company owner', async () => {
+    auth.getSession.mockResolvedValue({ data: { session: ownerSession }, error: null });
+    await mount('/business');
+    await expectContent('Private business management workspace');
+    expect(container.querySelector('nav[aria-label="Main navigation"] a[href="#/business"]')).not.toBeNull();
+    expect(container.querySelector('nav[aria-label="Mobile navigation"] a[href="#/business"]')).not.toBeNull();
   });
 
   it('blocks the Admin Console for authenticated non-admin users', async () => {
