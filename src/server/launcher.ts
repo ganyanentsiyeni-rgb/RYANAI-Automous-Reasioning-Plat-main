@@ -1332,30 +1332,41 @@ let stopAlerts: (() => void) | undefined;
 let stopAgentPA: (() => void) | undefined;
 let stopIntelligenceEventWorker: (() => void) | undefined;
 let stopRuntimeTrend: (() => void) | undefined;
-const shutdown = async () => {
-  console.log('\n📴 Shutting down gracefully...');
-  stopScheduler?.();
-  stopBrainMonitor?.();
-  stopAgentWorker?.();
-  stopAttachmentScanner?.();
-  stopAttachmentOrphanCleanup?.();
-  stopAlerts?.();
-  stopAgentPA?.();
-  stopIntelligenceEventWorker?.();
-  stopRuntimeTrend?.();
-  if (redisClient && !redisClientManagedByFastify) {
-    redisClient.disconnect();
-  }
-  if (dbPool) await dbPool.end();
-  if (prisma) await prisma.$disconnect();
-  if (audiobookPrisma) await audiobookPrisma.$disconnect();
-  if (mongoClient) await mongoClient.close();
-  await fastify.close();
-  await shutdownTelemetry();
-  process.exit(0);
+let shutdownPromise: Promise<void> | undefined;
+
+const shutdown = (): Promise<void> => {
+  if (shutdownPromise) return shutdownPromise;
+
+  shutdownPromise = (async () => {
+    console.log('\n📴 Shutting down gracefully...');
+    stopScheduler?.();
+    stopBrainMonitor?.();
+    stopAgentWorker?.();
+    stopAttachmentScanner?.();
+    stopAttachmentOrphanCleanup?.();
+    stopAlerts?.();
+    stopAgentPA?.();
+    stopIntelligenceEventWorker?.();
+    stopRuntimeTrend?.();
+
+    // Drain HTTP requests and let @fastify/websocket close upgraded sessions
+    // before releasing the shared stores those requests may still be using.
+    await fastify.close();
+
+    if (redisClient && !redisClientManagedByFastify) {
+      redisClient.disconnect();
+    }
+    if (dbPool) await dbPool.end();
+    if (prisma) await prisma.$disconnect();
+    if (audiobookPrisma) await audiobookPrisma.$disconnect();
+    if (mongoClient) await mongoClient.close();
+    await shutdownTelemetry();
+  })();
+
+  return shutdownPromise;
 };
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+process.on('SIGTERM', () => { void shutdown(); });
+process.on('SIGINT', () => { void shutdown(); });
 
 export const serverStarted = start();
