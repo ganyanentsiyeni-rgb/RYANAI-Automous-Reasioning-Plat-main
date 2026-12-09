@@ -126,6 +126,8 @@ const composeConfig = parseYaml(dockerCompose);
 const databaseContract = read('database.yml');
 const apiLauncher = read('src/server/launcher.ts');
 const agentOperations = read('src/agent/operations.ts');
+const agentWorkerConfig = read('src/agent/agentTaskWorkerConfig.ts');
+const agentWorkerConfigTests = read('src/agent/agentTaskWorkerConfig.test.ts');
 
 function dockerStage(source, preferredNames) {
   const stages = [...source.matchAll(/^FROM\s+.+?\s+AS\s+([\w-]+)\s*$/gim)];
@@ -402,7 +404,7 @@ checks.push(
   ['Compose API starts the persistent local scheduler by default and maps worker concurrency/recovery controls', composeConfig.services.api.environment.SCHEDULER_ENABLED === '${SCHEDULER_ENABLED:-true}' && composeConfig.services.api.environment.ALERTS_ENABLED === '${ALERTS_ENABLED:-false}' && composeConfig.services.api.environment.RYANAI_AGENT_WORKER_CONCURRENCY === '${RYANAI_AGENT_WORKER_CONCURRENCY:-2}' && composeConfig.services.api.environment.RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS === '${RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS:-30000}'],
   ['Compose API accepts the documented legacy Neon URL alias without replacing the canonical audiobook URL', composeConfig.services.api.environment.AUDIOBOOK_DATABASE_URL === '${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}'],
   ['API readiness probes and reports both optional audiobook PostgreSQL and MongoDB stores', apiLauncher.includes('audiobook: { configured: audiobookConfigured, connected: audiobookReady }') && apiLauncher.includes('mongo: { configured: mongoConfigured, connected: mongoReady }') && apiLauncher.includes('await initializeAudiobook()')],
-  ['AgentRun worker configuration clamps invalid concurrency and recovery interval values instead of disabling queue draining with NaN', agentOperations.includes('Number.isFinite(configuredConcurrency)') && agentOperations.includes('Number.isFinite(configuredRecoveryInterval)') && agentOperations.includes('RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS')],
+  ['AgentRun worker configuration clamps invalid concurrency and recovery interval values instead of disabling queue draining with NaN', agentWorkerConfig.includes('Number.isFinite(requestedConcurrency)') && agentWorkerConfig.includes('Number.isFinite(requestedRecoveryInterval)') && agentWorkerConfig.includes('RYANAI_AGENT_WORKER_RECOVERY_INTERVAL_MS') && agentWorkerConfigTests.includes('malformed or infinite')],
   ['AgentRun queue execution is not coupled to Redis availability because PostgreSQL is the durable queue of record', apiLauncher.includes('AgentRun is a PostgreSQL queue') && !apiLauncher.includes('const canRun = canMonitorBrains\n        && redisHealthy')],
 );
 
