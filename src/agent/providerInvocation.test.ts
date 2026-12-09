@@ -132,6 +132,25 @@ describe('API-owned provider invocation adapter', () => {
     expect(outbound?.temperature).toBe(0.2);
   });
 
+  it('rejects duplicate provider tool-call identities before the graph can execute them', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'server-only-openrouter-secret');
+    vi.stubEnv('OPENROUTER_MODEL_ALLOWLIST', '~openai/gpt-latest');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: null, tool_calls: [
+        { id: 'call-duplicate', type: 'function', function: { name: 'query_stackoverflow_agents', arguments: '{"query":"first"}' } },
+        { id: 'call-duplicate', type: 'function', function: { name: 'query_stackoverflow_agents', arguments: '{"query":"second"}' } },
+      ] } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const tools = [{
+      type: 'function' as const,
+      function: { name: 'query_stackoverflow_agents', description: 'Read-only search.',
+        parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+    }];
+    await expect(invokeConfiguredProvider({
+      providerId: 'openrouter', model: '~openai/gpt-latest', prompt: 'hello', tools,
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/duplicate tool-call identities/);
+  });
+
   it('rejects tool calls that are not in the request allowlist', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', 'server-only-openrouter-secret');
     vi.stubEnv('OPENROUTER_MODEL_ALLOWLIST', '~openai/gpt-latest');
