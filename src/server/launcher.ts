@@ -1086,7 +1086,7 @@ async function start() {
     console.log('\n🚀 Starting Fastify Server...\n');
     await fastify.listen({ port: config.port, host: config.host });
     serviceStatus.api = true;
-    stopRuntimeTrend = startRuntimeMetricsSampler();
+    if (!isNetlifyServerRuntime) stopRuntimeTrend = startRuntimeMetricsSampler();
 
     console.log('\n✓ RyanAI API Gateway is running!');
     console.log('\n📍 Endpoints:');
@@ -1103,7 +1103,7 @@ async function start() {
     const syncAgentWorker = (databaseHealthy: boolean, redisHealthy: boolean) => {
       // Provider probes depend on primary PostgreSQL/checkpointer readiness,
       // not Redis. Keep them running after transient database recovery.
-      const canMonitorBrains = databaseHealthy && serviceStatus.agentCheckpointer;
+      const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
       if (canMonitorBrains && !stopBrainMonitor) {
         stopBrainMonitor = startBrainHealthMonitor();
         fastify.log.info('Brain health monitor started after database/checkpointer readiness.');
@@ -1129,13 +1129,14 @@ async function start() {
     };
     syncAgentWorker(databaseReady, redisReady);
 
-    if (process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
+    if (!isNetlifyServerRuntime && process.env.INTELLIGENCE_EVENT_WORKER_ENABLED === 'true' && databaseReady) {
       stopIntelligenceEventWorker = startIntelligenceEventWorker(prisma, intelligenceEventHandlers, {
         onError: (error) => fastify.log.error({ err: error }, 'Intelligence event worker iteration failed.'),
       }) ?? undefined;
       if (stopIntelligenceEventWorker) fastify.log.info({ handlers: intelligenceEventHandlers.supportedEventTypes() }, 'Intelligence event worker started.');
       else fastify.log.warn('Intelligence event worker requested but remains inactive: no trusted event handlers are registered.');
     }
+    if (!isNetlifyServerRuntime) {
     const paObserver = new AgentPAScript({
       fastifyPort: config.port,
       heartbeatIntervalMs: Number(process.env.PA_HEARTBEAT_INTERVAL_MS ?? 15000),
@@ -1247,10 +1248,14 @@ async function start() {
     await paObserver.start();
     stopAgentPA = () => { ryanAIPaEventBridge.off('event', onRyanAIEvent); void paObserver.stop().finally(() => setAgentPAObserver(null)); };
 
-    if (process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
+    } else {
+      fastify.log.warn('PA observer heartbeat is disabled on the request-scaled Netlify Server; PA routes remain request-driven until a durable worker adapter is enabled.');
+    }
+
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_SCANNER_ENABLED === 'true') {
       stopAttachmentScanner = startAttachmentScanner();
     }
-    if (process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
+    if (!isNetlifyServerRuntime && process.env.ATTACHMENT_ORPHAN_CLEANUP_ENABLED === 'true') {
       stopAttachmentOrphanCleanup = startAttachmentOrphanCleanup();
     }
 
