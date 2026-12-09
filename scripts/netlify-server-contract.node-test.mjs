@@ -197,6 +197,9 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentRunWorker, /RYANAI_REPOSITORY_ROOT/);
   assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
+  assert.match(agentRunRecovery, /worker_dispatch_not_configured/);
+  assert.match(agentRunRecovery, /RYANAI_NETLIFY_WORKER_TOKEN/);
+  assert.match(agentRunRecovery, /RYANAI_REPOSITORY_ROOT/);
   assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
   assert.match(netlifyQueueRecovery, /approval_status = 'approved'/);
   assert.match(agentRunRecovery, /Math\.min\(4, pending\)/);
