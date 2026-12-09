@@ -35,7 +35,7 @@ export interface OutboundCommsDispatchResult {
  * The AgentRun ID is attribution only; this function never changes AgentRun state.
  */
 export async function reserveOutboundCommsDispatch(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   input: ReserveOutboundCommsDispatchInput,
 ): Promise<OutboundCommsDispatchResult> {
   const inserted = await prisma.outboundCommsDispatch.createMany({
