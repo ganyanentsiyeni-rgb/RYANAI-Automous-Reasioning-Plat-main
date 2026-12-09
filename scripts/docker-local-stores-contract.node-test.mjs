@@ -45,3 +45,37 @@ test('the normal Compose API does not silently depend on optional database conta
   assert.equal(base.services.api.environment.AUDIOBOOK_DATABASE_URL, '${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}');
   assert.equal(base.services.api.environment.MONGODB_URI, '${MONGODB_URI:-}');
 });
+
+
+test('explicit three-store startup migrates local audiobook storage before API readiness', async () => {
+  const packageJson = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+  const script = packageJson.scripts['docker:up:three-stores'];
+  assert.ok(script, 'A dedicated three-store startup command must exist.');
+  assert.equal(
+    packageJson.scripts['docker:up'],
+    'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
+    'The default Docker startup must preserve the existing optional-store contract.',
+  );
+  assert.match(script, /docker-compose\.local-stores\.yml/);
+  assert.match(script, /--profile migrations run --build --rm migrate/);
+  assert.match(script, /--profile optional-stores up --build --detach --wait audiobook-postgres mongodb/);
+  assert.match(script, /--profile migrations run --build --rm migrate-audiobook/);
+  assert.match(script, /--profile optional-stores up --build --detach --wait$/);
+
+  const migration = local.services['migrate-audiobook'];
+  assert.deepEqual(migration.profiles, ['migrations']);
+  assert.equal(migration.build.dockerfile, 'Dockerfile');
+  assert.equal(migration.build.target, 'migrate');
+  assert.deepEqual(migration.command, [
+    'node',
+    'node_modules/prisma/build/index.js',
+    'migrate',
+    'deploy',
+    '--schema=prisma/audiobook/schema.prisma',
+  ]);
+  assert.equal(migration.environment.NODE_ENV, 'test');
+  assert.match(migration.environment.AUDIOBOOK_DATABASE_URL, /audiobook-postgres:5432\/audiobook/);
+  assert.match(migration.environment.AUDIOBOOK_DATABASE_URL_UNPOOLED, /audiobook-postgres:5432\/audiobook/);
+  assert.equal(migration.depends_on['audiobook-postgres'].condition, 'service_healthy');
+  assert.equal(migration.restart, 'no');
+});
