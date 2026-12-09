@@ -104,6 +104,9 @@ console.log('==================================\n');
 // Configuration
 const nodeEnv = process.env.NODE_ENV || 'production';
 const databaseEnvironment = resolveDatabaseEnvironment(nodeEnv, process.env.RYANAI_DATABASE_ENVIRONMENT);
+const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true'
+  || (getDatabaseStore(databaseEnvironment, 'audiobook').required === true
+    && getDatabaseStore(databaseEnvironment, 'documents').required === true);
 const runtimeRole = resolveRyanAIRuntimeRole(process.env.RYANAI_SERVICE_ROLE);
 const connectionUrls = resolveConnectionUrls(
   nodeEnv,
@@ -330,9 +333,6 @@ function registerCoreRoutes() {
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
     const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
     const audiobookConfigured = audiobookStatus.configured;
-    const threeDatabaseStoresRequired = process.env.RYANAI_REQUIRE_THREE_DATABASES === 'true'
-      || (getDatabaseStore(databaseEnvironment, 'audiobook').required === true
-        && getDatabaseStore(databaseEnvironment, 'documents').required === true);
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
       primaryConnected: readiness.services.database,
