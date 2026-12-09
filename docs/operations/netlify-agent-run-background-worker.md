@@ -27,7 +27,7 @@ Set these in the Netlify site's runtime environment only; never commit real valu
 
 Netlify supplies `URL` for the deployed site. The code does not create, print, or persist the worker token.
 
-If the enable flag or token is absent, dispatch is fail-closed. The AgentRun row remains durable, but no worker execution is claimed. Do not mark the worker ready or report successful execution in this state.
+If the enable flag, token, or site URL is absent, dispatch is fail-closed. The AgentRun row remains durable, but no worker execution is claimed. The API readiness response treats the resident listener as not required and keeps background-worker configuration as a required gate. That gate proves configuration only; it does not prove a deployed function has executed successfully.
 
 ## Scope and safety
 
