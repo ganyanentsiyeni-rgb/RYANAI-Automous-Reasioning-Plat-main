@@ -91,3 +91,32 @@ test('Compose web and API ports match their container listeners and health probe
   assert.match(api, /127\\.0\\.0\\.1:3000:3000/);
   assert.match(api, /127\\.0\\.0\\.1:3000\\/livez/);
 });
+
+
+test('Docker CI builds every Compose image target without publishing on PR or push', () => {
+  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
+  const serviceSection = compose.split(/^services:\\s*$/m)[1]?.split(/^(?:networks|volumes):\\s*$/m)[0] ?? '';
+  const serviceBlocks = serviceSection
+    .split(/(?=^  [A-Za-z0-9_-]+:\\s*$)/m)
+    .filter((block) => /^  [A-Za-z0-9_-]+:\\s*$/m.test(block));
+  const composeTargets = serviceBlocks.flatMap((block) => {
+    if (!/^\\s+build:\\s*$/m.test(block)) return [];
+    return [{
+      dockerfile: block.match(/^\\s+dockerfile:\\s*([^\\s#]+)/m)?.[1],
+      target: block.match(/^\\s+target:\\s*([^\\s#]+)/m)?.[1],
+    }];
+  });
+  const buildJob = workflow.match(/^  build-pr:[\\s\\S]*?(?=^  artifact-bundle:)/m)?.[0] ?? '';
+  const matrixTargets = [...buildJob.matchAll(/- image: [^\\n]+\\n\\s+file: ([^\\n]+)\\n\\s+target: ([^\\n]+)/g)]
+    .map((match) => ({ dockerfile: match[1].trim(), target: match[2].trim() }));
+  const missing = composeTargets.filter((entry) =>
+    !matrixTargets.some((candidate) => candidate.dockerfile === entry.dockerfile && candidate.target === entry.target));
+
+  assert.ok(composeTargets.length > 0, 'Compose must declare build targets.');
+  assert.deepEqual(missing, [], 'Docker CI must build every image target referenced by Compose.');
+  assert.match(buildJob, /push:\\s*false/);
+  const publishJob = workflow.match(/^  publish:[\\s\\S]*$/m)?.[0] ?? '';
+  assert.match(publishJob, /github\\.event_name == 'workflow_dispatch'/);
+  assert.match(publishJob, /inputs\\.publish_images == true/);
+});
