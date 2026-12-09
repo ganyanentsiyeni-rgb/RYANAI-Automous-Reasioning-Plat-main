@@ -77,7 +77,7 @@ function redisFailureHint(code?: string): string {
     case 'EAI_AGAIN':
       return 'The Redis hostname could not be resolved; verify the internal URL and service networking.';
     case 'ETIMEDOUT':
-      return 'The Redis connection timed out; verify that both Render services share a region and workspace.';
+      return 'The Redis connection timed out; verify the configured endpoint, port, and network route.';
     case 'ECONNRESET':
       return 'The Redis connection was reset; verify the URL scheme and TLS requirements.';
     case 'WRONGPASS':
@@ -88,7 +88,7 @@ function redisFailureHint(code?: string): string {
     case 'DEPTH_ZERO_SELF_SIGNED_CERT':
       return 'Redis TLS certificate validation failed; verify the rediss:// endpoint and certificate configuration.';
     default:
-      return 'Verify the Render internal connection URL, shared workspace and region, and any configured internal authentication.';
+      return 'Verify the configured Redis endpoint, network route, TLS mode, and authentication settings.';
   }
 }
 
