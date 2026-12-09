@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "environment": "production",
+  "required_secrets": [
+    "DATABASE_URL",
+    "REDIS_URL",
+    "AUDIOBOOK_DATABASE_URL",
+    "MONGODB_URI",
+    "NETLIFY_AUTH_TOKEN",
+    "NETLIFY_WORKER_TOKEN",
+    "RELEASE_EVIDENCE_DATABASE_URL"
+  ],
+  "required_variables": [
+    "NETLIFY_SITE_ID",
+    "NETLIFY_HEALTH_URL",
+    "NETLIFY_READINESS_URL",
+    "NETLIFY_CLI_VERSION",
+    "VITE_SUPABASE_URL",
+    "VITE_SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_URL",
+    "SUPABASE_SESSION_POOLER_HOST",
+    "RELEASE_EVIDENCE_SSL"
+  ],
+  "optional_provider_secrets": [
+    "NVIDIA_API_KEY",
+    "QWEN_API_KEY",
+    "TOGETHER_API_KEY",
+    "OPENROUTER_API_KEY",
+    "DASHSCOPE_API_KEY",
+    "LOGIC_API_KEY",
+    "OPENAI_API_KEY",
+    "GIGACHAT_AUTH_KEY",
+    "OLLAMA_AUTH_TOKEN"
+  ]
+}

@@ -52,6 +52,9 @@ jobs:
       - name: Validate application
         run: npm run validate
 
+      - name: Test Docker and GitHub production environment parity contract
+        run: node --test scripts/audit-production-environment-parity.node-test.mjs
+
   publish:
     name: Build and publish ${{ matrix.image }}
     permissions:
