@@ -157,13 +157,22 @@ async function main() {
     return { name: entry.name, checksum: createHash('sha256').update(sql).digest('hex') };
   }));
   const { Pool } = await import('pg');
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, connectionTimeoutMillis: 8000 });
+  const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 1,
+    connectionTimeoutMillis: 8000,
+    // Defense in depth: every statement in this audit must remain read-only.
+    options: '-c default_transaction_read_only=on',
+  });
+  let client;
   try {
-    const ledgerPresence = await pool.query("SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present");
+    client = await pool.connect();
+    await client.query('BEGIN READ ONLY');
+    const ledgerPresence = await client.query("SELECT to_regclass('public._prisma_migrations') IS NOT NULL AS present");
     const ledgerPresent = ledgerPresence.rows[0]?.present === true;
     let state;
     if (ledgerPresent) {
-      const migrationResult = await pool.query('SELECT migration_name, checksum, started_at, finished_at, rolled_back_at, logs, applied_steps_count FROM public._prisma_migrations ORDER BY migration_name, started_at');
+      const migrationResult = await client.query('SELECT migration_name, checksum, started_at, finished_at, rolled_back_at, logs, applied_steps_count FROM public._prisma_migrations ORDER BY migration_name, started_at');
       state = { status: 'available', ledgerPresent: true, ...assessMigrationLedger(localMigrations, migrationResult.rows) };
     } else {
       state = assessMissingMigrationLedger(localMigrations);
@@ -196,12 +205,17 @@ async function main() {
       eventAttemptRlsEnabled: attemptRlsResult.rows[0]?.relrowsecurity ?? false,
       checkpointWritePrimaryKeyColumns: checkpointWritePrimaryKeyResult.rows[0]?.columns ?? null,
     });
+    await client.query('COMMIT');
     console.log(JSON.stringify({ mode: 'read-only', migrationState: state, schema, remediation: 'Review each pending migration against live schema before applying. This command never applies DDL.' }, null, 2));
     if (!state.ledgerPresent || (state.pending?.length ?? 0) || (state.databaseOnly?.length ?? 0) || (state.checksumMismatches?.length ?? 0) || (state.unresolved?.length ?? 0) || (state.duplicateCompleted?.length ?? 0) || schema.missingColumns.length || schema.missingTables.length || schema.missingSharedColumns.length || schema.missingAgentRunIndexes.length || !schema.vector.extensionPresent || schema.vector.missingTables.length || schema.vector.missingMemoryColumns.length || schema.vector.missingCacheColumns.length || schema.vector.missingIndexes.length || !schema.eventAttempts.tablePresent || schema.eventAttempts.missingColumns.length || schema.eventAttempts.mismatchedColumns.length || schema.eventAttempts.missingConstraints.length || schema.eventAttempts.mismatchedConstraints.length || schema.eventAttempts.missingIndexes.length || schema.eventAttempts.mismatchedIndexes.length || schema.eventAttempts.rlsEnabled !== true || !schema.checkpointWrites.primaryKeyMatches) process.exitCode = 1;
   } catch {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('BLOCKED: migration metadata/schema audit failed. Check database connectivity and permissions; connection details were suppressed.');
     process.exitCode = 2;
-  } finally { await pool.end(); }
+  } finally {
+    client?.release();
+    await pool.end();
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch(() => { console.error('BLOCKED: migration audit could not complete; error details suppressed.'); process.exitCode = 2; });
