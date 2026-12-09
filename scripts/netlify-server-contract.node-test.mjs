@@ -170,6 +170,8 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioTaskWorker, /timingSafeEqual/);
   assert.match(studioTaskWorker, /processOneStudioTaskForNetlify/);
   assert.match(studioTaskWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.doesNotMatch(agentRunWorker, /if \(payload && typeof payload !== 'object'\)\s*\{\s*if \(!payload/, 'valid AgentRun payload processing must not be nested under the invalid-payload guard');
+  assert.match(agentRunWorker, /const result = await processOneAgentRunForNetlify\(runId\)/);
   assert.match(studioTaskRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(studioTaskRecovery, /recoverExpiredStudioLeases/);
   assert.match(studioTaskRecovery, /countReadyStudioTasksForNetlify/);
