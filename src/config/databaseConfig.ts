@@ -36,7 +36,9 @@ export interface DatabaseManifest {
   };
 }
 
-const DEFAULT_MANIFEST_PATH = resolve(process.cwd(), 'database.yml');
+const DEFAULT_MANIFEST_PATH = resolve(
+  process.env.RYANAI_DATABASE_MANIFEST_PATH?.trim() || resolve(process.cwd(), 'database.yml'),
+);
 
 function resolvePlaceholders(value: unknown): unknown {
   if (typeof value === 'string') {
