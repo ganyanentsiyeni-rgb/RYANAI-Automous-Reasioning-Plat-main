@@ -96,12 +96,10 @@ export async function processOneStudioTaskForNetlify(profileId: string) {
       create: { workerId, status: 'healthy', startedAt, lastSeenAt: startedAt, metadata },
       update: { status: 'healthy', lastSeenAt: startedAt, stoppedAt: null, metadata },
     });
-    const authorize = async (task: Parameters<typeof authorizeStudioTaskWithGenX>[0]) => {
-      const decision = await authorizeStudioTaskWithGenX(task, workerId);
-      if (!decision.allowed) throw new Error('Gen-X denied Studio task execution: ' + decision.reason);
-    };
+    // runStudioWorkerOnce performs the mandatory Gen-X admission check itself.
+    // Do not invoke the same policy a second time through its optional callback.
     try {
-      const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds, authorize);
+      const result = await runStudioWorkerOnce(workerId, profile.id, leaseSeconds);
       const stoppedAt = new Date();
       await prisma.studioWorkerHeartbeat.update({
         where: { workerId },
