@@ -97,7 +97,8 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: exposedTools }));
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
+    const requestSignal = extra?.signal;
     const args = request.params.arguments ?? {};
     if (!exposedToolNames.has(request.params.name)) {
       return textResult('MCP tool is not enabled by the operator allowlist.', true);
@@ -112,6 +113,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
           secret: process.env.RYANAI_MCP_DELEGATION_SECRET || '',
           serviceToken: process.env.RYANAI_MCP_SERVICE_TOKEN || '',
           apiBaseUrl: process.env.RYANAI_API_BASE_URL || 'http://127.0.0.1:3000',
+          signal: requestSignal,
         });
       }
       if (request.params.name === 'tool_registry') return textResult(JSON.stringify(registry, null, 2));
@@ -132,7 +134,9 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
       if (request.params.name === 'platform_health') {
         const configuredUrl = process.env.RYANAI_API_HEALTH_URL || 'http://localhost:3000/health';
         const url = resolveHealthUrl(typeof args.url === 'string' ? args.url : undefined, configuredUrl);
-        const response = await fetch(url, { signal: AbortSignal.timeout(5000) });
+        const response = await fetch(url, {
+          signal: requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(5000)]) : AbortSignal.timeout(5000),
+        });
         const body = await response.text();
         // A structured HTTP 503 with status=degraded is a valid readiness
         // snapshot, not a failed MCP invocation. Preserve other non-2xx failures.
@@ -151,7 +155,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
             'x-ryanai-service-token': process.env.RYANAI_MCP_SERVICE_TOKEN || '',
             accept: 'application/json',
           },
-          signal: AbortSignal.timeout(10000),
+          signal: requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
         });
         if (!response.ok) throw new Error('RyanAI API denied or could not complete database health inspection.');
         return textResult(JSON.stringify(await response.json(), null, 2));
@@ -168,6 +172,7 @@ export function createMcpServer({ delegatedToken, requireDelegation = false } = 
           responseFormat,
           delegatedToken,
           env: process.env,
+          signal: requestSignal,
         }), null, 2));
       }
       if (request.params.name === 'comms_policy_read') {

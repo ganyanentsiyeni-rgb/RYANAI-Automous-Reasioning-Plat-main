@@ -1,5 +1,6 @@
 import { PrismaClient } from '../generated/audiobook-prisma/index.js';
 import { getDatabaseUrl, resolveDatabaseEnvironment, type DatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type AudiobookPrismaClient = PrismaClient;
 
@@ -39,6 +40,10 @@ export function getAudiobookPrismaClient(
   ),
 ): PrismaClient | null {
   const url = getDatabaseUrl(environment, 'audiobook');
+export function getAudiobookPrismaClient(): PrismaClient | null {
+  const environment = process.env.RYANAI_DATABASE_ENVIRONMENT?.trim()
+    || (process.env.NODE_ENV === 'production' ? 'production' : 'staging');
+  const url = getDatabaseUrl(environment, 'audiobook')?.trim();
   if (!url) return null;
 
   if (prismaGlobal.__ryanaiAudiobookPrisma) {
