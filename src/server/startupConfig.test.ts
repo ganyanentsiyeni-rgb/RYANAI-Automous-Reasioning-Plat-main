@@ -201,14 +201,14 @@ describe('production and staging connection configuration', () => {
     expect(resolveConnectionUrls(
       'production',
       'postgresql://ryanai:local-only@postgres:5432/ryanai_db',
-      'redis://runtimeStateStore:6379',
+      'redis://redis:6379',
       supabaseProjectUrl,
       supabasePoolerHost,
       undefined,
       true,
     )).toEqual({
       databaseUrl: 'postgresql://ryanai:local-only@postgres:5432/ryanai_db',
-      redisUrl: 'redis://runtimeStateStore:6379',
+      redisUrl: 'redis://redis:6379',
     });
   });
 
