@@ -6,7 +6,7 @@ import studioTaskBackground from '../netlify/functions/studio-task-background.mj
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -34,6 +34,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/studioNativeCore.ts'),
   read('src/server/engineering/netlifyStudioWorker.ts'),
   read('src/server/engineering/studioApprovals.ts'),
+  read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -164,12 +165,20 @@ test('Netlify Studio worker delegates exactly one mandatory Gen-X admission chec
   assert.doesNotMatch(studioWorker, /const authorize = async \(task\).*?authorizeStudioTaskWithGenX/s);
 });
 
+test('Docker Studio runtime delegates Gen-X admission exactly once to the native core', () => {
+  assert.match(studioNativeCore, /authorizeStudioTaskWithGenX\(task, workerId\)/);
+  assert.match(studioWorkerRuntime, /runStudioWorkerOnce\(id, profileId, seconds, undefined, signal\)/);
+  assert.doesNotMatch(studioWorkerRuntime, /authorizeStudioTaskWithGenX/);
+});
+
 test('Netlify Studio execution uses profile-scoped background workers and durable lease recovery', () => {
   assert.match(netlifyToml, /\[functions\."studio-task-background"\]/);
   assert.match(studioTaskWorker, /background: true/);
   assert.match(studioTaskWorker, /timingSafeEqual/);
   assert.match(studioTaskWorker, /processOneStudioTaskForNetlify/);
   assert.match(studioTaskWorker, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
+  assert.doesNotMatch(agentRunWorker, /if \(payload && typeof payload !== 'object'\)\s*\{\s*if \(!payload/, 'valid AgentRun payload processing must not be nested under the invalid-payload guard');
+  assert.match(agentRunWorker, /const result = await processOneAgentRunForNetlify\(runId\)/);
   assert.match(studioTaskRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(studioTaskRecovery, /recoverExpiredStudioLeases/);
   assert.match(studioTaskRecovery, /countReadyStudioTasksForNetlify/);
@@ -180,6 +189,8 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioWorker, /process\.env\.RYANAI_NETLIFY_SERVER !== 'true'/);
   assert.match(studioNativeCore, /FOR UPDATE SKIP LOCKED/);
   assert.match(studioNativeCore, /export async function countReadyStudioTasksForNetlify/);
+  assert.match(studioNativeCore, /FROM public\.studio_tasks AS studio_task[\s\S]*?unnest\(studio_task\.depends_on_ids\)[\s\S]*?dependency\.status <> 'completed'/, 'recovery counts must exclude tasks waiting on live dependencies');
+  assert.match(studioNativeCore, /dependency\.status IN \('failed', 'cancelled'\)/, 'terminal dependencies must remain visible so the claim path can persist failure');
   assert.equal((studioNativeCore.match(/export async function countReadyStudioTasksForNetlify/g) ?? []).length, 1);
   assert.match(studioNativeCore, /Studio task lease was lost during handler execution/);
   assert.match(studioDispatch, /RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED/);
