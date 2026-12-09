@@ -951,6 +951,14 @@ async function verifyRedis() {
 async function registerPlugins() {
   // Register liveness/readiness routes before optional infrastructure plugins.
   registerCoreRoutes();
+  const redis = await connectRedis(config.redis.url, isNetlifyServerRuntime ? 1500 : 5000, true);
+  redisClient = redis;
+  registerRedisDiagnosticProbe(() => redis.ping());
+  const redisReadyAtStartup = isRedisReady(redis);
+
+  // Register foundational Fastify plugins first. @fastify/redis waits for a
+  // ready client during boot; registering a reconnecting client makes Avvio
+  // time out and prevents the HTTP listener from completing startup.
   await fastify.register(fastifyWebsocket);
 
   if (isNetlifyServerRuntime) {
