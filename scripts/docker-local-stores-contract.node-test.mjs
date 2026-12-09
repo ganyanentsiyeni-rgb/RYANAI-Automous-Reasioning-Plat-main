@@ -22,6 +22,7 @@ test('local-store overlay wires API and Comms to both optional stores only when 
     assert.equal(service.depends_on['audiobook-postgres'].condition, 'service_healthy');
     assert.equal(service.depends_on.mongodb.condition, 'service_healthy');
     if (serviceName === 'api') assert.equal(service.environment.RYANAI_REQUIRE_THREE_DATABASES, 'true');
+    if (serviceName === 'api') assert.equal(service.environment.MONGODB_URI.includes('mongodb://'), true);
     assert.match(service.environment.AUDIOBOOK_DATABASE_URL, /AUDIOBOOK_DATABASE_URL:-\$\{NEON_DATABASE_URL:-postgresql:\/\/audiobook:/);
     assert.match(service.environment.AUDIOBOOK_DATABASE_URL_UNPOOLED, /AUDIOBOOK_DATABASE_URL_UNPOOLED:-postgresql:\/\/audiobook:/);
     assert.match(service.environment.MONGODB_URI, /MONGODB_URI:-mongodb:\/\//);
