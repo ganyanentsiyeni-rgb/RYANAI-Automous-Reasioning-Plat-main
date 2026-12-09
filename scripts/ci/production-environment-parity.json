@@ -33,5 +33,11 @@
   ],
   "optional_variables": [
     "RELEASE_EVIDENCE_SSL"
+  ],
+  "docker_runtime_required_secrets": [
+    "DATABASE_URL",
+    "REDIS_URL",
+    "AUDIOBOOK_DATABASE_URL",
+    "MONGODB_URI"
   ]
 }
