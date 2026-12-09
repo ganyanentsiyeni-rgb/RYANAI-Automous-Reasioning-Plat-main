@@ -18,6 +18,8 @@ The workflow reads names from both repository-level Actions secrets/variables an
 
 During an explicitly authorized `PUSH DEPLOY`, the workflow generates a fresh worker token and stores it only in Netlify's production Functions secret scope. It also synchronizes the approved database and optional service-secret allowlist from GitHub secrets into that same Netlify scope. Secret values are never printed, committed, or baked into Docker images. Do not create a committed `.env` file or copy credentials into a Dockerfile.
 
+Ollama's optional runtime contract is synchronized when configured: `OLLAMA_AUTH_TOKEN` (or legacy `OLLAMA_API_KEY`), endpoint/model settings, and the three brain-routing selectors. A local-only Ollama URL such as `127.0.0.1`, `localhost`, or `host.docker.internal` is not reachable from Netlify's cloud runtime; hosted Ollama requires a separately operated, reachable HTTPS endpoint protected by authentication. The production sync intentionally excludes `GIGACHAT_AUTH_KEY`; GigaChat remains evaluation-only until its production approval and security contract are reviewed.
+
 The API and Comms browser endpoints are same-origin: /api and /api/comms. The deployment workflow sets these paths explicitly; the frontend defaults to them for hosted builds and rejects cross-origin hosted API endpoints.
 
 ## Required runtime database configuration
