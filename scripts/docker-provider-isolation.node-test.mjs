@@ -69,3 +69,25 @@ test('Compose build services point to existing Dockerfile targets', () => {
   assert.ok(serviceBlocks.length > 0, 'Compose services must be discoverable for target validation.');
   assert.deepEqual(violations, [], 'Every Compose build service must reference an existing Dockerfile target.');
 });
+
+
+test('Compose web and API ports match their container listeners and health probes', () => {
+  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  const webDockerfile = readFileSync(new URL('../Dockerfile.web', import.meta.url), 'utf8');
+  const apiDockerfile = readFileSync(new URL('../Dockerfile.api', import.meta.url), 'utf8');
+  const nginxTemplate = readFileSync(new URL('../nginx.conf.template', import.meta.url), 'utf8');
+
+  const web = compose.match(/^  web:\\n([\\s\\S]*?)(?=^  [A-Za-z0-9_-]+:\\s*$|^networks:)/m)?.[1] ?? '';
+  const api = compose.match(/^  api:\\n([\\s\\S]*?)(?=^  comms:\\s*$)/m)?.[1] ?? '';
+
+  assert.match(webDockerfile, /ENV PORT=8080/);
+  assert.match(nginxTemplate, /listen \\$\\{PORT\\};/);
+  assert.match(web, /PORT: 80/);
+  assert.match(web, /127\\.0\\.0\\.1:9090:80/);
+  assert.match(web, /http:\\/\\/127\\.0\\.0\\.1\\/health/);
+
+  assert.match(apiDockerfile, /PORT=3000/);
+  assert.match(api, /PORT: 3000/);
+  assert.match(api, /127\\.0\\.0\\.1:3000:3000/);
+  assert.match(api, /127\\.0\\.0\\.1:3000\\/livez/);
+});
