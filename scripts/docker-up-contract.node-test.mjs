@@ -8,6 +8,7 @@ const packageJson = JSON.parse(packageText);
 const compose = readFileSync(new URL('docker-compose.yml', root), 'utf8');
 const migrationRunner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
 const dockerfile = readFileSync(new URL('Dockerfile', root), 'utf8');
+const apiDockerfile = readFileSync(new URL('Dockerfile.api', root), 'utf8');
 const launcher = readFileSync(new URL('src/server/launcher.ts', root), 'utf8');
 
 function composeServiceBlock(name) {
