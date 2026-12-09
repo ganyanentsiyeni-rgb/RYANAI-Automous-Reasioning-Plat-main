@@ -21,5 +21,10 @@
     "dist/server/generated/audiobook-prisma/**"
   ]
 
+[server.scale]
+  # Keep a single API instance until background-worker ownership is migrated
+  # to durable Netlify-triggered workloads with cross-instance lease guarantees.
+  max = 1
+
 # Static assets are served by the CDN. Unknown frontend routes fall through to
 # the Fastify SPA handler; API and WebSocket routes are handled by the server.
