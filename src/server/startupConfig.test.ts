@@ -21,29 +21,44 @@ function supabaseDatabaseUrl(host: string, password = 'test-placeholder'): strin
 }
 
 describe('production and staging connection configuration', () => {
-  it('fails closed when production database and Redis URLs are missing', () => {
-    expect(() => resolveConnectionUrls('production')).toThrow(
-      'DATABASE_URL, REDIS_URL',
+  it('fails closed when the required production database URL is missing', () => {
+    expect(() => resolveConnectionUrls('production')).toThrow('DATABASE_URL');
+  });
+
+  it('fails closed when the required staging database URL is missing', () => {
+    expect(() => resolveConnectionUrls('staging')).toThrow('DATABASE_URL');
+  });
+
+  it('keeps Redis optional when the primary database is mapped for Netlify', () => {
+    const result = resolveConnectionUrls(
+      'production',
+      supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
+      undefined,
+      supabaseProjectUrl,
+      supabasePoolerHost,
+      undefined,
+      false,
+      false,
+      true,
     );
+    expect(result.redisUrl).toBe('');
+    expect(() => resolveConnectionUrls('production', undefined, 'redis://cache')).toThrow('DATABASE_URL');
   });
 
-  it('fails closed when staging database and Redis URLs are missing', () => {
-    expect(() => resolveConnectionUrls('staging')).toThrow('DATABASE_URL, REDIS_URL');
-  });
 
-  it('identifies only the missing production variable', () => {
+  it('requires Redis for the legacy non-Netlify production runtime', () => {
     expect(() => resolveConnectionUrls(
       'production',
       supabaseDatabaseUrl(`db.${supabaseProjectRef}.supabase.co`),
       undefined,
       supabaseProjectUrl,
       supabasePoolerHost,
+      undefined,
+      false,
+      false,
+      false,
     )).toThrow('REDIS_URL');
-    expect(() => resolveConnectionUrls('production', undefined, 'redis://cache')).toThrow(
-      'DATABASE_URL',
-    );
   });
-
   it('rejects malformed production DATABASE_URL values before Prisma initialization', () => {
     expect(() => resolveConnectionUrls(
       'production',
@@ -301,49 +316,49 @@ describe('production and staging connection configuration', () => {
 });
 
 describe('production and staging startup dependency gate', () => {
-  it('blocks staging startup when PostgreSQL or Redis is unavailable', () => {
-    expect(() => assertProductionDependencies('staging', { database: false, redis: true, agentCheckpointer: true })).toThrow('PostgreSQL');
-    expect(() => assertProductionDependencies('staging', { database: true, redis: false, agentCheckpointer: true })).toThrow('Redis');
+  it('blocks staging startup when PostgreSQL or runtime-state store is unavailable', () => {
+    expect(() => assertProductionDependencies('staging', { database: false, runtimeStateStore: true, agentCheckpointer: true })).toThrow('PostgreSQL');
+    expect(() => assertProductionDependencies('staging', { database: true, runtimeStateStore: false, agentCheckpointer: true })).toThrow('runtime-state store');
   });
 
   it('blocks production startup when PostgreSQL is unavailable', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: false, redis: true, agentCheckpointer: true }),
+      assertProductionDependencies('production', { database: false, runtimeStateStore: true, agentCheckpointer: true }),
     ).toThrow('PostgreSQL');
   });
 
-  it('blocks production startup when Redis is unavailable', () => {
+  it('blocks production startup when runtime-state store is unavailable', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: true, redis: false, agentCheckpointer: true }),
-    ).toThrow('Redis');
+      assertProductionDependencies('production', { database: true, runtimeStateStore: false, agentCheckpointer: true }),
+    ).toThrow('runtime-state store');
   });
 
   it('allows production startup only when both dependencies are ready', () => {
     expect(() =>
-      assertProductionDependencies('production', { database: true, redis: true, agentCheckpointer: true }),
+      assertProductionDependencies('production', { database: true, runtimeStateStore: true, agentCheckpointer: true }),
     ).not.toThrow();
   });
 
   it('keeps non-production degraded startup behavior unchanged', () => {
     expect(() =>
-      assertProductionDependencies('development', { database: false, redis: false, agentCheckpointer: false }),
+      assertProductionDependencies('development', { database: false, runtimeStateStore: false, agentCheckpointer: false }),
     ).not.toThrow();
     expect(() =>
-      assertProductionDependencies('test', { database: false, redis: false, agentCheckpointer: false }),
+      assertProductionDependencies('test', { database: false, runtimeStateStore: false, agentCheckpointer: false }),
     ).not.toThrow();
   });
 });
 
 describe('production agent checkpointer readiness', () => {
   it('blocks staging startup when the agent checkpointer is unavailable', () => {
-    expect(() => assertProductionDependencies('staging', { database: true, redis: true, agentCheckpointer: false })).toThrow('agent checkpointer');
+    expect(() => assertProductionDependencies('staging', { database: true, runtimeStateStore: true, agentCheckpointer: false })).toThrow('agent checkpointer');
   });
 
   it('blocks production startup when the agent checkpointer is unavailable', () => {
     expect(() =>
       assertProductionDependencies('production', {
         database: true,
-        redis: true,
+        runtimeStateStore: true,
         agentCheckpointer: false,
       }),
     ).toThrow('agent checkpointer');
