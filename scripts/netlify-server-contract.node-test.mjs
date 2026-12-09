@@ -98,6 +98,7 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(runtimeStateStore, /WHERE public\.runtime_state\.expires_at <= NOW\(\)/);
   assert.match(runtimeStateStore, /DELETE FROM public\.runtime_state[\s\S]*?RETURNING value/);
   assert.match(runtimeStateStore, /runtime_rate_limits\.count \+ 1/);
+  assert.match(runtimeStateStore, /read\(key: string, callback: RateLimitCallback/);
   assert.match(databaseSchema, /to_regclass\('public\.runtime_state'\)/);
   assert.match(databaseSchema, /to_regclass\('public\.runtime_rate_limits'\)/);
   for (const route of [phoneLink, realtimeVoice, quantStreaming, websocket]) {
