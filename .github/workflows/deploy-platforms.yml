@@ -254,10 +254,6 @@ jobs:
             --arg created_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg commit_sha "$COMMIT_SHA" \
             --arg repo "$GITHUB_REPOSITORY" \
-            --arg api_ref "$API_REF@$API_DIGEST" \
-            --arg api_digest "$API_DIGEST" \
-            --arg web_ref "$WEB_REF@$WEB_DIGEST" \
-            --arg web_digest "$WEB_DIGEST" \
             --slurpfile required_checks required-checks.json \
             '{schema_version:"1.0.0",release_id:$release_id,created_at:$created_at,source:{repository:$repo,branch:"main",commit_sha:$commit_sha,target_environment:"production"},gate_status:"PASSED",governance:{policy_engine:"RyanAI",authorization_mode:"operator_dispatch",provider_order:["netlify"]},artifacts:{application:{provider:"netlify",source_commit_sha:$commit_sha,build_contract:"netlify.toml"}},required_checks:$required_checks[0],release_request:{workflow_run_id:"${{ github.run_id }}",requested_by:"${{ github.actor }}"}}' > release-manifest.json
           node scripts/release-control-plane.mjs create-manifest release-manifest.json
