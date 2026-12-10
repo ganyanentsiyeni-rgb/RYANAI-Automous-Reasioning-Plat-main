@@ -64,6 +64,10 @@ describe('PhoneLink account-scoped requests', () => {
   });
 
   it('merges native device-token inbox events into the shared PhoneLink workspace and acknowledges them', async () => {
+    Object.defineProperty(window, 'ReactNativeWebView', {
+      configurable: true,
+      value: { postMessage: () => undefined },
+    });
     await mount('phone-owner-a');
     await vi.waitFor(() => expect(container.textContent).toContain('No phones connected yet.'));
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
@@ -92,6 +96,7 @@ describe('PhoneLink account-scoped requests', () => {
       { method: 'POST' },
       'phone-owner-a',
     );
+    delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
   });
 
   it('shows inbox refresh failures without clearing the last known events or claiming the inbox is empty', async () => {
