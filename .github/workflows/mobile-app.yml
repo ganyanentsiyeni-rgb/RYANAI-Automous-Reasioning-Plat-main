@@ -104,6 +104,10 @@ jobs:
           test -s package-lock.json
           npm ls react-native --depth=0
           node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
+      - name: Generate native splash PNG from the canonical RyanAI logo
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          python ../../scripts/prepare-mobile-splash.py
       - name: Upload resolved mobile dependency lockfile
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

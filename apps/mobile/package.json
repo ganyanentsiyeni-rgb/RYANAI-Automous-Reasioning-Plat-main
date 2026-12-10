@@ -4,6 +4,10 @@
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
+    "prepare:splash": "python ../../scripts/prepare-mobile-splash.py",
+    "prestart": "npm run prepare:splash",
+    "preandroid": "npm run prepare:splash",
+    "preios": "npm run prepare:splash",
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
