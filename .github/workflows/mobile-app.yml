@@ -69,9 +69,9 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
           NODE
       - name: Generate deterministic mobile dependency lock for this build
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Install mobile dependencies from generated lock
-        run: npm ci --no-audit --no-fund
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
       - name: Verify React Native dependency resolution
         run: |
           test -s package-lock.json
