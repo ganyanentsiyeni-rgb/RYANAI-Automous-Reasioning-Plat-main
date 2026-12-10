@@ -139,6 +139,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
+    expect(response.json().notificationsEnabled).toBe(false);
     expect(response.json().events.map((event: { id: string }) => event.id)).toEqual(['1']);
     expect(store.execute).toHaveBeenCalled();
   });
