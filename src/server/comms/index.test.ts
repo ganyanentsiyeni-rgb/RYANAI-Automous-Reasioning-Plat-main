@@ -20,6 +20,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
     $transaction: vi.fn(),
     commsDeliveryReceipt: { findMany: vi.fn().mockResolvedValue([]) },
     outboundCommsDispatch: {
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
       findUnique: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() }),
       findFirst: vi.fn().mockResolvedValue(null),
@@ -1027,6 +1028,8 @@ describe('private RyanAI in-app Comms chat', () => {
         id: 'in-app-reply-existing',
         direction: 'outbound',
         body: 'The persisted answer.',
+        status: 'response_generated',
+        createdAt: new Date('2026-11-29T07:00:00.000Z'),
         conversation: {
           id: 'conversation-existing',
           channel: 'in_app',

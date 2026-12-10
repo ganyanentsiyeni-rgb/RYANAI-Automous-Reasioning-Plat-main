@@ -80,16 +80,22 @@ export function guardBrainModel<T extends object>(model: T): T {
 
       if (property === 'invoke' || property === 'stream' || property === 'streamEvents') {
         return (input: unknown, ...args: unknown[]) => {
-          if (Array.isArray(input)) {
-            if (input.length === 0) {
-              throw new Error('Brain privacy boundary rejected an empty message list; dispatch was blocked.');
+          try {
+            if (Array.isArray(input)) {
+              if (input.length === 0) {
+                throw new Error('Brain privacy boundary rejected an empty message list; dispatch was blocked.');
+              }
+              return Reflect.apply(method, target, [input.map(sanitizeMessage), ...args]);
             }
-            return Reflect.apply(method, target, [input.map(sanitizeMessage), ...args]);
+            if (typeof input === 'string') {
+              return Reflect.apply(method, target, [sanitizeProviderPrompt(input), ...args]);
+            }
+            throw new Error('Brain privacy boundary rejected an unsupported model input; dispatch was blocked.');
+          } catch (error) {
+            // Promise-based model entry points expose privacy failures through
+            // the same async rejection path as provider failures.
+            return Promise.reject(error);
           }
-          if (typeof input === 'string') {
-            return Reflect.apply(method, target, [sanitizeProviderPrompt(input), ...args]);
-          }
-          throw new Error('Brain privacy boundary rejected an unsupported model input; dispatch was blocked.');
         };
       }
 

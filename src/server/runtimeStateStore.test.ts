@@ -90,7 +90,7 @@ describe('PostgresRateLimitStore', () => {
     const [sql, params] = pool.query.mock.calls[0];
     expect(sql).toContain('ON CONFLICT (key) DO UPDATE');
     expect(sql).toContain('runtime_rate_limits.count + 1');
-    expect(sql).toContain('FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000)');
+    expect(sql).toContain('CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000)');
     expect(params).toEqual(['global:ip:127.0.0.1', 60000]);
   });
 
