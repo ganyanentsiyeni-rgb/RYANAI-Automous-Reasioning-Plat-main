@@ -14,6 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('normalizeApiBaseUrl', () => {
 describe('API base URL normalization', () => {
   it.each([
     ['https://api.example.test///', 'https://api.example.test'],
@@ -24,13 +25,28 @@ describe('API base URL normalization', () => {
   });
 });
 
-it('defaults hosted browser requests to the same-origin API path', async () => {
-  vi.stubEnv('VITE_APP_ENV', 'production');
-  vi.stubGlobal('window', { location: { origin: 'https://ryanai.example.test' } });
-  expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('/api');
-  expect((await import('./apiBaseUrl')).COMMS_API_BASE_URL).toBe('/api/comms');
+describe('hosted browser defaults', () => {
+  it('uses the same-origin API path for hosted browser requests', async () => {
+    vi.stubEnv('VITE_APP_ENV', 'production');
+    vi.stubGlobal('window', { location: { origin: 'https://ryanai.example.test' } });
+    expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('/api');
+    expect((await import('./apiBaseUrl')).COMMS_API_BASE_URL).toBe('/api/comms');
+  });
+
+  it('preserves the browser origin when no development API is configured', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://web.example.test' } });
+    expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('https://web.example.test');
+  });
 });
 
+describe('development API proxy resolution', () => {
+  it.each([
+    'http://127.0.0.1:3001',
+    'http://localhost:3001',
+    'http://[::1]:3001',
+  ])('routes loopback target %s through the frontend origin', (target) => {
+    expect(resolveApiBaseUrl(target, true, 'https://dev.example.test')).toBe('https://dev.example.test');
+  });
 it('preserves browser origin when no development API is configured', async () => {
   vi.stubGlobal('window', { location: { origin: 'https://web.example.test' } });
   expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('https://web.example.test');
@@ -52,6 +68,11 @@ describe('development API proxy resolution', () => {
   });
 
   it('does not rewrite loopback URLs in production', () => {
+    expect(resolveApiBaseUrl('http://127.0.0.1:3001', false, 'https://web.example.test'))
+      .toBe('http://127.0.0.1:3001');
+  });
+
+  it('does not rewrite explicit loopback URLs in production', () => {
     expect(resolveApiBaseUrl('http://127.0.0.1:3001', false, 'https://web.example.test'))
       .toBe('http://127.0.0.1:3001');
   });
