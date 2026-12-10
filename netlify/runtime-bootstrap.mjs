@@ -24,5 +24,5 @@ if (!manifestPath) {
 }
 
 process.env.RYANAI_NETLIFY_SERVER = 'true';
-process.env.RYANAI_REPOSITORY_ROOT ??= projectRoot;
+process.env.RYANAI_REPOSITORY_ROOT = process.env.RYANAI_REPOSITORY_ROOT?.trim() || projectRoot;
 process.env.RYANAI_DATABASE_MANIFEST_PATH = manifestPath;
