@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Redirect } from "expo-router";
+import { Link, Redirect } from "expo-router";
 import { AgentConsoleScreen } from "../../../src/screens/AgentConsoleScreen";
 import { supabase } from "../src/lib/supabase";
 import { useAuth } from "../src/useAuth";
@@ -13,7 +13,10 @@ export default function ReasoningRoute() {
     <View style={s.root}>
       <View style={s.header}>
         <Text style={s.heading}>RyanAI Mobile</Text>
-        <Pressable onPress={() => void signOut()}><Text style={s.link}>Sign out</Text></Pressable>
+        <View style={s.actions}>
+          <Link href="/phonelink" asChild><Pressable><Text style={s.link}>PhoneLink</Text></Pressable></Link>
+          <Pressable onPress={() => void signOut()}><Text style={s.link}>Sign out</Text></Pressable>
+        </View>
       </View>
       <AgentConsoleScreen getSession={async () => {
         if (!supabase) return null;
@@ -28,6 +31,7 @@ export default function ReasoningRoute() {
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0D0E15" },
   header: { paddingHorizontal: 18, paddingVertical: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  actions: { flexDirection: "row", alignItems: "center", gap: 14 },
   heading: { color: "#F8FAFC", fontSize: 18, fontWeight: "700" },
   link: { color: "#00F2FE", fontWeight: "700", padding: 8 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#0D0E15" },
