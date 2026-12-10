@@ -222,7 +222,6 @@ export class PostgresRateLimitStore {
              updated_at = NOW()
        RETURNING count::text AS current,
          GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl`,
-         GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW())) * 1000))::integer AS ttl`,
       [this.scopedKey(key), timeWindow],
     ).then((result) => {
       const row = result.rows[0];
