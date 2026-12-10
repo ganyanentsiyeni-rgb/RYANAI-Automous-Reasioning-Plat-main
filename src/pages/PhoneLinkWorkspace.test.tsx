@@ -63,6 +63,37 @@ describe('PhoneLink account-scoped requests', () => {
     expect(apiFetch).toHaveBeenCalledWith('/api/phonelink/events', undefined, 'phone-owner-a');
   });
 
+  it('merges native device-token inbox events into the shared PhoneLink workspace and acknowledges them', async () => {
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('No phones connected yet.'));
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
+      detail: { paired: true, events: [{
+        id: 'native-event-1',
+        deviceId: '123e4567-e89b-42d3-a456-426614174000',
+        eventType: 'comms.reviewed',
+        title: 'Native inbox update',
+        body: 'A reviewed RyanAI Comms update arrived through the device session.',
+        createdAt: '2026-12-10T20:00:00.000Z',
+      }] },
+    })));
+    await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update'));
+    apiFetch.mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: [] });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [] });
+      if (path === '/api/phonelink/devices/123e4567-e89b-42d3-a456-426614174000/events/native-event-1/ack' && init?.method === 'POST') return response({ success: true });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+    await click(container.querySelector('button[aria-label="Acknowledge event"]'));
+    await vi.waitFor(() => expect(container.textContent).not.toContain('Native inbox update'));
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/phonelink/devices/123e4567-e89b-42d3-a456-426614174000/events/native-event-1/ack',
+      { method: 'POST' },
+      'phone-owner-a',
+    );
+  });
+
   it('shows inbox refresh failures without clearing the last known events or claiming the inbox is empty', async () => {
     apiFetch.mockImplementation(async (input) => {
       const path = String(input);
