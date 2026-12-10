@@ -5,9 +5,9 @@ import { useAuth } from "../src/useAuth";
 import { RyanAIWebShell } from "../src/screens/RyanAIWebShell";
 import { isRyanAIWebShellConfigured, resolveTrustedWebShell } from "../src/lib/trustedWebShell";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
-
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
-const ryanAiLogo = require("../../ryanai_logo.jpg");
+import ryanAiLogo from "../../ryanai_logo.jpg";
+
 const trustedWebShell = resolveTrustedWebShell();
 
 function StartupScreen() {

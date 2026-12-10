@@ -85,8 +85,8 @@ export async function pairCurrentAndroid(code: string, capabilities: string[]) {
     } catch {
       throw new Error('PhoneLink could not finish secure setup and automatic cleanup failed. Open RyanAI PhoneLink on the web, revoke the incomplete device entry, then pair again.');
     }
-    if (cause instanceof Error) throw new Error('PhoneLink setup was rolled back: ' + cause.message);
-    throw new Error('PhoneLink setup failed and the incomplete device entry was revoked. Please scan the QR code again.');
+    if (cause instanceof Error) throw new Error('PhoneLink setup was rolled back: ' + cause.message, { cause });
+    throw new Error('PhoneLink setup failed and the incomplete device entry was revoked. Please scan the QR code again.', { cause });
   }
 }
 
@@ -114,7 +114,7 @@ export async function exchangeWebClaimForDeviceSession(exchangeCode: string, dev
     await SecureStore.setItemAsync(DEVICE_ID_KEY, deviceId);
   } catch (cause) {
     await clearPairedDevice().catch(() => undefined);
-    throw new Error(cause instanceof Error ? cause.message : 'RyanAI could not store the secure device session.');
+    throw new Error(cause instanceof Error ? cause.message : 'RyanAI could not store the secure device session.', { cause });
   }
   return { id: deviceId };
 }
