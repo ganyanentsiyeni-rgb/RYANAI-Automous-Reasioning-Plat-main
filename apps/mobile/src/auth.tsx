@@ -4,14 +4,17 @@ import type { Session } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import { makeRedirectUri } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
-import { supabase } from './lib/supabase';
+import { supabase, mobileSupabaseConfigurationError } from './lib/supabase';
 import { AuthContext, type AuthValue, type OAuthProvider } from './authContext';
 
 const SESSION_RESTORE_TIMEOUT_MS = 12_000;
 const redirectTo = makeRedirectUri({ scheme: 'ryanai', path: 'auth/callback' });
-// A deep-link event and WebBrowser result can deliver the same callback nearly
-// simultaneously. Share the in-flight exchange so both callers await one result.
 const oauthCodeExchanges = new Map<string, Promise<void>>();
+
+function requireSupabase() {
+  if (!supabase) throw new Error(mobileSupabaseConfigurationError ?? 'RyanAI sign-in is not configured in this build.');
+  return supabase;
+}
 
 async function completeOAuthCallback(url: string) {
   const callback = new URL(url);
@@ -20,7 +23,6 @@ async function completeOAuthCallback(url: string) {
   if (callback.protocol !== 'ryanai:' || callback.hostname !== 'auth' || callback.pathname !== '/callback') {
     throw new Error('Unexpected OAuth callback URL.');
   }
-
   const code = callback.searchParams.get('code');
   if (!code) return;
   const existingExchange = oauthCodeExchanges.get(code);
@@ -28,8 +30,7 @@ async function completeOAuthCallback(url: string) {
     await existingExchange;
     return;
   }
-
-  const exchange = supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+  const exchange = requireSupabase().auth.exchangeCodeForSession(code).then(({ error }) => {
     if (error) throw error;
   });
   oauthCodeExchanges.set(code, exchange);
@@ -46,10 +47,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!supabase) {
+      setSession(null);
+      setLoading(false);
+      return;
+    }
+
     let active = true;
     let authChanged = false;
     let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       authChanged = true;
@@ -58,8 +64,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setLoading(false);
     });
 
-    // SecureStore/session restoration must never hold the first screen hostage.
-    // If storage stalls, show the sign-in UI and allow an explicit retry.
     const restoreSession = async () => {
       let timedOut = false;
       const timeout = new Promise<never>((_resolve, reject) => {
@@ -89,15 +93,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       let callback: URL;
       try { callback = new URL(url); } catch { return; }
       if (callback.protocol !== 'ryanai:' || callback.hostname !== 'auth' || callback.pathname !== '/callback') return;
-      void completeOAuthCallback(url).catch((error: unknown) => {
-        console.error('Mobile OAuth callback failed:', error);
-      });
+      void completeOAuthCallback(url).catch((error: unknown) => console.error('Mobile OAuth callback failed:', error));
     };
-
     const subscriptionLink = Linking.addEventListener('url', ({ url }) => handleUrl(url));
-    void Linking.getInitialURL().then((url) => {
-      if (active && url) handleUrl(url);
-    }).catch(() => undefined);
+    void Linking.getInitialURL().then(url => { if (active && url) handleUrl(url); }).catch(() => undefined);
 
     return () => {
       active = false;
@@ -111,14 +110,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
     session,
     loading,
     async signIn(email, password) {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { error } = await requireSupabase().auth.signInWithPassword({
         email: email.trim().toLowerCase(),
         password,
       });
       if (error) throw error;
     },
     async signInWithOAuth(provider: OAuthProvider) {
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await requireSupabase().auth.signInWithOAuth({
         provider,
         options: {
           redirectTo,
@@ -137,7 +136,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       throw new Error('OAuth sign-in did not complete. Please try again.');
     },
     async signOut() {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await requireSupabase().auth.signOut();
       if (error) throw error;
     },
   }), [session, loading]);
