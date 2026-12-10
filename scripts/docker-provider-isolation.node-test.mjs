@@ -76,11 +76,16 @@ test('Compose web and API ports match their container listeners and health probe
   const webDockerfile = readFileSync(new URL('../Dockerfile.web', import.meta.url), 'utf8');
   const apiDockerfile = readFileSync(new URL('../Dockerfile.api', import.meta.url), 'utf8');
   const nginxTemplate = readFileSync(new URL('../nginx.conf.template', import.meta.url), 'utf8');
+  const dockerWorkflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
 
   const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
   const api = compose.match(/^  api:\n([\s\S]*?)(?=^  comms:\s*$)/m)?.[1] ?? '';
 
   assert.match(webDockerfile, /ENV PORT=8080/);
+  assert.match(webDockerfile, /ARG VITE_API_BASE_URL="\\/api"/);
+  assert.ok(web.includes('VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}'));
+  assert.ok(dockerWorkflow.includes('VITE_API_BASE_URL=/api'));
+  assert.ok(dockerWorkflow.includes('VITE_COMMS_BASE_URL=/api/comms'));
   assert.ok(nginxTemplate.includes('listen ' + '$' + '{PORT};'));
   assert.match(web, /PORT: 80/);
   assert.ok(web.includes('127.0.0.1:' + '${RYANAI_LOCAL_WEB_PORT:-9190}:80'));
