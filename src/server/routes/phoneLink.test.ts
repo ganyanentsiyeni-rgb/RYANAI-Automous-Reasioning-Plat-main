@@ -288,10 +288,29 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ success: true, provider: 'fcm', enabled: true });
     const registration = store.execute.mock.calls[1];
+    expect(registration?.[0]).toContain('notifications_enabled = TRUE');
     expect(registration?.[0]).toContain('push_token_ciphertext');
     expect(registration?.[1]).toBe('fcm');
     expect(registration?.[2]).not.toContain(token);
     expect(registration?.[3]).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('keeps local Android notification consent disabled after FCM opt-out', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive', 'notifications.receive'],
+      notifications_enabled: true,
+    }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const optOut = store.execute.mock.calls[1]?.[0] as string;
+    expect(optOut).toContain('notifications_enabled = FALSE');
+    expect(optOut).toContain('push_opted_in_at = NULL');
+    expect(optOut).toContain('notifications_opted_out_at = NOW()');
   });
 
   it('rejects FCM token registration when the paired device lacks notification scope', async () => {
@@ -317,6 +336,8 @@ describe('RyanAI PhoneLink native device sessions', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true, enabled: false });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = FALSE');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_opted_out_at = NOW()');
     expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
   });
 
