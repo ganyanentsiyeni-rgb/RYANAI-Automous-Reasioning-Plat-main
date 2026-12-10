@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { requireUser } from './auth.js';
 import { DEFAULT_LANGUAGE, isRyanLanguage } from '../../shared/languages.js';
 import { issueRealtimeVoiceTicket, type RedisVoiceTicketStore } from '../voice/realtimeVoiceTicket.js';
-import { decryptFcmToken, encryptFcmToken, hashFcmToken, sendFcmNotification } from '../phoneLink/fcm.js';
+import { decryptFcmToken, encryptFcmToken, hashFcmToken, isFcmDeliveryConfigured, sendFcmNotification } from '../phoneLink/fcm.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -112,6 +112,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     }
     if (request.body.consent !== true) return reply.code(400).send({ error: 'Explicit notification consent is required.' });
     const token = request.body.token?.trim() ?? '';
+    if (!isFcmDeliveryConfigured()) return reply.code(503).send({ error: 'RyanAI FCM server credentials and token encryption are not configured.' });
     if (!token || token.length < 40 || token.length > 4096) return reply.code(400).send({ error: 'Invalid Firebase device token.' });
     try {
       const encrypted = encryptFcmToken(token);
@@ -353,7 +354,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       { id: 'files.send', label: 'Receive files from RyanAI', state: 'storage_adapter_required', approval: 'per download' },
       { id: 'share.receive', label: 'Android share-sheet intake', state: 'companion_required', approval: 'per share' },
       { id: 'comms.receive', label: 'Receive RyanAI Comms updates', state: 'available', approval: 'per device' },
-      { id: 'notifications.receive', label: 'Receive RyanAI notifications', state: 'push_provider_required', approval: 'per device' },
+      { id: 'notifications.receive', label: 'Receive RyanAI notifications', state: isFcmDeliveryConfigured() ? 'available' : 'server_configuration_required', approval: 'explicit Android permission and per-device opt-in' },
       { id: 'voice.upload', label: 'Upload voice notes', state: 'companion_required', approval: 'per recording' },
       { id: 'voice.live', label: 'Live RyanAI voice session', state: 'available', approval: 'explicit start/stop and Android microphone permission per session' },
       { id: 'camera.upload', label: 'Upload camera captures', state: 'companion_required', approval: 'per capture' },
