@@ -160,7 +160,7 @@ test("RyanAI artifact Dockerfile retains its canonical bundle inputs without ent
     "FROM scratch AS artifact-export",
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
-  assert.equal((artifactDocker.match(/COPY Caddyfile \\/bundle\\/topology\\/Caddyfile/g) || []).length, 1);
+  assert.equal(artifactDocker.split("COPY Caddyfile /bundle/topology/Caddyfile").length - 1, 1);
   assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
   assert.ok(providerEnvDocker.includes('GIGACHAT_AUTH_KEY=""'));
   assert.ok(providerEnvDocker.includes('OLLAMA_AUTH_TOKEN=""'));
