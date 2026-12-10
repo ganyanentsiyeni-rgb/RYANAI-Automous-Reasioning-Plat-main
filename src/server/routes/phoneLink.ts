@@ -3,6 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { requireUser } from './auth.js';
 import { DEFAULT_LANGUAGE, isRyanLanguage } from '../../shared/languages.js';
 import { issueRealtimeVoiceTicket, type RedisVoiceTicketStore } from '../voice/realtimeVoiceTicket.js';
+import { decryptFcmToken, encryptFcmToken, hashFcmToken, isFcmDeliveryConfigured, sendFcmNotification } from '../phoneLink/fcm.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -78,6 +79,73 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     });
     if (!result) return reply.code(410).send({ error: 'The one-time exchange has expired or already been used.' });
     return { deviceToken, device: { id: result.id, deviceName: result.device_name, capabilities: result.capabilities } };
+  });
+
+  fastify.get('/api/phonelink/mobile/push-token', async (request, reply) => {
+    const device = await authenticateDevice(request, reply);
+    if (!device) return;
+    const capable = (device.capabilities ?? []).includes('notifications.receive');
+    try {
+      const rows = await fastify.prisma.$queryRawUnsafe<Array<{ enabled: boolean; opted_in_at: Date | null }>>(
+        'SELECT (push_opted_in_at IS NOT NULL AND push_token_ciphertext IS NOT NULL) AS enabled, push_opted_in_at AS opted_in_at FROM phonelink_devices WHERE id = $1 AND status = $2',
+        device.id, 'paired',
+      );
+      return { capable, enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
+    } catch {
+      // Older databases without the reviewed FCM migration report push as disabled;
+      // this keeps the existing PhoneLink inbox available before migration rollout.
+      return { capable, enabled: false, optedInAt: null };
+    }
+  });
+
+  fastify.post<{ Body: { token?: string; consent?: boolean } }>('/api/phonelink/mobile/push-token', {
+    config: { rateLimit: { max: 8, timeWindow: '1 minute' } },
+    schema: {
+      body: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['token', 'consent'],
+        properties: {
+          token: { type: 'string', minLength: 40, maxLength: 4096 },
+          consent: { type: 'boolean' },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const device = await authenticateDevice(request, reply);
+    if (!device) return;
+    if (!(device.capabilities ?? []).includes('notifications.receive')) {
+      return reply.code(403).send({ error: 'This PhoneLink device has not been granted notification permission.' });
+    }
+    if (request.body.consent !== true) return reply.code(400).send({ error: 'Explicit notification consent is required.' });
+    const token = request.body.token?.trim() ?? '';
+    if (!isFcmDeliveryConfigured()) return reply.code(503).send({ error: 'RyanAI FCM server credentials and token encryption are not configured.' });
+    if (!token || token.length < 40 || token.length > 4096) return reply.code(400).send({ error: 'Invalid Firebase device token.' });
+    try {
+      const encrypted = encryptFcmToken(token);
+      await fastify.prisma.$executeRawUnsafe(
+        'UPDATE phonelink_devices SET push_provider = $1, push_token_ciphertext = $2, push_token_hash = $3, push_opted_in_at = NOW(), updated_at = NOW() WHERE id = $4 AND status = $5',
+        'fcm', encrypted, hashFcmToken(token), device.id, 'paired',
+      );
+    } catch (cause) {
+      request.log.error({ deviceId: device.id, reason: cause instanceof Error ? cause.message : 'configuration_error' }, 'PhoneLink FCM registration could not be stored');
+      return reply.code(503).send({ error: 'RyanAI push registration is not configured. Try again later.' });
+    }
+    return { success: true, provider: 'fcm', enabled: true };
+  });
+
+  fastify.delete('/api/phonelink/mobile/push-token', async (request, reply) => {
+    const device = await authenticateDevice(request, reply);
+    if (!device) return;
+    try {
+      await fastify.prisma.$executeRawUnsafe(
+        'UPDATE phonelink_devices SET push_provider = NULL, push_token_ciphertext = NULL, push_token_hash = NULL, push_opted_in_at = NULL, updated_at = NOW() WHERE id = $1 AND status = $2',
+        device.id, 'paired',
+      );
+    } catch (cause) {
+      request.log.warn({ deviceId: device.id, reason: cause instanceof Error ? cause.message : 'storage_unavailable' }, 'PhoneLink push opt-out cleanup could not update the optional FCM columns');
+    }
+    return { success: true, enabled: false };
   });
 
   fastify.post<{ Body: { language?: string; voice?: string; anniversaryEvolution?: boolean } }>('/api/phonelink/mobile/voice-ticket', {
@@ -225,6 +293,16 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       name, JSON.stringify(capabilities), request.params.id, userId, 'paired',
     );
     if (!updated) return reply.code(404).send({ error: 'Trusted device not found.' });
+    if (!capabilities.includes('notifications.receive')) {
+      try {
+        await fastify.prisma.$executeRawUnsafe(
+          'UPDATE phonelink_devices SET push_provider = NULL, push_token_ciphertext = NULL, push_token_hash = NULL, push_opted_in_at = NULL, updated_at = NOW() WHERE id = $1 AND user_id = $2',
+          request.params.id, userId,
+        );
+      } catch (cause) {
+        request.log.warn({ deviceId: request.params.id, reason: cause instanceof Error ? cause.message : 'storage_unavailable' }, 'PhoneLink capability update could not clear optional FCM registration columns');
+      }
+    }
     return { success: true, device: { id: request.params.id, deviceName: name, capabilities } };
   });
 
@@ -235,6 +313,14 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       'revoked', request.params.id, request.authUser!.id,
     );
     if (!result) return reply.code(404).send({ error: 'Trusted device not found.' });
+    try {
+      await fastify.prisma.$executeRawUnsafe(
+        'UPDATE phonelink_devices SET push_provider = NULL, push_token_ciphertext = NULL, push_token_hash = NULL, push_opted_in_at = NULL, updated_at = NOW() WHERE id = $1',
+        request.params.id,
+      );
+    } catch (cause) {
+      request.log.warn({ deviceId: request.params.id, reason: cause instanceof Error ? cause.message : 'storage_unavailable' }, 'PhoneLink device revoked; optional FCM registration cleanup was unavailable');
+    }
     return { success: true, status: 'revoked' };
   });
 
@@ -247,9 +333,45 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const userId = request.authUser!.id;
     const metadata = request.body?.metadata && typeof request.body.metadata === 'object' && !Array.isArray(request.body.metadata) ? request.body.metadata : {};
     const result = await fastify.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      'INSERT INTO phonelink_events (id, user_id, device_id, event_type, title, body, metadata, status, expires_at) SELECT gen_random_uuid(), d.user_id, d.id, $2, $3, $4, $5::jsonb, $6, NOW() + INTERVAL \'7 days\' FROM phonelink_devices d WHERE d.user_id = $1 AND d.status = $7 AND d.capabilities @> $8::jsonb RETURNING id',
+      'INSERT INTO phonelink_events (id, user_id, device_id, event_type, title, body, metadata, status, expires_at) SELECT gen_random_uuid(), d.user_id, d.id, $2, $3, $4, $5::jsonb, $6, NOW() + INTERVAL \'7 days\' FROM phonelink_devices d WHERE d.user_id = $1 AND d.status = $7 AND d.capabilities @> $8::jsonb RETURNING id, device_id, event_type',
       userId, type, title, body, JSON.stringify(metadata), 'queued', 'paired', JSON.stringify([type.startsWith('comms.') ? 'comms.receive' : type.startsWith('studio.') ? 'tasks.receive' : 'files.send']),
     );
+    if (result.length > 0 && isFcmDeliveryConfigured()) {
+      const pushTargets = await fastify.prisma.$queryRawUnsafe<Array<{ id: string; device_id: string; event_type: string; push_token_ciphertext: string }>>(
+        'SELECT e.id, e.device_id, e.event_type, d.push_token_ciphertext FROM phonelink_events e JOIN phonelink_devices d ON d.id = e.device_id WHERE e.id = ANY($1::uuid[]) AND d.status = $2 AND d.push_provider = $3 AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL',
+        result.map(item => item.id), 'paired', 'fcm',
+      );
+      for (const target of pushTargets) {
+        const queued = await fastify.prisma.$queryRawUnsafe<Array<{ id: string }>>(
+          "INSERT INTO phonelink_push_deliveries (event_id, device_id, provider, status) VALUES ($1, $2, $3, $4) ON CONFLICT (event_id, device_id) DO NOTHING RETURNING id",
+          target.id, target.device_id, 'fcm', 'queued',
+        );
+        if (!queued.length) continue;
+        try {
+          const token = decryptFcmToken(target.push_token_ciphertext);
+          const delivery = await sendFcmNotification({ token, eventId: target.id, eventType: target.event_type });
+          await fastify.prisma.$executeRawUnsafe(
+            'UPDATE phonelink_push_deliveries SET status = $1, provider_message_id = $2, updated_at = NOW() WHERE id = $3',
+            'sent', delivery.messageId, queued[0].id,
+          );
+        } catch (cause) {
+          const code = typeof cause === 'object' && cause !== null && 'code' in cause
+            ? String((cause as { code?: unknown }).code ?? 'FCM_SEND_FAILED').slice(0, 80)
+            : 'FCM_SEND_FAILED';
+          await fastify.prisma.$executeRawUnsafe(
+            'UPDATE phonelink_push_deliveries SET status = $1, error_code = $2, updated_at = NOW() WHERE id = $3',
+            'failed', code, queued[0].id,
+          );
+          if (code === 'UNREGISTERED') {
+            await fastify.prisma.$executeRawUnsafe(
+              'UPDATE phonelink_devices SET push_provider = NULL, push_token_ciphertext = NULL, push_token_hash = NULL, push_opted_in_at = NULL, updated_at = NOW() WHERE id = $1 AND push_token_hash = $2',
+              target.device_id, hashFcmToken(decryptFcmToken(target.push_token_ciphertext)),
+            );
+          }
+          request.log.warn({ eventId: target.id, deviceId: target.device_id, code }, 'PhoneLink push delivery failed; inbox event remains queued');
+        }
+      }
+    }
     reply.code(201);
     return { queued: result.length, eventIds: result.map(item => item.id) };
   });
@@ -287,7 +409,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       { id: 'files.send', label: 'Receive files from RyanAI', state: 'storage_adapter_required', approval: 'per download' },
       { id: 'share.receive', label: 'Android share-sheet intake', state: 'companion_required', approval: 'per share' },
       { id: 'comms.receive', label: 'Receive RyanAI Comms updates', state: 'available', approval: 'per device' },
-      { id: 'notifications.receive', label: 'Receive RyanAI notifications', state: 'push_provider_required', approval: 'per device' },
+      { id: 'notifications.receive', label: 'Receive RyanAI notifications', state: isFcmDeliveryConfigured() ? 'available' : 'server_configuration_required', approval: 'explicit Android permission and per-device opt-in' },
       { id: 'voice.upload', label: 'Upload voice notes', state: 'companion_required', approval: 'per recording' },
       { id: 'voice.live', label: 'Live RyanAI voice session', state: 'available', approval: 'explicit start/stop and Android microphone permission per session' },
       { id: 'camera.upload', label: 'Upload camera captures', state: 'companion_required', approval: 'per capture' },

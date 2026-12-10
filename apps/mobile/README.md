@@ -45,13 +45,23 @@ Expo / React Native Android and iOS container for the shared RyanAI web applicat
 
 QR decoding runs locally on the phone. Camera frames are not uploaded; arbitrary QR-selected hosts are rejected; web session credentials never cross the bridge. No USB, ADB, PC, or separate companion app is needed for this in-app flow.
 
-Native push notifications are not enabled until a push provider is configured. In shared-WebView mode, the web PhoneLink inbox refreshes while that workspace is open. Native device-token-driven inbox consumption and closed-app delivery remain separate follow-up work; secure pairing and token storage do not by themselves mean background sync is complete.
+Native FCM registration and server delivery are implemented behind an explicit server-side feature gate. They remain disabled until the reviewed migration and server credentials are configured. In shared-WebView mode, the web PhoneLink inbox refreshes while that workspace is open; push alerts are a separate wake-up signal, not proof of reliable background inbox synchronization.
 
 ## Sync behavior and limits
 - The shared web PhoneLink workspace refreshes its account inbox while the page is open. The legacy native PhoneLink route also polls device events while active, but the shared-WebView device-token consumer is not yet wired to that native polling loop.
-- This is not a guarantee of instant background delivery. Native device-token inbox consumption, push notifications and reliable closed-app background sync remain separate increments.
+- FCM push alerts can notify the user while the app is closed, but do not guarantee instant delivery or background inbox synchronization. The authenticated PhoneLink inbox remains the source of truth; periodic foreground sync and notification tap refresh continue to work independently.
 - Internet access is required for account pairing and cloud sync. The device token is stored in secure storage, not source code or ordinary preferences.
 - A device bearer token is revocable server-side. Device capabilities remain scoped and user-approved.
+
+## Native Android push notifications (FCM)
+
+- Native Android push uses the FCM device token returned by `expo-notifications` via `getDevicePushTokenAsync()`; it does not use an Expo push token.
+- Notification scope is optional and must be selected by the user during PhoneLink pairing. Android's notification permission is then requested explicitly. The paired device can disable push at any time; revoking the device clears its FCM registration.
+- Create a Firebase Android app for package `co.ryanganyane.ryanai`. Supply its client `google-services.json` as the base64 GitHub Actions secret `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64`. This is client configuration, not a server credential; the file is injected during the build and ignored by Git. Pull-request builds without it use a non-functional placeholder solely for compilation. Main-branch APK builds require the real file.
+- After the reviewed Supabase migration is applied, explicitly enable delivery with `PHONELINK_FCM_ENABLED=true`. Configure the RyanAI API runtime with `FIREBASE_SERVICE_ACCOUNT_JSON` (service-account JSON with the Firebase Cloud Messaging API Admin role) and `PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY` (base64-encoded 32-byte random key). These are server-only secrets. Never add either value to GitHub APK build variables, Expo public environment variables, or the Android app.
+- Generate the encryption key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Store it in the API hosting provider's secret manager. Keep it stable and back it up securely; rotating it requires re-registering device tokens.
+- FCM payloads contain only an event ID and type, with generic lock-screen text. The authenticated PhoneLink inbox remains authoritative. FCM acceptance is recorded separately in `phonelink_push_deliveries`; it is not a Comms delivery receipt and never changes AgentRun execution status.
+- Apply the new Supabase migration through the reviewed database migration process before enabling the API endpoints. CI migration validation is required; do not apply it automatically at application startup.
 
 ## Security
 - Anonymous sessions are not accepted for pairing or reasoning.

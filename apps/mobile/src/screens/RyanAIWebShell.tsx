@@ -68,8 +68,14 @@ export function RyanAIWebShell({ trustedShell }: Props) {
       if (!pendingScanId || message.requestId !== pendingScanId) return;
       setPendingScanId("");
       try {
-        await exchangeWebClaimForDeviceSession(message.exchangeCode, message.deviceId);
-        dispatchToWeb("ryanai:phonelink:paired", { requestId: message.requestId, deviceId: message.deviceId, success: true });
+        const pairing = await exchangeWebClaimForDeviceSession(message.exchangeCode, message.deviceId);
+        dispatchToWeb("ryanai:phonelink:paired", {
+          requestId: message.requestId,
+          deviceId: message.deviceId,
+          success: true,
+          pushNotificationsRequested: pairing.pushNotificationsRequested,
+          pushNotificationsEnabled: pairing.pushNotificationsEnabled,
+        });
       } catch (cause) {
         dispatchToWeb("ryanai:phonelink:paired", {
           requestId: message.requestId,
