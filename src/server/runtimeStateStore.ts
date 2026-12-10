@@ -127,7 +127,6 @@ export class PostgresRuntimeStateStore implements RuntimeStateStore {
 
   async ttl(key: string): Promise<number> {
     const result = await this.pool.query<TtlRow>(
-      `SELECT GREATEST(0, CEIL(EXTRACT(EPOCH FROM (expires_at - NOW()))))::integer AS ttl
       `SELECT GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (expires_at - NOW()))))::integer AS ttl
          FROM public.runtime_state
         WHERE key = $1
