@@ -43,7 +43,6 @@ function Metric({ label, value, note, icon: Icon }: { label: string; value: stri
 
 export default function BusinessManagementWorkspace() {
   const [section, setSection] = useState<Section>('overview');
-  const active = navigation.find(item => item.id === section)!;
   return <section className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8" data-testid="business-management-workspace">
     <header className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-cyan-300">RyanAI / Uncle Security Services</p>
