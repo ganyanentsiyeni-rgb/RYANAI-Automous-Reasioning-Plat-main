@@ -32,8 +32,8 @@ COPY app/page.tsx app/routes.json ./app/
 COPY store/useLogStore.ts ./store/useLogStore.ts
 COPY models/catalog.json ./models/catalog.json
 ARG VITE_APP_ENV=production
-ARG VITE_API_BASE_URL=https://api.ryanai.invalid
-ARG VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
+ARG VITE_API_BASE_URL=/api
+ARG VITE_COMMS_BASE_URL=/api/comms
 ARG VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
 ARG VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
 ARG VITE_SUPABASE_ANON_KEY=

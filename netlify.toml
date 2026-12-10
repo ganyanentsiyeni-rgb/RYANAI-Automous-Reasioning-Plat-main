@@ -9,6 +9,8 @@
 [build.environment]
   NODE_VERSION = "24"
   VITE_APP_ENV = "production"
+  VITE_API_BASE_URL = "/api"
+  VITE_COMMS_BASE_URL = "/api/comms"
 
 # Public browser configuration only. Secrets belong in Netlify runtime settings.
 # VITE_API_BASE_URL and VITE_COMMS_BASE_URL should use same-site relative API paths.

@@ -28,6 +28,8 @@ jobs:
         run: node --test scripts/docker-provider-isolation.node-test.mjs
       - name: Verify explicit local migration startup contract
         run: node --test scripts/docker-up-contract.node-test.mjs
+      - name: Verify Docker and Netlify runtime parity contracts
+        run: node --test scripts/ci/docker-topology-contract.node-test.mjs
       - name: Validate Compose configuration with CI-only credentials
         shell: bash
         run: |
@@ -47,6 +49,8 @@ jobs:
           echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
+          # Validate the production-parity three-store overlay used to mirror Netlify readiness.
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
   build:
