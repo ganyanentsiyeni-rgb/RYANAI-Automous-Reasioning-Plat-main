@@ -82,7 +82,7 @@ test('Compose web and API ports match their container listeners and health probe
   const api = compose.match(/^  api:\n([\s\S]*?)(?=^  comms:\s*$)/m)?.[1] ?? '';
 
   assert.match(webDockerfile, /ENV PORT=8080/);
-  assert.match(webDockerfile, /ARG VITE_API_BASE_URL="\\/api"/);
+  assert.ok(webDockerfile.includes('ARG VITE_API_BASE_URL="/api"'));
   assert.ok(web.includes('VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}'));
   assert.ok(dockerWorkflow.includes('VITE_API_BASE_URL=/api'));
   assert.ok(dockerWorkflow.includes('VITE_COMMS_BASE_URL=/api/comms'));
