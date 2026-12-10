@@ -7,13 +7,6 @@ on:
         description: Exact source commit to validate before release.
         required: true
         type: string
-  workflow_dispatch:
-    inputs:
-      commit_sha:
-        description: Optional exact source commit to validate.
-        required: false
-        default: ''
-        type: string
 
 permissions:
   contents: read
