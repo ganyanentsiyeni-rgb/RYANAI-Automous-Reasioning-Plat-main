@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -16,6 +16,7 @@ const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDoc
   readFile(new URL("../../.github/workflows/container-security.yml", import.meta.url), "utf8"),
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../../stacks/ryanai.stack.json", import.meta.url), "utf8"),
+  readFile(new URL("../../netlify.toml", import.meta.url), "utf8"),
 ]);
 
 function serviceBlock(name) {
