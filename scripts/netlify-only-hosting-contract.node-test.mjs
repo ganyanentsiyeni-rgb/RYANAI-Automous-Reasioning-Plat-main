@@ -80,3 +80,19 @@ test('the legacy manual GHCR publishing workflow is removed', () => {
   assert.equal(exists('.github/workflows/docker-publish.yml'), false,
     'the legacy manual GHCR publishing workflow must not be executable');
 });
+
+test('Android APK and Windows installer builds follow the Netlify release contract', () => {
+  const mobile = read('.github/workflows/mobile-app.yml');
+  const desktop = read('.github/workflows/desktop-build.yml');
+  for (const path of ['Dockerfile.api', 'Dockerfile.web', 'netlify.toml', 'package.json', 'package-lock.json', 'src/**', 'app/**']) {
+    assert.ok(mobile.includes('      - "' + path + '"'), 'Android APK workflow must run when ' + path + ' changes');
+  }
+  assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
+  assert.ok(mobile.includes('Assemble RyanAI Android APK'));
+  assert.ok(mobile.includes('Upload RyanAI Android APK'));
+  assert.ok(desktop.includes('NETLIFY_HEALTH_URL'));
+  assert.ok(desktop.includes('Build Tauri x86 installers'));
+  assert.ok(desktop.includes('Build Tauri x64 installers'));
+  assert.ok(desktop.includes('Upload x86 installers'));
+  assert.ok(desktop.includes('Upload x64 installers'));
+});
