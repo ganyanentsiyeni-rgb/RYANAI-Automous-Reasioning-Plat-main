@@ -7,6 +7,13 @@ on:
       - "apps/mobile/**"
       - "src/services/mobileApiClient.ts"
       - ".github/workflows/mobile-app.yml"
+      - "Dockerfile.api"
+      - "Dockerfile.web"
+      - "netlify.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "src/**"
+      - "app/**"
   push:
     branches: [main]
     paths:
