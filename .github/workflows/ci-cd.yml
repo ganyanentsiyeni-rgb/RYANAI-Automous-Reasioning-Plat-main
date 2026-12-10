@@ -1,3 +1,4 @@
+name: Validate RyanAI Application for Netlify Release
 name: Validate RyanAI release candidate
 
 on:
@@ -58,3 +59,4 @@ jobs:
 
       - name: Test Docker and GitHub production environment parity contract
         run: node --test scripts/audit-production-environment-parity.node-test.mjs
+

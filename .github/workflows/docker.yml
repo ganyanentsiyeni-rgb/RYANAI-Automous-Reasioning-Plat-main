@@ -1,3 +1,6 @@
+name: Docker CI - Build and Scan API/Web Images
+
+# Docker CI builds and scans API/web images only. Publishing is intentionally disabled.
 name: Docker CI - Build and Scan Only
 
 # Docker images are validation artifacts for CI and local Compose only.
@@ -99,3 +102,4 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
+

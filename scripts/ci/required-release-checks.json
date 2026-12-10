@@ -1,4 +1,6 @@
 [
+  "Build api",
+  "Build web",
   "Build and scan api (no publish)",
   "Build and scan web (no publish)",
   "Validate local Compose configuration",
@@ -25,6 +27,7 @@
   "Verify Supabase and Prisma fresh-stack migrations",
   "Ephemeral PostgreSQL integration dry-run",
   "Build and verify canonical Dockerfile.database",
+  "Validate Docker Compose configuration",
   "Scan comms image",
   "Scan studio-worker-standalone image",
   "Scan web-runtime image",

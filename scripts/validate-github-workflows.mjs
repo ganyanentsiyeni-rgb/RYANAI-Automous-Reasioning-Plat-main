@@ -151,6 +151,9 @@ function assertPermissionsWorkflow(relativePath, checkDocument) {
   checkDocument(filePath, text, document);
 }
 
+assertPermissionsWorkflow('ci-cd.yml', (filePath, _text, document) => {
+  if (Object.prototype.hasOwnProperty.call(document.on ?? {}, 'workflow_dispatch')) {
+    fail(filePath, 'reusable application CI must not expose a manual container-publish dispatch');
 assertPermissionsWorkflow('ci-cd.yml', (filePath, text, document) => {
   if (document.permissions?.packages === 'write') {
     fail(filePath, 'reusable Netlify release validation must not grant package publishing permissions');
@@ -160,8 +163,22 @@ assertPermissionsWorkflow('ci-cd.yml', (filePath, text, document) => {
       text.includes('push: true') || text.includes('publish_images')) {
     fail(filePath, 'reusable Netlify release validation must not contain a container-publishing path');
   }
+  if (document.jobs?.publish) fail(filePath, 'reusable application CI must not publish container images');
+  if (JSON.stringify(document).includes('packages: write')) fail(filePath, 'application CI must not request package publishing permissions');
 });
 
+assertPermissionsWorkflow('docker.yml', (filePath, _text, document) => {
+  if (document.jobs?.publish) fail(filePath, 'Docker CI must build and scan only; image publishing is disabled');
+  if (JSON.stringify(document).includes('packages: write')) fail(filePath, 'Docker CI must not request package publishing permissions');
+  const steps = document.jobs?.['build-pr']?.steps ?? [];
+  const build = steps.find((step) => step.name === 'Build image without publishing');
+  if (String(build?.with?.push) !== 'false') fail(filePath, 'API/web Docker builds must set push: false');
+});
+
+const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
+const archivedPublishWorkflow = join(workflowDir, 'docker-publish.yml.disabled');
+if (statSafe(manualPublishWorkflow)) fail(manualPublishWorkflow, 'manual GHCR image publishing workflow must be archived');
+if (!statSafe(archivedPublishWorkflow)) fail(archivedPublishWorkflow, 'manual GHCR workflow audit snapshot must be retained');
 assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
   if (document.permissions?.packages === 'write') {
     fail(filePath, 'Docker CI must not grant package publishing permissions');
