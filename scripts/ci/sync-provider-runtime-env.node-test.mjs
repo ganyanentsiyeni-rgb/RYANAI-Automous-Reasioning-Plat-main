@@ -13,7 +13,7 @@ test('provider runtime sync allowlists only approved brain-provider key families
 test('Render deploy is polled to live and checked against the requested SHA', () => {
   assert.match(script, /\/deploys\/' \+ encodeURIComponent\(deployId\)/);
   assert.match(script, /status === 'live'/);
-  assert.match(script, /deployState\.commit\.id !== sha/);
+  assert.ok(script.includes('deployState?.commit?.id !== sha'));
   assert.match(script, /RENDER_HEALTH_URL/);
 });
 
@@ -72,8 +72,10 @@ test('workflow passes only named provider secrets and requires explicit release 
 });
 
 
-test('provider processing stops after the first provider failure', () => {
-  assert.match(script, /failures\.push\(provider \+ ':'[\s\S]*?break;/);
+test('provider processing records each failure and continues collecting outcomes', () => {
+  assert.ok(script.includes("failures.push(provider + ': ' +"));
+  assert.match(script, /outcomes\[provider\] = \{ status: 'failed' \}/);
+  assert.match(script, /for \(const \[provider, sync\] of providers\)/);
 });
 
 
