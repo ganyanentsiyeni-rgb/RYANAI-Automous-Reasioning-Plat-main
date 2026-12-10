@@ -63,6 +63,10 @@ export function RyanAIWebShell({ trustedShell }: Props) {
       return;
     }
     if (message.type === "phonelink.pair.complete") {
+      // A one-time exchange is accepted only for the scan request initiated by
+      // this live WebView session; stale or unsolicited bridge messages are ignored.
+      if (!pendingScanId || message.requestId !== pendingScanId) return;
+      setPendingScanId("");
       try {
         await exchangeWebClaimForDeviceSession(message.exchangeCode, message.deviceId);
         dispatchToWeb("ryanai:phonelink:paired", { requestId: message.requestId, deviceId: message.deviceId, success: true });
@@ -75,7 +79,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
         });
       }
     }
-  }, [dispatchToWeb, openScanner, trustedOrigin]);
+  }, [dispatchToWeb, openScanner, pendingScanId, trustedOrigin]);
 
   const handleBarcode = useCallback(({ data }: { data: string }) => {
     if (scanLock.current || !pendingScanId) return;
