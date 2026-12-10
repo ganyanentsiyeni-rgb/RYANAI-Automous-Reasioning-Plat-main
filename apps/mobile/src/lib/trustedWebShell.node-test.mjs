@@ -33,6 +33,12 @@ test("bridge accepts only the versioned ready handshake with exact keys", () => 
   assert.deepEqual(JSON.parse(JSON.stringify(api.parseRyanAINativeBridgeMessage(valid))), { channel: "ryanai-native", version: 1, type: "ready" });
   assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ channel: "ryanai-native", version: 1, type: "open-url", url: "https://evil.example" })), null);
   assert.equal(api.parseRyanAINativeBridgeMessage(valid + " "), null);
+  assert.equal(api.parseRyanAINativeBridgeMessage(" " + valid), null);
+  assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify(JSON.parse(valid), null, 2)), null);
+  assert.equal(
+    api.parseRyanAINativeBridgeMessage(JSON.stringify({ type: "ready", version: 1, channel: "ryanai-native" })),
+    null,
+  );
   assert.equal(api.parseRyanAINativeBridgeMessage("x".repeat(4097)), null);
 });
 
