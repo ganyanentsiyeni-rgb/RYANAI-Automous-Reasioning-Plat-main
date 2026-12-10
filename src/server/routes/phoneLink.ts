@@ -108,9 +108,9 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
        SET notifications_enabled = $1,
            capabilities = CASE
              WHEN $1 THEN (SELECT COALESCE(jsonb_agg(DISTINCT capability), '[]'::jsonb)
-                           FROM jsonb_array_elements_text(capabilities || '["notifications.receive"]'::jsonb) AS capability)
+                           FROM jsonb_array_elements_text(capabilities || '["notifications.receive"]'::jsonb) AS items(capability))
              ELSE (SELECT COALESCE(jsonb_agg(capability), '[]'::jsonb)
-                   FROM jsonb_array_elements_text(capabilities) AS capability
+                   FROM jsonb_array_elements_text(capabilities) AS items(capability)
                    WHERE capability <> 'notifications.receive')
            END,
            notifications_opted_in_at = CASE WHEN $1 THEN NOW() ELSE notifications_opted_in_at END,
