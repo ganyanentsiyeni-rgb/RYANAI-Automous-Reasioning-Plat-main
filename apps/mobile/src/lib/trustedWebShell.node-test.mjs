@@ -11,7 +11,7 @@ const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const exports = {};
-vm.runInNewContext(javascript, { exports, URL, JSON, Object, process: { env: {} } });
+vm.runInNewContext(javascript, { exports, URL, URLSearchParams, JSON, Object, process: { env: {} } });
 const api = exports;
 
 test("accepts an explicitly configured HTTPS web application origin", () => {
