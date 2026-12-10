@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const activeDockerContracts = [
   'Dockerfile',
   'Dockerfile.api',
@@ -16,15 +17,23 @@ const activeDockerContracts = [
   'database.yml',
   '.github/workflows/docker.yml',
   '.github/workflows/docker-build.yml',
-  '.github/workflows/docker-publish.yml',
   '.github/workflows/ci.yml',
 ];
 
 const forbiddenProviderReference = /\b(?:render|railway|vercel)\b/i;
 
+function workflowBuildTargets(workflow) {
+  return [...workflow.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
+    .map((match) => ({
+      image: match[1].trim(),
+      dockerfile: match[2].trim(),
+      target: match[3].trim(),
+    }));
+}
+
 test('active Docker, database, and CI contracts stay independent of excluded hosting providers', () => {
   const violations = activeDockerContracts.flatMap((path) => {
-    const lines = readFileSync(new URL('../' + path, import.meta.url), 'utf8').split(/\r?\n/);
+    const lines = read(path).split(/\r?\n/);
     return lines.flatMap((line, index) => forbiddenProviderReference.test(line)
       ? [{ path, line: index + 1, content: line.trim() }]
       : []);
@@ -32,19 +41,16 @@ test('active Docker, database, and CI contracts stay independent of excluded hos
   assert.deepEqual(violations, [], 'Excluded hosting-provider references must not enter active Docker contracts.');
 });
 
-
-test('manual API image publication uses the canonical API Dockerfile target', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/docker-publish.yml', import.meta.url), 'utf8');
-  const lines = workflow.split(String.fromCharCode(10));
-  assert.ok(workflow.includes('file: Dockerfile.api'));
-  assert.ok(workflow.includes('target: api'));
-  assert.ok(workflow.includes("dockerfile: 'Dockerfile.api'"));
-  assert.ok(!lines.some((line) => line.trim() === 'file: Dockerfile'));
+test('legacy manual GHCR image publication workflow remains removed', () => {
+  assert.throws(
+    () => readFileSync(new URL('../.github/workflows/docker-publish.yml', import.meta.url), 'utf8'),
+    { code: 'ENOENT' },
+    'The legacy manual image-publishing workflow must remain absent.',
+  );
 });
 
-
 test('Compose build services point to existing Dockerfile targets', () => {
-  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
+  const compose = read('docker-compose.yml');
   const serviceSection = compose.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
   const serviceBlocks = serviceSection
     .split(/(?=^  [A-Za-z0-9_-]+:\s*$)/m)
@@ -60,7 +66,7 @@ test('Compose build services point to existing Dockerfile targets', () => {
       violations.push({ service, reason: 'build must declare both dockerfile and target' });
       continue;
     }
-    const source = readFileSync(new URL('../' + dockerfile, import.meta.url), 'utf8');
+    const source = read(dockerfile);
     const targetExists = source.split(/\r?\n/).some((line) =>
       line.trim().startsWith('FROM ') && line.includes(' AS ' + target));
     if (!targetExists) violations.push({ service, dockerfile, target });
@@ -70,13 +76,12 @@ test('Compose build services point to existing Dockerfile targets', () => {
   assert.deepEqual(violations, [], 'Every Compose build service must reference an existing Dockerfile target.');
 });
 
-
 test('Compose web and API ports match their container listeners and health probes', () => {
-  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
-  const webDockerfile = readFileSync(new URL('../Dockerfile.web', import.meta.url), 'utf8');
-  const apiDockerfile = readFileSync(new URL('../Dockerfile.api', import.meta.url), 'utf8');
-  const nginxTemplate = readFileSync(new URL('../nginx.conf.template', import.meta.url), 'utf8');
-  const dockerWorkflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
+  const compose = read('docker-compose.yml');
+  const webDockerfile = read('Dockerfile.web');
+  const apiDockerfile = read('Dockerfile.api');
+  const nginxTemplate = read('nginx.conf.template');
+  const dockerWorkflow = read('.github/workflows/docker.yml');
 
   const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
   const api = compose.match(/^  api:\n([\s\S]*?)(?=^  comms:\s*$)/m)?.[1] ?? '';
@@ -97,29 +102,32 @@ test('Compose web and API ports match their container listeners and health probe
   assert.ok(api.includes('127.0.0.1:3000/readyz'));
 });
 
-test('Docker CI builds every Compose image target without publishing on PR or push', () => {
-  const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
-  const workflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
+test('Docker CI builds the dedicated API and Web targets without publishing', () => {
+  const compose = read('docker-compose.yml');
   const serviceSection = compose.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
-  const serviceBlocks = serviceSection
-    .split(/(?=^  [A-Za-z0-9_-]+:\s*$)/m)
-    .filter((block) => /^  [A-Za-z0-9_-]+:\s*$/m.test(block));
-  const composeTargets = serviceBlocks.flatMap((block) => {
-    if (!/^\s+build:\s*$/m.test(block)) return [];
-    return [{
-      dockerfile: block.match(/^\s+dockerfile:\s*([^\s#]+)/m)?.[1] ?? 'Dockerfile',
-      target: block.match(/^\s+target:\s*([^\s#]+)/m)?.[1] ?? 'default',
-    }];
-  });
-  const buildJob = workflow.match(/^  build-pr:[\s\S]*?(?=^  artifact-bundle:)/m)?.[0] ?? '';
-  const matrixTargets = [...buildJob.matchAll(/- image: [^\n]+\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
-    .map((match) => ({ dockerfile: match[1].trim(), target: match[2].trim() }));
-  const missing = composeTargets.filter((entry) =>
-    !matrixTargets.some((candidate) => candidate.dockerfile === entry.dockerfile && candidate.target === entry.target));
+  const apiBlock = serviceSection.match(/^  api:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|$)/m)?.[1] ?? '';
+  const webBlock = serviceSection.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|$)/m)?.[1] ?? '';
+  const expected = [
+    { image: 'api', dockerfile: 'Dockerfile.api', target: 'api', block: apiBlock },
+    { image: 'web', dockerfile: 'Dockerfile.web', target: 'web', block: webBlock },
+  ];
 
-  assert.ok(composeTargets.length > 0, 'Compose must declare build targets.');
-  assert.deepEqual(missing, [], 'Docker CI must build every image target referenced by Compose.');
-  assert.match(buildJob, /push:\s*false/);
-  const publishJob = workflow.match(/^  publish:[\s\S]*$/m)?.[0] ?? '';
-  assert.match(publishJob, /inputs\.publish_images == true/);
+  for (const workflowPath of ['.github/workflows/docker.yml', '.github/workflows/docker-build.yml']) {
+    const workflow = read(workflowPath);
+    const targets = workflowBuildTargets(workflow);
+    assert.deepEqual(
+      targets,
+      expected.map(({ image, dockerfile, target }) => ({ image, dockerfile, target })),
+      workflowPath + ' must validate exactly the canonical API and Web Docker targets.',
+    );
+    assert.match(workflow, /push:\s*false/);
+    assert.doesNotMatch(workflow, /push:\s*true|packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
+    assert.match(workflow, /VITE_API_BASE_URL=\/api/);
+    assert.match(workflow, /VITE_COMMS_BASE_URL=\/api\/comms/);
+  }
+
+  for (const { image, dockerfile, target, block } of expected) {
+    assert.ok(block.includes('dockerfile: ' + dockerfile), image + ' Compose service must use ' + dockerfile);
+    assert.ok(block.includes('target: ' + target), image + ' Compose service must use target ' + target);
+  }
 });
