@@ -53,12 +53,14 @@ export function AgentConsoleScreen({ getSession }: AgentConsoleScreenProps) {
       );
       setOutput(response.result);
     } catch (error: unknown) {
-      setOutput(
-        `Request failed: ${error instanceof Error ? error.message : "Please try again."}`,
-      );
+      if (!controller.signal.aborted) {
+        setOutput(
+          `Request failed: ${error instanceof Error ? error.message : "Please try again."}`,
+        );
+      }
     } finally {
       if (requestController.current === controller) requestController.current = null;
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   };
 
