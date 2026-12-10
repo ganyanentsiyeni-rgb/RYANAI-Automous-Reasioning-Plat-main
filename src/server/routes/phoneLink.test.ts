@@ -329,6 +329,21 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(optOut).toContain('notifications_opted_out_at = NOW()');
   });
 
+  it('does not claim opt-out succeeded when the server cannot persist it', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+    }]);
+    store.execute.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error('database unavailable'));
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatch(/could not confirm notification opt-out/i);
+  });
+
   it('rejects FCM token registration when the paired device lacks notification scope', async () => {
     store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }]);
     const app = await createApp();
