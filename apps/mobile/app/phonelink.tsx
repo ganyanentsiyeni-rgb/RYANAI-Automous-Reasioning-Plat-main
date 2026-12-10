@@ -6,7 +6,6 @@ import { acknowledgeMobileEvent, fetchMobileEvents, pairCurrentAndroid, pairingC
 
 type MobileEvent = { id: string; eventType: string; title: string; body: string; createdAt: string };
 const SCOPES = [
-  { id: 'notifications.receive', label: 'RyanAI notifications' },
   { id: 'comms.receive', label: 'RyanAI Comms updates' },
   { id: 'tasks.receive', label: 'Studio task updates' },
 ];
@@ -16,7 +15,7 @@ export default function PhoneLinkRoute() {
   const [paired, setPaired] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [selected, setSelected] = useState<string[]>(['notifications.receive']);
+  const [selected, setSelected] = useState<string[]>([]);
   const [events, setEvents] = useState<MobileEvent[]>([]);
   const [status, setStatus] = useState('Your phone can pair directly with the RyanAI QR code.');
   const [error, setError] = useState('');
@@ -26,10 +25,21 @@ export default function PhoneLinkRoute() {
     try {
       const device = await readPairedDevice();
       setPaired(Boolean(device));
-      if (!device) return;
+      if (!device) {
+        setEvents([]);
+        return;
+      }
       setEvents(await fetchMobileEvents());
       setError('');
     } catch (cause) {
+      // A revoked/expired device token is cleared by fetchMobileEvents. Re-read
+      // SecureStore so the UI returns to pairing instead of remaining stuck.
+      const activeDevice = await readPairedDevice().catch(() => null);
+      setPaired(Boolean(activeDevice));
+      if (!activeDevice) {
+        setEvents([]);
+        setStatus('PhoneLink access is no longer active. Pair this phone again from RyanAI.');
+      }
       setError(cause instanceof Error ? cause.message : 'RyanAI sync is temporarily unavailable.');
     }
   }, []);
@@ -96,6 +106,7 @@ export default function PhoneLinkRoute() {
             <Text style={s.scopeText}>{scope.label}</Text>
           </Pressable>
         ))}
+        <Text style={s.muted}>Native push notifications will be available once RyanAI's push provider is configured.</Text>
         {!scanning ? (
           <Pressable style={s.button} disabled={busy} onPress={async () => {
             setError('');
