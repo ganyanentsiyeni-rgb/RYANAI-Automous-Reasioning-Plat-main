@@ -53,6 +53,16 @@ Native push notifications are not enabled until a push provider is configured. I
 - Internet access is required for account pairing and cloud sync. The device token is stored in secure storage, not source code or ordinary preferences.
 - A device bearer token is revocable server-side. Device capabilities remain scoped and user-approved.
 
+## Native Android push notifications (FCM)
+
+- Native Android push uses the FCM device token returned by `expo-notifications` via `getDevicePushTokenAsync()`; it does not use an Expo push token.
+- Notification scope is optional and must be selected by the user during PhoneLink pairing. Android's notification permission is then requested explicitly. The paired device can disable push at any time; revoking the device clears its FCM registration.
+- Create a Firebase Android app for package `co.ryanganyane.ryanai`. Supply its client `google-services.json` as the base64 GitHub Actions secret `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64`. This is client configuration, not a server credential; the file is injected during the build and ignored by Git. Pull-request builds without it use a non-functional placeholder solely for compilation. Main-branch APK builds require the real file.
+- Configure the RyanAI API runtime with `FIREBASE_SERVICE_ACCOUNT_JSON` (service-account JSON with the Firebase Cloud Messaging API Admin role) and `PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY` (base64-encoded 32-byte random key). These are server-only secrets. Never add either value to GitHub APK build variables, Expo public environment variables, or the Android app.
+- Generate the encryption key with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"`. Store it in the API hosting provider's secret manager. Keep it stable and back it up securely; rotating it requires re-registering device tokens.
+- FCM payloads contain only an event ID and type, with generic lock-screen text. The authenticated PhoneLink inbox remains authoritative. FCM acceptance is recorded separately in `phonelink_push_deliveries`; it is not a Comms delivery receipt and never changes AgentRun execution status.
+- Apply the new Supabase migration through the reviewed database migration process before enabling the API endpoints. CI migration validation is required; do not apply it automatically at application startup.
+
 ## Security
 - Anonymous sessions are not accepted for pairing or reasoning.
 - Session tokens are obtained at request time and are not embedded in the APK.
