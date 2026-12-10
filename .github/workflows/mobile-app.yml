@@ -85,7 +85,7 @@ jobs:
           if (!supabaseUrl || !publishableKey) throw new Error('Supabase public URL and publishable key are required for distributable APKs.');
           const parsedSupabase = new URL(supabaseUrl);
           if (parsedSupabase.protocol !== 'https:') throw new Error('Supabase public URL must use HTTPS.');
-          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_RYAN_API_URL=${health.origin}\n`);
+          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_RYANAI_API_URL=${health.origin}\nEXPO_PUBLIC_RYAN_API_URL=${health.origin}\n`);
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n`);
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
           NODE
