@@ -47,7 +47,7 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
-          load: true
+          outputs: type=docker,dest=/tmp/ryanai-${{ matrix.image }}.tar
           build-args: |
             VITE_APP_ENV=staging
             VITE_API_BASE_URL=https://api.ryanai.invalid
@@ -59,7 +59,7 @@ jobs:
       - name: Enforce high and critical vulnerability gate
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ryanai-${{ matrix.image }}:scan
+          input: /tmp/ryanai-${{ matrix.image }}.tar
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
@@ -70,7 +70,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ryanai-${{ matrix.image }}:scan
+          input: /tmp/ryanai-${{ matrix.image }}.tar
           format: sarif
           output: trivy-${{ matrix.image }}.sarif
           severity: HIGH,CRITICAL

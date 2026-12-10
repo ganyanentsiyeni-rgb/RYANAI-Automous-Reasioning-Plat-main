@@ -584,7 +584,7 @@ describe('Studio worker queue lifecycle', () => {
     }));
     const unregister = registerStudioTaskHandler('ci-failure', handler);
     try {
-      const resultPromise = runStudioWorkerOnce('worker-1', 'ci-diagnostics', 15);
+      resultPromise = runStudioWorkerOnce('worker-1', 'ci-diagnostics', 15);
       await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce());
       resultPromise = runStudioWorkerOnce('worker-1', 'ci-diagnostics', 15);
       for (let attempt = 0; attempt < 30 && !handler.mock.calls.length; attempt += 1) {

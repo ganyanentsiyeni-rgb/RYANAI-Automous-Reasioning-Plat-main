@@ -187,7 +187,7 @@ export const twilioStatusCallbackPlugin: FastifyPluginAsync = async (fastify) =>
              FROM public.phonelink_devices d
             WHERE d.user_id = $7::uuid
               AND d.status = 'paired'
-              AND d.capabilities @> '[\"comms.receive\"]'::jsonb
+              AND d.capabilities @> '["comms.receive"]'::jsonb
            ON CONFLICT (id) DO NOTHING`,
           receipt.receiptId,
           'comms.delivery.updated',
