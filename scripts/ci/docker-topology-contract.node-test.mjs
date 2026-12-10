@@ -127,7 +127,7 @@ test("Studio worker uses its dedicated Compose runtime image without expanding A
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    const images = [...workflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
     assert.deepEqual(images, ["api", "web"], "CI image matrices are limited to the API and web Dockerfiles");
   }
 });
@@ -171,7 +171,7 @@ test("RyanAI artifact Dockerfile retains its canonical bundle inputs without ent
 });
 test("Docker CI build and security workflows validate only the API and web images without publishing", () => {
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    const images = [...workflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
     assert.deepEqual(images, ["api", "web"]);
     assert.ok(workflow.includes("Dockerfile.api"));
     assert.ok(workflow.includes("Dockerfile.web"));
