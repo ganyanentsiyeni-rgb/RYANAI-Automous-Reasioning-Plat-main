@@ -7,6 +7,10 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 - Android Studio + Android SDK for local Android builds.
 - macOS + Xcode for local iOS builds.
 - Supabase email/password Auth enabled and RyanAI's protected API reachable over HTTPS.
+- Use the repository Node.js 24.x baseline and npm 10+ so mobile and root tooling share one supported development environment.
+- Android Studio + Android SDK for Android builds.
+- macOS + Xcode for iOS builds.
+- Supabase email/password Auth enabled and RyanAI's protected `POST /api/reason` endpoint reachable over HTTPS.
 
 ## Setup
 1. Set the Supabase URL and **publishable** key. Never put a service-role/secret key in this app.

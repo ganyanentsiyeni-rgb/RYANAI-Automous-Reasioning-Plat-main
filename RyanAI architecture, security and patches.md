@@ -1,113 +1,92 @@
-# RyanAI Architecture, Security and Patch Policy
+# RyanAI architecture, security and patch policy
 
-**Documentation baseline:** 21 November 2026  
-**Scope:** current architectural contracts and safe engineering changes. Source code, schema, migrations, workflow definitions, and service configuration remain authoritative.
+**Documentation checkpoint:** 10 December 2026  
+**Canonical repository:** `ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main`
+
+This policy is a contributor and operator summary. The implementation and detailed contracts linked below are authoritative. It does not certify production readiness.
 
 ## 1. Architecture and authority
 
 RyanAI is a modular, human-governed platform. Its authority chain is:
 
-**Human owner → Gen-X policy/authorization → Jarvis coordination → capability-scoped agents/tools → systems of record → evidence and memory.**
+**Human owner/operator → Gen-X policy and authorization → Jarvis coordination → scoped agents/tools → systems of record → evidence and memory.**
 
-- Gen-X is the authorization authority; models cannot authorize themselves.
-- Jarvis coordinates approved tasks but cannot grant permissions.
-- Agents act only through authenticated, scoped server-side identities.
-- Adapters validate inputs, enforce scopes, apply timeouts/idempotency, and emit audit evidence.
-- Humans approve privileged, irreversible, financial, production, and externally consequential actions according to policy.
+- Gen-X enforces authorization; model output cannot authorize itself.
+- Jarvis coordinates approved tasks; it cannot grant permissions or approve its own actions.
+- Agents use authenticated, least-privilege identities and typed capability contracts.
+- Humans retain approval authority for consequential, privileged, financial, external, and production actions.
+- Tool and provider results are untrusted input until validated and recorded.
+- The 12-Agent / 10-Worker architecture is a contract target, not proof that all components are live or credentialed.
 
-## 2. Runtime and deployment topology
+See [architecture overview](docs/ARCHITECTURE.md) and [canonical topology](docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md).
 
-The release CI topology has four independently verified areas:
+## 2. Approved hosting and build boundaries
 
-1. **Railway — primary gate** and persistent-workload target.
-2. **Render** — independent build/deployment target for configured web/API services.
-3. **Vercel** — independent build/deployment target for configured backend functions/routes.
-4. **MCP and MCP servers** — independent build, authentication, tool-discovery, delegation, and health target.
+**Netlify is the sole approved application hosting target.**
 
-The exact service-to-provider mapping must be checked against current workflow and provider configuration. No source document alone proves a live deployment. Require exact commit, workflow/job result, provider deployment ID, and runtime health evidence. A green build on one provider does not clear another provider's gate.
+- The Netlify application consists of static Vite web assets plus the canonical Fastify API through Netlify Server.
+- Same-origin browser API paths are `/api` and `/api/comms`.
+- Selected bounded AgentRun and Studio tasks use Netlify Background Functions and durable PostgreSQL claims/leases; scheduled functions are bounded recovery triggers, not resident workers.
+- Resident scheduler/alert loops, standalone MCP workloads, attachment scanning, and other long-running services are not assumed to have been ported merely because Netlify configuration exists.
+- `Dockerfile.web` and `Dockerfile.api` are local/CI build-validation contracts. Docker build success is independent of Netlify deployment and health.
+- Render, Railway, and Vercel files/statuses are historical only. Do not trigger, repair, configure, or use those providers as a target or fallback.
 
-## 3. Core data and migration ownership
+## 3. Release and review controls
 
-## 2.5 Shared PA / Darkside / Admin / Comms control plane
+- Work on a focused branch and pull request; do not commit directly to `main`.
+- Require exact-candidate CI and security checks to reach terminal passing results.
+- Queued, pending, skipped, cancelled, missing, and provider-blocked checks are not passes.
+- Require independent human review on every PR. Authors and automation must not substitute for reviewer approval.
+- Do not self-merge, enable auto-merge, bypass branch protections, or weaken governance to make a release green.
+- Production deployment is a separate manual operation through **Push Deploy - Netlify**. It requires the exact current `main` SHA and explicit `PUSH DEPLOY` selection after the release gate.
+- PR merge, successful CI, Docker image creation, or APK artifact upload does not authorize production deployment.
+- Production database migrations, secret mutation, paid upgrades, DNS changes, and hosted infrastructure mutations each require their own explicit authorization.
 
-PA Agent and Darkside Copilot use the same governed responsibility and capability model, with the Admin Console providing an administrative view of that control plane. Their shared capability surface includes internal Comms task creation and governed deployment orchestration. UI selection is never authorization; server-side owner scope and Gen-X remain authoritative.
+## 4. Data and migration safety
 
-A deployment request is explicit: `PUSH DEPLOY`. The release workflow must validate the exact candidate SHA, confirm current `main`, and require every named CI/CD/security check for that exact SHA to pass before any provider job begins. Render, Railway, and Vercel then execute independently and each reports deployment identity, source SHA, provider status, and runtime health. A provider failure does not silently cancel the other provider jobs.
+- `database.yml` defines the runtime database contract.
+- `supabase/migrations/` owns Supabase-managed Auth, Storage, RLS/grants, and Supabase-specific objects.
+- `prisma/migrations/` owns RyanAI primary application schema.
+- `prisma/audiobook/migrations/` owns the separate audiobook schema.
+- Keep these histories separate. Do not use `db push`, reset, or edits to historical migrations to hide drift.
+- Application startup must not execute DDL or migrations.
+- Local Compose migrations must target only the isolated local Compose databases.
+- Production migration execution requires separate approval, exact-target preflight, migration allowlisting, and staging/disposable evidence.
 
-The PA execution receipt distinguishes workflow-dispatch acceptance from provider completion. A queued deployment receipt is never treated as a successful deployment. The durable internal Comms child task receives the per-provider outcome for reporting; it does not imply outbound delivery.
+See [database setup and migration ownership](supabase/README.md) and [installation guide](docs/INSTALLATION.md).
 
+## 5. Comms and durable execution
 
+- RyanAI Comms is connected to the PA Agent workflow. Exclude Gen-X and Jarvis from the Comms workflow itself.
+- Human approval is required before consequential outbound communication.
+- Inbound provider admission must be durable and idempotent.
+- An interrupted `in_flight` operation must be reconciled; never assume it is safe to replay.
+- AgentRun execution state is distinct from dispatch and delivery state.
+- Provider delivery callbacks append receipt evidence and update delivery projections; they must never rewrite AgentRun execution status.
+- Validate provider signatures, owner/destination, replay protection, and idempotency before accepting callbacks.
 
-- PostgreSQL is authoritative application persistence; pgvector supports vector retrieval.
-- Redis/Valkey is used for supported cache/queue workloads, not as the authoritative record of business state.
-- Supabase owns Supabase platform objects, Auth-linked data, Storage policies, and Supabase-specific migration history.
-- Prisma owns application objects represented by the Prisma schema and its migration history.
-- A Prisma mapping of a Supabase-owned table does not transfer migration ownership.
-- Keep audiobook persistence separately scoped as specified by its current staging contract.
-- Never use `db push`, production reset, or edited historical migrations as a schema-repair shortcut.
+## 6. Secrets and identity
 
-## 4. AgentRun, Comms, and delivery semantics
+- Never commit `.env`, `.env.local`, private keys, service-role keys, provider credentials, worker tokens, or database URLs.
+- Never put server secrets in `VITE_*` or `EXPO_PUBLIC_*` variables.
+- Do not print secrets in logs, PRs, issues, test snapshots, or handoffs.
+- Use verified TLS; never disable certificate validation to make a connection succeed.
+- Treat uploads, retrieved content, provider payloads, and model outputs as untrusted.
 
-- AgentRun is the durable execution lifecycle for a task.
-- Inbound Comms admission is durable and idempotent.
-- An `in_flight` crash is an uncertain outcome until reconciled against provider evidence; do not blindly replay a potentially accepted request.
-- Outbound dispatch is a distinct delivery workflow.
-- Provider callbacks create append-only delivery receipts and update dispatch projections.
-- Delivery status must not overwrite AgentRun execution state or rewrite a message's execution lifecycle.
-- Callback acceptance requires signature verification, freshness/replay controls, provider identity, and correlation to a known dispatch.
-- Duplicate callbacks are idempotent; unknown or cross-owner callbacks are rejected and audited.
+## 7. Patch workflow
 
-## 5. Security baseline
+1. Inspect the exact current branch/SHA, relevant implementation, tests, docs, and migration owner.
+2. State scope, non-goals, acceptance criteria, security/data impact, and rollback.
+3. Reproduce the defect and add a regression test before implementation where practical.
+4. Make the smallest cohesive change; do not suppress unrelated failures.
+5. Run focused checks and record exact commands/results.
+6. Review the complete diff for correctness, security, documentation, and scope.
+7. Open a PR with changed files, evidence, risks, and rollback; obtain independent human review.
+8. Merge only after the exact PR head satisfies required CI/security and review gates.
+9. Deploy only through the separately authorized Netlify workflow.
 
-### Identity and access
-- Authenticate every user, service, agent, worker, device, and MCP caller.
-- Enforce owner/tenant isolation server-side; never trust client-supplied owner IDs.
-- Use least-privilege scopes, short-lived credentials, and deny-by-default policy.
-- Keep approval decisions separate from the agent that proposes or executes work.
+## 8. Required handoff
 
-### Secrets and transport
-- Store secrets only in protected runtime settings or an approved secret manager.
-- Never commit credentials, tokens, private keys, connection strings, or secret-bearing logs.
-- Never put provider secrets in `VITE_*` variables or browser bundles.
-- Preserve TLS certificate verification. Do not use insecure TLS bypasses as a workaround.
+Every task reports repository, branch, base/head SHA, PR URL, changed paths, behavior, tests actually run, observed outcomes, review/merge state, deployment state (if separately authorized), blockers, risks, rollback, and next action.
 
-### Comms and privacy
-- Validate provider webhook signatures and replay windows.
-- Verify owner and destination before a live test.
-- Keep message content and personal identifiers out of routine logs.
-- Live WhatsApp/SMS/voice/email requires explicit test authorization and provider callback evidence.
-- A configured provider, accepted API request, or queued dispatch is not proof of delivery.
-
-### Infrastructure and data
-- Isolate agent sandboxes; do not mount developer home directories or production data.
-- Use synthetic/sanitized staging fixtures.
-- Production deployment, database migration, secret mutation, paid upgrades, and infrastructure mutation each require separate explicit owner approval.
-
-## 6. Patch protocol
-
-1. Record objective, acceptance criteria, non-goals, risk, and rollback.
-2. Inspect exact base SHA, owning source, tests, schema, and workflows.
-3. Reproduce the issue and add a regression test.
-4. Make a focused change on a dedicated branch.
-5. Validate migration ownership and compatibility before schema edits.
-6. Run relevant tests, typechecks, builds, and security scans; record exact outcomes.
-7. Inspect the complete diff for scope, secret leakage, authorization gaps, and unintended behavior.
-8. Open a PR with base/head SHA, changed files, evidence, risks, and rollback.
-9. Obtain human review and required checks; do not auto-merge or bypass.
-10. Deploy only through the separately approved CI/release process.
-
-## 7. Patch classes and approval boundaries
-
-| Patch class | Examples | Approval boundary |
-|---|---|---|
-| Documentation-only | README, runbooks, architecture notes | PR review and CI; no runtime mutation |
-| Application repair | API/UI/agent logic, regression tests | PR review and required CI/security |
-| Schema/migration | Prisma/Supabase schema or migration | Separate production migration approval |
-| Secret/provider | Tokens, keys, sender configuration | Explicit secret/provider authorization |
-| Infrastructure | service settings, networking, resources | Explicit infrastructure approval |
-| Release/deployment | deploy, promote, rollback | Explicit production deployment approval |
-| External communication | SMS, WhatsApp, voice, email | Verified callback + owner/destination + explicit test approval |
-
-## 8. Current implementation caveat
-
-This document is a contract and synthesis, not a certification. It does not assert that every provider is connected, every CI job is green, every callback is configured, every service is deployed, or every security control is runtime-verified. Consult exact-head workflow evidence, provider records, health probes, migration ledgers, and source tests.
+Never describe planned, configured, queued, skipped, or unverified behavior as complete.
