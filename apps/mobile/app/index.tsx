@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
-import { useAuth } from "../src/useAuth";
+import { useAuth } from "../src/useAuth";\nimport { RyanAIWebShell } from "../src/screens/RyanAIWebShell";\nimport { isRyanAIWebShellConfigured, resolveTrustedWebShell } from "../src/lib/trustedWebShell";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
 
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
-const ryanAiLogo = require("../../ryanai_logo.jpg");
+const ryanAiLogo = require("../../ryanai_logo.jpg");\nconst trustedWebShell = resolveTrustedWebShell();
 
 function StartupScreen() {
   return (
@@ -19,7 +19,7 @@ function StartupScreen() {
 }
 
 export default function SignInRoute() {
-  const { session, loading, signIn, signInWithOAuth } = useAuth();
+  const { session, loading, signIn, signInWithOAuth } = useAuth();\n  if (isRyanAIWebShellConfigured) {\n    if (!trustedWebShell) return <View style={s.center}><Text style={s.status}>RyanAI web workspace configuration is invalid. A trusted HTTPS origin is required.</Text></View>;\n    return <RyanAIWebShell trustedShell={trustedWebShell} />;\n  }
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
