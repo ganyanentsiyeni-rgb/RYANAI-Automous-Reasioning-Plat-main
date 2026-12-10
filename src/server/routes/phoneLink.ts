@@ -88,7 +88,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       'SELECT (push_opted_in_at IS NOT NULL AND push_token_ciphertext IS NOT NULL) AS enabled, push_opted_in_at AS opted_in_at FROM phonelink_devices WHERE id = $1 AND status = $2',
       device.id, 'paired',
     );
-    return { enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
+    return { capable: (device.capabilities ?? []).includes('notifications.receive'), enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
   });
 
   fastify.post<{ Body: { token?: string; consent?: boolean } }>('/api/phonelink/mobile/push-token', {
