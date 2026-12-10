@@ -921,6 +921,9 @@ jobs:
           # This is a disposable CI database, never a staging or production DB.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261121210000_comms_outbound_dispatch_receipts/migration.sql
+          # Add the current approval foreign-key binding to the disposable test schema.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261209100000_comms_dispatch_owner_approval_binding/migration.sql
       - name: Generate Prisma clients for Comms integration
         run: npm run db:generate
       - name: Run Comms PostgreSQL callback and attachment scanner integration tests

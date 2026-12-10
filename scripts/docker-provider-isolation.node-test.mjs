@@ -76,43 +76,39 @@ test('Compose web and API ports match their container listeners and health probe
   const webDockerfile = readFileSync(new URL('../Dockerfile.web', import.meta.url), 'utf8');
   const apiDockerfile = readFileSync(new URL('../Dockerfile.api', import.meta.url), 'utf8');
   const nginxTemplate = readFileSync(new URL('../nginx.conf.template', import.meta.url), 'utf8');
+  const dockerWorkflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
 
   const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
   const api = compose.match(/^  api:\n([\s\S]*?)(?=^  comms:\s*$)/m)?.[1] ?? '';
 
   assert.match(webDockerfile, /ENV PORT=8080/);
-  assert.match(nginxTemplate, /listen \$\{PORT\};/);
+  assert.ok(webDockerfile.includes('ARG VITE_API_BASE_URL="/api"'));
+  assert.ok(web.includes('VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}'));
+  assert.ok(dockerWorkflow.includes('VITE_API_BASE_URL=/api'));
+  assert.ok(dockerWorkflow.includes('VITE_COMMS_BASE_URL=/api/comms'));
+  assert.ok(nginxTemplate.includes('listen ' + '$' + '{PORT};'));
   assert.match(web, /PORT: 80/);
-  assert.match(web, /127\.0\.0\.1:9090:80/);
+  assert.ok(web.includes('127.0.0.1:' + '${RYANAI_LOCAL_WEB_PORT:-9190}:80'));
   assert.ok(web.includes('http://127.0.0.1/health'));
 
   assert.match(apiDockerfile, /PORT=3000/);
   assert.match(api, /PORT: 3000/);
-  assert.match(api, /127\.0\.0\.1:3000:3000/);
-  assert.ok(api.includes('127.0.0.1:3000/livez'));
-  assert.match(web, /127\\.0\\.0\\.1:9090:80/);
-  assert.ok(web.includes('http://127.0.0.1/health'));
-  assert.ok(web.includes('http://127.0.0.1/health'), 'web healthcheck must target the loopback health endpoint');
-
-  assert.match(apiDockerfile, /PORT=3000/);
-  assert.match(api, /PORT: 3000/);
-  assert.match(api, /127\\.0\\.0\\.1:3000:3000/);
-  assert.ok(api.includes('127.0.0.1:3000/livez'), 'API healthcheck must target the loopback live endpoint');
+  assert.ok(api.includes('127.0.0.1:' + '${RYANAI_LOCAL_API_PORT:-3100}:3000'));
+  assert.ok(api.includes('127.0.0.1:3000/readyz'));
 });
-
 
 test('Docker CI builds every Compose image target without publishing on PR or push', () => {
   const compose = readFileSync(new URL('../docker-compose.yml', import.meta.url), 'utf8');
   const workflow = readFileSync(new URL('../.github/workflows/docker.yml', import.meta.url), 'utf8');
-  const serviceSection = compose.split(/^services:\\s*$/m)[1]?.split(/^(?:networks|volumes):\\s*$/m)[0] ?? '';
+  const serviceSection = compose.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
   const serviceBlocks = serviceSection
-    .split(/(?=^  [A-Za-z0-9_-]+:\\s*$)/m)
-    .filter((block) => /^  [A-Za-z0-9_-]+:\\s*$/m.test(block));
+    .split(/(?=^  [A-Za-z0-9_-]+:\s*$)/m)
+    .filter((block) => /^  [A-Za-z0-9_-]+:\s*$/m.test(block));
   const composeTargets = serviceBlocks.flatMap((block) => {
     if (!/^\s+build:\s*$/m.test(block)) return [];
     return [{
-      dockerfile: block.match(/^\s+dockerfile:\s*([^\s#]+)/m)?.[1],
-      target: block.match(/^\s+target:\s*([^\s#]+)/m)?.[1],
+      dockerfile: block.match(/^\s+dockerfile:\s*([^\s#]+)/m)?.[1] ?? 'Dockerfile',
+      target: block.match(/^\s+target:\s*([^\s#]+)/m)?.[1] ?? 'default',
     }];
   });
   const buildJob = workflow.match(/^  build-pr:[\s\S]*?(?=^  artifact-bundle:)/m)?.[0] ?? '';
@@ -126,5 +122,4 @@ test('Docker CI builds every Compose image target without publishing on PR or pu
   assert.match(buildJob, /push:\s*false/);
   const publishJob = workflow.match(/^  publish:[\s\S]*$/m)?.[0] ?? '';
   assert.match(publishJob, /inputs\.publish_images == true/);
-  assert.match(publishJob, /inputs\\.publish_images == true/);
 });

@@ -1672,7 +1672,7 @@ model RuntimeState {
   value     String   @db.Text
   expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([expiresAt], map: "runtime_state_expires_at_idx")
   @@map("runtime_state")
@@ -1684,7 +1684,7 @@ model RuntimeRateLimit {
   count     BigInt   @default(0)
   expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([expiresAt], map: "runtime_rate_limits_expires_at_idx")
   @@map("runtime_rate_limits")
