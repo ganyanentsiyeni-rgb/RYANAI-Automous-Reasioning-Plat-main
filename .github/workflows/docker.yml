@@ -1,35 +1,24 @@
-name: Docker - Build and Publish Images
+name: Docker CI - Build and Scan Only
 
-# PRs build images without a write-capable token. Only validated trusted refs publish.
+# Docker images are validation artifacts for CI and local Compose only.
+# Production web and API releases are performed exclusively by Netlify.
 on:
   push:
     branches: [main, master]
-    tags: ['v*.*.*']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
-    inputs:
-      publish_images:
-        description: 'Explicitly authorize publishing all validated RyanAI runtime images to GHCR'
-        required: false
-        default: false
-        type: boolean
-      publish_artifacts:
-        description: 'Explicitly authorize publishing the validated exact-SHA RyanAI artifact bundle as a GitHub Release'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: docker-ci-${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   compose-config:
-    name: Validate Docker Compose configuration
+    name: Validate local Compose configuration
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -48,7 +37,7 @@ jobs:
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
-            printf '%s=%s\n' "$name" "$value" >> .env
+            printf '%s=%s\\n' "$name" "$value" >> .env
           done
           cat >> .env <<'EOF'
           MONGODB_ROOT_USERNAME=ci_mongodb
@@ -60,11 +49,9 @@ jobs:
           docker compose config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
-  build-pr:
-    name: Build ${{ matrix.image }}
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+  build:
+    name: Build and scan ${{ matrix.image }} (no publish)
     needs: [compose-config]
-    # Build-only PR validation is independent of lint/tests; publishing remains gated by validate.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -80,142 +67,35 @@ jobs:
             file: Dockerfile.web
             target: web
     steps:
-      - name: Checkout
+      - name: Checkout exact source SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
+        with:
+          persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-
-      - name: Build image without publishing
+      - name: Build local CI image (never publish)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
           push: false
-          # Build-only CI images use reserved non-routable endpoints and a dummy
-          # browser-safe key. Never publish or deploy these CI-only artifacts.
           build-args: |
-            VITE_API_BASE_URL=/api
+            VITE_APP_ENV=production
+            VITE_API_BASE_URL=https://api.ryanai.invalid
+            VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
           tags: ryanai-${{ matrix.image }}:ci
           outputs: type=oci,dest=/tmp/ryanai-${{ matrix.image }}.tar
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
-
-      - name: Upload image artifact for downstream checks
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: docker-image-${{ matrix.image }}
-          path: /tmp/ryanai-${{ matrix.image }}.tar
-          if-no-files-found: error
-          retention-days: 1
-
-  scan-images:
-    name: Scan ${{ matrix.image }} image
-    needs: build-pr
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        image: [api, web]
-    steps:
-      - name: Download exact-SHA image artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: docker-image-${{ matrix.image }}
-          path: /tmp
-      - name: Load image
-        run: docker load --input /tmp/ryanai-${{ matrix.image }}.tar
       - name: Scan image for high and critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          image-ref: ryanai-${{ matrix.image }}:ci
+          input: /tmp/ryanai-${{ matrix.image }}.tar
           format: table
           exit-code: '1'
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
-
-  publish:
-    name: Build and publish ${{ matrix.image }}
-    # Publishing is opt-in only. Pushes, tags, and PRs must never publish images.
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch' &&
-        inputs.publish_images == true &&
-        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
-      }}
-    needs: [compose-config, build-pr, scan-images]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: api
-            file: Dockerfile.api
-            target: api
-          - image: web
-            file: Dockerfile.web
-            target: web
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Normalize image name
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-          IMAGE: ${{ matrix.image }}
-        run: |
-          repo_lower=$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          echo "name=ghcr.io/${repo_lower}/$IMAGE" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=sha,format=long
-
-      - name: Build and publish image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: .
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: |
-            ${{ steps.meta.outputs.labels }}
-            ${{ matrix.image == 'api' && 'org.opencontainers.image.description=RyanAI API runtime image' || '' }}
-          annotations: ${{ matrix.image == 'api' && 'manifest:org.opencontainers.image.description=RyanAI API runtime image' || '' }}
-          build-args: |
-            VITE_APP_ENV=production
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
-            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
