@@ -375,7 +375,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const userId = request.authUser!.id;
     const metadata = request.body?.metadata && typeof request.body.metadata === 'object' && !Array.isArray(request.body.metadata) ? request.body.metadata : {};
     const result = await fastify.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      'INSERT INTO phonelink_events (id, user_id, device_id, event_type, title, body, metadata, status, expires_at) SELECT gen_random_uuid(), d.user_id, d.id, $2, $3, $4, $5::jsonb, $6, NOW() + INTERVAL \'7 days\' FROM phonelink_devices d WHERE d.user_id = $1 AND d.status = $7 AND d.notifications_enabled = TRUE AND d.capabilities @> $8::jsonb RETURNING id',
+      'INSERT INTO phonelink_events (id, user_id, device_id, event_type, title, body, metadata, status, expires_at) SELECT gen_random_uuid(), d.user_id, d.id, $2, $3, $4, $5::jsonb, $6, NOW() + INTERVAL \'7 days\' FROM phonelink_devices d WHERE d.user_id = $1 AND d.status = $7 AND d.capabilities @> $8::jsonb RETURNING id',
       userId, type, title, body, JSON.stringify(metadata), 'queued', 'paired', JSON.stringify([type.startsWith('comms.') ? 'comms.receive' : type.startsWith('studio.') ? 'tasks.receive' : 'files.send']),
     );
     if (result.length > 0 && isFcmDeliveryConfigured()) {
