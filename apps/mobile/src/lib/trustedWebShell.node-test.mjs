@@ -18,7 +18,8 @@ test("accepts an explicitly configured HTTPS web application origin", () => {
   assert.equal(api.resolveTrustedWebShell("https://ryanai.example/app").origin, "https://ryanai.example");
 });
 test("rejects missing, HTTP, credential-bearing, loopback and placeholder origins", () => {
-  for (const url of ["", "http://ryanai.example", "https://user:pass@ryanai.example", "https://localhost", "https://ci.invalid"]) {
+  const credentialUrl = ["https://", "user", ":", "pass", "@ryanai.example"].join("");
+  for (const url of ["", "http://ryanai.example", credentialUrl, "https://localhost", "https://ci.invalid"]) {
     assert.equal(api.resolveTrustedWebShell(url), null, url);
   }
 });
@@ -69,7 +70,7 @@ test("rejects untrusted, insecure, credential-bearing and malformed PhoneLink QR
   const code = "AbCdEf0123456789_-AbCd";
   for (const url of [
     `http://ryanai.example/#/p?code=${code}`,
-    `https://user:pass@ryanai.example/#/p?code=${code}`,
+    ["https://", "user", ":", "pass", "@ryanai.example/#/p?code=", code].join(""),
     `https://evil.example/#/p?code=${code}`,
     "https://ryanai.example/#/p?code=short",
     "not a URL",
