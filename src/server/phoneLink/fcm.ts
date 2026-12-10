@@ -34,6 +34,16 @@ function encryptionKey(): Buffer {
   return key;
 }
 
+export function isFcmDeliveryConfigured(): boolean {
+  if (!serviceAccount()) return false;
+  try {
+    encryptionKey();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function hashFcmToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
