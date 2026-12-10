@@ -113,6 +113,8 @@ test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests'
   assert.ok(readme.includes('refresh-capable delegated-token broker is required'));
   const architecture = readFileSync(new URL('docs/architecture/MCP_DELEGATED_RUNTIME.md', root), 'utf8');
   assert.ok(architecture.includes('It is not a supported persistent local or hosted gateway design'));
+});
+
 test('MCP Compose default allowlist contains only tools available in the dedicated image', () => {
   const mcpService = composeServiceBlock('mcp-server');
   const allowlistLine = mcpService.split('\n').find((line) => line.trimStart().startsWith('RYANAI_MCP_ENABLED_TOOLS:'));
