@@ -44,8 +44,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       reply.code(401).send({ error: 'A valid PhoneLink device session is required.' });
       return null;
     }
-    const devices = await fastify.prisma.$queryRawUnsafe<Array<{ id: string; user_id: string; capabilities: string[] }>>(
-      'SELECT id, user_id, capabilities FROM phonelink_devices WHERE device_token_hash = $1 AND status = $2 LIMIT 1',
+    const devices = await fastify.prisma.$queryRawUnsafe<Array<{ id: string; user_id: string; capabilities: string[]; notifications_enabled: boolean }>>(
+      'SELECT id, user_id, capabilities, notifications_enabled FROM phonelink_devices WHERE device_token_hash = $1 AND status = $2 LIMIT 1',
       digest(token), 'paired',
     );
     const device = devices[0];
@@ -165,6 +165,32 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     return reply.code(201).send(issued);
   });
 
+  fastify.post<{ Body: { enabled?: boolean } }>('/api/phonelink/mobile/notifications/consent', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['enabled'], properties: { enabled: { type: 'boolean' } } } },
+  }, async (request, reply) => {
+    const device = await authenticateDevice(request, reply);
+    if (!device) return;
+    const enabled = request.body.enabled === true;
+    const updated = await fastify.prisma.$executeRawUnsafe(
+      `UPDATE phonelink_devices
+       SET notifications_enabled = $1,
+           capabilities = CASE
+             WHEN $1 THEN (SELECT COALESCE(jsonb_agg(DISTINCT capability), '[]'::jsonb)
+                           FROM jsonb_array_elements_text(capabilities || '["notifications.receive"]'::jsonb) AS items(capability))
+             ELSE (SELECT COALESCE(jsonb_agg(capability), '[]'::jsonb)
+                   FROM jsonb_array_elements_text(capabilities) AS items(capability)
+                   WHERE capability <> 'notifications.receive')
+           END,
+           notifications_opted_in_at = CASE WHEN $1 THEN NOW() ELSE notifications_opted_in_at END,
+           notifications_opted_out_at = CASE WHEN $1 THEN NULL ELSE NOW() END,
+           updated_at = NOW()
+       WHERE id = $2 AND status = 'paired'`,
+      enabled, device.id,
+    );
+    if (!updated) return reply.code(404).send({ error: 'Paired PhoneLink device not found.' });
+    return { success: true, notificationsEnabled: enabled, provider: 'unconfigured' };
+  });
+
   fastify.get('/api/phonelink/mobile/events', async (request, reply) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
@@ -173,7 +199,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       device.id, 'queued',
     );
     const granted = new Set(device.capabilities ?? []);
-    return { events: events.filter(event => {
+    return { notificationsEnabled: device.notifications_enabled === true, events: events.filter(event => {
       const type = String(event.eventType ?? '');
       if (type.startsWith('comms.')) return granted.has('comms.receive');
       if (type.startsWith('studio.')) return granted.has('tasks.receive');
@@ -283,7 +309,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.delete<{ Params: { id: string } }>('/api/phonelink/devices/:id', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const result = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_devices SET status = $1, revoked_at = NOW(), updated_at = NOW() WHERE id = $2 AND user_id = $3 AND status <> $1',
+      'UPDATE phonelink_devices SET status = $1, revoked_at = NOW(), notifications_enabled = FALSE, notifications_opted_out_at = COALESCE(notifications_opted_out_at, NOW()), updated_at = NOW() WHERE id = $2 AND user_id = $3 AND status <> $1',
       'revoked', request.params.id, request.authUser!.id,
     );
     if (!result) return reply.code(404).send({ error: 'Trusted device not found.' });

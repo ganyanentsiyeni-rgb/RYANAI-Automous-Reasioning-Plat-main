@@ -78,6 +78,48 @@ describe('RyanAI PhoneLink native device sessions', () => {
     }));
   });
 
+  it('records explicit per-device notification opt-in and opt-out without provider credentials', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'], notifications_enabled: false,
+    }]);
+    const app = await createApp();
+    const enabled = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}`, 'content-type': 'application/json' },
+      payload: { enabled: true },
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json()).toEqual({ success: true, notificationsEnabled: true, provider: 'unconfigured' });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = $1');
+    expect(store.execute.mock.calls[1]?.[0]).toContain("capabilities || '[\"notifications.receive\"]'::jsonb");
+    expect(store.execute.mock.calls[1]?.[1]).toBe(true);
+
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive', 'notifications.receive'], notifications_enabled: true,
+    }]);
+    const disabled = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}`, 'content-type': 'application/json' },
+      payload: { enabled: false },
+    });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json().notificationsEnabled).toBe(false);
+    expect(store.execute.mock.calls[3]?.[1]).toBe(false);
+  });
+
+  it('rejects notification consent requests without a valid device session', async () => {
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      payload: { enabled: true },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(store.execute).not.toHaveBeenCalled();
+  });
+
   it('requires a valid device bearer token for the mobile inbox', async () => {
     const app = await createApp();
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
@@ -99,6 +141,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
+    expect(response.json().notificationsEnabled).toBe(false);
     expect(response.json().events.map((event: { id: string }) => event.id)).toEqual(['1']);
     expect(store.execute).toHaveBeenCalled();
   });
