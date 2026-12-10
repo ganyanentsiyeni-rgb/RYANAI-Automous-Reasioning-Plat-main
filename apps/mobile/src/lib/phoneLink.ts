@@ -61,18 +61,33 @@ export async function pairCurrentAndroid(code: string, capabilities: string[]) {
       capabilities,
     }),
   });
-  const exchanged = await fetch(new URL('/api/phonelink/device-sessions/exchange', apiOrigin()).toString(), {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ exchangeCode: result.exchangeCode }),
-  });
-  const session = await exchanged.json().catch(() => ({})) as { deviceToken?: string; error?: string };
-  if (!exchanged.ok || !session.deviceToken) {
-    throw new Error(session.error || 'RyanAI registered this phone, but the secure device session could not be issued. Revoke the incomplete device entry and pair again.');
+
+  // Claiming creates a paired-device row before the one-time exchange and
+  // secure-storage writes complete. If a later step fails, compensate by
+  // revoking that row so the user is not left with a ghost paired device.
+  try {
+    const exchanged = await fetch(new URL('/api/phonelink/device-sessions/exchange', apiOrigin()).toString(), {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ exchangeCode: result.exchangeCode }),
+    });
+    const session = await exchanged.json().catch(() => ({})) as { deviceToken?: string; error?: string };
+    if (!exchanged.ok || !session.deviceToken) {
+      throw new Error(session.error || 'RyanAI could not issue a secure device session.');
+    }
+    await SecureStore.setItemAsync(DEVICE_TOKEN_KEY, session.deviceToken);
+    await SecureStore.setItemAsync(DEVICE_ID_KEY, result.device.id);
+    return result.device;
+  } catch (cause) {
+    await clearPairedDevice().catch(() => undefined);
+    try {
+      await authenticatedRequest('/api/phonelink/devices/' + encodeURIComponent(result.device.id), { method: 'DELETE' });
+    } catch {
+      throw new Error('PhoneLink could not finish secure setup and automatic cleanup failed. Open RyanAI PhoneLink on the web, revoke the incomplete device entry, then pair again.');
+    }
+    if (cause instanceof Error) throw new Error('PhoneLink setup was rolled back: ' + cause.message);
+    throw new Error('PhoneLink setup failed and the incomplete device entry was revoked. Please scan the QR code again.');
   }
-  await SecureStore.setItemAsync(DEVICE_TOKEN_KEY, session.deviceToken);
-  await SecureStore.setItemAsync(DEVICE_ID_KEY, result.device.id);
-  return result.device;
 }
 
 export async function readPairedDevice() {
