@@ -47,6 +47,8 @@ jobs:
           echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
+          # Validate the production-parity three-store overlay used to mirror Netlify readiness.
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
   build:
