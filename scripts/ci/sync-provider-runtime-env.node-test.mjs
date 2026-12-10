@@ -72,8 +72,10 @@ test('workflow passes only named provider secrets and requires explicit release 
 });
 
 
-test('provider processing stops after the first provider failure', () => {
-  assert.match(script, /failures\.push\(provider \+ ':'[\s\S]*?break;/);
+test('provider processing records each failure and continues collecting outcomes', () => {
+  assert.match(script, /failures\.push\(provider \+ ': '\+/);
+  assert.match(script, /outcomes\[provider\] = \{ status: 'failed' \}/);
+  assert.match(script, /for \(const \[provider, sync\] of providers\)/);
 });
 
 
