@@ -30,11 +30,13 @@
           "imageWidth": 280,
           "resizeMode": "contain"
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "android": {
       "package": "co.ryanganyane.ryanai",
-      "allowBackup": false
+      "allowBackup": false,
+      "googleServicesFile": "./google-services.json"
     },
     "ios": {
       "bundleIdentifier": "co.ryanganyane.ryanai",
