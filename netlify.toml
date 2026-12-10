@@ -18,6 +18,7 @@
   includedFiles = [
     "database.yml",
     "dist/index.html",
+    "dist/server/**",
     "dist/app/**",
     "dist/models/**",
     "dist/stacks/**",
