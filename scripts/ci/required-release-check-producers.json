@@ -168,6 +168,28 @@
       "job_name": "Generate & Upload SBOMs"
     },
     {
+      "name": "Scan api image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan",
+      "job_name": "Scan api image",
+      "matrix": {
+        "key": "image",
+        "value": "api"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
+      "name": "Scan web image",
+      "workflow": ".github/workflows/container-security.yml",
+      "job": "scan",
+      "job_name": "Scan web image",
+      "matrix": {
+        "key": "image",
+        "value": "web"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
+    },
+    {
       "name": "Verify Supabase and Prisma fresh-stack migrations",
       "workflow": ".github/workflows/database.yml",
       "job": "validate-supabase-prisma-fresh-stack",
@@ -190,28 +212,6 @@
       "workflow": ".github/workflows/ai-inspector-audit.yml",
       "job": "inspect",
       "job_name": "Inspect release quality"
-    },
-    {
-      "name": "Scan api image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan api image",
-      "matrix": {
-        "key": "image",
-        "value": "api"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan web image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan web image",
-      "matrix": {
-        "key": "image",
-        "value": "web"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
     }
   ]
 }
