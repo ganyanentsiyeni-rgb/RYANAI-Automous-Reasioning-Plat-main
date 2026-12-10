@@ -183,6 +183,16 @@ test("Docker CI build and security workflows validate only the API and web image
   }
 });
 
+test("container security scans pass the complete same-origin web build configuration", () => {
+  assert.ok(containerSecurityWorkflow.includes("VITE_APP_ENV=staging"));
+  assert.ok(containerSecurityWorkflow.includes("VITE_API_BASE_URL=/api"));
+  assert.ok(containerSecurityWorkflow.includes("VITE_COMMS_BASE_URL=/api/comms"));
+  assert.ok(containerSecurityWorkflow.includes("VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid"));
+  assert.ok(containerSecurityWorkflow.includes("VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder"));
+  assert.ok(containerSecurityWorkflow.includes("VITE_SUPABASE_ANON_KEY=sb_publishable_ci_placeholder"));
+  assert.ok(!containerSecurityWorkflow.includes("push: true"), "container security scans must never publish images");
+});
+
 test("Docker and Compose web builds mirror Netlify's same-origin production contract", () => {
   const web = serviceBlock("web");
   for (const docker of [migrationDocker, webDocker]) {
