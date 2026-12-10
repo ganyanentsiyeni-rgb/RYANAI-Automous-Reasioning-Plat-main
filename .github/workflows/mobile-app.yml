@@ -123,6 +123,20 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
+      - name: Diagnose generated Gradle plugin configuration and repository reachability
+        working-directory: apps/mobile/android
+        shell: bash
+        run: |
+          set -u
+          echo "Gradle wrapper configuration:"
+          cat gradle/wrapper/gradle-wrapper.properties
+          echo "Generated settings.gradle (first 100 lines):"
+          if [[ -f settings.gradle ]]; then sed -n '1,100p' settings.gradle; else echo "settings.gradle missing"; fi
+          echo "Foojay plugin declaration:"
+          grep -n -C 2 "foojay-resolver-convention" settings.gradle 2>/dev/null || true
+          echo "Gradle Plugin Portal marker endpoint:"
+          URL="https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver-convention/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin/1.0.0/org.gradle.toolchains.foojay-resolver-convention.gradle.plugin-1.0.0.pom"
+          curl --connect-timeout 15 --max-time 30 -sS -o /dev/null -w "HTTP %{http_code}; remote IP %{remote_ip}; TLS verify enabled\\n" "$URL" || echo "::warning::Plugin Portal probe failed; Gradle assembly will still run and report its own error."
       - name: Assemble RyanAI Android APK
         working-directory: apps/mobile/android
         shell: bash
