@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { collectPADiagnostics } from './diagnostics.js';
 
 const healthy: () => Promise<unknown> = () => Promise.resolve('ok');
+const unavailable: () => Promise<never> = async () => { throw new Error('optional Redis is unavailable'); };
 const healthyProbes = () => ({
   postgres: healthy,
   redis: healthy,

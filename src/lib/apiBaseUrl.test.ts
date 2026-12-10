@@ -67,6 +67,11 @@ describe('development API proxy resolution', () => {
     expect(resolveApiBaseUrl('/api/', false, 'https://ryanai.example.test')).toBe('/api');
   });
 
+  it('does not rewrite loopback URLs in production', () => {
+    expect(resolveApiBaseUrl('http://127.0.0.1:3001', false, 'https://web.example.test'))
+      .toBe('http://127.0.0.1:3001');
+  });
+
   it('does not rewrite explicit loopback URLs in production', () => {
     expect(resolveApiBaseUrl('http://127.0.0.1:3001', false, 'https://web.example.test'))
       .toBe('http://127.0.0.1:3001');
