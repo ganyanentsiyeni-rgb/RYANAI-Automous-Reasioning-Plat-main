@@ -35,7 +35,7 @@ function encryptionKey(): Buffer {
 }
 
 export function isFcmDeliveryConfigured(): boolean {
-  if (!serviceAccount()) return false;
+  if (process.env.PHONELINK_FCM_ENABLED !== 'true' || !serviceAccount()) return false;
   try {
     encryptionKey();
     return true;
