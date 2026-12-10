@@ -1,5 +1,5 @@
 // src/screens/AgentConsoleScreen.tsx
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -29,11 +29,19 @@ export function AgentConsoleScreen({ getSession }: AgentConsoleScreenProps) {
   const [objective, setObjective] = useState("");
   const [output, setOutput] = useState("");
   const [loading, setLoading] = useState(false);
+  const requestController = useRef<AbortController | null>(null);
+
+  useEffect(() => () => {
+    requestController.current?.abort();
+    requestController.current = null;
+  }, []);
 
   const handleRunObjective = async () => {
     const normalizedObjective = objective.trim();
     if (!normalizedObjective || loading) return;
 
+    const controller = new AbortController();
+    requestController.current = controller;
     setLoading(true);
     setOutput("Verifying your RyanAI session…");
 
@@ -41,6 +49,7 @@ export function AgentConsoleScreen({ getSession }: AgentConsoleScreenProps) {
       const response = await executeAuthenticatedMobileObjective(
         normalizedObjective,
         getSession,
+        { signal: controller.signal },
       );
       setOutput(response.result);
     } catch (error: unknown) {
@@ -48,6 +57,7 @@ export function AgentConsoleScreen({ getSession }: AgentConsoleScreenProps) {
         `Request failed: ${error instanceof Error ? error.message : "Please try again."}`,
       );
     } finally {
+      if (requestController.current === controller) requestController.current = null;
       setLoading(false);
     }
   };
@@ -87,7 +97,10 @@ export function AgentConsoleScreen({ getSession }: AgentConsoleScreenProps) {
           accessibilityLabel="Run authenticated reasoning request"
         >
           {loading ? (
-            <ActivityIndicator color="#fff" />
+            <>
+              <ActivityIndicator color="#fff" />
+              <Text style={styles.buttonText}>Working… (up to 2 minutes)</Text>
+            </>
           ) : (
             <Text style={styles.buttonText}>Run reasoning</Text>
           )}
