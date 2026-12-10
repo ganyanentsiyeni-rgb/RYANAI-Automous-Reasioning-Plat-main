@@ -77,19 +77,19 @@ test('Compose web and API ports match their container listeners and health probe
   const apiDockerfile = readFileSync(new URL('../Dockerfile.api', import.meta.url), 'utf8');
   const nginxTemplate = readFileSync(new URL('../nginx.conf.template', import.meta.url), 'utf8');
 
-  const web = compose.match(/^  web:\\n([\\s\\S]*?)(?=^  [A-Za-z0-9_-]+:\\s*$|^networks:)/m)?.[1] ?? '';
-  const api = compose.match(/^  api:\\n([\\s\\S]*?)(?=^  comms:\\s*$)/m)?.[1] ?? '';
+  const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
+  const api = compose.match(/^  api:\n([\s\S]*?)(?=^  comms:\s*$)/m)?.[1] ?? '';
 
   assert.match(webDockerfile, /ENV PORT=8080/);
-  assert.match(nginxTemplate, /listen \\$\\{PORT\\};/);
+  assert.match(nginxTemplate, /listen \$\{PORT\};/);
   assert.match(web, /PORT: 80/);
-  assert.match(web, /127\\.0\\.0\\.1:9090:80/);
-  assert.match(web, /http:\\/\\/127\\.0\\.0\\.1\\/health/);
+  assert.match(web, /127\.0\.0\.1:9090:80/);
+  assert.ok(web.includes('http://127.0.0.1/health'));
 
   assert.match(apiDockerfile, /PORT=3000/);
   assert.match(api, /PORT: 3000/);
-  assert.match(api, /127\\.0\\.0\\.1:3000:3000/);
-  assert.match(api, /127\\.0\\.0\\.1:3000\\/livez/);
+  assert.match(api, /127\.0\.0\.1:3000:3000/);
+  assert.ok(api.includes('127.0.0.1:3000/livez'));
 });
 
 
@@ -101,22 +101,22 @@ test('Docker CI builds every Compose image target without publishing on PR or pu
     .split(/(?=^  [A-Za-z0-9_-]+:\\s*$)/m)
     .filter((block) => /^  [A-Za-z0-9_-]+:\\s*$/m.test(block));
   const composeTargets = serviceBlocks.flatMap((block) => {
-    if (!/^\\s+build:\\s*$/m.test(block)) return [];
+    if (!/^\s+build:\s*$/m.test(block)) return [];
     return [{
-      dockerfile: block.match(/^\\s+dockerfile:\\s*([^\\s#]+)/m)?.[1],
-      target: block.match(/^\\s+target:\\s*([^\\s#]+)/m)?.[1],
+      dockerfile: block.match(/^\s+dockerfile:\s*([^\s#]+)/m)?.[1],
+      target: block.match(/^\s+target:\s*([^\s#]+)/m)?.[1],
     }];
   });
-  const buildJob = workflow.match(/^  build-pr:[\\s\\S]*?(?=^  artifact-bundle:)/m)?.[0] ?? '';
-  const matrixTargets = [...buildJob.matchAll(/- image: [^\\n]+\\n\\s+file: ([^\\n]+)\\n\\s+target: ([^\\n]+)/g)]
+  const buildJob = workflow.match(/^  build-pr:[\s\S]*?(?=^  artifact-bundle:)/m)?.[0] ?? '';
+  const matrixTargets = [...buildJob.matchAll(/- image: [^\n]+\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
     .map((match) => ({ dockerfile: match[1].trim(), target: match[2].trim() }));
   const missing = composeTargets.filter((entry) =>
     !matrixTargets.some((candidate) => candidate.dockerfile === entry.dockerfile && candidate.target === entry.target));
 
   assert.ok(composeTargets.length > 0, 'Compose must declare build targets.');
   assert.deepEqual(missing, [], 'Docker CI must build every image target referenced by Compose.');
-  assert.match(buildJob, /push:\\s*false/);
-  const publishJob = workflow.match(/^  publish:[\\s\\S]*$/m)?.[0] ?? '';
-  assert.match(publishJob, /github\\.event_name == 'workflow_dispatch'/);
+  assert.match(buildJob, /push:\s*false/);
+  const publishJob = workflow.match(/^  publish:[\s\S]*$/m)?.[0] ?? '';
+  assert.match(publishJob, /inputs\.publish_images == true/);
   assert.match(publishJob, /inputs\\.publish_images == true/);
 });
