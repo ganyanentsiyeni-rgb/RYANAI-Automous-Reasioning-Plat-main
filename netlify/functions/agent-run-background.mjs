@@ -1,3 +1,4 @@
+import '../runtime-bootstrap.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
 export const config = { background: true };
@@ -39,8 +40,6 @@ export default async function agentRunBackground(request) {
     return new Response('Invalid AgentRun identifier.', { status: 400 });
   }
 
-  process.env.RYANAI_NETLIFY_SERVER = 'true';
-  process.env.RYANAI_REPOSITORY_ROOT = process.env.RYANAI_REPOSITORY_ROOT?.trim() || process.cwd();
   const { processOneAgentRunForNetlify } = await import('../../dist/server/agent/operations.js');
   const result = await processOneAgentRunForNetlify(runId);
   console.info('[netlify-agent-worker] Invocation completed.', {

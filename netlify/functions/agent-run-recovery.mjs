@@ -1,3 +1,5 @@
+import '../runtime-bootstrap.mjs';
+
 export const config = { schedule: '* * * * *' };
 
 export default async function agentRunRecovery() {
@@ -9,8 +11,6 @@ export default async function agentRunRecovery() {
     return Response.json({ skipped: true, reason: 'worker_dispatch_not_configured' }, { status: 503 });
   }
 
-  process.env.RYANAI_NETLIFY_SERVER = 'true';
-  process.env.RYANAI_REPOSITORY_ROOT = process.env.RYANAI_REPOSITORY_ROOT?.trim() || process.cwd();
   const { countReadyAgentRunsForNetlify } = await import('../../dist/server/agent/netlifyQueueRecovery.js');
   const pending = await countReadyAgentRunsForNetlify();
   if (pending <= 0) return Response.json({ dispatched: 0, pending: 0 });

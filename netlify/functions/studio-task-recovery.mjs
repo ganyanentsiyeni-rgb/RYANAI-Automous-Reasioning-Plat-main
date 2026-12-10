@@ -1,3 +1,5 @@
+import '../runtime-bootstrap.mjs';
+
 export const config = { schedule: '* * * * *' };
 
 export default async function studioTaskRecovery() {
@@ -9,7 +11,6 @@ export default async function studioTaskRecovery() {
     return Response.json({ skipped: true, reason: 'worker_dispatch_not_configured' }, { status: 503 });
   }
 
-  process.env.RYANAI_NETLIFY_SERVER = 'true';
   const [
     { recoverExpiredStudioLeases, countReadyStudioTasksForNetlify },
     { RYANAI_WORKER_ROSTER },
