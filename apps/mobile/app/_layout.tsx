@@ -1,14 +1,29 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import * as Notifications from "expo-notifications";
+import { Platform } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import { AuthProvider } from "../src/auth";
+import { refreshRegisteredPushToken } from "../src/lib/phoneLink";
 
 // Let Android display the configured native launch surface until the first
 // React screen is ready, then fade into the branded startup/sign-in route.
 SplashScreen.setOptions({ duration: 350, fade: true });
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = Notifications.addPushTokenListener((token) => {
+      if (typeof token.data !== "string" || token.data.length < 40) return;
+      void refreshRegisteredPushToken(token.data).catch(() => {
+        // The next native token event can retry; never log the device token.
+        console.warn("RyanAI PhoneLink push-token refresh failed.");
+      });
+    });
+    return () => subscription.remove();
+  }, []);
+
   return (
     <AuthProvider>
       <StatusBar style="light" backgroundColor="#0D0E15" />
