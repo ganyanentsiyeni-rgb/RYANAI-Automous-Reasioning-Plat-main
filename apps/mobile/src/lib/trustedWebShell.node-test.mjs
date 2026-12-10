@@ -71,6 +71,7 @@ test("rejects untrusted, insecure, credential-bearing and malformed PhoneLink QR
   for (const url of [
     `http://ryanai.example/#/p?code=${code}`,
     ["https://", "user", ":", "pass", "@ryanai.example/#/p?code=", code].join(""),
+    `https://user:pass@ryanai.example/#/p?code=${code}`,
     `https://evil.example/#/p?code=${code}`,
     "https://ryanai.example/#/p?code=short",
     "not a URL",
