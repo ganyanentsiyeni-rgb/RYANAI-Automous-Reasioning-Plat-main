@@ -35,14 +35,13 @@ async function authenticatedRequest<T>(path: string, init: RequestInit = {}): Pr
   if (error || !data.session?.access_token || data.session.user.is_anonymous) {
     throw new Error('Your RyanAI sign-in has expired. Sign in again, then scan the QR code.');
   }
+  const headers = new Headers(init.headers);
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+  headers.set('Authorization', `Bearer ${data.session.access_token}`);
   const response = await fetch(new URL(path, apiOrigin()).toString(), {
     ...init,
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${data.session.access_token}`,
-      ...init.headers,
-    },
+    headers,
   });
   const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) throw new Error(typeof payload.error === 'string' ? payload.error : `PhoneLink request failed (HTTP ${response.status}).`);
