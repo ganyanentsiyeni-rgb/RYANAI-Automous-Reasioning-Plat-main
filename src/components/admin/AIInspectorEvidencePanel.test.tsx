@@ -42,7 +42,7 @@ describe('AIInspectorEvidencePanel', () => {
     } as unknown as ReturnType<typeof useRyanOperations>);
     const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
     const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
-    const createObjectURL = vi.fn(() => 'blob:ai-inspector-report');
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:ai-inspector-report');
     const revokeObjectURL = vi.fn();
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
