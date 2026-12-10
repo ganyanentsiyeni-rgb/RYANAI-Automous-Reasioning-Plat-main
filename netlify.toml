@@ -42,6 +42,8 @@
     "package.json",
     "package-lock.json",
     "database.yml",
+    "dist/server/**",
+    "netlify/runtime-bootstrap.mjs",
     "prisma/**",
     "Dockerfile*",
     "stacks/**",
@@ -59,10 +61,32 @@
     "package.json",
     "package-lock.json",
     "database.yml",
+    "dist/server/**",
+    "netlify/runtime-bootstrap.mjs",
     "prisma/**",
     "Dockerfile*",
     "stacks/**",
     "app/**",
     "models/**",
     "netlify.toml"
+  ]
+
+[functions."agent-run-recovery"]
+  included_files = [
+    "database.yml",
+    "dist/server/**",
+    "netlify/runtime-bootstrap.mjs",
+    "prisma/**",
+    "package.json",
+    "package-lock.json"
+  ]
+
+[functions."studio-task-recovery"]
+  included_files = [
+    "database.yml",
+    "dist/server/**",
+    "netlify/runtime-bootstrap.mjs",
+    "prisma/**",
+    "package.json",
+    "package-lock.json"
   ]
