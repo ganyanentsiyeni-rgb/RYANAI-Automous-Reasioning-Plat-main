@@ -147,7 +147,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     store.query
       .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }])
       .mockResolvedValueOnce([
-        { id: '1', eventType: 'comms.dispatch.accepted', title: 'Comms update', body: 'Ready' },
+        { id: '1', deviceId, eventType: 'comms.dispatch.accepted', title: 'Comms update', body: 'Ready' },
         { id: '2', eventType: 'studio.task.updated', title: 'Studio update', body: 'Ready' },
       ]);
     const app = await createApp();
@@ -159,6 +159,8 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().notificationsEnabled).toBe(false);
     expect(response.json().events.map((event: { id: string }) => event.id)).toEqual(['1']);
+    expect(response.json().events[0].deviceId).toBe(deviceId);
+    expect(store.query.mock.calls[1]?.[0]).toContain('device_id AS "deviceId"');
     expect(store.execute).toHaveBeenCalled();
   });
 
