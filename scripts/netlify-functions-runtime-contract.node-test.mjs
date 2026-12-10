@@ -21,7 +21,7 @@ test('every Netlify worker entrypoint bootstraps the database contract before lo
     ['studio-task-recovery', studioRecovery],
   ]) {
     assert.match(source, /^import ['"]\.\.\/runtime-bootstrap\.mjs['"];?/m, name + ' must load the runtime bootstrap first');
-    assert.match(source, /export const config = \{ (?:background: true|schedule: '\\* \\* \\* \\* \\*') \}/, name + ' must retain its Netlify invocation mode');
+    assert.match(source, /export const config = \{ (?:background: true|schedule: '\* \* \* \* \*') \}/, name + ' must retain its Netlify invocation mode');
   }
   assert.match(bootstrap, /RYANAI_NETLIFY_SERVER = 'true'/);
   assert.match(bootstrap, /RYANAI_DATABASE_MANIFEST_PATH = manifestPath/);
