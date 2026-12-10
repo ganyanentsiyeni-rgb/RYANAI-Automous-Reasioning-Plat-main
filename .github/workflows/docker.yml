@@ -87,7 +87,7 @@ jobs:
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
           tags: ryanai-${{ matrix.image }}:ci
-          outputs: type=oci,dest=/tmp/ryanai-${{ matrix.image }}.tar
+          outputs: type=docker,dest=/tmp/ryanai-${{ matrix.image }}.tar
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
       - name: Scan image for high and critical vulnerabilities
