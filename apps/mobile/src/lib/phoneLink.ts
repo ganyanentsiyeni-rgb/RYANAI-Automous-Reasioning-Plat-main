@@ -117,7 +117,25 @@ export async function exchangeWebClaimForDeviceSession(exchangeCode: string, dev
     await clearPairedDevice().catch(() => undefined);
     throw new Error(cause instanceof Error ? cause.message : 'RyanAI could not store the secure device session.', { cause });
   }
-  return { id: deviceId };
+  let pushNotificationsRequested = false;
+  let pushNotificationsEnabled = false;
+  try {
+    const pushStatus = await readPushNotificationStatus();
+    if (pushStatus.capable) {
+      pushNotificationsRequested = true;
+      try {
+        await registerPushNotifications();
+        pushNotificationsEnabled = true;
+      } catch {
+        // Pairing remains valid when the user declines Android permission or
+        // the optional FCM service is temporarily unavailable.
+      }
+    }
+  } catch (cause) {
+    const activeDevice = await readPairedDevice().catch(() => null);
+    if (!activeDevice) throw cause;
+  }
+  return { id: deviceId, pushNotificationsRequested, pushNotificationsEnabled };
 }
 
 export async function readPairedDevice() {
