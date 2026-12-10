@@ -45,11 +45,11 @@ Expo / React Native Android and iOS container for the shared RyanAI web applicat
 
 QR decoding runs locally on the phone. Camera frames are not uploaded; arbitrary QR-selected hosts are rejected; web session credentials never cross the bridge. No USB, ADB, PC, or separate companion app is needed for this in-app flow.
 
-Native push notifications are not enabled until a push provider is configured. The current mobile inbox receives supported Comms and Studio events when the corresponding capability is granted.
+Native push notifications are not enabled until a push provider is configured. In shared-WebView mode, the web PhoneLink inbox refreshes while that workspace is open. Native device-token-driven inbox consumption and closed-app delivery remain separate follow-up work; secure pairing and token storage do not by themselves mean background sync is complete.
 
 ## Sync behavior and limits
-- Inbox sync runs when the PhoneLink screen opens, when the app returns to the foreground, and every 30 seconds while the app is active.
-- This is foreground synchronization, not a guarantee of instant background delivery. Push notifications and reliable closed-app background sync remain separate increments.
+- The shared web PhoneLink workspace refreshes its account inbox while the page is open. The legacy native PhoneLink route also polls device events while active, but the shared-WebView device-token consumer is not yet wired to that native polling loop.
+- This is not a guarantee of instant background delivery. Native device-token inbox consumption, push notifications and reliable closed-app background sync remain separate increments.
 - Internet access is required for account pairing and cloud sync. The device token is stored in secure storage, not source code or ordinary preferences.
 - A device bearer token is revocable server-side. Device capabilities remain scoped and user-approved.
 
