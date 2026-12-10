@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.isTauri.mockReturnValue(true);
   mocks.getSession.mockResolvedValue({
-    data: { session: { access_token: 'signed-in-session-token' } },
+    data: { session: { access_token: 'signed-in-session-token' }, error: null },
     error: null,
   });
   mocks.invoke.mockResolvedValue({
@@ -89,7 +89,6 @@ describe('Tauri authenticated reasoning bridge', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
-
   it('keeps the browser fallback on the authenticated API service', async () => {
     mocks.isTauri.mockReturnValue(false);
     mocks.executeAgentReasoning.mockResolvedValue({
@@ -114,6 +113,14 @@ describe('Tauri authenticated reasoning bridge', () => {
     expect(mocks.getSession).not.toHaveBeenCalled();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
+
+  it('uses the native Netlify health command in the desktop app', async () => {
+    mocks.invoke.mockResolvedValueOnce({ status: 'healthy' });
+    await expect(TauriBridge.checkSystemHealth()).resolves.toEqual({ status: 'healthy' });
+    expect(mocks.invoke).toHaveBeenCalledExactlyOnceWith('fetch_system_health');
+    expect(mocks.fetchSystemHealth).not.toHaveBeenCalled();
+  });
+
   it('uses the API health helper for browser system-health checks', async () => {
     mocks.isTauri.mockReturnValue(false);
     mocks.fetchSystemHealth.mockResolvedValue({ status: 'healthy' });
@@ -122,5 +129,4 @@ describe('Tauri authenticated reasoning bridge', () => {
     expect(mocks.fetchSystemHealth).toHaveBeenCalledOnce();
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
-
 });
