@@ -83,9 +83,9 @@ test('dedicated Comms readiness checks only its own durable dependencies', () =>
   assert.ok(launcher.includes("await dbPool.query('SELECT 1')"));
   assert.ok(launcher.includes('await fastify.runtimeStateStore.ping()'));
   assert.ok(dockerComms.includes("+'/readyz'"), 'Comms health must use role-aware readiness, not liveness.');
-  assert.ok(commsService.includes('api:\\n        condition: service_started'), 'Comms must not wait for API-only worker readiness.');
-  assert.ok(commsService.includes('postgres:\\n        condition: service_healthy'));
-  assert.ok(commsService.includes('redis:\\n        condition: service_healthy'));
+  assert.ok(commsService.includes('api:\n        condition: service_started'), 'Comms must not wait for API-only worker readiness.');
+  assert.ok(commsService.includes('postgres:\n        condition: service_healthy'));
+  assert.ok(commsService.includes('redis:\n        condition: service_healthy'));
 });
 
 test('MCPJungle services are isolated to the CI-only Compose profile', () => {
@@ -103,8 +103,8 @@ test('MCPJungle services are isolated to the CI-only Compose profile', () => {
 });
 test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests', () => {
   const proxyService = composeServiceBlock('mcp-proxy');
-  assert.ok(proxyService.includes('CI-only smoke-test bridge'));
-  assert.ok(proxyService.includes('refresh-capable broker is required before any persistent MCPJungle runtime'));
+  assert.ok(compose.includes('# CI-only smoke-test bridge: it pins one delegated JWT (maximum 120 seconds).'));
+  assert.ok(compose.includes('# A refresh-capable broker is required before any persistent MCPJungle runtime.'));
   const caddyfile = readFileSync(new URL('Caddyfile', root), 'utf8');
   assert.ok(caddyfile.includes('{$MCP_PROXY_DELEGATION_TOKEN}'), 'Current Caddy bridge pins one token rather than refreshing per request.');
   const delegation = readFileSync(new URL('mcp-server/delegation.js', root), 'utf8');

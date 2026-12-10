@@ -35,6 +35,7 @@ jobs:
       NETLIFY_HEALTH_URL: ${{ secrets.NETLIFY_HEALTH_URL || vars.NETLIFY_HEALTH_URL }}
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      RYANAI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -46,8 +47,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          IS_TRUSTED_PULL_REQUEST=false
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$RYANAI_HEAD_REPOSITORY" == "$GITHUB_REPOSITORY" ]]; then
+            IS_TRUSTED_PULL_REQUEST=true
+          fi
           if [[ -z "${NETLIFY_HEALTH_URL:-}" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$IS_TRUSTED_PULL_REQUEST" != true ]]; then
               NETLIFY_HEALTH_URL="https://ryanai-ci.invalid/health"
             else
               echo "::error::NETLIFY_HEALTH_URL is required to build a distributable Android APK."
@@ -59,8 +64,10 @@ jobs:
           const health = new URL(process.env.NETLIFY_HEALTH_URL);
           if (health.protocol !== 'https:') throw new Error('NETLIFY_HEALTH_URL must use HTTPS.');
           const isPullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
-          const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || (isPullRequest ? 'https://ryanai-ci.supabase.invalid' : '');
-          const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (isPullRequest ? 'sb_publishable_ci_placeholder' : '');
+          const isTrustedPullRequest = isPullRequest && process.env.RYANAI_HEAD_REPOSITORY === process.env.GITHUB_REPOSITORY;
+          const allowPlaceholders = isPullRequest && !isTrustedPullRequest;
+          const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || (allowPlaceholders ? 'https://ryanai-ci.supabase.invalid' : '');
+          const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (allowPlaceholders ? 'sb_publishable_ci_placeholder' : '');
           if (!supabaseUrl || !publishableKey) throw new Error('Supabase public URL and publishable key are required for distributable APKs.');
           const parsedSupabase = new URL(supabaseUrl);
           if (parsedSupabase.protocol !== 'https:') throw new Error('Supabase public URL must use HTTPS.');
@@ -78,7 +85,7 @@ jobs:
           npm ls react-native --depth=0
           node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
       - name: Upload resolved mobile dependency lockfile
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ryanai-mobile-lockfile-${{ github.sha }}
@@ -111,7 +118,7 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='co.ryanganyane.ryanai'"
       - name: Upload RyanAI Android APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ryanai-android-apk-${{ github.sha }}
