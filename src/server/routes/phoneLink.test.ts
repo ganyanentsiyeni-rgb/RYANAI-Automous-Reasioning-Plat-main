@@ -208,5 +208,65 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.statusCode).toBe(503);
     expect(response.json().error).toMatch(/database migration/i);
     expect(response.body).not.toContain('phonelink_pairings');
+  it('reports push capability and opt-in state only for the authenticated paired device', async () => {
+    store.query
+      .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
+      .mockResolvedValueOnce([{ enabled: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ capable: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z' });
+  });
+
+  it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
+    const app = await createApp();
+    const token = 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk';
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token, consent: true },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, provider: 'fcm', enabled: true });
+    const registration = store.execute.mock.calls[1];
+    expect(registration?.[0]).toContain('push_token_ciphertext');
+    expect(registration?.[1]).toBe('fcm');
+    expect(registration?.[2]).not.toContain(token);
+    expect(registration?.[3]).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rejects FCM token registration when the paired device lacks notification scope', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token: 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk', consent: true },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(store.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a paired device to opt out and clears its FCM token registration', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ success: true, enabled: false });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
+  });
+
   });
 });
