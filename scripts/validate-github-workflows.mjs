@@ -152,42 +152,25 @@ function assertPermissionsWorkflow(relativePath, checkDocument) {
 }
 
 assertPermissionsWorkflow('ci-cd.yml', (filePath, _text, document) => {
-  if (document.permissions?.packages === 'write') {
-    fail(filePath, 'packages: write must not be granted at workflow scope');
+  if (Object.prototype.hasOwnProperty.call(document.on ?? {}, 'workflow_dispatch')) {
+    fail(filePath, 'reusable application CI must not expose a manual container-publish dispatch');
   }
-  if (document.jobs?.validate?.permissions?.packages === 'write') {
-    fail(filePath, 'validation job must not receive packages: write');
-  }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'publish job must declare its required packages: write permission locally');
-  }
+  if (document.jobs?.publish) fail(filePath, 'reusable application CI must not publish container images');
+  if (JSON.stringify(document).includes('packages: write')) fail(filePath, 'application CI must not request package publishing permissions');
 });
 
 assertPermissionsWorkflow('docker.yml', (filePath, _text, document) => {
-  if (document.permissions?.packages === 'write') {
-    fail(filePath, 'pull-request image builds must not inherit packages: write');
-  }
-  if (document.jobs?.validate?.permissions?.packages === 'write' ||
-      document.jobs?.['build-pr']?.permissions?.packages === 'write') {
-    fail(filePath, 'validation and pull-request image build jobs must not receive packages: write');
-  }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'image publish job must scope packages: write to that job');
-  }
+  if (document.jobs?.publish) fail(filePath, 'Docker CI must build and scan only; image publishing is disabled');
+  if (JSON.stringify(document).includes('packages: write')) fail(filePath, 'Docker CI must not request package publishing permissions');
+  const steps = document.jobs?.['build-pr']?.steps ?? [];
+  const build = steps.find((step) => step.name === 'Build image without publishing');
+  if (String(build?.with?.push) !== 'false') fail(filePath, 'API/web Docker builds must set push: false');
 });
 
-assertPermissionsWorkflow('docker-publish.yml', (filePath, text, document) => {
-  if (document.permissions?.packages === 'write') {
-    fail(filePath, 'manual publish workflow must not grant packages: write at workflow scope');
-  }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'manual publish job must scope packages: write locally');
-  }
-  const condition = String(document.jobs?.publish?.if ?? '');
-  if (!condition.includes("refs/heads/main") || condition.includes("refs/heads/master")) {
-    fail(filePath, 'manual image publishing must be restricted to main only');
-  }
-});
+const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
+const archivedPublishWorkflow = join(workflowDir, 'docker-publish.yml.disabled');
+if (statSafe(manualPublishWorkflow)) fail(manualPublishWorkflow, 'manual GHCR image publishing workflow must be archived');
+if (!statSafe(archivedPublishWorkflow)) fail(archivedPublishWorkflow, 'manual GHCR workflow audit snapshot must be retained');
 
 // Provider deployment, repair, migration and secret-sync workflows are archived
 // with a non-YAML suffix. They remain readable for audit but cannot be executed.
