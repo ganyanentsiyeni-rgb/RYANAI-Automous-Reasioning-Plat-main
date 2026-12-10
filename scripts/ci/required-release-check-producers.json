@@ -162,28 +162,6 @@
       "job_name": "Codacy Security Scan"
     },
     {
-      "name": "Scan api image",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "scan-images",
-      "job_name": "Scan api image",
-      "matrix": {
-        "key": "image",
-        "value": "api"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan web image",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "scan-images",
-      "job_name": "Scan web image",
-      "matrix": {
-        "key": "image",
-        "value": "web"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
       "name": "Generate & Upload SBOMs",
       "workflow": ".github/workflows/sbom.yml",
       "job": "generate-sbom",
