@@ -11,7 +11,7 @@ const javascript = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const exports = {};
-vm.runInNewContext(javascript, { exports, URL, JSON, Object, process: { env: {} } });
+vm.runInNewContext(javascript, { exports, URL, URLSearchParams, JSON, Object, process: { env: {} } });
 const api = exports;
 
 test("accepts an explicitly configured HTTPS web application origin", () => {
@@ -33,4 +33,29 @@ test("bridge accepts only the versioned ready handshake with exact keys", () => 
   assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ channel: "ryanai-native", version: 1, type: "open-url", url: "https://evil.example" })), null);
   assert.equal(api.parseRyanAINativeBridgeMessage(valid + " "), null);
   assert.equal(api.parseRyanAINativeBridgeMessage("x".repeat(4097)), null);
+});
+
+test("accepts PhoneLink QR codes from the trusted web origin, not the API origin", () => {
+  const code = "AbCdEf0123456789_-AbCd";
+  assert.equal(
+    api.parseTrustedPhoneLinkPairingCode(`https://ryanai.example/#/p?code=${code}`, "https://ryanai.example"),
+    code,
+  );
+  assert.equal(
+    api.parseTrustedPhoneLinkPairingCode(`https://api.example/#/p?code=${code}`, "https://ryanai.example"),
+    null,
+  );
+});
+
+test("rejects untrusted, insecure, credential-bearing and malformed PhoneLink QR codes", () => {
+  const code = "AbCdEf0123456789_-AbCd";
+  for (const url of [
+    `http://ryanai.example/#/p?code=${code}`,
+    `https://user:pass@ryanai.example/#/p?code=${code}`,
+    `https://evil.example/#/p?code=${code}`,
+    "https://ryanai.example/#/p?code=short",
+    "not a URL",
+  ]) {
+    assert.equal(api.parseTrustedPhoneLinkPairingCode(url, "https://ryanai.example"), null, url);
+  }
 });
