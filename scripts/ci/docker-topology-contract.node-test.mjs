@@ -179,3 +179,24 @@ test("Docker CI build and security workflows validate only the API and web image
     assert.ok(!workflow.includes("push: true"));
   }
 });
+
+test("Docker and Compose web builds mirror Netlify's same-origin production contract", () => {
+  const web = serviceBlock("web");
+  assert.match(migrationDocker, /ARG VITE_API_BASE_URL="\\/api"/);
+  assert.match(migrationDocker, /ARG VITE_COMMS_BASE_URL="\\/api\\/comms"/);
+  assert.match(migrationDocker, /VITE_API_BASE_URL=\\$VITE_API_BASE_URL/);
+  assert.match(migrationDocker, /VITE_COMMS_BASE_URL=\\$VITE_COMMS_BASE_URL/);
+  assert.match(webDocker, /ARG VITE_API_BASE_URL="\\/api"/);
+  assert.match(webDocker, /ARG VITE_COMMS_BASE_URL="\\/api\\/comms"/);
+  assert.match(webDocker, /VITE_API_BASE_URL=\\$VITE_API_BASE_URL/);
+  assert.match(webDocker, /VITE_COMMS_BASE_URL=\\$VITE_COMMS_BASE_URL/);
+  assert.match(web, /VITE_API_BASE_URL: \\$\\{VITE_API_BASE_URL:-\\/api\\}/);
+  assert.match(web, /VITE_COMMS_BASE_URL: \\$\\{VITE_COMMS_BASE_URL:-\\/api\\/comms\\}/);
+  assert.match(web, /VITE_APP_ENV: \\$\\{VITE_APP_ENV:-production\\}/);
+  assert.match(compose, /RYANAI_NETLIFY_SERVER: "false"/);
+  assert.match(netlifyToml, /VITE_API_BASE_URL = "\\/api"/);
+  assert.match(netlifyToml, /VITE_COMMS_BASE_URL = "\\/api\\/comms"/);
+  assert.match(artifactDocker, /ARG VITE_API_BASE_URL=\\/api/);
+  assert.match(artifactDocker, /ARG VITE_COMMS_BASE_URL=\\/api\\/comms/);
+  assert.doesNotMatch(artifactDocker, /https:\\/\\/(?:api|comms)\\.ryanai\\.invalid/);
+});
