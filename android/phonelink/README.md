@@ -13,7 +13,9 @@ This Android module pairs a phone with the authenticated RyanAI account and prov
 ## Mobile inbox
 - The foreground companion refreshes the event inbox every 30 seconds while the inbox screen is open.
 - WorkManager performs best-effort background inbox checks on Android's 15-minute minimum periodic interval.
-- Notifications require the Android notification permission. Events are acknowledged only after a notification can be posted or after the user acknowledges them in the app.
+- Native notifications require two separate approvals: the user explicitly enables PhoneLink notifications in the app, and Android notification permission is granted. Pairing never triggers the Android permission prompt automatically. Turning notifications off revokes the server-side consent and removes the `notifications.receive` capability for that device.
+- The provider-neutral consent API stores only the per-device enabled state and consent timestamps. No push-provider token, API key, service-account credential or provider secret is stored in the APK or database by this increment. The API reports the provider as unconfigured; the current delivery path remains best-effort inbox polling, not real-time push.
+- Events are acknowledged only after a notification can be posted or after the user acknowledges them in the app. Background delivery checks stop before posting or acknowledging events unless the server confirms notification consent.
 - Device tokens are scoped to one paired device and only receive event types permitted by the device's current capabilities.
 
 ## Build
@@ -28,4 +30,4 @@ The workflow assembles a **debug APK** and uploads it as the `ryanai-phonelink-a
 - The service requests a short-lived single-use RyanAI voice ticket using the paired device token. The API rejects devices that have not been granted `voice.live`.
 - No remote phone control or automatic message dispatch is implemented.
 - File transfer, Android share-sheet intake, offline media sync, push-provider delivery, voice/camera uploads and Android App Links domain verification remain separate increments.
-- Background checks are best-effort Android WorkManager jobs, not a guaranteed real-time push channel.
+- Background checks are best-effort Android WorkManager jobs, not a guaranteed real-time push channel. Provider adapter selection, server-side credential storage, token registration and actual push delivery remain a later increment.

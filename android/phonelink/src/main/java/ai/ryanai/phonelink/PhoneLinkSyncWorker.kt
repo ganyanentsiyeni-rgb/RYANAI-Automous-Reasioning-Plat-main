@@ -37,6 +37,7 @@ class PhoneLinkSyncWorker(context: Context, parameters: WorkerParameters) : Coro
             }
             if (status !in 200..299) return@withContext Result.retry()
             val payload = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            if (!payload.optBoolean("notificationsEnabled", false)) return@withContext Result.success()
             val events = payload.optJSONArray("events") ?: return@withContext Result.success()
             if (events.length() == 0) return@withContext Result.success()
 
