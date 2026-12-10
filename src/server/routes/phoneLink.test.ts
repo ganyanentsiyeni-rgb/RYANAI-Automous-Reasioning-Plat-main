@@ -120,6 +120,22 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.execute).not.toHaveBeenCalled();
   });
 
+  it('turns off notification consent and registration when an owner removes the notification scope', async () => {
+    store.execute.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/phonelink/devices/${deviceId}`,
+      headers: { 'x-test-user': 'user-a', 'content-type': 'application/json' },
+      payload: { deviceName: 'Android phone', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(200);
+    const scopeUpdate = store.execute.mock.calls[0]?.[0] as string;
+    expect(scopeUpdate).toContain('notifications_enabled = CASE');
+    expect(scopeUpdate).toContain('notifications_opted_out_at = CASE');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
+  });
+
   it('requires a valid device bearer token for the mobile inbox', async () => {
     const app = await createApp();
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
