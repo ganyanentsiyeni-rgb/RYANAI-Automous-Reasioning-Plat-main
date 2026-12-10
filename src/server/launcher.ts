@@ -331,8 +331,6 @@ function registerCoreRoutes() {
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
     const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
-    const audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
-    const audiobookConfigured = audiobookStatus.configured;
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
       primaryConnected: readiness.services.database,
@@ -1200,7 +1198,7 @@ async function start() {
     // Production/staging startup is fail-closed: perform required dependency
     // probes before binding the HTTP listener. Local development retains the
     // existing degraded-start behavior.
-    const [databaseReady, runtimeStateReady, redisReady] = await Promise.all([
+    const [databaseReady, runtimeStateReady] = await Promise.all([
       initializeDatabase(),
       verifyRuntimeStateStore(),
       verifyRedis(),
