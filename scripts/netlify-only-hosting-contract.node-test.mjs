@@ -110,3 +110,24 @@ test('Android APK and Windows installer builds follow the Netlify release contra
   assert.ok(desktop.includes('Upload x86 installers'));
   assert.ok(desktop.includes('Upload x64 installers'));
 });
+
+test('Android native splash uses the canonical RyanAI logo through a verified PNG conversion', () => {
+  const app = JSON.parse(read('apps/mobile/app.json'));
+  const splash = app.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1];
+  assert.equal(splash.image, './assets/ryanai_logo.png');
+  assert.equal(splash.imageWidth, 280);
+  assert.equal(splash.backgroundColor, '#FFFFFF');
+  assert.match(splash.image, /\\.png$/i);
+
+  const converter = read('scripts/prepare-mobile-splash.py');
+  assert.ok(converter.includes('ryanai_logo.jpg'));
+  assert.ok(converter.includes('ImageChops.difference'));
+  assert.ok(converter.includes('decoded pixels verified identical'));
+
+  const mobile = read('.github/workflows/mobile-app.yml');
+  const conversion = mobile.indexOf('Generate native splash PNG from the canonical RyanAI logo');
+  const exportBundle = mobile.indexOf('npx expo export --platform android');
+  const prebuild = mobile.indexOf('npx expo prebuild --platform android --non-interactive');
+  assert.ok(conversion >= 0 && exportBundle > conversion && prebuild > conversion,
+    'the canonical logo conversion must run before Expo export and native prebuild');
+});
