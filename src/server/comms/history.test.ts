@@ -227,8 +227,10 @@ function outboundPrismaMock() {
     },
     communicationMessage: {
       create: vi.fn(),
-      findUnique: vi.fn(),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUnique: vi.fn().mockResolvedValue({ id: 'message-1', conversationId: 'conversation-1', direction: 'outbound', body: 'Hello Sir', status: 'dispatching', providerMessageId: null }),
       update: vi.fn(),
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
   } as unknown as PrismaClient;
 }
@@ -243,29 +245,27 @@ const outboundInput = {
 describe('outbound communication idempotency', () => {
   it('persists a dispatch reservation before contacting a provider', async () => {
     const prisma = outboundPrismaMock();
-    vi.mocked(prisma.communicationMessage.create).mockResolvedValue({
-      id: 'message-1', status: 'dispatching', providerMessageId: null,
-    } as never);
 
     const result = await beginOutboundCommunication(prisma, outboundInput);
 
     expect(result).toEqual({
       id: 'message-1', status: 'dispatching', providerMessageId: null, replayed: false,
     });
-    expect(prisma.communicationMessage.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
+    expect(prisma.communicationMessage.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.arrayContaining([expect.objectContaining({
         conversationId: 'conversation-1',
         direction: 'outbound',
         body: 'Hello Sir',
         idempotencyKey: outboundInput.idempotencyKey,
         status: 'dispatching',
-      }),
+      })]),
+      skipDuplicates: true,
     }));
   });
 
   it('returns the existing dispatch record instead of creating a second send', async () => {
     const prisma = outboundPrismaMock();
-    vi.mocked(prisma.communicationMessage.create).mockRejectedValue({ code: 'P2002' });
+    vi.mocked(prisma.communicationMessage.createMany).mockResolvedValue({ count: 0 });
     vi.mocked(prisma.communicationMessage.findUnique).mockResolvedValue({
       id: 'message-1',
       conversationId: 'conversation-1',
@@ -278,12 +278,12 @@ describe('outbound communication idempotency', () => {
     await expect(beginOutboundCommunication(prisma, outboundInput)).resolves.toMatchObject({
       id: 'message-1', status: 'accepted', providerMessageId: 'SM-provider-1', replayed: true,
     });
-    expect(prisma.communicationMessage.create).toHaveBeenCalledTimes(1);
+    expect(prisma.communicationMessage.createMany).toHaveBeenCalledTimes(1);
   });
 
   it('rejects reuse of a key for a different message or recipient', async () => {
     const prisma = outboundPrismaMock();
-    vi.mocked(prisma.communicationMessage.create).mockRejectedValue({ code: 'P2002' });
+    vi.mocked(prisma.communicationMessage.createMany).mockResolvedValue({ count: 0 });
     vi.mocked(prisma.communicationMessage.findUnique).mockResolvedValue({
       id: 'message-1',
       conversationId: 'conversation-1',
