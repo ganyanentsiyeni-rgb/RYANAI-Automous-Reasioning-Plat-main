@@ -43,6 +43,7 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   const netlify = read('netlify.toml');
   const deploy = read('.github/workflows/deploy-platforms.yml');
   const docker = read('.github/workflows/docker.yml');
+  const ciCd = read('.github/workflows/ci-cd.yml');
 
   assert.ok(api.includes('CI/local Compose validation only'));
   assert.match(api, /^FROM api-runtime AS api$/m);
@@ -58,4 +59,10 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   assert.ok(docker.includes('file: Dockerfile.web') && docker.includes('target: web'));
   assert.ok(docker.includes('push: false'));
   assert.ok(docker.includes('Scan image for high and critical vulnerabilities'));
+  assert.doesNotMatch(docker, /^  publish:/m);
+  assert.doesNotMatch(docker, /push: true/);
+  assert.doesNotMatch(ciCd, /workflow_dispatch:/);
+  assert.doesNotMatch(ciCd, /push: true/);
+  assert.equal(exists('.github/workflows/docker-publish.yml'), false);
+  assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), true);
 });
