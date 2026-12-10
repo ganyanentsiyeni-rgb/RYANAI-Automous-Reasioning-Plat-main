@@ -3,6 +3,7 @@ import {
   executeAuthenticatedMobileObjective,
   MobileApiClient,
   type MobileSessionReader,
+  MOBILE_REASONING_TIMEOUT_MS,
 } from "./mobileApiClient";
 
 const defaultResponse = {
@@ -42,8 +43,24 @@ describe("MobileApiClient authenticated reasoning", () => {
           "Content-Type": "application/json",
         }),
         body: JSON.stringify({ prompt: "inspect the service" }),
+        signal: expect.any(AbortSignal),
       }),
     );
+  });
+
+  it("aborts a reasoning request that exceeds its end-to-end deadline", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetch).mockImplementation((_input, init) => new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      }));
+      const request = MobileApiClient.executeObjective("inspect the service", "mobile-session-token");
+      await vi.advanceTimersByTimeAsync(MOBILE_REASONING_TIMEOUT_MS);
+      await expect(request).rejects.toThrow("RyanAI API timed out after 120 seconds.");
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects missing credentials before making a request", async () => {
