@@ -74,74 +74,17 @@ jobs:
           process.stdout.write(`UPGRADE_DATABASE_URL=${makeUrl("ryanai_upgrade")}\n`);
           process.stdout.write(`AGENT_RUNS_DATABASE_URL=${makeUrl("ryanai_disposable_agent_runs")}\n`);
           NODE
-      - name: Build and smoke-test all three database targets
+      - name: Verify disposable PostgreSQL and Redis service images
         shell: bash
         run: |
           set -euo pipefail
-          cleanup() {
-            docker rm -f ryanai-primary-db ryanai-audiobook-db ryanai-documents-db >/dev/null 2>&1 || true
-          }
-          trap cleanup EXIT
+          # CI infrastructure uses upstream service images; no additional RyanAI
+          # Dockerfiles are built by database validation.
+          docker run --rm --network host postgres:16-alpine \
+            pg_isready -h 127.0.0.1 -p 5432 -U ryanai -d ryanai_db
+          docker run --rm --network host redis:7-alpine \
+            redis-cli -h 127.0.0.1 -p 6379 ping | grep -qx PONG
 
-          # Build every declared name so aliases cannot silently drift or disappear.
-          for target in supabase-postgres postgres neon-postgres audiobook mongodb documents; do
-            docker build --file Dockerfile.database --target "$target" --tag "ryanai-database-$target:ci" .
-          done
-
-          # Exercise both independent PostgreSQL image lineages, not just the postgres alias.
-          docker run --detach --name ryanai-primary-db \
-            --publish 127.0.0.1:55432:5432 \
-            --env POSTGRES_USER=ryanai_contract \
-            --env POSTGRES_PASSWORD=ci_only_primary_password \
-            --env POSTGRES_DB=ryanai_contract \
-            ryanai-database-supabase-postgres:ci
-          docker run --detach --name ryanai-audiobook-db \
-            --publish 127.0.0.1:55433:5432 \
-            --env POSTGRES_USER=ryanai_contract \
-            --env POSTGRES_PASSWORD=ci_only_audiobook_password \
-            --env POSTGRES_DB=ryanai_audiobook_contract \
-            ryanai-database-neon-postgres:ci
-
-          for entry in "ryanai-primary-db:ryanai_contract" "ryanai-audiobook-db:ryanai_audiobook_contract"; do
-            container="${entry%%:*}"
-            database="${entry#*:}"
-            ready=false
-            for attempt in $(seq 1 30); do
-              if docker exec "$container" pg_isready -U ryanai_contract -d "$database"; then
-                ready=true
-                break
-              fi
-              if [[ "$(docker inspect --format '{{.State.Running}}' "$container" 2>/dev/null || true)" != "true" ]]; then
-                docker logs "$container" || true
-                exit 1
-              fi
-              sleep 2
-            done
-            test "$ready" = "true"
-          done
-
-          # Exercise MongoDB's actual server process and authenticated ping.
-          docker run --detach --name ryanai-documents-db \
-            --publish 127.0.0.1:57017:27017 \
-            --env MONGO_INITDB_ROOT_USERNAME=ryanai_contract \
-            --env MONGO_INITDB_ROOT_PASSWORD=ci_only_mongo_password \
-            ryanai-database-mongodb:ci
-          mongo_ready=false
-          for attempt in $(seq 1 30); do
-            if docker exec ryanai-documents-db mongosh --quiet \
-              --username ryanai_contract --password ci_only_mongo_password \
-              --authenticationDatabase admin --eval 'db.adminCommand({ ping: 1 }).ok' | grep -qx '1'; then
-              mongo_ready=true
-              break
-            fi
-            if [[ "$(docker inspect --format '{{.State.Running}}' ryanai-documents-db 2>/dev/null || true)" != "true" ]]; then
-              docker logs ryanai-documents-db || true
-              exit 1
-            fi
-            sleep 2
-          done
-          test "$mongo_ready" = "true"
-          echo "PASS: primary PostgreSQL, audiobook PostgreSQL and MongoDB targets build and accept bounded local health probes."
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -323,13 +266,13 @@ jobs:
               -v ON_ERROR_STOP=1 -f /tmp/supabase-auth-ci-bootstrap.sql
           DATABASE_URL="$MIGRATION_DATABASE_URL" npx prisma migrate resolve --applied 20261014000000_supabase_platform_baseline --schema=prisma/schema.prisma
 
-      - name: Build and run the one-shot migration image twice
+      - name: Apply Prisma migrations twice without a repository Dockerfile
+        shell: bash
         run: |
           set -euo pipefail
-          docker build --target migrate -t ryanai-migrate:ci .
-          docker run --rm --network host --env NODE_ENV=test --env DATABASE_URL="$MIGRATION_DATABASE_URL" ryanai-migrate:ci
+          DATABASE_URL="$MIGRATION_DATABASE_URL" npx prisma migrate deploy --schema=prisma/schema.prisma
           # A second invocation must be a no-op, proving safe restart behavior.
-          docker run --rm --network host --env NODE_ENV=test --env DATABASE_URL="$MIGRATION_DATABASE_URL" ryanai-migrate:ci
+          DATABASE_URL="$MIGRATION_DATABASE_URL" npx prisma migrate deploy --schema=prisma/schema.prisma
           # Supabase Auth owns this cross-schema FK. Its presence is asserted by
           # the dedicated Auth bridge test; remove it only from this disposable
           # database before comparing Prisma-owned public models.
@@ -809,72 +752,3 @@ jobs:
         run: npm run test:docker:postgres
 
 
-  validate-database-dockerfile:
-    name: Build and verify canonical Dockerfile.database
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout exact PR SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Build the PostgreSQL target from the canonical database Dockerfile
-        run: docker build --pull --file Dockerfile.database --target postgres --tag ryanai-database:ci .
-
-      - name: Start isolated PostgreSQL target
-        run: |
-          docker run --detach --name ryanai-database-ci \
-            --env POSTGRES_USER=postgres \
-            --env POSTGRES_PASSWORD=ci-only-password \
-            --env POSTGRES_DB=postgres \
-            --publish 127.0.0.1:55432:5432 \
-            ryanai-database:ci
-
-      - name: Verify Auth bootstrap, roles, and JWT identity helper
-        shell: bash
-        run: |
-          set -euo pipefail
-          ready=0
-          for attempt in $(seq 1 30); do
-            if docker exec ryanai-database-ci pg_isready -U postgres -d postgres >/dev/null 2>&1; then
-              ready=1
-              break
-            fi
-            if [[ "$(docker inspect --format '{{.State.Running}}' ryanai-database-ci 2>/dev/null || true)" != "true" ]]; then
-              echo "::error::The PostgreSQL target exited before becoming ready. Container logs:"
-              docker logs ryanai-database-ci || true
-              exit 1
-            fi
-            sleep 2
-          done
-          if [[ "$ready" != "1" ]]; then
-            echo "::error::The PostgreSQL target did not become ready within 60 seconds. Container logs:"
-            docker logs ryanai-database-ci || true
-            exit 1
-          fi
-          docker exec ryanai-database-ci psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
-          DO $$
-          BEGIN
-            IF to_regclass('auth.users') IS NULL THEN RAISE EXCEPTION 'auth.users missing'; END IF;
-            IF to_regprocedure('auth.uid()') IS NULL THEN RAISE EXCEPTION 'auth.uid() missing'; END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon' AND NOT rolcanlogin) THEN
-              RAISE EXCEPTION 'anon role missing or unexpectedly login-enabled';
-            END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated' AND NOT rolcanlogin) THEN
-              RAISE EXCEPTION 'authenticated role missing or unexpectedly login-enabled';
-            END IF;
-            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role' AND NOT rolcanlogin AND rolbypassrls) THEN
-              RAISE EXCEPTION 'service_role missing or does not have expected BYPASSRLS attribute';
-            END IF;
-          END $$;
-          SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', false);
-          DO $$
-          BEGIN
-            IF auth.uid() IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid THEN
-              RAISE EXCEPTION 'auth.uid() did not resolve the JWT subject claim';
-            END IF;
-          END $$;
-          SQL
-
-      - name: Remove isolated database container
-        if: always()
-        run: docker rm --force ryanai-database-ci || true
