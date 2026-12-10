@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decryptFcmToken, encryptFcmToken, hashFcmToken, isFcmDeliveryConfigured, sendFcmNotification } from './fcm.js';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('PhoneLink FCM token protection', () => {
   it('encrypts tokens with randomized authenticated ciphertext and round-trips them', () => {
