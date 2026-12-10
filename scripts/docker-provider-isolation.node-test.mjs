@@ -91,6 +91,7 @@ test('Compose web and API ports match their container listeners and health probe
   assert.match(api, /127\.0\.0\.1:3000:3000/);
   assert.ok(api.includes('127.0.0.1:3000/livez'));
   assert.match(web, /127\\.0\\.0\\.1:9090:80/);
+  assert.ok(web.includes('http://127.0.0.1/health'));
   assert.ok(web.includes('http://127.0.0.1/health'), 'web healthcheck must target the loopback health endpoint');
 
   assert.match(apiDockerfile, /PORT=3000/);
