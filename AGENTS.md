@@ -50,14 +50,25 @@ Rules:
 - Before running destructive SQL, deleting branches, importing data, or applying migrations, explain the target branch, impact and rollback plan and obtain explicit approval. Never run schema/data mutations against `main`.
 
 
-## Current RyanAI execution and release contract (21 November 2026)
+## Current RyanAI execution and release contract (10 December 2026)
 
-- RyanAI's required deployment set is exactly Railway, Render, and Vercel. A production release is an explicitly dispatched, all-three-platform operation: the operator must select `PUSH_DEPLOY`, the exact candidate must be current `main`, and every required CI/security check must be completed successfully on that exact SHA. No platform may be silently skipped; failure or missing provider credentials on any target fails the release workflow. MCP/MCP-server checks remain part of CI, not a fourth deployment target.
-- A release is not green until every required target has a terminal passing result on the exact candidate SHA, security checks have passed, the deployment has an identifiable provider deployment record, and runtime health has been verified. Queued, skipped, cancelled, missing, or provider-blocked is not passed.
-- Do not push documentation or application changes directly to `main`. Use a focused branch and pull request. Never enable auto-merge or bypass review/checks.
-- Production deployment is permitted only through the protected three-platform workflow after exact-head CI/security success and an explicit `PUSH_DEPLOY` dispatch. This authorization does not authorize production database migrations, secret creation/modification/rotation, paid upgrades, or unrelated production infrastructure mutations; those remain separately approved.
+- **Hosting:** Netlify is the sole approved application deployment target. It hosts the Vite static frontend and the canonical Fastify API through Netlify Server, with selected bounded Background/Scheduled Function adapters. Render, Railway, and Vercel configuration/statuses are historical only; do not trigger, repair, configure, or use them as deployment targets or fallbacks.
+- **Docker:** `Dockerfile.web` and `Dockerfile.api` are independent local/CI build-validation contracts. A Docker image build does not deploy to Netlify and does not prove runtime health.
+- **Release:** Production deployment is a separate manual GitHub Actions workflow, **Push Deploy - Netlify**. It requires the exact current `main` SHA and the explicit `PUSH DEPLOY` input, then validates the exact SHA and required CI/security checks before deployment. Ordinary pushes, PR merges, and successful CI do not deploy production.
+- A release is not green until all required checks have terminal passing results on the exact candidate SHA, independent human review is recorded, Netlify identifies the deployed revision, and required runtime health checks pass. Queued, pending, skipped, cancelled, missing, stale-SHA, or provider-blocked evidence is not a pass.
+- Do not push documentation or application changes directly to `main`. Use a focused branch and pull request. Require independent human review on every PR. Never self-merge, enable auto-merge, bypass review/checks, or weaken governance to make a release green.
+- Netlify production deployment does not authorize production database migrations, secret creation/modification/rotation, paid upgrades, DNS changes, or unrelated production infrastructure mutations; those remain separately approved.
+- Netlify Server is request-scaled, not a permanently resident daemon. Do not describe scheduler loops, alert polling, resident worker loops, attachment scanning, or standalone MCP workloads as migrated unless their own supported runtime path is implemented and verified.
 - Comms inbound admission must be durable/idempotent. An interrupted `in_flight` operation is not silently marked failed or retried as safe: reconcile with the provider and record an explicit uncertain/reconciled outcome.
 - Keep AgentRun execution lifecycle separate from outbound dispatch and provider delivery receipts. Delivery callbacks are append-only evidence and may update dispatch projections; they must not overwrite execution state.
-- Follow the migration owner for each schema object. Prisma and Supabase migration histories are separate; do not use `db push`, reset, or edited historical migrations to conceal drift.
+- Follow the migration owner for each schema object. Supabase, primary Prisma, and audiobook Prisma migration histories are separate; do not use `db push`, reset, or edited historical migrations to conceal drift. Application startup must not run DDL.
 - Live external communications require verified provider callback signatures, verified owner/destination, and explicit authorization for the test action. Credentials stay in protected runtime settings and never enter docs, source, logs, or chat.
-- Report the exact branch, base/head SHA, changed paths, commands/tests actually run, and observed results. Distinguish not-run, queued, skipped, failed, passed, provider-blocked, deployed, and runtime-verified.
+- Report the exact branch, base/head SHA, changed paths, commands/tests actually run, and observed results. Distinguish not-run, queued, skipped, failed, passed, blocked, built, merged, deployed, and runtime-verified.
+
+## Documentation maintenance
+
+- Keep README concise and current; place installation procedures in `docs/INSTALLATION.md` and link from the README.
+- Keep `docs/ARCHITECTURE.md` as the architecture overview and `docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md` as the detailed topology contract.
+- Update `RyanAI Documents.md` whenever canonical documents are added or moved.
+- Date audit snapshots and clearly mark historical evidence. Do not leave an old provider or deployment baseline presented as current.
+- Separate implemented behavior, target architecture, and unverified capability. Link to the owning runbook rather than duplicating operational procedures.

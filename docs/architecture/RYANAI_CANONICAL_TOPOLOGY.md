@@ -1,7 +1,7 @@
 # RyanAI canonical topology and deployment contract
 
 **Status:** Approved target architecture; documentation-only contract.
-**Baseline inspected:** canonical `main` and the Netlify-first runtime contract as of 9 December 2026.
+**Baseline inspected:** canonical `main` and the Netlify-first runtime contract as of 10 December 2026.
 **Authority:** This document defines service ownership and migration gates. It does not assert that target hosting is already implemented or healthy.
 
 ## 1. Architectural objective
@@ -174,7 +174,7 @@ See [RyanAI topology integration backlog](./TOPOLOGY_INTEGRATION_BACKLOG.md) for
 
 ---
 
-## 11. Netlify-first API and MCP hosting contract — 9 December 2026
+## 11. Netlify-first API and MCP hosting contract — 10 December 2026
 
 This section supersedes the 7 November Render hosting assignment and the 8 December static-only/API-host-pending amendment wherever they conflict with the approved Netlify-first decision. The older provider configuration remains historical repository evidence; it is not an active runtime or deployment target.
 
