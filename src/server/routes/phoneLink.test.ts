@@ -210,6 +210,8 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.statusCode).toBe(503);
     expect(response.json().error).toMatch(/database migration/i);
     expect(response.body).not.toContain('phonelink_pairings');
+  });
+
   it('reports push capability and opt-in state only for the authenticated paired device', async () => {
     store.query
       .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
@@ -271,5 +273,4 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
   });
 
-  });
 });
