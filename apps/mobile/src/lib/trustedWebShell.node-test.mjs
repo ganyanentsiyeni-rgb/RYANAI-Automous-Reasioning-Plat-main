@@ -35,6 +35,24 @@ test("bridge accepts only the versioned ready handshake with exact keys", () => 
   assert.equal(api.parseRyanAINativeBridgeMessage("x".repeat(4097)), null);
 });
 
+test("accepts only the exact allowlisted PhoneLink scan request schema", () => {
+  const request = { channel: "ryanai-native", version: 1, type: "phonelink.scan.request", requestId: "request_12345678" };
+  assert.deepEqual(JSON.parse(JSON.stringify(api.parseRyanAINativeBridgeMessage(JSON.stringify(request)))), request);
+  assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ ...request, camera: true })), null);
+  assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ ...request, requestId: "short" })), null);
+});
+
+test("accepts a bounded one-time pairing exchange and rejects malformed credentials", () => {
+  const message = {
+    channel: "ryanai-native", version: 1, type: "phonelink.pair.complete",
+    requestId: "request_12345678", deviceId: "123e4567-e89b-42d3-a456-426614174000",
+    exchangeCode: "AbCdEf0123456789_-AbCdEf0123456789",
+  };
+  assert.deepEqual(JSON.parse(JSON.stringify(api.parseRyanAINativeBridgeMessage(JSON.stringify(message)))), message);
+  assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ ...message, exchangeCode: "access-token" })), null);
+  assert.equal(api.parseRyanAINativeBridgeMessage(JSON.stringify({ ...message, deviceId: "not-a-device-id" })), null);
+});
+
 test("accepts PhoneLink QR codes from the trusted web origin, not the API origin", () => {
   const code = "AbCdEf0123456789_-AbCd";
   assert.equal(
