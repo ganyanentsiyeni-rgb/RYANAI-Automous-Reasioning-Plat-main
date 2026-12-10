@@ -6,7 +6,9 @@ on:
       - "apps/mobile/**"
       - ".github/workflows/mobile-app.yml"
   push:
-    branches: [main]
+    branches:
+      - main
+      - "android/**"
     paths:
       - "apps/mobile/**"
       - ".github/workflows/mobile-app.yml"
@@ -45,8 +47,16 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Verify React Native dependency resolution
         run: |
+          test -s package-lock.json
           npm ls react-native --depth=0
           node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
+      - name: Upload resolved mobile dependency lockfile
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ryanai-mobile-package-lock
+          path: apps/mobile/package-lock.json
+          if-no-files-found: error
+          retention-days: 14
       - name: TypeScript validation
         run: npm run typecheck
       - name: Expo dependency compatibility
