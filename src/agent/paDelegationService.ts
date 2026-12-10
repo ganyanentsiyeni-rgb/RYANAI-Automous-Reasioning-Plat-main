@@ -3,7 +3,7 @@ import { prisma } from '../lib/prisma.js';
 import { captureQueueTraceContextForStorage } from '../telemetry/queueContext.js';
 import { appendRunEvidence } from './engineeringEvidence.js';
 import { publishAgentTaskNotification } from './queueNotifications.js';
-import { resolvePAApprovalTransition, resolvePARejectionTransition } from './paDelegationApproval.js';
+import { resolvePARejectionTransition } from './paDelegationApproval.js';
 import {
   signAgentIdentityProof,
   verifyPAIdentityProof,
