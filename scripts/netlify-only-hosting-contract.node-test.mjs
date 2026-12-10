@@ -58,6 +58,12 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   assert.ok(docker.includes('file: Dockerfile.web') && docker.includes('target: web'));
   assert.match(docker, /push:\s*false/);
   assert.doesNotMatch(docker, /push:\s*true/);
+  assert.equal(docker.includes(String.fromCharCode(92) + '${{'), false);
+  assert.ok(docker.includes('name: Build and scan ${{ matrix.image }} (no publish)'));
+  const dockerTargets = docker.split('\n')
+    .filter((line) => line.trim().startsWith('- image:'))
+    .map((line) => line.trim().slice('- image:'.length).trim());
+  assert.deepEqual(dockerTargets, ['api', 'web']);
   assert.doesNotMatch(docker, /packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
   assert.match(docker, /Scan image for high and critical vulnerabilities/);
 });
