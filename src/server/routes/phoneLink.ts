@@ -143,7 +143,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
         device.id, 'paired',
       );
     } catch (cause) {
-      request.log.warn({ deviceId: device.id, reason: cause instanceof Error ? cause.message : 'storage_unavailable' }, 'PhoneLink push opt-out cleanup could not update the optional FCM columns');
+      request.log.error({ deviceId: device.id, reason: cause instanceof Error ? cause.message : 'storage_unavailable' }, 'PhoneLink push opt-out could not be persisted');
+      return reply.code(503).send({ error: 'RyanAI could not confirm notification opt-out. Keep notifications disabled in Android settings and retry.' });
     }
     return { success: true, enabled: false };
   });
