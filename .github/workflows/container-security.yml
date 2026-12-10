@@ -51,8 +51,10 @@ jobs:
           build-args: |
             VITE_APP_ENV=staging
             VITE_API_BASE_URL=/api
+            VITE_COMMS_BASE_URL=/api/comms
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+            VITE_SUPABASE_ANON_KEY=sb_publishable_ci_placeholder
           tags: ryanai-${{ matrix.image }}:scan
           cache-from: type=gha,scope=${{ matrix.image }}
 
