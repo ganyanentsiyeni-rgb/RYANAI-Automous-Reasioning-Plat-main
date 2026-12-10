@@ -225,10 +225,18 @@ async function submitFcmToken(token: string) {
 }
 
 export async function refreshRegisteredPushToken(token: string) {
+  if (Platform.OS !== 'android') return false;
   const status = await readPushNotificationStatus();
   // Token rotation replaces a provider credential, not the user's consent.
   // Re-register only while the device still has notification scope and consent.
   if (!status.capable || !status.consented) return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    // If Android permission was revoked in system settings, revoke the server
+    // registration too instead of continuing remote delivery under stale consent.
+    await disablePushNotifications();
+    return false;
+  }
   await submitFcmToken(token);
   return true;
 }
