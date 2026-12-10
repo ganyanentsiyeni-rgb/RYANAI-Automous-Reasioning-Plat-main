@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { phoneLinkRoutes } from './phoneLink.js';
 
 const store = vi.hoisted(() => ({
@@ -39,6 +39,8 @@ beforeEach(() => {
   store.redisSet.mockResolvedValue('OK');
   store.transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock));
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterAll(async () => {
   await Promise.all(apps.splice(0).map(app => app.close()));
@@ -252,4 +254,75 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.json().error).toMatch(/database migration/i);
     expect(response.body).not.toContain('phonelink_pairings');
   });
+
+  it('reports consent and FCM registration state separately for the paired device', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
+    store.query
+      .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true }])
+      .mockResolvedValueOnce([{ registered: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      capable: true, enabled: true, registered: true, providerConfigured: true,
+      optedInAt: '2026-12-10T12:00:00.000Z',
+    });
+  });
+
+  it('requires explicit opt-in and notification capability before storing an encrypted FCM token', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: false }]);
+    const app = await createApp();
+    const token = 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk';
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token, consent: true },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, provider: 'fcm', enabled: true, registered: true });
+    const registration = store.execute.mock.calls[1];
+    expect(registration?.[0]).toContain('notifications_enabled = TRUE');
+    expect(registration?.[0]).toContain('push_token_ciphertext');
+    expect(registration?.[1]).toBe('fcm');
+    expect(registration?.[2]).not.toContain(token);
+    expect(registration?.[3]).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('rejects FCM token registration when the paired device lacks notification scope', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'], notifications_enabled: false }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token: 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk', consent: true },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(store.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('opts out of both FCM delivery and native notification consent', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, enabled: false, registered: false });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = FALSE');
+    expect(store.execute.mock.calls[2]?.[0]).toContain('push_token_ciphertext = NULL');
+  });
+
 });
