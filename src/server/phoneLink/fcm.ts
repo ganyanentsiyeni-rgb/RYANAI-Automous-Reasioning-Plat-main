@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createSign } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createSign, randomBytes } from 'node:crypto';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
@@ -39,7 +39,7 @@ export function hashFcmToken(token: string): string {
 }
 
 export function encryptFcmToken(token: string): string {
-  const iv = Buffer.from(cryptoRandomBytes(12));
+  const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', encryptionKey(), iv);
   const ciphertext = Buffer.concat([cipher.update(token, 'utf8'), cipher.final()]);
   return [iv, cipher.getAuthTag(), ciphertext].map(part => part.toString('base64url')).join('.');
@@ -54,16 +54,6 @@ export function decryptFcmToken(value: string): string {
     decipher.update(Buffer.from(ciphertextPart, 'base64url')),
     decipher.final(),
   ]).toString('utf8');
-}
-
-function cryptoRandomBytes(size: number): Uint8Array {
-  // Use Node's cryptographic RNG without exposing token material to logs.
-  return Buffer.from(requireRandomBytes(size));
-}
-
-function requireRandomBytes(size: number): Uint8Array {
-  // Kept behind a helper so the IV source is explicit and testable.
-  return globalThis.crypto.getRandomValues(new Uint8Array(size));
 }
 
 function base64Url(value: string | Buffer): string {
