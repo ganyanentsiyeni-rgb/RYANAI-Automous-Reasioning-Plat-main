@@ -90,6 +90,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
       webViewRef.current?.injectJavaScript(
         "window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready',{detail:{version:1}}));true;"
       );
+      void syncDeviceInbox();
       return;
     }
     if (message.type === "phonelink.scan.request") {
