@@ -25,12 +25,8 @@ concurrency:
 jobs:
   deploy:
     name: Build, deploy and verify Azure AKS staging
-    if: >-
-      ${{
-        inputs.confirmation == 'STAGE' &&
-        vars.AZURE_AKS_DEPLOY_ENABLED == 'true' &&
-        vars.AZURE_AKS_STAGING_ISOLATION_CONFIRMED == 'true'
-      }}
+    # Disabled by the RyanAI Netlify-only hosting policy.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: azure-staging
