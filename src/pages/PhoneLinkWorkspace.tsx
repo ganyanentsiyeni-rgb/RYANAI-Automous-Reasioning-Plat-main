@@ -12,7 +12,7 @@ const capabilityLabels: Record<string, string> = {
   'files.receive': 'Send files to RyanAI',
   'files.send': 'Receive files from RyanAI',
   'comms.receive': 'Receive RyanAI Comms updates',
-  'notifications.receive': 'RyanAI notifications',
+  'notifications.receive': 'RyanAI notifications (Android permission required)',
   'voice.upload': 'Voice-note uploads',
   'voice.live': 'Live RyanAI voice (foreground service)',
   'camera.upload': 'Camera uploads',
@@ -66,10 +66,15 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       }
     };
     const onPaired = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string }>).detail;
+      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
       if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
       if (detail.success) {
-        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.');
+        const pushNotice = detail.pushNotificationsRequested
+          ? detail.pushNotificationsEnabled
+            ? ' Native FCM notifications are enabled.'
+            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
+          : '';
+        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
         setNativeRequestId('');
         nativeRequestIdRef.current = '';
         setNativeExchangeLink('');
@@ -251,6 +256,10 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   }
 
   async function updateDevice(device: Device, next: string[]) {
+    if (device.platform === 'android' && next.includes('notifications.receive') && !device.capabilities.includes('notifications.receive')) {
+      setError('To enable native notifications, revoke and pair this Android device again, then select the optional notification capability during approval.');
+      return;
+    }
     setBusy(true); setError(''); setNotice('');
     try {
       await request(`/api/phonelink/devices/${encodeURIComponent(device.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceName: device.deviceName, capabilities: next }) }, userId);
