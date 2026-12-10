@@ -4,7 +4,6 @@ import {
   inspectAudiobookStore,
   type AudiobookPrismaClient,
 } from './audiobookPrisma.js';
-import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookPrismaClient } from './audiobookPrisma.js';
 
 const enabled = process.env.RUN_AUDIOBOOK_POSTGRES_INTEGRATION === 'true';
 const integration = enabled ? describe : describe.skip;
