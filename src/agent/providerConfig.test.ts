@@ -27,15 +27,15 @@ describe('independent brain provider credentials', () => {
 
     expect(resolveBrainProviderConfig('primary', env)).toMatchObject({
       endpoint: 'https://integrate.api.nvidia.com/v1',
-      credential: false,
+      credential: true,
     });
     expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
       endpoint: 'https://api.together.xyz/v1',
-      credential: false,
+      credential: true,
     });
     expect(resolveBrainProviderConfig('logic', env)).toMatchObject({
       endpoint: 'https://api.openai.com/v1',
-      credential: false,
+      credential: true,
     });
   });
 
@@ -291,7 +291,7 @@ describe('canonical API brain roles and explicit Ollama adapter', () => {
       OLLAMA_MODEL: 'qwen2.5:7b',
     })).toMatchObject({
       role: 'nvidia', adapter: 'ollama', model: 'qwen2.5:7b',
-      endpoint: 'http://127.0.0.1:11434/v1', credential: false,
+      endpoint: 'http://127.0.0.1:11434/v1', credential: true,
     });
   });
 
@@ -318,7 +318,7 @@ describe('canonical API brain roles and explicit Ollama adapter', () => {
       adapter: 'ollama',
       endpoint: 'http://host.docker.internal:11434/v1',
       model: 'qwen2.5:1.5b',
-      credential: false,
+      credential: true,
     });
 
     expect(() => resolveBrainProviderConfig('secondary', {
