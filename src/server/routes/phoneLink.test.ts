@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { phoneLinkRoutes } from './phoneLink.js';
 
 const store = vi.hoisted(() => ({
@@ -39,6 +39,8 @@ beforeEach(() => {
   store.redisSet.mockResolvedValue('OK');
   store.transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock));
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterAll(async () => {
   await Promise.all(apps.splice(0).map(app => app.close()));
@@ -224,6 +226,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
 
   it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {
     vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
     store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
     const app = await createApp();
     const token = 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk';
