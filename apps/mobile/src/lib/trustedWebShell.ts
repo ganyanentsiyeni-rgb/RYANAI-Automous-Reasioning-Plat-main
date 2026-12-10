@@ -53,17 +53,25 @@ export function parseRyanAINativeBridgeMessage(raw: string): RyanAINativeBridgeM
     if (message.channel !== "ryanai-native" || message.version !== 1 || typeof message.type !== "string") return null;
     const keys = Object.keys(message).sort();
     if (message.type === "ready" && keys.join(",") === "channel,type,version") {
-      return { channel: "ryanai-native", version: 1, type: "ready" };
+      const canonical: RyanAINativeBridgeMessage = { channel: "ryanai-native", version: 1, type: "ready" };
+      return raw === JSON.stringify(canonical) ? canonical : null;
     }
     if (message.type === "phonelink.scan.request" && keys.join(",") === "channel,requestId,type,version" &&
       typeof message.requestId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(message.requestId)) {
-      return { channel: "ryanai-native", version: 1, type: "phonelink.scan.request", requestId: message.requestId };
+      const canonical: RyanAINativeBridgeMessage = {
+        channel: "ryanai-native", version: 1, type: "phonelink.scan.request", requestId: message.requestId,
+      };
+      return raw === JSON.stringify(canonical) ? canonical : null;
     }
     if (message.type === "phonelink.pair.complete" && keys.join(",") === "channel,deviceId,exchangeCode,requestId,type,version" &&
       typeof message.requestId === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(message.requestId) &&
       typeof message.deviceId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(message.deviceId) &&
       typeof message.exchangeCode === "string" && /^[A-Za-z0-9_-]{30,50}$/.test(message.exchangeCode)) {
-      return { channel: "ryanai-native", version: 1, type: "phonelink.pair.complete", requestId: message.requestId, deviceId: message.deviceId, exchangeCode: message.exchangeCode };
+      const canonical: RyanAINativeBridgeMessage = {
+        channel: "ryanai-native", version: 1, type: "phonelink.pair.complete",
+        requestId: message.requestId, deviceId: message.deviceId, exchangeCode: message.exchangeCode,
+      };
+      return raw === JSON.stringify(canonical) ? canonical : null;
     }
     return null;
   } catch {
