@@ -90,6 +90,35 @@ export async function pairCurrentAndroid(code: string, capabilities: string[]) {
   }
 }
 
+/**
+ * Completes the one-time exchange created by the authenticated web claim flow.
+ * The web session stays inside the WebView; only the short-lived exchange code
+ * crosses the origin-verified native bridge.
+ */
+export async function exchangeWebClaimForDeviceSession(exchangeCode: string, deviceId: string) {
+  if (!/^[A-Za-z0-9_-]{30,50}$/.test(exchangeCode)) throw new Error('Invalid one-time PhoneLink exchange code.');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId)) {
+    throw new Error('Invalid PhoneLink device identifier.');
+  }
+  const exchanged = await fetch(new URL('/api/phonelink/device-sessions/exchange', apiOrigin()).toString(), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ exchangeCode }),
+  });
+  const session = await exchanged.json().catch(() => ({})) as { deviceToken?: string; error?: string };
+  if (!exchanged.ok || !session.deviceToken) {
+    throw new Error(session.error || 'RyanAI could not issue a secure device session.');
+  }
+  try {
+    await SecureStore.setItemAsync(DEVICE_TOKEN_KEY, session.deviceToken);
+    await SecureStore.setItemAsync(DEVICE_ID_KEY, deviceId);
+  } catch (cause) {
+    await clearPairedDevice().catch(() => undefined);
+    throw new Error(cause instanceof Error ? cause.message : 'RyanAI could not store the secure device session.');
+  }
+  return { id: deviceId };
+}
+
 export async function readPairedDevice() {
   const [token, id] = await Promise.all([
     SecureStore.getItemAsync(DEVICE_TOKEN_KEY),
