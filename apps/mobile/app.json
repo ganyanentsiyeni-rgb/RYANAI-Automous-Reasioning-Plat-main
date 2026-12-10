@@ -15,6 +15,14 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow RyanAI to scan trusted PhoneLink pairing QR codes.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#0D0E15",
