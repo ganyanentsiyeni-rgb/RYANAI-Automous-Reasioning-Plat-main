@@ -56,9 +56,9 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
 
   assert.ok(docker.includes('file: Dockerfile.api') && docker.includes('target: api'));
   assert.ok(docker.includes('file: Dockerfile.web') && docker.includes('target: web'));
-  assert.match(docker, /push:\\s*false/);
-  assert.doesNotMatch(docker, /push:\\s*true/);
-  assert.doesNotMatch(docker, /packages:\\s*write|ghcr\\.io|Log in to GitHub Container Registry/i);
+  assert.match(docker, /push:\s*false/);
+  assert.doesNotMatch(docker, /push:\s*true/);
+  assert.doesNotMatch(docker, /packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
   assert.match(docker, /Scan image for high and critical vulnerabilities/);
 });
 
@@ -66,7 +66,7 @@ test('the reusable Netlify release validator cannot publish Docker images', () =
   const workflow = read('.github/workflows/ci-cd.yml');
   assert.match(workflow, /^name: Validate RyanAI release candidate/m);
   assert.ok(workflow.includes('workflow_call:'));
-  assert.doesNotMatch(workflow, /publish_images|packages:\\s*write|ghcr\\.io|push:\\s*true|Build and publish container/i);
+  assert.doesNotMatch(workflow, /publish_images|packages:\s*write|ghcr\.io|push:\s*true|Build and publish container/i);
   assert.match(workflow, /npm run validate/);
 });
 
