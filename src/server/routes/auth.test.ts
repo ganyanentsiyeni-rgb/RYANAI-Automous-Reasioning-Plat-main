@@ -585,7 +585,7 @@ describe('websocket upgrade authentication', () => {
     const app = Fastify();
     applications.push(app);
     const tickets = new Map<string, string>();
-    app.decorate('redis', {
+    app.decorate('runtimeStateStore', {
       set: vi.fn(async (key: string, value: string) => {
         if (tickets.has(key)) return null;
         tickets.set(key, value);
