@@ -117,7 +117,7 @@ test('Android native splash uses the canonical RyanAI logo through a verified PN
   assert.equal(splash.image, './assets/ryanai_logo.png');
   assert.equal(splash.imageWidth, 280);
   assert.equal(splash.backgroundColor, '#FFFFFF');
-  assert.match(splash.image, /\\.png$/i);
+  assert.ok(splash.image.endsWith('.png'));
 
   const converter = read('scripts/prepare-mobile-splash.py');
   assert.ok(converter.includes('ryanai_logo.jpg'));
