@@ -1,6 +1,6 @@
-name: Docker - Build and Publish Images
+name: Docker CI - Build and Scan API/Web Images
 
-# PRs build images without a write-capable token. Only validated trusted refs publish.
+# Docker CI builds and scans API/web images only. Publishing is intentionally disabled.
 on:
   push:
     branches: [main, master]
@@ -142,80 +142,3 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
-  publish:
-    name: Build and publish ${{ matrix.image }}
-    # Publishing is opt-in only. Pushes, tags, and PRs must never publish images.
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch' &&
-        inputs.publish_images == true &&
-        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
-      }}
-    needs: [compose-config, build-pr, scan-images]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - image: api
-            file: Dockerfile.api
-            target: api
-          - image: web
-            file: Dockerfile.web
-            target: web
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Normalize image name
-        id: image
-        env:
-          REPOSITORY: ${{ github.repository }}
-          IMAGE: ${{ matrix.image }}
-        run: |
-          repo_lower=$(echo "$REPOSITORY" | tr '[:upper:]' '[:lower:]')
-          echo "name=ghcr.io/${repo_lower}/$IMAGE" >> "$GITHUB_OUTPUT"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract image metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=sha,format=long
-
-      - name: Build and publish image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: .
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: |
-            ${{ steps.meta.outputs.labels }}
-            ${{ matrix.image == 'api' && 'org.opencontainers.image.description=RyanAI API runtime image' || '' }}
-          annotations: ${{ matrix.image == 'api' && 'manifest:org.opencontainers.image.description=RyanAI API runtime image' || '' }}
-          build-args: |
-            VITE_APP_ENV=production
-            VITE_API_BASE_URL=${{ vars.VITE_API_BASE_URL }}
-            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
-            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
