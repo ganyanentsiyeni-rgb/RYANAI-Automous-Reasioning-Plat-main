@@ -56,5 +56,5 @@ test('the Netlify Server bundle includes the compiled Fastify API runtime', () =
   assert.ok(section, 'Netlify Server must declare includedFiles');
   assert.ok(section[1].includes('"dist/server/**"'));
   assert.ok(section[1].includes('"database.yml"'));
-  assert.ok(section[1].includes('"dist/server/**"'));
+  assert.ok(section[1].includes('"dist/index.html"'));
 });
