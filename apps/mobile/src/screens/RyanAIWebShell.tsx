@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import * as Notifications from "expo-notifications";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import {
@@ -7,7 +8,7 @@ import {
   parseRyanAINativeBridgeMessage,
   type TrustedWebShell,
 } from "../lib/trustedWebShell";
-import { exchangeWebClaimForDeviceSession, pairingCodeFromQr } from "../lib/phoneLink";
+import { exchangeWebClaimForDeviceSession, fetchMobileEvents, pairingCodeFromQr, readPairedDevice } from "../lib/phoneLink";
 
 type Props = { trustedShell: TrustedWebShell };
 
@@ -18,6 +19,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   const [pendingScanId, setPendingScanId] = useState("");
   const [permission, requestPermission] = useCameraPermissions();
   const scanLock = useRef(false);
+  const inboxSyncInFlight = useRef(false);
   const trustedOrigin = trustedShell.origin;
   const webViewRef = useRef<WebView | null>(null);
 
@@ -27,6 +29,53 @@ export function RyanAIWebShell({ trustedShell }: Props) {
       "window.dispatchEvent(new CustomEvent(" + JSON.stringify(eventName) + ",{detail:" + payload + "}));true;"
     );
   }, []);
+
+  const syncDeviceInbox = useCallback(async () => {
+    if (inboxSyncInFlight.current) return;
+    inboxSyncInFlight.current = true;
+    try {
+      const device = await readPairedDevice();
+      if (!device) return;
+      // Authenticate the foreground poll with the revocable device token.
+      // The shared workspace refreshes its account-authorized inbox separately.
+      const events = await fetchMobileEvents();
+      if (events.length > 0) {
+        dispatchToWeb("ryanai:phonelink:device-inbox-refresh", {
+          deviceId: device.id,
+          eventCount: events.length,
+          syncedAt: new Date().toISOString(),
+        });
+      }
+    } catch {
+      // fetchMobileEvents clears revoked credentials. Never expose the token
+      // or raw transport failures to the WebView.
+    } finally {
+      inboxSyncInFlight.current = false;
+    }
+  }, [dispatchToWeb]);
+
+  useEffect(() => {
+    const syncWhileActive = () => {
+      if (AppState.currentState === "active") void syncDeviceInbox();
+    };
+    const interval = setInterval(syncWhileActive, 30_000);
+    const appState = AppState.addEventListener("change", state => {
+      if (state === "active") void syncDeviceInbox();
+    });
+    const received = Notifications.addNotificationReceivedListener(() => {
+      void syncDeviceInbox();
+    });
+    const response = Notifications.addNotificationResponseReceivedListener(() => {
+      void syncDeviceInbox();
+    });
+    syncWhileActive();
+    return () => {
+      clearInterval(interval);
+      appState.remove();
+      received.remove();
+      response.remove();
+    };
+  }, [syncDeviceInbox]);
 
   const handleNavigation = useCallback((request: WebViewNavigation) => {
     if (isTrustedWebShellNavigation(request.url, trustedOrigin)) return true;
@@ -76,6 +125,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
           pushNotificationsRequested: pairing.pushNotificationsRequested,
           pushNotificationsEnabled: pairing.pushNotificationsEnabled,
         });
+        void syncDeviceInbox();
       } catch (cause) {
         dispatchToWeb("ryanai:phonelink:paired", {
           requestId: message.requestId,
@@ -85,7 +135,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
         });
       }
     }
-  }, [dispatchToWeb, openScanner, pendingScanId, trustedOrigin]);
+  }, [dispatchToWeb, openScanner, pendingScanId, syncDeviceInbox, trustedOrigin]);
 
   const handleBarcode = useCallback(({ data }: { data: string }) => {
     if (scanLock.current || !pendingScanId) return;
