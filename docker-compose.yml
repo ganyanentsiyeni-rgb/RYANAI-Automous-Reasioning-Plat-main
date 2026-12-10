@@ -138,6 +138,8 @@ services:
       NODE_ENV: production
       RYANAI_DATABASE_ENVIRONMENT: u2eb
       RYANAI_LOCAL_COMPOSE: "true"
+      # This Compose service is the resident local runtime, not Netlify request mode.
+      RYANAI_NETLIFY_SERVER: "false"
       # Local Docker is the persistent AgentRun + scheduled-task runtime.
       SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
       ALERTS_ENABLED: ${ALERTS_ENABLED:-false}
@@ -481,8 +483,9 @@ services:
       dockerfile: Dockerfile.web
       target: web
       args:
-        VITE_APP_ENV: ${VITE_APP_ENV:-development}
+        VITE_APP_ENV: ${VITE_APP_ENV:-production}
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_COMMS_BASE_URL: ${VITE_COMMS_BASE_URL:-/api/comms}
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://omqavyppdoniehseokvx.supabase.co}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:-}
         VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
