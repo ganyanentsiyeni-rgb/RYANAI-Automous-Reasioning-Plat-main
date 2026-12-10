@@ -12,6 +12,16 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { createHttpRequestAbortSignal } from './http-request-signal.js';
 
+function withTimeout(promise, message, timeoutMs = 5000) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 function deferred() {
   let resolve;
   let reject;
@@ -96,10 +106,14 @@ test('MCP SDK tool handler receives cancellation after its HTTP client disconnec
   const listed = await client.listTools();
   assert.ok(listed.tools.some((tool) => tool.name === 'wait_for_disconnect'));
 
-  const call = client.callTool({ name: 'wait_for_disconnect', arguments: {} });
+  // Attach a rejection handler immediately: disconnecting the HTTP transport can
+  // reject the SDK call before the downstream cancellation assertion completes.
+  const callOutcome = client.callTool({ name: 'wait_for_disconnect', arguments: {} })
+    .then((result) => ({ result }), (error) => ({ error }));
   await withTimeout(handlerStarted.promise, 'MCP tool handler did not start.');
   clientDisconnect.abort(new Error('test client disconnected'));
 
   await withTimeout(downstreamAborted.promise, 'Downstream operation was not aborted.');
-  await assert.rejects(withTimeout(call, 'MCP call did not settle after disconnect.'));
+  const outcome = await withTimeout(callOutcome, 'MCP call did not settle after disconnect.');
+  assert.ok(outcome.error, 'MCP call should reject after the client disconnects.');
 });
