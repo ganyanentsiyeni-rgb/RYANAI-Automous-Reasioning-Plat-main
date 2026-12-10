@@ -346,8 +346,8 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
-      headers: { 'x-test-user': 'user-1' },
-      payload: { objective: 'Inspect the API and propose a patch.', capabilities: ['repository.inspect', 'patch.propose'] },
+      headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
+      payload: { objective: 'Inspect the API and propose a patch.', capabilities: ['repository.inspect', 'patch.propose', 'comms.task.create'] },
     });
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({
@@ -388,7 +388,7 @@ describe('agent operations routes', () => {
     expect(paService.createPADelegation).toHaveBeenCalledWith(expect.objectContaining({
       ownerUserId: 'user-1',
       objective: 'Inspect the API health and prepare a reviewed recommendation.',
-      capabilities: ['repository.inspect'],
+      capabilities: ['repository.inspect', 'comms.task.create'],
     }));
     expect(paService.approvePADelegation).not.toHaveBeenCalled();
   });
@@ -426,7 +426,7 @@ describe('agent operations routes', () => {
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
       headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
-      payload: { objective: 'PUSH DEPLOY after all required CI and security checks pass.', capabilities: ['deployment.execute', 'comms.task.create'] },
+      payload: { objective: 'Create an internal Comms task to coordinate the PUSH DEPLOY readiness review.', capabilities: ['comms.task.create'] },
     });
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({ status: 'pending_approval' });
@@ -440,8 +440,8 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations',
-      headers: { 'x-test-user': 'user-1' },
-      payload: { objective: 'Run tests directly on the host machine.', capabilities: ['tests.run'] },
+      headers: { 'x-test-user': 'owner-1', 'x-test-owner': 'true' },
+      payload: { objective: 'Run tests directly on the host machine.', capabilities: ['tests.run', 'comms.task.create'] },
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().unsupportedCapabilities).toEqual(['tests.run']);
@@ -452,7 +452,7 @@ describe('agent operations routes', () => {
     paService.getPADelegation.mockResolvedValue({
       id: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101',
       objective: 'Inspect the API and propose a patch.',
-      requestedCapabilities: ['patch.propose'],
+      requestedCapabilities: ['patch.propose', 'comms.task.create'],
     });
     const response = await app.inject({
       method: 'POST',
@@ -515,7 +515,7 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
       payload: {},
     });
-    expect(response.statusCode).toBe(202);
+    expect(response.statusCode, response.body).toBe(202);
     expect(response.json()).toMatchObject({ success: true, delegationId: '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', status: 'queued', commsRunId: 'comms_assist_1', commsStatus: 'queued' });
     expect(paService.approvePADelegation).toHaveBeenCalledWith('user-1', '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', 'user-1', expect.arrayContaining([
       expect.objectContaining({ capability: 'repository.inspect', decision: 'ALLOW' }),
