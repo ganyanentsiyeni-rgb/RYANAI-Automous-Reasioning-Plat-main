@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# CI/local Compose validation only; Netlify production uses netlify.toml and the Netlify Server runtime.
 # Standalone API image for the RyanAI Fastify runtime.
 # Keep this build and runtime contract aligned with the "api" target in ./Dockerfile.
 
