@@ -1,4 +1,5 @@
-const configuredWebUrl = process.env.EXPO_PUBLIC_RYANAI_WEB_URL?.trim() ?? "";\nexport const isRyanAIWebShellConfigured = configuredWebUrl.length > 0;
+const configuredWebUrl = process.env.EXPO_PUBLIC_RYANAI_WEB_URL?.trim() ?? "";
+export const isRyanAIWebShellConfigured = configuredWebUrl.length > 0;
 
 export type TrustedWebShell = {
   url: string;
