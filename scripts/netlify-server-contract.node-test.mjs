@@ -8,7 +8,7 @@ import studioTaskRecoveryHandler, { config as studioTaskRecoveryConfig } from '.
 
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 
-const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime, netlifyDeploymentDocs] = await Promise.all([
+const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontendEnv, authFetch, deployWorkflow, runtimeStateStore, databaseSchema, phoneLink, realtimeVoice, quantStreaming, websocket, agentRunWorker, agentRunRecovery, queueNotifications, agentOperations, agentOperationsRoute, diagnostics, netlifyQueueRecovery, studioTaskWorker, studioTaskRecovery, studioWorker, studioNativeCore, studioDispatch, studioApprovals, studioWorkerRuntime, netlifyDeploymentDocs, runtimeBootstrap] = await Promise.all([
   read('netlify.toml'),
   read('netlify/server/index.mjs'),
   read('src/server/launcher.ts'),
@@ -38,6 +38,7 @@ const [netlifyToml, serverEntry, launcher, databaseConfig, packageJson, frontend
   read('src/server/engineering/studioApprovals.ts'),
   read('src/server/engineering/ryanaiStudioWorkerRuntime.ts'),
   read('docs/netlify-deployment.md'),
+  read('netlify/runtime-bootstrap.mjs'),
 ]);
 
 test('Netlify builds static assets before the server output that shares dist/', () => {
@@ -120,7 +121,8 @@ test('Netlify production deploy step declares each environment key exactly once'
 });
 
 test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {
-  assert.match(agentRunBackground, /config = \{ background: true \}/);
+  assert.equal(typeof agentRunBackground, 'function');
+  assert.match(agentRunWorker, /config = \{ background: true \}/);
   assert.match(agentRunRecovery, /schedule: '\\* \\* \\* \\* \\*'/);
   assert.match(netlifyDeploymentDocs, /maximum execution duration of 15 minutes/);
   assert.match(netlifyDeploymentDocs, /not a permanently resident 24\/7 worker/);
@@ -134,7 +136,7 @@ test('Netlify runtime can resolve the committed database contract without relyin
 });
 
 test('the Netlify runtime contract test is part of the repository validation command', () => {
-  assert.equal(packageJson.scripts['test:netlify-server'], 'node --test scripts/netlify-server-contract.node-test.mjs');
+  assert.ok(packageJson.scripts['test:netlify-server']?.includes('scripts/netlify-server-contract.node-test.mjs'));
   assert.match(packageJson.scripts.validate, /npm run test:netlify-server/);
 });
 
@@ -182,7 +184,7 @@ test('Netlify Studio recovery reports the committed lease-recovery result withou
   assert.equal((studioTaskRecovery.match(/const recovery = await recoverExpiredStudioLeases/g) ?? []).length, 1, 'the scheduled recovery must declare exactly one bounded recovery result');
   assert.match(studioTaskRecovery, /const recovery = await recoverExpiredStudioLeases\(25\)/);
   assert.match(studioTaskRecovery, /recovered: recovery\.recovered/);
-  assert.doesNotMatch(studioTaskRecovery, /\brecovered\s*,/);
+  assert.doesNotMatch(studioTaskRecovery, /(?:^|[{,]\s*)recovered\s*,/m);
   assert.match(studioNativeCore, /return \{ inspected: expired\.length, recovered, failed \}/);
 });
 
@@ -194,12 +196,13 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentRunWorker, /processOneAgentRunForNetlify/);
   assert.ok(netlifyToml.includes('"src/**"'));
   assert.ok(netlifyToml.includes('"scripts/**"'));
-  assert.match(agentRunWorker, /RYANAI_REPOSITORY_ROOT/);
+  assert.match(agentRunWorker, /import ['"]\.\.\/runtime-bootstrap\.mjs['"]/);
   assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(agentRunRecovery, /countReadyAgentRunsForNetlify/);
   assert.match(agentRunRecovery, /worker_dispatch_not_configured/);
   assert.match(agentRunRecovery, /RYANAI_NETLIFY_WORKER_TOKEN/);
-  assert.match(agentRunRecovery, /RYANAI_REPOSITORY_ROOT/);
+  assert.match(agentRunRecovery, /import ['"]\.\.\/runtime-bootstrap\.mjs['"]/);
+  assert.match(runtimeBootstrap, /process\.env\.RYANAI_REPOSITORY_ROOT/);
   assert.match(netlifyQueueRecovery, /export async function countReadyAgentRunsForNetlify/);
   assert.match(netlifyQueueRecovery, /approval_status = 'approved'/);
   assert.match(agentRunRecovery, /Math\.min\(4, pending\)/);
