@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-ci-${{ github.workflow }}-${{ github.run_id }}
+  group: docker-ci-\${{ github.workflow }}-\${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
-            printf '%s=%s\\n' "$name" "$value" >> .env
+            printf '%s=%s\n' "$name" "$value" >> .env
           done
           cat >> .env <<'EOF'
           MONGODB_ROOT_USERNAME=ci_mongodb
@@ -50,7 +50,7 @@ jobs:
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
   build:
-    name: Build and scan ${{ matrix.image }} (no publish)
+    name: Build and scan \${{ matrix.image }} (no publish)
     needs: [compose-config]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -77,8 +77,8 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: .
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
+          file: \${{ matrix.file }}
+          target: \${{ matrix.target }}
           push: false
           build-args: |
             VITE_APP_ENV=production
@@ -86,14 +86,14 @@ jobs:
             VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
-          tags: ryanai-${{ matrix.image }}:ci
-          outputs: type=oci,dest=/tmp/ryanai-${{ matrix.image }}.tar
-          cache-from: type=gha,scope=${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+          tags: ryanai-\${{ matrix.image }}:ci
+          outputs: type=oci,dest=/tmp/ryanai-\${{ matrix.image }}.tar
+          cache-from: type=gha,scope=\${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=\${{ matrix.image }}
       - name: Scan image for high and critical vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
-          input: /tmp/ryanai-${{ matrix.image }}.tar
+          input: /tmp/ryanai-\${{ matrix.image }}.tar
           format: table
           exit-code: '1'
           ignore-unfixed: true
