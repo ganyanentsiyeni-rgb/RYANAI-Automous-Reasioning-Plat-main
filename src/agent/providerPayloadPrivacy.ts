@@ -25,6 +25,7 @@ export function sanitizeProviderPrompt(prompt: string): string {
   if (typeof prompt !== 'string' || !prompt.trim()) {
     throw new Error('Provider prompt privacy boundary rejected an empty or invalid prompt.');
   }
+  // eslint-disable-next-line no-control-regex -- Reject NUL bytes before provider dispatch.
   if (prompt.length > 100_000 || /\u0000/.test(prompt)) {
     throw new Error('Provider prompt privacy boundary rejected malformed or oversized content.');
   }
