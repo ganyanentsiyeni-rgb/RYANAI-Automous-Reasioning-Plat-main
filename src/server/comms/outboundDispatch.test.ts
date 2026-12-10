@@ -77,7 +77,7 @@ describe('outbound Comms dispatch', () => {
       provider: 'twilio',
     });
     await expect(reserveOutboundCommsDispatch(prisma, {
-      communicationMessageId: 'message-1', agentRunId: 'run-1', channel: 'sms',
+      communicationMessageId: 'message-1', agentRunId: 'run-1', approvalId: 'approval-1', channel: 'sms',
       recipient: '+27710000000', idempotencyKey: 'outbound-key-0001', provider: 'twilio',
     })).resolves.toMatchObject({ id: 'dispatch-1', replayed: true });
 

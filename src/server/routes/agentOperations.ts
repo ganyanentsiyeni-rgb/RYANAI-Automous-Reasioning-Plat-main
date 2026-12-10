@@ -70,6 +70,8 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (!user?.id) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.body.objective.trim().length < 5) return reply.code(400).send({ error: 'Delegation objective must contain at least five non-whitespace characters.' });
     if (!request.body.capabilities.includes('comms.task.create')) return reply.code(400).send({ error: 'Every PA delegation must include comms.task.create so its internal Comms child is linked before AgentRun activation.' });
+    const requiresOwner = request.body.capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required for internal Comms and deployment capabilities.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(request.body.capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(400).send({
       error: 'Requested capabilities are not implemented by the RyanAI AgentRun worker.',
@@ -81,8 +83,6 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.body.capabilities.includes('deployment.execute') && !/\bPUSH\s+DEPLOY\b/i.test(request.body.objective)) {
       return reply.code(400).send({ error: 'Deployment requests must contain the exact explicit phrase PUSH DEPLOY.' });
     }
-    const requiresOwner = request.body.capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
-    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required for internal Comms and deployment capabilities.' });
     const decisions = evaluatePADelegationCapabilities(user.id, request.body.capabilities, request.body.objective, user.isOwner === true);
     const denied = decisions.find((item) => item.decision === 'DENY');
     if (denied) return reply.code(403).send({ error: 'Gen-X denied a requested PA capability.', ruleId: denied.ruleId, capability: denied.capability });
@@ -129,6 +129,8 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const capabilities = rawCapabilities.filter((item): item is PADelegationCapability => typeof item === 'string' && PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability));
     if (capabilities.length === 0 || capabilities.length !== rawCapabilities.length) return reply.code(400).send({ error: 'PA delegation has no valid capability scope.' });
     if (!capabilities.includes('comms.task.create')) return reply.code(409).send({ error: 'This PA delegation cannot be approved because its required internal Comms capability is missing.' });
+    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(409).send({
       error: 'This PA delegation cannot be approved because its requested capabilities are not implemented by the RyanAI AgentRun worker.',
@@ -141,8 +143,6 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (reasoningPolicy.decision !== 'ALLOW') {
       return reply.code(403).send({ error: 'Gen-X denied reasoning-provider access for this delegation.', ruleId: reasoningPolicy.ruleId });
     }
-    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
-    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const decisions = evaluatePADelegationCapabilities(user.id, capabilities, delegation.objective, user.isOwner === true);
     const denied = decisions.find((item) => item.decision === 'DENY');
     if (denied) return reply.code(403).send({ error: 'Gen-X denied a requested PA capability.', ruleId: denied.ruleId, capability: denied.capability });

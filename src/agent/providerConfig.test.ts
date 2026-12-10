@@ -27,15 +27,15 @@ describe('independent brain provider credentials', () => {
 
     expect(resolveBrainProviderConfig('primary', env)).toMatchObject({
       endpoint: 'https://integrate.api.nvidia.com/v1',
-      credential: true,
+      credential: false,
     });
     expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
       endpoint: 'https://api.together.xyz/v1',
-      credential: true,
+      credential: false,
     });
     expect(resolveBrainProviderConfig('logic', env)).toMatchObject({
       endpoint: 'https://api.openai.com/v1',
-      credential: true,
+      credential: false,
     });
   });
 
@@ -368,7 +368,7 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
       adapter: 'ollama',
       model: 'qwen4:35b-a3b',
       endpoint: 'http://ollama:11434/v1',
-      credential: false,
+      credential: true,
     });
   });
 

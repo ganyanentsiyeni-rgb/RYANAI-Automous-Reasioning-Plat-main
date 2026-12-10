@@ -22,7 +22,7 @@ async function createApp() {
   const app = Fastify();
   apps.push(app);
   app.decorateRequest('authUser', null);
-  app.decorate('redis', redis as never);
+  app.decorate('runtimeStateStore', redis as never);
   app.addHook('onRequest', async (request) => {
     if (request.headers.authorization === 'Bearer test-user') {
       request.authUser = {
