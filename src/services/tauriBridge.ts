@@ -27,12 +27,13 @@ async function getSignedInAccessToken(): Promise<string> {
   if (!supabase) throw new Error('Sign-in is unavailable. Please contact your administrator.');
   const { data, error } = await supabase.auth.getSession();
   const accessToken = data.session?.access_token;
-  if (error || !accessToken || data.session?.user?.is_anonymous === true) throw new Error('Sign in to continue.');
+  if (error || !accessToken || data.session?.user?.is_anonymous) {
+    throw new Error('Sign in to continue.');
+  }
   return accessToken;
 }
 
 export class TauriBridge {
-  /** Route an objective to native IPC on desktop or the same authenticated API on web. */
   public static async executeObjective(objective: string): Promise<AgentResponse> {
     const normalizedObjective = objective.trim();
     if (!normalizedObjective) throw new Error('A non-empty objective is required.');
@@ -65,7 +66,7 @@ export class TauriBridge {
 
   /** Read native telemetry in Tauri; use the API health endpoint in browser mode. */
   public static async checkSystemHealth(): Promise<HardwareTelemetry | unknown> {
-    if (isTauri()) return invoke<HardwareTelemetry>('get_hardware_telemetry');
+    if (isTauri()) return invoke('fetch_system_health');
     return fetchSystemHealth();
   }
 }
