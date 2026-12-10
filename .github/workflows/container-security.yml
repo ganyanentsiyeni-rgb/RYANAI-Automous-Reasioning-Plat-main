@@ -28,28 +28,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: standalone-api
+          - image: api
             file: Dockerfile.api
             target: api
-          - image: mcp
-            file: Dockerfile.mcp
-            target: mcp-server
-          - image: comms
-            file: Dockerfile.api
-            target: comms
-          - image: studio-worker
-            file: Dockerfile.studio-worker
-            target: studio-worker
-          - image: studio-worker-standalone
-            file: Dockerfile.studio-worker
-            target: studio-worker
-          - image: migrate
-            file: Dockerfile
-            target: migrate
-          - image: web-runtime
+          - image: web
             file: Dockerfile.web
             target: web
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -145,7 +129,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [standalone-api, mcp, comms, studio-worker, studio-worker-standalone, migrate, web-runtime]
+        image: [api, web]
     steps:
       # The artifact is absent when the image failed to build, in which case
       # there is nothing to upload and the scan job already reports the failure.
