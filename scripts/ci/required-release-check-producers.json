@@ -13,28 +13,6 @@
       "name_template": "Build ${{ matrix.image }}"
     },
     {
-      "name": "Build api-standalone",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build api-standalone",
-      "matrix": {
-        "key": "image",
-        "value": "api-standalone"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build studio-worker",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build studio-worker",
-      "matrix": {
-        "key": "image",
-        "value": "studio-worker"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
       "name": "Build web",
       "workflow": ".github/workflows/docker.yml",
       "job": "build-pr",
@@ -42,94 +20,6 @@
       "matrix": {
         "key": "image",
         "value": "web"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build mcp-server",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build mcp-server",
-      "matrix": {
-        "key": "image",
-        "value": "mcp-server"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build comms",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build comms",
-      "matrix": {
-        "key": "image",
-        "value": "comms"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build postgres",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build postgres",
-      "matrix": {
-        "key": "image",
-        "value": "postgres"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build audiobook",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build audiobook",
-      "matrix": {
-        "key": "image",
-        "value": "audiobook"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build documents",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build documents",
-      "matrix": {
-        "key": "image",
-        "value": "documents"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build mcpjungle",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build mcpjungle",
-      "matrix": {
-        "key": "image",
-        "value": "mcpjungle"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build mcp-proxy",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build mcp-proxy",
-      "matrix": {
-        "key": "image",
-        "value": "mcp-proxy"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Build mcpjungle-db",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build mcpjungle-db",
-      "matrix": {
-        "key": "image",
-        "value": "mcpjungle-db"
       },
       "name_template": "Build ${{ matrix.image }}"
     },
@@ -246,14 +136,24 @@
     {
       "name": "Scan api image",
       "workflow": ".github/workflows/docker.yml",
-      "job": "scan-api-image",
-      "job_name": "Scan api image"
+      "job": "scan-images",
+      "job_name": "Scan api image",
+      "matrix": {
+        "key": "image",
+        "value": "api"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Scan web image",
       "workflow": ".github/workflows/docker.yml",
-      "job": "scan-web-image",
-      "job_name": "Scan web image"
+      "job": "scan-images",
+      "job_name": "Scan web image",
+      "matrix": {
+        "key": "image",
+        "value": "web"
+      },
+      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Generate & Upload SBOMs",
@@ -322,23 +222,6 @@
       "workflow": ".github/workflows/database.yml",
       "job": "validate-database-dockerfile",
       "job_name": "Build and verify canonical Dockerfile.database"
-    },
-    {
-      "name": "Build migrate",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build migrate",
-      "matrix": {
-        "key": "image",
-        "value": "migrate"
-      },
-      "name_template": "Build ${{ matrix.image }}"
-    },
-    {
-      "name": "Export exact-SHA RyanAI topology artifact bundle",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "artifact-bundle",
-      "job_name": "Export exact-SHA RyanAI topology artifact bundle"
     },
     {
       "name": "Validate Docker Compose configuration",
