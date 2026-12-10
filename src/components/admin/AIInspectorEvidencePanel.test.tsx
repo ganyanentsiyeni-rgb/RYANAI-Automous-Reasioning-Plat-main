@@ -35,6 +35,37 @@ describe('AIInspectorEvidencePanel', () => {
  it('does not certify exit code zero as a clean audit', async () => { const zero = { ...evidence, payload: { ...evidence.payload, reportExitCode: 0, findings: [] } }; hook.mockReturnValue({ ...base, tasks: [{ id: 'r2', objective: 'AI Inspector audit', status: 'completed', evidence: [zero] }] } as unknown as ReturnType<typeof useRyanOperations>); await act(async () => root.render(<AIInspectorEvidencePanel />)); expect(container.textContent).toContain('Completed — exit code 0'); expect(container.textContent).not.toContain('Audit clean'); });
  it('distinguishes missing from malformed evidence', async () => { hook.mockReturnValue({ ...base, tasks: [{ id: 'r3', objective: 'AI Inspector audit', status: 'running', evidence: [] }, { id: 'r4', objective: 'AI Inspector follow-up', status: 'completed', evidence: [{ ...evidence, payload: { capability: 'ai-inspector.inspect', report: 'partial' } }] }] } as unknown as ReturnType<typeof useRyanOperations>); await act(async () => root.render(<AIInspectorEvidencePanel />)); expect(container.textContent).toContain('No persisted Inspector report evidence'); expect(container.textContent).toContain('incomplete or malformed'); });
  it('limits absence claims to the recent AgentRun window', async () => { hook.mockReturnValue({ ...base, tasks: [{ id: 'r5', objective: 'Queue telemetry', status: 'completed' }] } as unknown as ReturnType<typeof useRyanOperations>); await act(async () => root.render(<AIInspectorEvidencePanel />)); expect(container.textContent).toContain('latest AgentRun window'); expect(container.textContent).not.toContain('No AI Inspector audit has ever run'); });
+ it('offers working Markdown and JSON downloads for persisted reports', async () => {
+    hook.mockReturnValue({
+      ...base,
+      tasks: [{ id: 'run/download-1', objective: 'AI Inspector audit', status: 'completed', evidence: [evidence] }],
+    } as unknown as ReturnType<typeof useRyanOperations>);
+    const createDescriptor = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const revokeDescriptor = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+    const createObjectURL = vi.fn(() => 'blob:ai-inspector-report');
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      await act(async () => root.render(<AIInspectorEvidencePanel />));
+      const markdownButton = container.querySelector<HTMLButtonElement>('[aria-label="Download report as Markdown"]');
+      const jsonButton = container.querySelector<HTMLButtonElement>('[aria-label="Download report as JSON"]');
+      expect(markdownButton).toBeTruthy();
+      expect(jsonButton).toBeTruthy();
+      await act(async () => { markdownButton?.click(); });
+      await act(async () => { jsonButton?.click(); });
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
+      expect(anchorClick).toHaveBeenCalledTimes(2);
+    } finally {
+      anchorClick.mockRestore();
+      if (createDescriptor) Object.defineProperty(URL, 'createObjectURL', createDescriptor);
+      else Reflect.deleteProperty(URL, 'createObjectURL');
+      if (revokeDescriptor) Object.defineProperty(URL, 'revokeObjectURL', revokeDescriptor);
+      else Reflect.deleteProperty(URL, 'revokeObjectURL');
+    }
+  });
  it('shows loading and API errors independently', async () => { hook.mockReturnValue({ ...base, loading: true, error: 'HTTP 403' } as unknown as ReturnType<typeof useRyanOperations>); await act(async () => root.render(<AIInspectorEvidencePanel />)); expect(container.textContent).toContain('HTTP 403'); expect(container.textContent).toContain('Loading authenticated AgentRun evidence'); });
   it('rejects malformed finding records instead of silently dropping them', async () => {
     const malformed = { ...evidence, payload: { ...evidence.payload, findings: [{ id: 'F-1', severity: 'high' }] } };
