@@ -50,3 +50,11 @@ test('all four Netlify worker bundles include compiled runtime code and the data
 test('the Netlify server regression suite runs the worker-runtime contract', () => {
   assert.match(packageJson.scripts['test:netlify-server'], /netlify-functions-runtime-contract\.node-test\.mjs/);
 });
+
+test('the Netlify Server bundle includes the compiled Fastify API runtime', () => {
+  const section = netlifyToml.match(/\\[server\\][\\s\\S]*?includedFiles\\s*=\\s*\\[([^\\]]+)\\]/);
+  assert.ok(section, 'Netlify Server must declare includedFiles');
+  assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
+  assert.match(section[1], /"database\\.yml"/);
+  assert.match(section[1], /"dist\\/index\\.html"/);
+});
