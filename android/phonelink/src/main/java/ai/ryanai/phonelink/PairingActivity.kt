@@ -191,7 +191,6 @@ class PairingActivity : AppCompatActivity() {
                 runOnUiThread {
                     statusView.text = "Phone securely paired. Your RyanAI mobile inbox is ready."
                     scheduleBackgroundSync()
-                    requestNotificationsIfNeeded()
                     refreshEvents()
                 }
             } catch (error: Exception) {
