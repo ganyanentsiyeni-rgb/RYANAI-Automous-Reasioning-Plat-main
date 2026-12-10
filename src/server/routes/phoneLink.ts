@@ -231,7 +231,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.delete<{ Params: { id: string } }>('/api/phonelink/devices/:id', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const result = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_devices SET status = $1, revoked_at = NOW(), updated_at = NOW() WHERE id = $2 AND user_id = $3 AND status <> $1',
+      'UPDATE phonelink_devices SET status = $1, revoked_at = NOW(), notifications_enabled = FALSE, notifications_opted_out_at = COALESCE(notifications_opted_out_at, NOW()), updated_at = NOW() WHERE id = $2 AND user_id = $3 AND status <> $1',
       'revoked', request.params.id, request.authUser!.id,
     );
     if (!result) return reply.code(404).send({ error: 'Trusted device not found.' });
