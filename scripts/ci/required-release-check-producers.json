@@ -2,6 +2,14 @@
   "version": 1,
   "contexts": [
     {
+      "name": "Build api",
+      "workflow": ".github/workflows/docker-build.yml",
+      "job": "build",
+      "job_name": "Build api",
+      "matrix": { "key": "image", "value": "api" },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
       "name": "Build and scan api (no publish)",
       "workflow": ".github/workflows/docker.yml",
       "job": "build",
@@ -14,18 +22,18 @@
     },
     {
       "name": "Build web",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
+      "workflow": ".github/workflows/docker-build.yml",
+      "job": "build",
       "job_name": "Build web",
+      "matrix": { "key": "image", "value": "web" },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
       "name": "Build and scan web (no publish)",
       "workflow": ".github/workflows/docker.yml",
       "job": "build",
       "job_name": "Build and scan web (no publish)",
-      "matrix": {
-        "key": "image",
-        "value": "web"
-      },
-      "name_template": "Build ${{ matrix.image }}"
+      "matrix": { "key": "image", "value": "web" },
       "name_template": "Build and scan ${{ matrix.image }} (no publish)"
     },
     {
