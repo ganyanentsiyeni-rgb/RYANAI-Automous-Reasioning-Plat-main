@@ -1,36 +1,40 @@
-name: Mobile App Validation
+name: Android - Build RyanAI APK
 
 on:
   pull_request:
+    branches: [main]
     paths:
       - "apps/mobile/**"
+      - "src/services/mobileApiClient.ts"
       - ".github/workflows/mobile-app.yml"
   push:
-    branches:
-      - main
-      - "android/**"
+    branches: [main]
     paths:
       - "apps/mobile/**"
+      - "src/services/mobileApiClient.ts"
       - ".github/workflows/mobile-app.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-app-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: android-apk-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  mobile:
-    name: Expo SDK 58 mobile validation
+  android:
+    name: Build and validate Android APK
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: apps/mobile
     env:
-      EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
-      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
-      EXPO_PUBLIC_RYAN_API_URL: https://api.example.invalid
+      NETLIFY_HEALTH_URL: ${{ secrets.NETLIFY_HEALTH_URL || vars.NETLIFY_HEALTH_URL }}
+      EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,22 +42,46 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: apps/mobile/package.json
-      - name: Warn when mobile lockfile is missing
+      - name: Resolve Netlify API and Supabase public configuration
+        shell: bash
         run: |
-          if [ ! -f package-lock.json ]; then
-            echo "::warning title=Mobile lockfile missing::apps/mobile/package-lock.json is not committed, so this install is not reproducible. Commit a lockfile and switch this step to npm ci."
+          set -euo pipefail
+          if [[ -z "${NETLIFY_HEALTH_URL:-}" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              NETLIFY_HEALTH_URL="https://ryanai-ci.invalid/health"
+            else
+              echo "::error::NETLIFY_HEALTH_URL is required to build a distributable Android APK."
+              exit 1
+            fi
           fi
-      - name: Install mobile dependencies
-        run: npm install --no-audit --no-fund
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          const health = new URL(process.env.NETLIFY_HEALTH_URL);
+          if (health.protocol !== 'https:') throw new Error('NETLIFY_HEALTH_URL must use HTTPS.');
+          const isPullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
+          const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || (isPullRequest ? 'https://ryanai-ci.supabase.invalid' : '');
+          const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (isPullRequest ? 'sb_publishable_ci_placeholder' : '');
+          if (!supabaseUrl || !publishableKey) throw new Error('Supabase public URL and publishable key are required for distributable APKs.');
+          const parsedSupabase = new URL(supabaseUrl);
+          if (parsedSupabase.protocol !== 'https:') throw new Error('Supabase public URL must use HTTPS.');
+          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_RYAN_API_URL=${health.origin}\n`);
+          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n`);
+          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
+          NODE
+      - name: Generate deterministic mobile dependency lock for this build
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Install mobile dependencies from generated lock
+        run: npm ci --no-audit --no-fund
       - name: Verify React Native dependency resolution
         run: |
           test -s package-lock.json
           npm ls react-native --depth=0
           node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
       - name: Upload resolved mobile dependency lockfile
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ryanai-mobile-package-lock
+          name: ryanai-mobile-lockfile-${{ github.sha }}
           path: apps/mobile/package-lock.json
           if-no-files-found: error
           retention-days: 14
@@ -63,8 +91,8 @@ jobs:
         run: npx expo install --check
       - name: Expo project diagnostics
         run: npx expo-doctor
-      - name: Bundle Android and iOS JavaScript
-        run: npx expo export --platform all
+      - name: Bundle Android JavaScript
+        run: npx expo export --platform android
       - name: Set up Java for Android packaging
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -74,13 +102,19 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
-      - name: Assemble RyanAI Android debug APK
+      - name: Assemble RyanAI Android APK
         working-directory: apps/mobile/android
         run: ./gradlew --no-daemon assembleDebug
-      - name: Upload RyanAI Android debug APK
+      - name: Verify APK package
+        working-directory: apps/mobile/android
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='co.ryanganyane.ryanai'"
+      - name: Upload RyanAI Android APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ryanai-android-debug-apk
-          path: apps/mobile/android/app/build/outputs/apk/debug/*.apk
+          name: ryanai-android-apk-${{ github.sha }}
+          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
