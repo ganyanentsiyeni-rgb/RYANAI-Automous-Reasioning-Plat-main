@@ -99,12 +99,12 @@ test('MCPJungle services are isolated to the CI-only Compose profile', () => {
   }
   assert.match(edge, /profiles:\s*\[cloudflare-edge\]/);
   assert.match(edge, /mcpjungle:\n        condition: service_started/);
-  assert.match(edge, /Do not activate while MCPJungle uses a static CI token/);
+  assert.match(compose, /Do not activate while MCPJungle uses a static CI token/);
 });
 test('static MCPJungle proxy is explicitly limited to disposable CI smoke tests', () => {
   const proxyService = composeServiceBlock('mcp-proxy');
-  assert.ok(proxyService.includes('CI smoke-test bridge only'));
-  assert.ok(proxyService.includes('Do not use this static-token bridge for a persistent MCPJungle deployment'));
+  assert.ok(proxyService.includes('CI-only smoke-test bridge'));
+  assert.ok(proxyService.includes('refresh-capable broker is required before any persistent MCPJungle runtime'));
   const caddyfile = readFileSync(new URL('Caddyfile', root), 'utf8');
   assert.ok(caddyfile.includes('{$MCP_PROXY_DELEGATION_TOKEN}'), 'Current Caddy bridge pins one token rather than refreshing per request.');
   const delegation = readFileSync(new URL('mcp-server/delegation.js', root), 'utf8');
