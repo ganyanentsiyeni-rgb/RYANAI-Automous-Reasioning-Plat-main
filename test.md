@@ -1,83 +1,115 @@
-# RyanAI Test and Verification Plan
+# RyanAI test and verification plan
 
-**Baseline:** 21 November 2026  
-**Purpose:** define the evidence required to call a code change, integration, or release verified.
+**Documentation checkpoint:** 10 December 2026  
+**Purpose:** define what each verification layer proves and what evidence is required before merge or release.
 
-## 1. Test layers
+## 1. Verification layers
 
 | Layer | What it proves | Does not prove |
 |---|---|---|
 | Static analysis / typecheck | Source conforms to configured static rules | Runtime correctness |
-| Unit tests | Isolated behavior for covered cases | Database/provider integration |
-| Contract tests | API, event, schema, and adapter compatibility | External provider delivery |
+| Unit tests | Covered isolated behavior | Database/provider integration |
+| Contract tests | API, event, schema, runtime and adapter compatibility | External provider delivery |
 | Integration tests | Components work together against controlled dependencies | Production readiness |
-| Migration validation | Migration chain applies to the intended disposable/staging target | Production migration approval |
-| Security checks | Specific scanned risks were not found by the executed checks | Absence of all vulnerabilities |
-| Build / image tests | Artifact can be produced | Deployment or health |
-| Deployment check | Provider accepted and deployed a specific artifact | Functional end-to-end behavior |
-| Runtime smoke / health | Target responds to defined probes | Full product acceptance |
+| Migration validation | Migration chain applies to disposable/staging target | Production migration approval |
+| Security checks | Executed scanners did not report their covered findings | Absence of all vulnerabilities |
+| Web/API build | Application artifacts compile | Deployment or runtime health |
+| Docker image build | `Dockerfile.web` or `Dockerfile.api` can produce an image | Netlify deployment or container runtime correctness |
+| Netlify deploy | Netlify accepts a specific artifact/revision | Full product acceptance |
+| Runtime smoke / health | Target responds to defined probes | Every user journey or integration works |
+| Mobile APK build | Android package is produced and signature/package checks pass | Installation, login, permissions, or device runtime |
 
-## 2. Comms and AgentRun regression matrix
+## 2. Primary local checks
 
-Required coverage for inbound admission and delivery lifecycle:
+Run from the repository root:
+
+```sh
+npm ci --include=dev --legacy-peer-deps
+npm run typecheck
+npm run lint
+npm run test:netlify-server
+npm run build:web
+npm run build:server
+```
+
+The broad repository gate is `npm run validate`. It includes many governance, test, database, workflow, and build checks and may require Docker, Python, or disposable services. Record unavailable prerequisites as blocked/not run.
+
+Docker image builds are separate:
+
+```sh
+docker build -f Dockerfile.web --target web -t ryanai-web:ci .
+docker build -f Dockerfile.api --target api -t ryanai-api:ci .
+```
+
+These builds do not deploy images or exercise Netlify.
+
+## 3. CI and release evidence
+
+The approved application deployment path is Netlify only. The required evidence is determined by the current workflow files and exact-SHA release catalogue. At minimum, review:
+
+- application validation (typecheck, lint, unit/contract tests and builds);
+- Agent API regression tests;
+- Netlify runtime and hosting-boundary contract;
+- Docker Web and API image build/scan jobs;
+- database schema and disposable migration validation;
+- CodeQL, Codacy, secret scanning, container security, SBOM and supply-chain checks where required by the exact-SHA gate;
+- CI execution completeness and release-governance checks.
+
+A missing, pending, queued, skipped, cancelled, failed, stale-SHA, or provider-blocked check is not a pass. A newer commit invalidates evidence tied only to an earlier SHA.
+
+Render, Railway, and Vercel are not deployment targets. Their historical statuses must not be retried or used as fallback evidence. MCP has its own build/authentication/health contracts and is not a second hosting provider.
+
+## 4. AgentRun and Comms regression matrix
+
+Required behavior includes:
 
 - Duplicate inbound provider event returns the original admission/result and does not create duplicate execution.
-- Concurrent duplicate admission is serialized by the durable uniqueness/idempotency boundary.
+- Concurrent duplicate admission is serialized by a durable uniqueness/idempotency boundary.
 - Worker crash before admission commit does not leave a phantom accepted operation.
-- Worker crash while `in_flight` enters an explicit uncertain/reconciliation path; it is not blindly replayed as safe.
-- Provider reconciliation can resolve accepted, rejected, delivered, undelivered, or still-unknown outcomes without fabricating certainty.
-- AgentRun state and outbound dispatch state remain separate.
-- Delivery callbacks append a receipt and update dispatch projection without rewriting message/AgentRun execution state.
-- Duplicate callbacks are idempotent and do not create duplicate receipts.
+- Worker crash while `in_flight` enters an explicit uncertain/reconciliation path; it is not blindly replayed.
+- Provider reconciliation records accepted, rejected, delivered, undelivered, or unknown outcomes without fabricating certainty.
+- AgentRun state and outbound dispatch/delivery state remain separate.
+- Delivery callbacks append receipts and update dispatch projections without rewriting message or AgentRun execution state.
+- Duplicate callbacks are idempotent.
 - Invalid signatures, stale timestamps, replayed callbacks, unknown dispatch IDs, and cross-owner callbacks are rejected.
-- Callback processing does not expose message body, phone number, email, auth token, or other sensitive values in logs.
-- Cancellation, retry, timeout, and terminal-state transitions are covered.
+- Sensitive message bodies, phone numbers, email addresses, and credentials are not exposed in logs.
+- Cancellation, retry, timeout, lease expiry, and terminal-state transitions are covered.
 
-## 3. Database and migration validation
+## 5. Database and migration validation
 
-- Identify the owning migration system before changing schema: Prisma or Supabase.
-- Validate migration history and schema from a clean disposable database or isolated staging branch.
-- Test upgrade from the actual committed predecessor, not only a freshly generated schema.
-- Confirm foreign keys, indexes, constraints, RLS/grants, and rollback/forward-recovery behavior as applicable.
-- Keep Prisma and Supabase migration ledgers separate and execute in documented order.
-- Never use production data in fixtures. Never use `db push`, reset, or rewritten historical migrations to mask drift.
-- Production migrations require separate explicit approval and evidence of successful staging validation.
-
-## 4. CI / deployment matrix
-
-Required provider targets:
-
-| Target | Required evidence |
-|---|---|
-| Railway — primary gate | Exact SHA build/test/security results; deployment ID; service health and smoke evidence |
-| Render | Exact SHA build/test/security results; deployment ID; API/web health and smoke evidence |
-| Vercel | Exact SHA build/test/security results; deployment ID/URL; backend function or route smoke evidence |
-| MCP / MCP servers | Build and security checks; authenticated discovery; delegated API call contract; health and authorization-denial tests |
-
-The exact service mapping, workflow names, required jobs, and environment are determined by current repository configuration. Do not invent them.
-
-## 5. CI status vocabulary
-
-- **Passed:** terminal successful result on the exact candidate SHA.
-- **Failed:** terminal unsuccessful result; record failing job and logs.
-- **Queued / in progress:** not a pass.
-- **Skipped:** not a pass unless explicitly documented as not applicable and accepted by policy.
-- **Cancelled:** not a pass.
-- **Missing:** no evidence was found.
-- **Provider-blocked:** external quota, permission, outage, or provider limitation; not a pass.
-- **Deployed:** provider confirms deployment of the exact artifact/commit.
-- **Runtime-verified:** required health and smoke checks passed against that deployment.
+- Identify the owning migration system before changing schema.
+- Validate against a clean disposable database or isolated staging branch.
+- Test upgrade from the committed predecessor, not only a generated fresh schema.
+- Verify foreign keys, indexes, constraints, RLS/grants, and migration ledger ownership.
+- Keep Supabase, primary Prisma, and audiobook Prisma histories separate.
+- Never use production data in fixtures.
+- Never use schema push, reset, or rewritten historical migrations to conceal drift.
+- Production migrations require separate explicit approval and staging evidence.
 
 ## 6. Release acceptance
 
-A release candidate is eligible for human review only when:
-1. Scope and acceptance criteria are met.
-2. Regression tests and required static/security checks pass on the exact head SHA.
-3. Database changes are validated against the correct migration history and staging target.
-4. All required provider target checks reach terminal passing states.
-5. Deployment records identify the exact commit/artifact.
-6. Runtime health and smoke checks pass.
-7. No unresolved critical security or data-integrity issue remains.
-8. Human review is complete.
+A candidate is eligible for human review only when:
 
-Merge and deployment remain separate approval events. No auto-merge, bypass, or production action is implied by a green test suite.
+1. Scope and acceptance criteria are met.
+2. Relevant regression tests pass.
+3. Required CI and security checks pass on the exact PR head SHA.
+4. Docker Web/API validation is complete where required by CI.
+5. Database changes are validated against the correct owner and migration history.
+6. No unresolved critical security or data-integrity issue remains.
+7. The complete diff has been reviewed and an independent human review is recorded.
+
+Merge and deployment are separate approval events. Production deployment requires the manual **Push Deploy - Netlify** workflow, exact current `main` SHA, explicit `PUSH DEPLOY` selection, and successful release gate. Production migration approval remains separate.
+
+## 7. Status vocabulary
+
+- **Passed:** terminal successful result on the exact candidate SHA.
+- **Failed:** terminal unsuccessful result; identify job and logs.
+- **Queued / pending / in progress:** not a pass.
+- **Skipped:** not a pass unless explicitly documented as not applicable and accepted by policy.
+- **Cancelled:** not a pass.
+- **Missing:** no evidence found.
+- **Blocked:** prerequisite, permission, capacity, or provider limitation prevented execution.
+- **Built:** artifact was produced; no deployment implied.
+- **Merged:** change is on the target branch; no deployment implied.
+- **Deployed:** provider confirms deployment of the exact artifact/commit.
+- **Runtime-verified:** required health and smoke checks passed against that deployment.
