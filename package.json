@@ -121,7 +121,7 @@
     "dev:desktop:services": "node scripts/dev-desktop.mjs",
     "platform:wiring:check": "node scripts/check-platform-wiring.mjs",
     "test:legacy-server-entrypoints": "node --test scripts/legacy-server-entrypoints.node-test.mjs",
-    "test:netlify-server": "node --test scripts/netlify-server-contract.node-test.mjs",
+    "test:netlify-server": "node --test scripts/netlify-server-contract.node-test.mjs scripts/netlify-functions-runtime-contract.node-test.mjs",
     "test:server-assets": "node --test scripts/copy-server-assets.node-test.mjs scripts/audiobook-prisma-boundary.node-test.mjs scripts/start-script-contract.node-test.mjs",
     "index:check": "node scripts/check-index-html.mjs",
     "test:stack-validator": "node --test scripts/validate-stack-manifest.test.mjs",
