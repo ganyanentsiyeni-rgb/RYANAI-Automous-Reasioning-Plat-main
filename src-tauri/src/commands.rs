@@ -43,6 +43,24 @@ fn is_loopback_host(host: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Resolve the API origin embedded into release installers. Local development
+/// may override it at runtime; release builds fail closed when it is absent.
+fn configured_api_base_url() -> Result<String, String> {
+    option_env!("RYANAI_API_BASE_URL")
+        .map(str::to_owned)
+        .or_else(|| std::env::var("RYANAI_API_BASE_URL").ok())
+        .or_else(|| {
+            if cfg!(debug_assertions) {
+                Some("http://127.0.0.1:3002".to_string())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| {
+            "RyanAI API endpoint is not configured in this installer. Install a current Netlify-configured build.".to_string()
+        })
+}
+
 /// Build an authenticated reasoning request without persisting or logging the token.
 /// Plain HTTP is accepted only for local loopback development.
 fn build_reasoning_request(
@@ -87,6 +105,37 @@ fn build_reasoning_request(
         .map_err(|_| "Could not prepare the RyanAI reasoning request.".to_string())
 }
 
+/// Read public API health from the Netlify-hosted RyanAI runtime.
+#[command]
+pub async fn fetch_system_health() -> Result<serde_json::Value, String> {
+    let base_url = configured_api_base_url()?;
+    let base = reqwest::Url::parse(&base_url)
+        .map_err(|_| "RyanAI API URL is invalid.".to_string())?;
+    let loopback_http =
+        base.scheme() == "http" && base.host_str().map(is_loopback_host).unwrap_or(false);
+    if base.scheme() != "https" && !loopback_http {
+        return Err("RyanAI API URL must use HTTPS outside loopback development.".to_string());
+    }
+    let endpoint = base
+        .join("/health")
+        .map_err(|_| "RyanAI health endpoint is invalid.".to_string())?;
+    let response = reqwest::Client::new()
+        .get(endpoint)
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|error| format!("RyanAI API health request failed: {error}"))?;
+    let status = response.status();
+    let payload = response
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|_| "RyanAI API health endpoint returned invalid JSON.".to_string())?;
+    if !status.is_success() {
+        return Err(format!("RyanAI API health endpoint returned HTTP {status}."));
+    }
+    Ok(payload)
+}
+
 /// Submit an objective to the authenticated reasoning API used by the web workspace.
 /// The access token is received from the signed-in frontend session for this request only.
 #[command(rename_all = "camelCase")]
@@ -94,8 +143,7 @@ pub async fn trigger_agent_objective(
     objective: String,
     access_token: String,
 ) -> Result<AgentResponse, String> {
-    let base_url = std::env::var("RYANAI_API_BASE_URL")
-        .unwrap_or_else(|_| "http://127.0.0.1:3002".to_string());
+    let base_url = configured_api_base_url()?;
     let request = build_reasoning_request(&base_url, &objective, &access_token)?;
 
     let response = reqwest::Client::new()
