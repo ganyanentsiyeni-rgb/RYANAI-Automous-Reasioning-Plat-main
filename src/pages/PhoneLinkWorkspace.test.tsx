@@ -133,6 +133,64 @@ describe('PhoneLink account-scoped requests', () => {
     ));
   });
 
+  it('announces the native bridge and requests an on-device QR scan', async () => {
+    const messages: string[] = [];
+    Object.defineProperty(window, 'ReactNativeWebView', {
+      configurable: true,
+      value: { postMessage: (message: string) => messages.push(message) },
+    });
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: () => '12345678-1234-4234-8234-123456789abc' });
+    await mount();
+    expect(messages.map(message => JSON.parse(message).type)).toContain('ready');
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready', { detail: { version: 1 } })));
+    await click([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Scan QR with this phone')) ?? null);
+    const scan = messages.map(message => JSON.parse(message)).find(message => message.type === 'phonelink.scan.request');
+    expect(scan).toMatchObject({ channel: 'ryanai-native', version: 1, requestId: '12345678123442348234123456789abc' });
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:scan-result', {
+      detail: { requestId: scan.requestId, success: true, code: 'AbCdEf0123456789_-AbCd' },
+    })));
+    expect(window.location.hash).toContain('/p?code=AbCdEf0123456789_-AbCd');
+    expect(window.location.hash).toContain('nativeRequestId=');
+    expect((container.querySelector('input') as HTMLInputElement)?.value).toBe('AbCdEf0123456789_-AbCd');
+    delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
+  });
+
+  it('hands the one-time exchange to Android and waits for secure-storage acknowledgement', async () => {
+    const messages: string[] = [];
+    Object.defineProperty(window, 'ReactNativeWebView', {
+      configurable: true,
+      value: { postMessage: (message: string) => messages.push(message) },
+    });
+    apiFetch.mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: [] });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [] });
+      if (path === '/api/phonelink/pairings/claim' && init?.method === 'POST') return response({
+        exchangeCode: 'AbCdEf0123456789_-AbCdEf0123456789',
+        device: { id: '123e4567-e89b-42d3-a456-426614174000' },
+      });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+    window.location.hash = '#/p?code=AbCdEf0123456789_-AbCd&nativeRequestId=request_12345678';
+    await mount();
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready', { detail: { version: 1 } })));
+    const form = container.querySelector('form');
+    await act(async () => form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    await vi.waitFor(() => expect(messages.map(message => JSON.parse(message).type)).toContain('phonelink.pair.complete'));
+    const complete = messages.map(message => JSON.parse(message)).find(message => message.type === 'phonelink.pair.complete');
+    expect(complete).toMatchObject({
+      requestId: 'request_12345678',
+      deviceId: '123e4567-e89b-42d3-a456-426614174000',
+      exchangeCode: 'AbCdEf0123456789_-AbCdEf0123456789',
+    });
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:paired', {
+      detail: { requestId: complete.requestId, deviceId: complete.deviceId, success: true },
+    })));
+    expect(container.textContent).toContain('securely paired');
+    delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
+  });
+
   it('shows a recoverable error and keeps the manual link when QR generation fails', async () => {
     qrFactory.mockImplementationOnce(() => { throw new Error('The PhoneLink pairing URL is too long for the QR payload.'); });
     await mount('phone-owner-a');
