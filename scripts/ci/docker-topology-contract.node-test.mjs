@@ -175,7 +175,7 @@ test("Docker CI build and security workflows validate only the API and web image
     assert.deepEqual(images, ["api", "web"]);
     assert.ok(workflow.includes("Dockerfile.api"));
     assert.ok(workflow.includes("Dockerfile.web"));
-    assert.ok(workflow.includes("push: false") || workflow.includes("load: true"));
+    assert.ok(workflow.includes("push: false") || workflow.includes("load: true") || workflow.includes("outputs: type=docker"), "CI image builds must export locally for scanning and never publish");
     assert.ok(!workflow.includes("push: true"));
   }
 });
