@@ -75,7 +75,9 @@ jobs:
           'VITE_APP_ENV=production' >> $env:GITHUB_ENV
           "VITE_SUPABASE_URL=$supabaseUrl" >> $env:GITHUB_ENV
           "VITE_SUPABASE_PUBLISHABLE_KEY=$publishableKey" >> $env:GITHUB_ENV
-      - name: Typecheck and build web frontend
+      - name: Lint frontend and desktop application sources
+        run: npm run lint
+      - name: Typecheck frontend
         run: npm run typecheck
       - name: Build Tauri x86 installers
         run: npm run build:desktop -- --target i686-pc-windows-msvc
@@ -85,6 +87,12 @@ jobs:
           $msi = @(Get-ChildItem 'src-tauri/target/i686-pc-windows-msvc/release/bundle/msi/*.msi' -ErrorAction SilentlyContinue)
           $exe = @(Get-ChildItem 'src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe' -ErrorAction SilentlyContinue)
           if ($msi.Count -eq 0 -or $exe.Count -eq 0) { throw 'Expected both x86 MSI and EXE installers.' }
+      - name: Install, launch, and uninstall x86 package
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'src-tauri/target/i686-pc-windows-msvc/release/bundle/nsis/*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'x86 NSIS installer is missing.' }
+          ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $installer.FullName -Architecture x86
       - name: Upload x86 installers
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -152,7 +160,9 @@ jobs:
           'VITE_APP_ENV=production' >> $env:GITHUB_ENV
           "VITE_SUPABASE_URL=$supabaseUrl" >> $env:GITHUB_ENV
           "VITE_SUPABASE_PUBLISHABLE_KEY=$publishableKey" >> $env:GITHUB_ENV
-      - name: Typecheck and build web frontend
+      - name: Lint frontend and desktop application sources
+        run: npm run lint
+      - name: Typecheck frontend
         run: npm run typecheck
       - name: Build Tauri x64 installers
         run: npm run build:desktop
@@ -162,6 +172,12 @@ jobs:
           $msi = @(Get-ChildItem 'src-tauri/target/release/bundle/msi/*.msi' -ErrorAction SilentlyContinue)
           $exe = @(Get-ChildItem 'src-tauri/target/release/bundle/nsis/*.exe' -ErrorAction SilentlyContinue)
           if ($msi.Count -eq 0 -or $exe.Count -eq 0) { throw 'Expected both x64 MSI and EXE installers.' }
+      - name: Install, launch, and uninstall x64 package
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'src-tauri/target/release/bundle/nsis/*.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'x64 NSIS installer is missing.' }
+          ./scripts/smoke-test-windows-installer.ps1 -InstallerPath $installer.FullName -Architecture x64
       - name: Upload x64 installers
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
