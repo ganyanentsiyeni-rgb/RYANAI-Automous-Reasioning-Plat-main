@@ -622,7 +622,6 @@ async function processAgentRun(
           reportSource: report.reportSource,
         });
       }
-      let deploymentContext: string | null = null;
       if (paScope.capabilities.includes('deployment.execute')) {
         if (!/\bPUSH\s+DEPLOY\b/i.test(run.objective)) {
           throw new Error('deployment.execute requires the exact explicit PUSH DEPLOY phrase in the approved PA objective.');
