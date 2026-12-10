@@ -168,46 +168,24 @@
       "job_name": "Generate & Upload SBOMs"
     },
     {
-      "name": "Scan standalone-api image",
+      "name": "Scan api image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
-      "job_name": "Scan standalone-api image",
+      "job_name": "Scan api image",
       "matrix": {
         "key": "image",
-        "value": "standalone-api"
+        "value": "api"
       },
       "name_template": "Scan ${{ matrix.image }} image"
     },
     {
-      "name": "Scan mcp image",
+      "name": "Scan web image",
       "workflow": ".github/workflows/container-security.yml",
       "job": "scan",
-      "job_name": "Scan mcp image",
+      "job_name": "Scan web image",
       "matrix": {
         "key": "image",
-        "value": "mcp"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan studio-worker image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan studio-worker image",
-      "matrix": {
-        "key": "image",
-        "value": "studio-worker"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan migrate image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan migrate image",
-      "matrix": {
-        "key": "image",
-        "value": "migrate"
+        "value": "web"
       },
       "name_template": "Scan ${{ matrix.image }} image"
     },
@@ -228,45 +206,6 @@
       "workflow": ".github/workflows/database.yml",
       "job": "validate-database-dockerfile",
       "job_name": "Build and verify canonical Dockerfile.database"
-    },
-    {
-      "name": "Validate Docker Compose configuration",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "compose-config",
-      "job_name": "Validate Docker Compose configuration"
-    },
-    {
-      "name": "Scan comms image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan comms image",
-      "matrix": {
-        "key": "image",
-        "value": "comms"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan studio-worker-standalone image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan studio-worker-standalone image",
-      "matrix": {
-        "key": "image",
-        "value": "studio-worker-standalone"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan web-runtime image",
-      "workflow": ".github/workflows/container-security.yml",
-      "job": "scan",
-      "job_name": "Scan web-runtime image",
-      "matrix": {
-        "key": "image",
-        "value": "web-runtime"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Inspect release quality",
