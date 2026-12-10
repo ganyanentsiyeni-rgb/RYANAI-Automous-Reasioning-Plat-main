@@ -7,6 +7,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { supabase } from './lib/supabase';
 import { AuthContext, type AuthValue, type OAuthProvider } from './authContext';
 
+const SESSION_RESTORE_TIMEOUT_MS = 12_000;
 const redirectTo = makeRedirectUri({ scheme: 'ryanai', path: 'auth/callback' });
 // A deep-link event and WebBrowser result can deliver the same callback nearly
 // simultaneously. Share the in-flight exchange so both callers await one result.
@@ -20,10 +21,8 @@ async function completeOAuthCallback(url: string) {
     throw new Error('Unexpected OAuth callback URL.');
   }
 
-  // Supabase PKCE flow returns a one-time authorization code in the query.
   const code = callback.searchParams.get('code');
   if (!code) return;
-
   const existingExchange = oauthCodeExchanges.get(code);
   if (existingExchange) {
     await existingExchange;
@@ -34,11 +33,9 @@ async function completeOAuthCallback(url: string) {
     if (error) throw error;
   });
   oauthCodeExchanges.set(code, exchange);
-
   try {
     await exchange;
   } catch (error) {
-    // Permit a deliberate retry if the exchange failed before a session was made.
     oauthCodeExchanges.delete(code);
     throw error;
   }
@@ -51,33 +48,46 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let active = true;
     let authChanged = false;
+    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       authChanged = true;
+      if (restoreTimer) clearTimeout(restoreTimer);
       setSession(next?.user.is_anonymous ? null : next);
       setLoading(false);
     });
 
-    void supabase.auth.getSession()
-      .then(({ data, error }) => {
+    // SecureStore/session restoration must never hold the first screen hostage.
+    // If storage stalls, show the sign-in UI and allow an explicit retry.
+    const restoreSession = async () => {
+      let timedOut = false;
+      const timeout = new Promise<never>((_resolve, reject) => {
+        restoreTimer = setTimeout(() => {
+          timedOut = true;
+          reject(new Error('Session restore timed out.'));
+        }, SESSION_RESTORE_TIMEOUT_MS);
+      });
+      try {
+        const result = await Promise.race([supabase.auth.getSession(), timeout]);
         if (!active || authChanged) return;
-        setSession(error || data.session?.user.is_anonymous ? null : data.session);
+        if (restoreTimer) clearTimeout(restoreTimer);
+        setSession(result.error || result.data.session?.user.is_anonymous ? null : result.data.session);
         setLoading(false);
-      })
-      .catch(() => {
+      } catch (error) {
         if (!active || authChanged) return;
+        if (restoreTimer) clearTimeout(restoreTimer);
         setSession(null);
         setLoading(false);
-      });
+        if (timedOut) console.warn('RyanAI session restoration exceeded 12 seconds; showing sign-in.');
+        else console.warn('RyanAI session restoration failed; showing sign-in.', error);
+      }
+    };
+    void restoreSession();
 
     const handleUrl = (url: string) => {
       let callback: URL;
-      try {
-        callback = new URL(url);
-      } catch {
-        return;
-      }
+      try { callback = new URL(url); } catch { return; }
       if (callback.protocol !== 'ryanai:' || callback.hostname !== 'auth' || callback.pathname !== '/callback') return;
       void completeOAuthCallback(url).catch((error: unknown) => {
         console.error('Mobile OAuth callback failed:', error);
@@ -91,6 +101,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     return () => {
       active = false;
+      if (restoreTimer) clearTimeout(restoreTimer);
       subscription.unsubscribe();
       subscriptionLink.remove();
     };
@@ -117,7 +128,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       });
       if (error) throw error;
       if (!data.url) throw new Error('Supabase did not return an OAuth authorization URL.');
-
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
       if (result.type === 'success') {
         await completeOAuthCallback(result.url);
