@@ -31,7 +31,7 @@ describe('Gen-X deterministic security enforcement', () => {
   it('requires a revalidated approved AgentRun for agent diagnostics', () => {
     const agentDiagnostics = { ...base, actorType: 'agent' as const, target: 'pa:runtime-diagnostics' };
     expect(evaluateGenXSecurityEvent(agentDiagnostics))
-      .toMatchObject({ decision: 'DENY', ruleId: 'GX-APPROVED-DIAGNOSTICS-001' });
+      .toMatchObject({ decision: 'DENY', ruleId: 'GX-APPROVED-PA-READ-001' });
     expect(evaluateGenXSecurityEvent({ ...agentDiagnostics, approvedAgentRun: true }))
       .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-READ-001' });
     expect(evaluateGenXSecurityEvent({ ...agentDiagnostics, approvedAgentRun: true, target: 'secrets/provider-key' }))

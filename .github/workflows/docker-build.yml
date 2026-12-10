@@ -1,6 +1,8 @@
 name: Validate Docker Images
 
 on:
+  push:
+    branches: [main, master]
   pull_request:
     branches: [main, master]
     paths:
@@ -38,7 +40,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.image }} image
+    name: Build ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

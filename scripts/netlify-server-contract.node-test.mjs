@@ -114,7 +114,7 @@ test('Netlify production deploy step declares each environment key exactly once'
   }
   assert.match(deployWorkflow, /secrets\\.NETLIFY_SITE_ID \\|\\| vars\\.NETLIFY_SITE_ID/);
   assert.match(deployWorkflow, /secrets\\.VITE_SUPABASE_PUBLISHABLE_KEY \\|\\| vars\\.VITE_SUPABASE_PUBLISHABLE_KEY/);
-  assert.match(deployWorkflow, /gh api --paginate --slurp "repos\\/\\$\\{GITHUB_REPOSITORY\\}\\/actions\\/secrets/);
+  assert.ok(deployWorkflow.includes('gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets'));
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\\$\\(openssl rand -hex 32\\)"/);
   assert.match(deployWorkflow, /netlify env:set "\\$key" "\\$\\{!key\\}" --context production --scope functions --secret/);
 });

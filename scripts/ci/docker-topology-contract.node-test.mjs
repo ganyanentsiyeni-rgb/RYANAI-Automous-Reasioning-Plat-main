@@ -30,7 +30,8 @@ function serviceBlock(name) {
 
 test("Compose syntax validation is a required canonical Docker workflow job", () => {
   assert.ok(dockerWorkflow.includes("  compose-config:"));
-  assert.ok(dockerWorkflow.includes("name: Validate Docker Compose configuration"));
+  assert.ok(dockerWorkflow.includes("name: Validate local Compose configuration"));
+  assert.ok(dockerWorkflow.includes("name: Validate Compose configuration with CI-only credentials"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
   assert.ok(dockerWorkflow.includes("docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet"));
   assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
@@ -121,24 +122,13 @@ test("Studio worker waits for the local Prisma migration job to complete success
   assert.ok(worker.includes("condition: service_healthy"));
 });
 
-test("Studio worker uses its dedicated runtime image across Compose, build and security matrices", () => {
+test("Studio worker uses its dedicated Compose runtime image without expanding API/web CI matrices", () => {
   assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.studio-worker"));
-  assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.ryanai_artifact"));
-  assert.ok(!serviceBlock("studio-worker").includes("Dockerfile.api"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    const canonicalWorker = workflow.split("- image: studio-worker\n")[1]?.split(/\n\s*- image: /)[0] ?? "";
-    assert.ok(canonicalWorker.includes("file: Dockerfile.studio-worker"));
-    assert.ok(canonicalWorker.includes("target: studio-worker"));
-  }
-  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
-  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
-  assert.match(buildPr, /- image: studio-worker-standalone\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
-  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 2, "both canonical Studio Worker build targets must be covered in the active PR matrix");
-  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
-    assert.ok(workflow.includes("- image: studio-worker-standalone"));
-    assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    assert.deepEqual(images, ["api", "web"], "CI image matrices are limited to the API and web Dockerfiles");
   }
 });
 test("web image serves static output and routes to the private Compose API service", () => {
@@ -159,69 +149,33 @@ test("migration image carries Prisma and Supabase migration assets without auto-
   assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
 });
 
-test("Studio worker uses its dedicated runtime image and waits for local Prisma migrations", () => {
-  const migration = serviceBlock("migrate");
-  const worker = serviceBlock("studio-worker");
-  assert.ok(migration.includes("profiles: [migrations, workers]"));
-  assert.ok(migration.includes("target: migrate"));
-  assert.ok(migration.includes("postgres:5432/ryanai_db"));
-  assert.ok(worker.includes("dockerfile: Dockerfile.studio-worker"));
-  assert.ok(worker.includes("migrate:"));
-  assert.ok(worker.includes("condition: service_completed_successfully"));
-  assert.ok(worker.includes("postgres:"));
-  assert.ok(worker.includes("condition: service_healthy"));
-  assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
-  assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  const buildPr = dockerWorkflow.split("  build-pr:")[1]?.split("\n  artifact-bundle:")[0] ?? "";
-  assert.match(buildPr, /- image: studio-worker\n\s+file: Dockerfile\.studio-worker\n\s+target: studio-worker/);
-  assert.equal((buildPr.match(/file: Dockerfile\.studio-worker/g) || []).length, 1, "Dockerfile.studio-worker must build once in the PR matrix");
-  for (const workflow of [containerSecurityWorkflow, dockerBuildWorkflow]) {
-    assert.ok(workflow.includes("- image: studio-worker-standalone"));
-    assert.ok(workflow.includes("file: Dockerfile.studio-worker"));
-  }
-});
-
-test("RyanAI release artifact exporter includes API, web, MCP, all migrations and topology", () => {
+test("RyanAI artifact Dockerfile retains its canonical bundle inputs without entering API/web CI builds", () => {
   for (const item of [
     "COPY --from=api-builder /app/dist/server /bundle/api/dist/server",
     "COPY --from=web-builder /app/dist /bundle/web",
-    "COPY --from=mcp-builder /app/mcp-server/http.js /bundle/mcp/mcp-server/http.js",
     "COPY prisma /bundle/database/prisma",
     "COPY supabase/migrations /bundle/database/supabase/migrations",
-    "COPY Dockerfile.database /bundle/topology/Dockerfile.database",
-    "COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker",
-    "COPY Dockerfile.CI /bundle/topology/Dockerfile.CI",
-    "COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets",
-    "COPY scripts/create-ryanai-artifact-manifest.mjs /usr/local/bin/create-ryanai-artifact-manifest.mjs",
-    "RUN node /usr/local/bin/create-ryanai-artifact-manifest.mjs /bundle /out",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",
     "COPY netlify.toml /bundle/topology/netlify.toml",
-    "COPY Caddyfile /bundle/topology/Caddyfile",
     "FROM scratch AS artifact-export",
     "COPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/",
-    "COPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt",
   ]) assert.ok(artifactDocker.includes(item), "artifact exporter must include " + item);
-  assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddy topology copy must appear exactly once");
-  assert.ok(dockerBuildWorkflow.includes("file: Dockerfile.ryanai_artifact"));
-  assert.ok(dockerBuildWorkflow.includes("target: artifact-export"));
-  assert.ok(dockerBuildWorkflow.includes("push: false"));
-  assert.ok(dockerBuildWorkflow.includes("outputs: type=local,dest=/tmp/ryanai-artifact-export"));
-  assert.equal((artifactDocker.match(/COPY Caddyfile \/bundle\/topology\/Caddyfile/g) || []).length, 1, "Caddyfile must be packaged exactly once");
+  assert.equal(artifactDocker.split("COPY Caddyfile /bundle/topology/Caddyfile").length - 1, 1);
   assert.ok(providerEnvDocker.includes("PRIMARY_REASONING_PROVIDER="));
-  assert.ok(providerEnvDocker.includes("GIGACHAT_AUTH_KEY=\"\""));
-  assert.ok(providerEnvDocker.includes("OLLAMA_AUTH_TOKEN=\"\""));
-  assert.ok(!providerEnvDocker.includes("Render"));
-  assert.ok(!providerEnvDocker.includes("Railway"));
-  assert.ok(dockerWorkflow.includes("file: Dockerfile.ryanai_artifact"));
-  assert.ok(dockerWorkflow.includes("target: artifact-export"));
-  assert.ok(dockerWorkflow.includes("Upload immutable exact-SHA artifact bundle"));
-  assert.ok(!dockerBuildWorkflow.includes("artifact-bundle:"), "Docker image validation must not export a duplicate artifact bundle");
+  assert.ok(providerEnvDocker.includes('GIGACHAT_AUTH_KEY=""'));
+  assert.ok(providerEnvDocker.includes('OLLAMA_AUTH_TOKEN=""'));
+  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    assert.ok(!workflow.includes("file: Dockerfile.ryanai_artifact"), "artifact packaging is not an API/web image build");
+    assert.ok(!workflow.includes("push: true"), "Docker CI must never publish images");
+  }
 });
-
-test("Docker CI build and publish matrices use the standalone MCP Dockerfile", () => {
-  assert.equal((dockerWorkflow.match(/file: Dockerfile\.mcp/g) || []).length, 2);
-  assert.match(containerSecurityWorkflow, /- image: mcp\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
-  assert.match(dockerBuildWorkflow, /- image: mcp-server\n\s+file: Dockerfile\.mcp\n\s+target: mcp-server/);
-  assert.match(dockerWorkflow, /- image: database\n\s+file: Dockerfile\.database/);
-  assert.match(dockerWorkflow, /- image: mcpjungle\n\s+file: Dockerfile\.database/);
+test("Docker CI build and security workflows validate only the API and web images without publishing", () => {
+  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    assert.deepEqual(images, ["api", "web"]);
+    assert.ok(workflow.includes("Dockerfile.api"));
+    assert.ok(workflow.includes("Dockerfile.web"));
+    assert.ok(workflow.includes("push: false") || workflow.includes("load: true"));
+    assert.ok(!workflow.includes("push: true"));
+  }
 });

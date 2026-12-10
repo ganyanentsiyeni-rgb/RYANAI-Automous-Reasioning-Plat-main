@@ -52,9 +52,9 @@ test('the Netlify server regression suite runs the worker-runtime contract', () 
 });
 
 test('the Netlify Server bundle includes the compiled Fastify API runtime', () => {
-  const section = netlifyToml.match(/\\[server\\][\\s\\S]*?includedFiles\\s*=\\s*\\[([^\\]]+)\\]/);
+  const section = netlifyToml.match(/\[server\][\s\S]*?includedFiles\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'Netlify Server must declare includedFiles');
-  assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
-  assert.match(section[1], /"database\\.yml"/);
-  assert.match(section[1], /"dist\\/index\\.html"/);
+  assert.ok(section[1].includes('"dist/server/**"'));
+  assert.ok(section[1].includes('"database.yml"'));
+  assert.ok(section[1].includes('"dist/index.html"'));
 });

@@ -2,6 +2,28 @@
   "version": 1,
   "contexts": [
     {
+      "name": "Build api",
+      "workflow": ".github/workflows/docker-build.yml",
+      "job": "build",
+      "job_name": "Build api",
+      "matrix": {
+        "key": "image",
+        "value": "api"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
+      "name": "Build web",
+      "workflow": ".github/workflows/docker-build.yml",
+      "job": "build",
+      "job_name": "Build web",
+      "matrix": {
+        "key": "image",
+        "value": "web"
+      },
+      "name_template": "Build ${{ matrix.image }}"
+    },
+    {
       "name": "Build and scan api (no publish)",
       "workflow": ".github/workflows/docker.yml",
       "job": "build",
@@ -13,10 +35,6 @@
       "name_template": "Build and scan ${{ matrix.image }} (no publish)"
     },
     {
-      "name": "Build web",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build web",
       "name": "Build and scan web (no publish)",
       "workflow": ".github/workflows/docker.yml",
       "job": "build",
@@ -25,7 +43,6 @@
         "key": "image",
         "value": "web"
       },
-      "name_template": "Build ${{ matrix.image }}"
       "name_template": "Build and scan ${{ matrix.image }} (no publish)"
     },
     {
@@ -143,28 +160,6 @@
       "workflow": ".github/workflows/codacy.yml",
       "job": "codacy-security-scan",
       "job_name": "Codacy Security Scan"
-    },
-    {
-      "name": "Scan api image",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "scan-images",
-      "job_name": "Scan api image",
-      "matrix": {
-        "key": "image",
-        "value": "api"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
-    },
-    {
-      "name": "Scan web image",
-      "workflow": ".github/workflows/docker.yml",
-      "job": "scan-images",
-      "job_name": "Scan web image",
-      "matrix": {
-        "key": "image",
-        "value": "web"
-      },
-      "name_template": "Scan ${{ matrix.image }} image"
     },
     {
       "name": "Generate & Upload SBOMs",
