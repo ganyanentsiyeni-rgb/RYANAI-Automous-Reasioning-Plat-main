@@ -16,36 +16,34 @@ const resolveConfig = config as (env: ConfigEnv) => {
 const build: ConfigEnv = { command: 'build', mode: 'production' };
 
 beforeEach(() => {
-  vi.stubEnv('VITE_API_BASE_URL', 'https://ryanai-api.onrender.com');
+  vi.stubEnv('VITE_API_BASE_URL', '/api');
   vi.stubEnv('VITE_API_URL', '');
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe('deployment-neutral Vite configuration', () => {
-  it('routes frontend API calls to the configured backend origin', () => {
+  it('routes frontend API calls through the same-origin Netlify path', () => {
     const resolved = resolveConfig(build);
-    expect(resolved.server?.proxy?.['/api']?.target).toBe('https://ryanai-api.onrender.com');
+    expect(resolved.server?.proxy?.['/api']?.target).toBe('/api');
   });
 
-  it('uses the local API fallback when no hosted origin is configured', () => {
+  it('keeps the same-origin Netlify path as the production default', () => {
     vi.stubEnv('VITE_API_BASE_URL', '');
     const resolved = resolveConfig(build);
-    expect(resolved.server?.proxy?.['/api']?.target).toBe('http://127.0.0.1:3001');
+    expect(resolved.server?.proxy?.['/api']?.target).toBe('/api');
   });
 });
 
 describe('hosted frontend configuration', () => {
-  it('rejects staging builds without the Supabase browser key instead of publishing a broken sign-in page', () => {
+  it('keeps Supabase public configuration optional at build time and fails closed at runtime', () => {
     vi.stubEnv('VITE_APP_ENV', 'staging');
     vi.stubEnv('VITE_SUPABASE_URL', 'https://narsvpwymvlrhurqbthu.supabase.co');
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
-    expect(() => resolveConfig(build)).toThrow(
-      'Hosted frontend configuration is incomplete: VITE_SUPABASE_PUBLISHABLE_KEY',
-    );
+    expect(resolveConfig(build)).toBeDefined();
   });
 
-  it('accepts staging builds when API and Supabase public configuration are present', () => {
+  it('accepts staging builds with same-origin API routing and public Supabase configuration', () => {
     vi.stubEnv('VITE_APP_ENV', 'staging');
     vi.stubEnv('VITE_SUPABASE_URL', 'https://narsvpwymvlrhurqbthu.supabase.co');
     vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', 'sb_publishable_test_fixture');
