@@ -1,3 +1,4 @@
+import '../runtime-bootstrap.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
 export const config = { background: true };
@@ -36,8 +37,6 @@ export default async function studioTaskBackground(request) {
     return new Response('Invalid Studio worker profile.', { status: 400 });
   }
 
-  process.env.RYANAI_NETLIFY_SERVER = 'true';
-  process.env.RYANAI_REPOSITORY_ROOT = process.env.RYANAI_REPOSITORY_ROOT?.trim() || process.cwd();
   const { processOneStudioTaskForNetlify } = await import('../../dist/server/server/engineering/studioWorker.js');
   const result = await processOneStudioTaskForNetlify(payload.workerProfileId);
   console.info('[netlify-studio-worker] Invocation completed.', {
