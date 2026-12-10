@@ -64,13 +64,18 @@ The origin should point to the canonical repository above. Do not use historical
 
 Open `.env` locally and populate only the values required for the selected mode. `.env.example` is a variable-name template, not a complete credential bundle.
 
-For the default Docker Compose stack, set strong unique local values for at least:
+For Docker Compose, the current Compose file requires these local values for interpolation, including values referenced by optional/profiled services:
 
 - `DB_PASSWORD` — local Compose PostgreSQL password.
-- `REDIS_PASSWORD` — local Compose Redis password.
+- `AUDIOBOOK_DB_PASSWORD` — local audiobook PostgreSQL password.
+- `MONGODB_ROOT_PASSWORD` — local MongoDB root password.
+- `REDIS_PASSWORD` — local Redis password.
 - `JWT_SECRET` — local application signing secret.
+- `RYANAI_MCP_SERVICE_TOKEN` and `RYANAI_MCP_DELEGATION_SECRET` — independent API/MCP delegation secrets.
+- `MCP_PROXY_DELEGATION_TOKEN` — local MCP proxy delegation token.
+- `MCPJUNGLE_DB_PASSWORD` — local MCPJungle database password.
 
-The Compose file may require additional values for optional or enabled services. Use its interpolation errors and the matching section of `.env.example` to identify them. For the default stack, the primary database URL is internally defaulted to the Compose `postgres` service unless `RYANAI_PRIMARY_DATABASE_URL` or `DATABASE_URL` overrides it.
+Generate independent high-entropy values locally; for example, run `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` once per secret and paste each result only into the private `.env`. Do not reuse one value for multiple secrets. `MONGODB_ROOT_USERNAME` defaults to `ryanai` if omitted. The primary database URL is internally defaulted to the Compose `postgres` service unless `RYANAI_PRIMARY_DATABASE_URL` or `DATABASE_URL` overrides it.
 
 Security rules:
 
