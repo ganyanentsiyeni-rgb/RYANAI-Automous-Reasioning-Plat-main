@@ -175,8 +175,8 @@ jobs:
           build-args: |
             RYANAI_SOURCE_SHA=${{ github.sha }}
             VITE_APP_ENV=production
-            VITE_API_BASE_URL=https://api.ryanai.invalid
-            VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
+            VITE_API_BASE_URL=/api
+            VITE_COMMS_BASE_URL=/api/comms
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
           cache-from: type=gha,scope=ryanai-artifact-bundle
