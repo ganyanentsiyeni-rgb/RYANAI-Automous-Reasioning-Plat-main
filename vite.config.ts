@@ -127,8 +127,6 @@ export default defineConfig(({ mode }) => {
     env.VITE_API_URL?.trim() ||
     process.env.VITE_API_URL?.trim();
 
-  const configuredApiUrl = primaryApiUrl || legacyApiUrl;
-
   // Use the shared frontend environment contract. Netlify defaults to the
   // same-origin /api route; Supabase configuration is optional at build time
   // and the browser client fails closed until public project values are set.
