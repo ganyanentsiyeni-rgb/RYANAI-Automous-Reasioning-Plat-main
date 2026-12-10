@@ -4,6 +4,7 @@ import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import TelemetryMetricCard from '@/components/telemetry/TelemetryMetricCard';
 import { createTelemetryMetricSnapshot } from '@/lib/telemetry/contracts';
 import AdminSettingsHub from '@/components/admin/AdminSettingsHub';
+import AIInspectorEvidencePanel from '@/components/admin/AIInspectorEvidencePanel';
 import SelfPatchPanel from '@/components/SelfPatchPanel';
 import ResiliencePanel from '@/components/admin/ResiliencePanel';
 import PADelegationPanel from '@/components/PADelegationPanel';
@@ -380,6 +381,7 @@ export default function AdminConsole({ userId }: { userId: string }) {
       {notice && <p role="status" className="rounded-lg border border-cyan-300/20 bg-cyan-950/20 p-3 text-sm text-cyan-100">{notice}</p>}
 
       <AdminSettingsHub userId={userId} isOwner={Boolean(identity?.user.isOwner)} isAdmin={identity?.user.role === 'admin' || Boolean(identity?.user.isOwner)} />
+      {(identity?.user.role === 'admin' || identity?.user.isOwner) && <AIInspectorEvidencePanel />}
       {(identity?.user.role === 'admin' || identity?.user.isOwner) && (
         <section id="admin-pa-control-plane" className="scroll-mt-6 space-y-3" aria-labelledby="admin-pa-control-plane-title">
           <header>
