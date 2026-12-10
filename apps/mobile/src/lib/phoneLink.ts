@@ -181,7 +181,7 @@ export async function acknowledgeMobileEvent(eventId: string) {
 
 export async function readPushNotificationStatus() {
   const device = await readPairedDevice();
-  if (!device) return { capable: false, enabled: false };
+  if (!device) return { capable: false, consented: false, enabled: false };
   const response = await fetch(new URL('/api/phonelink/mobile/push-token', apiOrigin()).toString(), {
     headers: { Accept: 'application/json', Authorization: `Bearer ${device.token}` },
   });
@@ -189,9 +189,13 @@ export async function readPushNotificationStatus() {
     await clearPairedDevice();
     throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
   }
-  const payload = await response.json().catch(() => ({})) as { capable?: boolean; enabled?: boolean; error?: string };
+  const payload = await response.json().catch(() => ({})) as { capable?: boolean; consented?: boolean; enabled?: boolean; error?: string };
   if (!response.ok) throw new Error(payload.error || `Could not read notification settings (HTTP ${response.status}).`);
-  return { capable: payload.capable === true, enabled: payload.enabled === true };
+  return {
+    capable: payload.capable === true,
+    consented: payload.consented === true,
+    enabled: payload.enabled === true,
+  };
 }
 
 /**
