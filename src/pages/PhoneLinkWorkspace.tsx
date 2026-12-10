@@ -65,6 +65,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
         setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
       }
     };
+    const onDeviceInboxRefresh = () => { void refresh(); };
     const onPaired = (event: Event) => {
       const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
       if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
@@ -87,11 +88,13 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     window.addEventListener('ryanai:native-bridge-ready', onReady);
     window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
     window.addEventListener('ryanai:phonelink:paired', onPaired);
+    window.addEventListener('ryanai:phonelink:device-inbox-refresh', onDeviceInboxRefresh);
     bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
     return () => {
       window.removeEventListener('ryanai:native-bridge-ready', onReady);
       window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
       window.removeEventListener('ryanai:phonelink:paired', onPaired);
+      window.removeEventListener('ryanai:phonelink:device-inbox-refresh', onDeviceInboxRefresh);
     };
   }, [refresh, userId]);
 
