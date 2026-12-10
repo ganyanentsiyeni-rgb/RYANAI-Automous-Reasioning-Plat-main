@@ -25,8 +25,10 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D0E15",
-          "imageWidth": 180
+          "backgroundColor": "#FFFFFF",
+          "image": "../../ryanai_logo.jpg",
+          "imageWidth": 280,
+          "resizeMode": "contain"
         }
       ]
     ],

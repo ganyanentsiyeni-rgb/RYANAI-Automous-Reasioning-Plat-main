@@ -1,15 +1,16 @@
 import React, { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "../src/useAuth";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
 
+// Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
+const ryanAiLogo = require("../../ryanai_logo.jpg");
+
 function StartupScreen() {
   return (
     <View style={s.center}>
-      <View style={s.logoMark}><Text style={s.logoLetter}>R</Text></View>
-      <Text style={s.brand}>RYANAI</Text>
-      <Text style={s.starting}>AUTONOMOUS REASONING</Text>
+      <Image source={ryanAiLogo} style={s.startupLogo} accessibilityLabel="RyanAI Reasoning Platform" resizeMode="contain" />
       <ActivityIndicator color="#00F2FE" size="large" style={s.spinner} />
       <Text style={s.status}>Restoring your secure workspace…</Text>
       <Text style={s.hint}>Your workspace will open even if the API is offline.</Text>
@@ -44,7 +45,7 @@ export default function SignInRoute() {
 
   return (
     <View style={s.root}>
-      <View style={s.brandRow}><View style={s.smallMark}><Text style={s.smallLetter}>R</Text></View><Text style={s.brand}>RYANAI</Text></View>
+      <Image source={ryanAiLogo} style={s.signInLogo} accessibilityLabel="RyanAI Reasoning Platform" resizeMode="contain" />
       <Text style={s.title}>Welcome back</Text>
       <Text style={s.sub}>Sign in securely to your reasoning workspace.</Text>
       {!isMobileSupabaseConfigured && <View style={s.configNotice}><Text style={s.configTitle}>Setup required</Text><Text style={s.configText}>{mobileSupabaseConfigurationError}</Text></View>}
@@ -62,14 +63,9 @@ export default function SignInRoute() {
 const s = StyleSheet.create({
   root: { flex: 1, justifyContent: "center", padding: 24, gap: 14, backgroundColor: "#0D0E15" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28, backgroundColor: "#0D0E15" },
-  logoMark: { width: 76, height: 76, borderRadius: 22, borderWidth: 1, borderColor: "rgba(0,242,254,.55)", backgroundColor: "#111d2a", alignItems: "center", justifyContent: "center", marginBottom: 18, shadowColor: "#00F2FE", shadowOpacity: .25, shadowRadius: 18, elevation: 8 },
-  logoLetter: { color: "#00F2FE", fontSize: 42, fontWeight: "900", letterSpacing: -3 },
-  brandRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 10 },
-  smallMark: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, borderColor: "#00F2FE", alignItems: "center", justifyContent: "center" },
-  smallLetter: { color: "#00F2FE", fontWeight: "900", fontSize: 20 },
-  brand: { color: "#00F2FE", letterSpacing: 4, fontWeight: "900", fontSize: 18 },
-  starting: { color: "#94a3b8", fontSize: 10, letterSpacing: 2.2, fontWeight: "700" },
-  spinner: { marginTop: 34, marginBottom: 14 },
+  startupLogo: { width: 280, height: 160, backgroundColor: "#FFFFFF", borderRadius: 10, marginBottom: 18 },
+  signInLogo: { width: 220, height: 126, backgroundColor: "#FFFFFF", borderRadius: 10, marginBottom: 8, alignSelf: "flex-start" },
+  spinner: { marginTop: 18, marginBottom: 14 },
   status: { color: "#F8FAFC", fontSize: 14, fontWeight: "600" },
   hint: { color: "#64748b", fontSize: 11, textAlign: "center", marginTop: 8 },
   title: { color: "#F8FAFC", fontSize: 28, fontWeight: "700" },

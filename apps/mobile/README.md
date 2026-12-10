@@ -14,6 +14,10 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 3. From this directory run `npm install`, `npm run typecheck`, `npx expo install --check`, then `npx expo-doctor`.
 4. Use `npx expo prebuild --platform android` and build the Android app. CI performs the APK assembly and signature verification.
 
+## Existing RyanAI branding
+- The Android native splash and React Native startup/sign-in screens reuse the existing repository-root `ryanai_logo.jpg` asset directly.
+- The original logo artwork is not redrawn or replaced with a generated mark. Metro is configured to watch the repository root so the mobile app can bundle this shared asset.
+
 ## Standalone PhoneLink
 1. Sign in to RyanAI and open **PhoneLink** from the reasoning screen.
 2. Choose whether this phone may receive RyanAI Comms and Studio task updates. Both are optional and require explicit opt-in.
