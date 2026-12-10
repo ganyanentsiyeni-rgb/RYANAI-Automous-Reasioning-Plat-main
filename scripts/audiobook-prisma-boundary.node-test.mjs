@@ -70,7 +70,6 @@ test('audiobook Prisma client stays on the server-only boundary', async () => {
   const readinessSource = await readFile(join(root, 'src/server/launcher.ts'), 'utf8');
   assert.equal(readinessSource.split('inspectAudiobookStore(audiobookPrisma, databaseEnvironment)').length - 1, 1,
     'readiness must run one authoritative audiobook connection/schema inspection');
-    'readiness must use one authoritative audiobook connection/schema probe');
   assert.ok(readinessSource.includes('audiobookReady = audiobookStatus.connected'),
     'readiness must expose the result of the authoritative audiobook probe');
   assert.equal(readinessSource.split('audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady').length - 1, 1,
