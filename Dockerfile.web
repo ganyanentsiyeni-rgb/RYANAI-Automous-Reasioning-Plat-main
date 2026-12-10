@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
 
+# CI/local Compose validation only; Netlify production builds dist/ through netlify.toml.
 # Dedicated RyanAI web image for the private Compose topology.
 # Netlify's static deployment consumes the web build output separately; this
 # container serves the built assets and proxies API traffic to the API service.
@@ -16,7 +17,7 @@ COPY src ./src
 COPY app/page.tsx app/routes.json ./app/
 COPY store/useLogStore.ts ./store/useLogStore.ts
 COPY models/catalog.json ./models/catalog.json
-ARG VITE_APP_ENV="staging"
+ARG VITE_APP_ENV="production"
 ARG VITE_SUPABASE_URL=""
 ARG VITE_SUPABASE_PUBLISHABLE_KEY=""
 ARG VITE_SUPABASE_ANON_KEY=""

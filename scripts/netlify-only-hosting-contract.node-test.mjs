@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import test from 'node:test';
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const exists = (path) => {
+  try { return statSync(new URL('../' + path, import.meta.url)).isFile(); }
+  catch { return false; }
+};
+
+test('Netlify is the only active production deployment provider', () => {
+  const deploy = read('.github/workflows/deploy-platforms.yml');
+  const config = read('netlify.toml');
+  assert.match(deploy, /^name: Push Deploy - Netlify/m);
+  assert.ok(deploy.includes("inputs.push_deploy == 'PUSH DEPLOY'"));
+  assert.ok(deploy.includes('provider_order:["netlify"]'));
+  assert.match(deploy, /^  netlify:/m);
+  assert.doesNotMatch(deploy, /^  (?:render|railway|vercel):/m);
+  assert.doesNotMatch(deploy, /(?:RENDER|RAILWAY|VERCEL)_(?:AUTH|TOKEN|HEALTH|URL)/i);
+  assert.ok(config.includes('command = "npm ci --legacy-peer-deps && npm run build:web && npm run build:server"'));
+  assert.ok(config.includes('publish = "dist"'));
+  assert.ok(config.includes('directory = "netlify/functions"'));
+});
+
+test('excluded provider workflows remain archived and non-executable', () => {
+  for (const name of [
+    'deploy-render.yml',
+    'deploy-railway.yml',
+    'deploy-render-u2eb-docker.yml',
+    'guarded-render-api-source-repair.yml',
+    'render-autodeploy-lockdown.yml',
+    'render-blueprint-validation.yml',
+    'render-staging-db-migration.yml',
+  ]) {
+    assert.equal(exists('.github/workflows/' + name), false, name + ' must not be an active workflow');
+    assert.equal(exists('.github/workflows/' + name + '.disabled'), true, name + ' audit snapshot must be retained');
+  }
+});
+
+test('API and web Dockerfiles are CI/local-Compose validation targets, not Netlify deployment inputs', () => {
+  const api = read('Dockerfile.api');
+  const web = read('Dockerfile.web');
+  const netlify = read('netlify.toml');
+  const deploy = read('.github/workflows/deploy-platforms.yml');
+  const docker = read('.github/workflows/docker.yml');
+
+  assert.ok(api.includes('CI/local Compose validation only'));
+  assert.match(api, /^FROM api-runtime AS api$/m);
+  assert.ok(web.includes('CI/local Compose validation only'));
+  assert.match(web, /^FROM nginx:alpine AS web$/m);
+  assert.ok(web.includes('ARG VITE_APP_ENV="production"'));
+  assert.ok(web.includes('RUN npm run build:web'));
+  assert.ok(netlify.includes('npm run build:web && npm run build:server'));
+  assert.ok(!netlify.includes('Dockerfile.api') && !netlify.includes('Dockerfile.web'));
+  assert.ok(!deploy.includes('Dockerfile.api') && !deploy.includes('Dockerfile.web'));
+
+  assert.ok(docker.includes('file: Dockerfile.api') && docker.includes('target: api'));
+  assert.ok(docker.includes('file: Dockerfile.web') && docker.includes('target: web'));
+  assert.ok(docker.includes('push: false'));
+  assert.ok(docker.includes('Scan image for high and critical vulnerabilities'));
+});
