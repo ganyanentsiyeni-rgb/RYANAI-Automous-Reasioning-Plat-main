@@ -20,16 +20,10 @@
   "TruffleHog secret audit",
   "Codacy Security Scan",
   "Generate & Upload SBOMs",
-  "Scan standalone-api image",
-  "Scan mcp image",
-  "Scan studio-worker image",
-  "Scan migrate image",
+  "Scan api image",
+  "Scan web image",
   "Verify Supabase and Prisma fresh-stack migrations",
   "Ephemeral PostgreSQL integration dry-run",
   "Build and verify canonical Dockerfile.database",
-  "Validate Docker Compose configuration",
-  "Scan comms image",
-  "Scan studio-worker-standalone image",
-  "Scan web-runtime image",
   "Inspect release quality"
 ]
