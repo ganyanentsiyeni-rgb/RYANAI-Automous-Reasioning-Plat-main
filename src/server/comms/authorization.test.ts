@@ -126,8 +126,9 @@ describe('owner communications authorization payload', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(query.mock.calls[0][0]).toContain('comms_verified_destinations');
     expect(execute.mock.calls[0][0]).toContain("status = 'pending'");
-    expect(execute.mock.calls[0][2]).toBe('approved');
-    expect(execute.mock.calls[0][3]).toBe(RYANAI_COMMS_POLICY_RULE_ID);
+    // SQL placeholders are: $1 approvalId, $2 ownerUserId, $3 status, $4 policy rule.
+    expect(execute.mock.calls[0][3]).toBe('approved');
+    expect(execute.mock.calls[0][4]).toBe(RYANAI_COMMS_POLICY_RULE_ID);
   });
 
   it('fails closed when the inbound owner WhatsApp number is not verified', async () => {

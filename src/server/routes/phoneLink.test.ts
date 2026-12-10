@@ -22,7 +22,7 @@ async function createApp() {
   apps.push(app);
   app.decorateRequest('authUser', null);
   app.decorate('prisma', prismaMock as unknown as PrismaClient);
-  app.decorate('redis', { set: store.redisSet } as never);
+  app.decorate('runtimeStateStore', { set: store.redisSet } as never);
   app.addHook('onRequest', async (request) => {
     const id = request.headers['x-test-user'];
     if (typeof id === 'string') request.authUser = { id, role: 'user', isOwner: false };
@@ -168,9 +168,11 @@ describe('RyanAI PhoneLink native device sessions', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ success: true, status: 'acknowledged' });
-    expect(store.execute.mock.calls[0]?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
-    expect(store.execute.mock.calls[0]?.[1]).toBe('acknowledged');
-    expect(store.execute.mock.calls[0]?.[3]).toBe(deviceId);
+    // Device authentication updates last_seen_at before the scoped inbox ACK.
+    const acknowledgement = store.execute.mock.calls[1];
+    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
+    expect(acknowledgement?.[1]).toBe('acknowledged');
+    expect(acknowledgement?.[3]).toBe(deviceId);
   });
 
   it('does not acknowledge a mobile inbox event owned by another device', async () => {

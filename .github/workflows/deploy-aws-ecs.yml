@@ -25,12 +25,8 @@ concurrency:
 jobs:
   deploy:
     name: Build, deploy and verify AWS ECS staging
-    if: >-
-      ${{
-        inputs.confirmation == 'STAGE' &&
-        vars.AWS_ECS_DEPLOY_ENABLED == 'true' &&
-        vars.AWS_ECS_STAGING_ISOLATION_CONFIRMED == 'true'
-      }}
+    # Disabled by the RyanAI Netlify-only hosting policy.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     environment: aws-staging

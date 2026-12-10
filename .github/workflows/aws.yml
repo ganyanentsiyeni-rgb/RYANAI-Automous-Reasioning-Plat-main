@@ -23,8 +23,8 @@ env:
 jobs:
   deploy:
     name: Deploy to Amazon ECS
-    # This optional target must be explicitly enabled after its vars/secrets exist.
-    if: ${{ vars.AWS_ECS_DEPLOY_ENABLED == 'true' }}
+    # Disabled by the RyanAI Netlify-only hosting policy; retain as historical configuration.
+    if: ${{ false }}
     runs-on: ubuntu-latest
     environment: production
     steps:

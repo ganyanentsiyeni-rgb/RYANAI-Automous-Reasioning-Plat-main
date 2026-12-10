@@ -51,6 +51,8 @@ env:
 jobs:
   setup-build-publish-deploy:
     name: 'Setup, Build, Publish, and Deploy'
+    # Disabled by the RyanAI Netlify-only hosting policy; no GKE build or deployment is permitted.
+    if: ${{ false }}
     runs-on: 'ubuntu-latest'
     environment: 'production'
 

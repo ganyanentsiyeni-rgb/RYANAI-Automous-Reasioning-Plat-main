@@ -40,7 +40,8 @@ describe('API MCP delegation endpoint', () => {
       { table_name: 'coding_tasks' }, { table_name: 'communication_conversations' },
       { table_name: 'communication_messages' }, { table_name: 'checkpoints' },
       { table_name: 'checkpoint_blobs' }, { table_name: 'checkpoint_writes' },
-      { table_name: 'checkpoint_migrations' },
+      { table_name: 'checkpoint_migrations' }, { table_name: 'runtime_state' },
+      { table_name: 'runtime_rate_limits' },
     ]) });
     app.decorate('audiobookPrisma', { $queryRaw: vi.fn().mockResolvedValue([
       { table_name: 'supabase_identities' }, { table_name: 'audiobook_projects' },
