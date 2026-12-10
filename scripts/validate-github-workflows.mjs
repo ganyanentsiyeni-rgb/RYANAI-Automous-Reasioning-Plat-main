@@ -151,43 +151,45 @@ function assertPermissionsWorkflow(relativePath, checkDocument) {
   checkDocument(filePath, text, document);
 }
 
-assertPermissionsWorkflow('ci-cd.yml', (filePath, _text, document) => {
+assertPermissionsWorkflow('ci-cd.yml', (filePath, text, document) => {
   if (document.permissions?.packages === 'write') {
-    fail(filePath, 'packages: write must not be granted at workflow scope');
+    fail(filePath, 'reusable Netlify release validation must not grant package publishing permissions');
   }
-  if (document.jobs?.validate?.permissions?.packages === 'write') {
-    fail(filePath, 'validation job must not receive packages: write');
-  }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'publish job must declare its required packages: write permission locally');
+  if (document.jobs?.publish) fail(filePath, 'reusable Netlify release validation must not publish container images');
+  if (text.includes('packages: write') || text.includes('ghcr.io') ||
+      text.includes('push: true') || text.includes('publish_images')) {
+    fail(filePath, 'reusable Netlify release validation must not contain a container-publishing path');
   }
 });
 
-assertPermissionsWorkflow('docker.yml', (filePath, _text, document) => {
+assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
   if (document.permissions?.packages === 'write') {
-    fail(filePath, 'pull-request image builds must not inherit packages: write');
+    fail(filePath, 'Docker CI must not grant package publishing permissions');
   }
-  if (document.jobs?.validate?.permissions?.packages === 'write' ||
-      document.jobs?.['build-pr']?.permissions?.packages === 'write') {
-    fail(filePath, 'validation and pull-request image build jobs must not receive packages: write');
+  if (document.jobs?.publish) fail(filePath, 'Docker CI must build and scan only; image publishing is disabled');
+  if (text.includes('packages: write') || text.includes('ghcr.io') ||
+      text.includes('Log in to GitHub Container Registry') || text.includes('push: true')) {
+    fail(filePath, 'Docker CI must not contain a container-publishing path');
   }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'image publish job must scope packages: write to that job');
+  const build = document.jobs?.build;
+  const targets = build?.strategy?.matrix?.include ?? [];
+  const targetNames = targets.map((item) => item?.image).sort();
+  if (JSON.stringify(targetNames) !== JSON.stringify(['api', 'web'])) {
+    fail(filePath, 'Docker CI must build exactly the API and web images');
+  }
+  const buildStep = (build?.steps ?? []).find((step) => step.name === 'Build local CI image (never publish)');
+  if (String(buildStep?.with?.push) !== 'false') {
+    fail(filePath, 'API/web Docker CI must set push: false');
+  }
+  if (text.includes(String.fromCharCode(92) + '${{')) {
+    fail(filePath, 'GitHub Actions expressions must not be escaped in the Docker CI workflow');
   }
 });
 
-assertPermissionsWorkflow('docker-publish.yml', (filePath, text, document) => {
-  if (document.permissions?.packages === 'write') {
-    fail(filePath, 'manual publish workflow must not grant packages: write at workflow scope');
-  }
-  if (document.jobs?.publish?.permissions?.packages !== 'write') {
-    fail(filePath, 'manual publish job must scope packages: write locally');
-  }
-  const condition = String(document.jobs?.publish?.if ?? '');
-  if (!condition.includes("refs/heads/main") || condition.includes("refs/heads/master")) {
-    fail(filePath, 'manual image publishing must be restricted to main only');
-  }
-});
+const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
+if (statSafe(manualPublishWorkflow)) {
+  fail(manualPublishWorkflow, 'legacy manual GHCR publisher must not be an active workflow');
+}
 
 // Provider deployment, repair, migration and secret-sync workflows are archived
 // with a non-YAML suffix. They remain readable for audit but cannot be executed.
