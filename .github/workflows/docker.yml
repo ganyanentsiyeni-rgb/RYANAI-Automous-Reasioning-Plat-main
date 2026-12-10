@@ -73,51 +73,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: migrate
-            file: Dockerfile
-            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
-          - image: api-standalone
-            file: Dockerfile.api
-            target: default-api
-          - image: api-mcp
-            file: Dockerfile.api
-            target: mcp-server
-          - image: comms
-            file: Dockerfile.api
-            target: comms
-          - image: studio-worker
-            file: Dockerfile.studio-worker
-            target: studio-worker
-          - image: studio-worker-standalone
-            file: Dockerfile.studio-worker
-            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
-          - image: postgres
-            file: Dockerfile.database
-            target: supabase-postgres
-          - image: audiobook
-            file: Dockerfile.database
-            target: neon-postgres
-          - image: documents
-            file: Dockerfile.database
-            target: mongodb
-          - image: mcpjungle
-            file: Dockerfile.database
-            target: mcpjungle
-          - image: mcp-proxy
-            file: Dockerfile.database
-            target: mcp-proxy
-          - image: mcpjungle-db
-            file: Dockerfile.database
-            target: mcpjungle-db
-          - image: mcp-server
-            file: Dockerfile.mcp
-            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -151,49 +112,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  artifact-bundle:
-    name: Export exact-SHA RyanAI topology artifact bundle
-    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    needs: [compose-config]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout exact workflow SHA
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-      - name: Build and export all RyanAI topology artifacts (no publish)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: .
-          file: Dockerfile.ryanai_artifact
-          target: artifact-export
-          push: false
-          outputs: type=local,dest=/tmp/ryanai-artifact-export
-          build-args: |
-            RYANAI_SOURCE_SHA=${{ github.sha }}
-            VITE_APP_ENV=production
-            VITE_API_BASE_URL=/api
-            VITE_COMMS_BASE_URL=/api/comms
-            VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
-            VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
-          cache-from: type=gha,scope=ryanai-artifact-bundle
-          cache-to: type=gha,mode=max,scope=ryanai-artifact-bundle
-      - name: Verify manifest, exact source SHA, checksums and all migration chains
-        shell: bash
-        run: |
-          set -euo pipefail
-          node scripts/validate-ryanai-artifact-bundle.mjs /tmp/ryanai-artifact-export/ryanai-artifact-bundle "$GITHUB_SHA"
-      - name: Upload immutable exact-SHA artifact bundle
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ryanai-artifact-bundle-${{ github.sha }}
-          path: /tmp/ryanai-artifact-export/ryanai-artifact-bundle/
-          if-no-files-found: error
-          retention-days: 14
-
   scan-images:
     name: Scan ${{ matrix.image }} image
     needs: build-pr
@@ -205,22 +123,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image:
-          - migrate
-          - api
-          - api-standalone
-          - api-mcp
-          - comms
-          - studio-worker
-          - studio-worker-standalone
-          - web
-          - postgres
-          - audiobook
-          - documents
-          - mcpjungle
-          - mcp-proxy
-          - mcpjungle-db
-          - mcp-server
+        image: [api, web]
     steps:
       - name: Download exact-SHA image artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -238,50 +141,6 @@ jobs:
           ignore-unfixed: true
           vuln-type: os,library
           severity: CRITICAL,HIGH
-
-  publish-artifact-bundle:
-    name: Publish exact-SHA RyanAI artifact bundle release
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch' &&
-        inputs.publish_artifacts == true &&
-        (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
-      }}
-    needs: [compose-config, build-pr, artifact-bundle, scan-images]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Download validated exact-SHA artifact bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: ryanai-artifact-bundle-${{ github.sha }}
-          path: /tmp/ryanai-artifact-bundle
-
-      - name: Package bundle and generate release checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -d /tmp/ryanai-artifact-bundle
-          tar -C /tmp -czf "/tmp/ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz" ryanai-artifact-bundle
-          cd /tmp
-          sha256sum "ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz" > "ryanai-artifact-bundle-${GITHUB_SHA}.tar.gz.sha256"
-
-      - name: Publish immutable SHA-addressed GitHub Release assets
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ryanai-artifacts-${{ github.sha }}
-          ARCHIVE: /tmp/ryanai-artifact-bundle-${{ github.sha }}.tar.gz
-          CHECKSUM: /tmp/ryanai-artifact-bundle-${{ github.sha }}.tar.gz.sha256
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists; refusing to overwrite SHA-addressed assets."
-            exit 1
-          fi
-          gh release create "$TAG" "$ARCHIVE" "$CHECKSUM" --target "$GITHUB_SHA" --title "RyanAI topology artifacts ${GITHUB_SHA}" --notes "Validated RyanAI topology artifact bundle for exact source commit ${GITHUB_SHA}. Includes manifest, checksums, and migration chains. Verify the accompanying SHA-256 file before use."
 
   publish:
     name: Build and publish ${{ matrix.image }}
@@ -302,51 +161,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: migrate
-            file: Dockerfile
-            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
-          - image: api-standalone
-            file: Dockerfile.api
-            target: default-api
-          - image: api-mcp
-            file: Dockerfile.api
-            target: mcp-server
-          - image: comms
-            file: Dockerfile.api
-            target: comms
-          - image: studio-worker
-            file: Dockerfile.studio-worker
-            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
-          - image: postgres
-            file: Dockerfile.database
-            target: supabase-postgres
-          - image: audiobook
-            file: Dockerfile.database
-            target: neon-postgres
-          - image: documents
-            file: Dockerfile.database
-            target: mongodb
-          - image: mcpjungle
-            file: Dockerfile.database
-            target: mcpjungle
-          - image: mcp-proxy
-            file: Dockerfile.database
-            target: mcp-proxy
-          - image: mcpjungle-db
-            file: Dockerfile.database
-            target: mcpjungle-db
-          - image: studio-worker-standalone
-            file: Dockerfile.studio-worker
-            target: studio-worker
-          - image: mcp-server
-            file: Dockerfile.mcp
-            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
