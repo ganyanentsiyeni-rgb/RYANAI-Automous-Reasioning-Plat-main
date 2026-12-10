@@ -13,6 +13,13 @@
         {
           "configureAndroidBackup": true
         }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0D0E15",
+          "imageWidth": 180
+        }
       ]
     ],
     "android": {
