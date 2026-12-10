@@ -213,6 +213,9 @@ describe('RyanAI PhoneLink native device sessions', () => {
   });
 
   it('reports push capability and opt-in state only for the authenticated paired device', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
     store.query
       .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
       .mockResolvedValueOnce([{ enabled: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
@@ -227,6 +230,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
   });
 
   it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
     vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
     vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
     store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
