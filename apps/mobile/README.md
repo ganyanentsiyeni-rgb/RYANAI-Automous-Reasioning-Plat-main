@@ -1,6 +1,6 @@
 # RyanAI Mobile
 
-Standalone Expo / React Native shell for Android and iOS. It provides Supabase Auth, protected navigation, SecureStore-backed session persistence, the shared authenticated Agent Console, and native PhoneLink QR pairing.
+Expo / React Native Android and iOS container for the shared RyanAI web application. When EXPO_PUBLIC_RYANAI_WEB_URL is configured, the APK opens the same deployed web application shell used by web and desktop rather than presenting a second mobile-only sign-in/workspace. The existing native workspace remains a local-development fallback only when the web URL is intentionally unset.
 
 ## Requirements
 - Node.js 24.x and npm 10+ (the repository baseline; Node 24 satisfies the Expo SDK 58 runtime requirement).
@@ -11,6 +11,18 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 
 ## Setup
 1. Set the Supabase URL and **publishable** key. Never put a service-role/secret key in this app.
+2. Set `EXPO_PUBLIC_RYANAI_API_URL` to the trusted RyanAI API origin. Android CI resolves this from `NETLIFY_HEALTH_URL`.
+3. Set `EXPO_PUBLIC_RYANAI_WEB_URL` to the deployed RyanAI web application URL. This is deliberately separate from `NETLIFY_HEALTH_URL`: an API health endpoint does not prove that the same origin serves the web application. CI requires a credential-free HTTPS URL for trusted builds.
+4. From this directory run `npm install`, `npm run typecheck`, `npm run test:bridge`, `npx expo install --check`, then `npx expo-doctor`.
+5. Use `npx expo prebuild --platform android` and build the Android app. CI performs the APK assembly and signature verification.
+
+## Shared web shell and native bridge
+- The Android entry route loads the configured RyanAI web application in a native WebView. Web and Android therefore use the same deployed React application, routes, sign-in and workspace UI.
+- The WebView accepts top-level navigation only on the exact configured HTTPS origin. Other HTTPS destinations are opened outside the privileged WebView; non-HTTPS navigation is rejected. Mixed content and third-party cookies are disabled.
+- The native bridge is versioned and allowlisted. Its initial contract supports only a readiness handshake; it does not expose credentials, arbitrary URL opening, QR pairing, device administration, or other privileged native capabilities.
+- Bridge messages are accepted only from the configured web origin and only when they match the exact version-1 readiness schema. Native capabilities must be added individually with explicit authorization and tests.
+- The WebView has its own RyanAI web sign-in flow. Native Supabase access tokens are never injected into page JavaScript or copied into WebView storage.
+- Set the GitHub Actions secret or repository variable `EXPO_PUBLIC_RYANAI_WEB_URL` to the real Netlify site URL before running a trusted APK build. Untrusted fork pull requests receive a `.invalid` placeholder and cannot produce a distributable APK artifact.
 2. Set `EXPO_PUBLIC_RYANAI_API_URL` to the trusted RyanAI API origin. The Android CI workflow resolves this from the configured Netlify health URL.
 3. From this directory run `npm install`, `npm run typecheck`, `npx expo install --check`, then `npx expo-doctor`.
 4. Install Pillow with `python -m pip install Pillow`. Run `npm run prepare:splash` before direct Expo CLI commands such as `npx expo prebuild --platform android`. The `npm run android`, `npm run ios`, and `npm start` scripts prepare it automatically.

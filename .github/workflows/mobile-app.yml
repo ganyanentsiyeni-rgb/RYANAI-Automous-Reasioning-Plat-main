@@ -47,6 +47,7 @@ jobs:
         working-directory: apps/mobile
     env:
       NETLIFY_HEALTH_URL: ${{ secrets.NETLIFY_HEALTH_URL || vars.NETLIFY_HEALTH_URL }}
+      EXPO_PUBLIC_RYANAI_WEB_URL: ${{ secrets.EXPO_PUBLIC_RYANAI_WEB_URL || vars.EXPO_PUBLIC_RYANAI_WEB_URL }}
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       RYANAI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
@@ -80,12 +81,17 @@ jobs:
           const isPullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
           const isTrustedPullRequest = isPullRequest && process.env.RYANAI_HEAD_REPOSITORY === process.env.GITHUB_REPOSITORY;
           const allowPlaceholders = isPullRequest && !isTrustedPullRequest;
+          const webUrl = process.env.EXPO_PUBLIC_RYANAI_WEB_URL || (allowPlaceholders ? 'https://ryanai-ci.invalid/' : '');
+          if (!webUrl) throw new Error('EXPO_PUBLIC_RYANAI_WEB_URL must identify the deployed RyanAI web application over HTTPS. NETLIFY_HEALTH_URL is reserved for the API origin.');
+          const parsedWeb = new URL(webUrl);
+          if (parsedWeb.protocol !== 'https:' || parsedWeb.username || parsedWeb.password) throw new Error('EXPO_PUBLIC_RYANAI_WEB_URL must be a credential-free HTTPS URL.');
           const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || (allowPlaceholders ? 'https://ryanai-ci.supabase.invalid' : '');
           const publishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || (allowPlaceholders ? 'sb_publishable_ci_placeholder' : '');
           if (!supabaseUrl || !publishableKey) throw new Error('Supabase public URL and publishable key are required for distributable APKs.');
           const parsedSupabase = new URL(supabaseUrl);
           if (parsedSupabase.protocol !== 'https:') throw new Error('Supabase public URL must use HTTPS.');
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_RYANAI_API_URL=${health.origin}\nEXPO_PUBLIC_RYAN_API_URL=${health.origin}\n`);
+          appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_RYANAI_WEB_URL=${parsedWeb.toString()}\n`);
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n`);
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
           NODE
@@ -112,6 +118,8 @@ jobs:
           retention-days: 14
       - name: TypeScript validation
         run: npm run typecheck
+      - name: Validate trusted web shell and native bridge contract
+        run: npm run test:bridge
       - name: Expo dependency compatibility
         run: npx expo install --check
       - name: Expo project diagnostics
