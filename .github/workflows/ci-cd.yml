@@ -1,4 +1,5 @@
 name: Validate RyanAI Application for Netlify Release
+name: Validate RyanAI release candidate
 
 on:
   workflow_call:
@@ -14,22 +15,17 @@ on:
         required: false
         default: ''
         type: string
-      publish_images:
-        description: 'Explicitly authorize publishing API and web images to GHCR'
-        required: false
-        default: false
-        type: boolean
 
 permissions:
   contents: read
 
 concurrency:
-  group: containers-${{ github.workflow }}-${{ github.ref }}
+  group: release-validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   validate:
-    name: Validate application before image build
+    name: Validate exact application source before Netlify release
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -39,6 +35,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ inputs.commit_sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify checkout matches requested source commit
+        env:
+          SOURCE_SHA: ${{ inputs.commit_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_SHA" ]]
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce

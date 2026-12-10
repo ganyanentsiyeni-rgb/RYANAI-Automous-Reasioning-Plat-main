@@ -65,4 +65,43 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   assert.doesNotMatch(ciCd, /push: true/);
   assert.equal(exists('.github/workflows/docker-publish.yml'), false);
   assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), true);
+  assert.match(docker, /push:\s*false/);
+  assert.doesNotMatch(docker, /push:\s*true/);
+  assert.equal(docker.includes(String.fromCharCode(92) + '${{'), false);
+  assert.ok(docker.includes('name: Build and scan ${{ matrix.image }} (no publish)'));
+  const dockerTargets = docker.split('\n')
+    .filter((line) => line.trim().startsWith('- image:'))
+    .map((line) => line.trim().slice('- image:'.length).trim());
+  assert.deepEqual(dockerTargets, ['api', 'web']);
+  assert.doesNotMatch(docker, /packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
+  assert.match(docker, /Scan image for high and critical vulnerabilities/);
+});
+
+test('the reusable Netlify release validator cannot publish Docker images', () => {
+  const workflow = read('.github/workflows/ci-cd.yml');
+  assert.match(workflow, /^name: Validate RyanAI release candidate/m);
+  assert.ok(workflow.includes('workflow_call:'));
+  assert.doesNotMatch(workflow, /publish_images|packages:\s*write|ghcr\.io|push:\s*true|Build and publish container/i);
+  assert.match(workflow, /npm run validate/);
+});
+
+test('the legacy manual GHCR publishing workflow is removed', () => {
+  assert.equal(exists('.github/workflows/docker-publish.yml'), false,
+    'the legacy manual GHCR publishing workflow must not be executable');
+});
+
+test('Android APK and Windows installer builds follow the Netlify release contract', () => {
+  const mobile = read('.github/workflows/mobile-app.yml');
+  const desktop = read('.github/workflows/desktop-build.yml');
+  for (const path of ['Dockerfile.api', 'Dockerfile.web', 'netlify.toml', 'package.json', 'package-lock.json', 'src/**', 'app/**']) {
+    assert.ok(mobile.includes('      - "' + path + '"'), 'Android APK workflow must run when ' + path + ' changes');
+  }
+  assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
+  assert.ok(mobile.includes('Assemble RyanAI Android APK'));
+  assert.ok(mobile.includes('Upload RyanAI Android APK'));
+  assert.ok(desktop.includes('NETLIFY_HEALTH_URL'));
+  assert.ok(desktop.includes('Build Tauri x86 installers'));
+  assert.ok(desktop.includes('Build Tauri x64 installers'));
+  assert.ok(desktop.includes('Upload x86 installers'));
+  assert.ok(desktop.includes('Upload x64 installers'));
 });

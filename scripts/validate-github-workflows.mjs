@@ -154,6 +154,14 @@ function assertPermissionsWorkflow(relativePath, checkDocument) {
 assertPermissionsWorkflow('ci-cd.yml', (filePath, _text, document) => {
   if (Object.prototype.hasOwnProperty.call(document.on ?? {}, 'workflow_dispatch')) {
     fail(filePath, 'reusable application CI must not expose a manual container-publish dispatch');
+assertPermissionsWorkflow('ci-cd.yml', (filePath, text, document) => {
+  if (document.permissions?.packages === 'write') {
+    fail(filePath, 'reusable Netlify release validation must not grant package publishing permissions');
+  }
+  if (document.jobs?.publish) fail(filePath, 'reusable Netlify release validation must not publish container images');
+  if (text.includes('packages: write') || text.includes('ghcr.io') ||
+      text.includes('push: true') || text.includes('publish_images')) {
+    fail(filePath, 'reusable Netlify release validation must not contain a container-publishing path');
   }
   if (document.jobs?.publish) fail(filePath, 'reusable application CI must not publish container images');
   if (JSON.stringify(document).includes('packages: write')) fail(filePath, 'application CI must not request package publishing permissions');
@@ -171,6 +179,34 @@ const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
 const archivedPublishWorkflow = join(workflowDir, 'docker-publish.yml.disabled');
 if (statSafe(manualPublishWorkflow)) fail(manualPublishWorkflow, 'manual GHCR image publishing workflow must be archived');
 if (!statSafe(archivedPublishWorkflow)) fail(archivedPublishWorkflow, 'manual GHCR workflow audit snapshot must be retained');
+assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
+  if (document.permissions?.packages === 'write') {
+    fail(filePath, 'Docker CI must not grant package publishing permissions');
+  }
+  if (document.jobs?.publish) fail(filePath, 'Docker CI must build and scan only; image publishing is disabled');
+  if (text.includes('packages: write') || text.includes('ghcr.io') ||
+      text.includes('Log in to GitHub Container Registry') || text.includes('push: true')) {
+    fail(filePath, 'Docker CI must not contain a container-publishing path');
+  }
+  const build = document.jobs?.build;
+  const targets = build?.strategy?.matrix?.include ?? [];
+  const targetNames = targets.map((item) => item?.image).sort();
+  if (JSON.stringify(targetNames) !== JSON.stringify(['api', 'web'])) {
+    fail(filePath, 'Docker CI must build exactly the API and web images');
+  }
+  const buildStep = (build?.steps ?? []).find((step) => step.name === 'Build local CI image (never publish)');
+  if (String(buildStep?.with?.push) !== 'false') {
+    fail(filePath, 'API/web Docker CI must set push: false');
+  }
+  if (text.includes(String.fromCharCode(92) + '${{')) {
+    fail(filePath, 'GitHub Actions expressions must not be escaped in the Docker CI workflow');
+  }
+});
+
+const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
+if (statSafe(manualPublishWorkflow)) {
+  fail(manualPublishWorkflow, 'legacy manual GHCR publisher must not be an active workflow');
+}
 
 // Provider deployment, repair, migration and secret-sync workflows are archived
 // with a non-YAML suffix. They remain readable for audit but cannot be executed.

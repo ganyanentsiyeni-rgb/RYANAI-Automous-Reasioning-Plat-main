@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Download } from 'lucide-react';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { API_BASE_URL } from '@/lib/apiBaseUrl';
 import { useRyanOperations } from '@/hooks/useRyanOperations';
@@ -75,6 +76,65 @@ function taskEvidence(task: unknown): EvidenceRecord[] {
   if (!task || typeof task !== 'object') return [];
   const evidence = (task as { evidence?: unknown }).evidence;
   return Array.isArray(evidence) ? evidence as EvidenceRecord[] : [];
+}
+
+
+function downloadInspectorReport(report: InspectorReport, taskId: string, format: 'md' | 'json') {
+  const safeTaskId = taskId.replace(/[^a-z0-9_-]+/gi, '_').slice(0, 60) || 'agent-run';
+  const content = format === 'json'
+    ? JSON.stringify({
+      schema: 'ryanai.ai-inspector-report/v1',
+      taskId,
+      evidenceId: report.evidenceId,
+      sequence: report.sequence,
+      recordedAt: report.recordedAt,
+      reportSource: report.reportSource,
+      reportDigest: report.reportDigest,
+      digestVerified: report.digestVerified,
+      exitCode: report.exitCode,
+      findings: report.findings,
+      report: report.report,
+    }, null, 2)
+    : [
+      '# AI Inspector report',
+      '',
+      `- AgentRun: ${taskId}`,
+      `- Evidence event: ${report.evidenceId}`,
+      `- Sequence: ${report.sequence ?? 'Not recorded'}`,
+      `- Recorded: ${report.recordedAt ?? 'Not recorded'}`,
+      `- Source: ${report.reportSource}`,
+      `- Exit code: ${report.exitCode}`,
+      `- SHA-256: ${report.reportDigest}`,
+      '- Digest verified by backend: yes',
+      '',
+      '## Findings',
+      ...(report.findings.length
+        ? report.findings.flatMap((finding) => [
+          `### [${finding.severity.toUpperCase()}] ${finding.id}`,
+          '',
+          finding.message,
+          '',
+          ...(finding.evidenceFiles.length ? [`Evidence files: ${finding.evidenceFiles.join(', ')}`, ''] : []),
+        ])
+        : ['No findings were recorded.', '']),
+      '## Persisted report',
+      '',
+      report.report,
+      '',
+      '> The recorded digest is displayed as supplied by the backend. This export does not independently verify the evidence hash chain or certify runtime health.',
+    ].join('\n');
+  const blob = new Blob([content], {
+    type: format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8',
+  });
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = `ai-inspector-${safeTaskId}-${report.evidenceId}.${format}`;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 /** Read-only view of durable AI Inspector evidence returned with authenticated AgentRuns. */
@@ -193,6 +253,18 @@ export default function AIInspectorEvidencePanel() {
                           : `Report recorded — AgentRun ${taskStatus}`}
                       </span>
                       <span className="text-[10px] text-slate-500">Inspector exit code {report.exitCode}</span>
+                      <div className="ml-auto flex flex-wrap items-center gap-2">
+                        <button type="button" onClick={() => downloadInspectorReport(report, task.id, 'md')}
+                          aria-label="Download report as Markdown" title="Download report as Markdown"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/30 px-2.5 py-1.5 text-[10px] font-medium text-violet-100 transition hover:bg-violet-300/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" /> Download report
+                        </button>
+                        <button type="button" onClick={() => downloadInspectorReport(report, task.id, 'json')}
+                          aria-label="Download report as JSON" title="Download report as JSON"
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[10px] font-medium text-slate-200 transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-300">
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" /> JSON
+                        </button>
+                      </div>
                     </div>
                     {report.findings.length > 0 && (
                       <ul className="mt-2 space-y-1">

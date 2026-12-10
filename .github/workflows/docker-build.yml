@@ -69,8 +69,8 @@ jobs:
           # endpoints and a dummy browser-safe key satisfy the production build
           # contract without embedding live service configuration in CI artifacts.
           build-args: |
-            VITE_API_BASE_URL=https://api.ryanai.invalid
-            VITE_COMMS_BASE_URL=https://comms.ryanai.invalid
+            VITE_API_BASE_URL=/api
+            VITE_COMMS_BASE_URL=/api/comms
             VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
             VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
           tags: ryanai-${{ matrix.image }}:ci

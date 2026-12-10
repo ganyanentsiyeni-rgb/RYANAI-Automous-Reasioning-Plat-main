@@ -2,26 +2,37 @@
   "version": 1,
   "contexts": [
     {
-      "name": "Build api",
+      "name": "Build and scan api (no publish)",
       "workflow": ".github/workflows/docker.yml",
-      "job": "build-pr",
-      "job_name": "Build api",
+      "job": "build",
+      "job_name": "Build and scan api (no publish)",
       "matrix": {
         "key": "image",
         "value": "api"
       },
-      "name_template": "Build ${{ matrix.image }}"
+      "name_template": "Build and scan ${{ matrix.image }} (no publish)"
     },
     {
       "name": "Build web",
       "workflow": ".github/workflows/docker.yml",
       "job": "build-pr",
       "job_name": "Build web",
+      "name": "Build and scan web (no publish)",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "build",
+      "job_name": "Build and scan web (no publish)",
       "matrix": {
         "key": "image",
         "value": "web"
       },
       "name_template": "Build ${{ matrix.image }}"
+      "name_template": "Build and scan ${{ matrix.image }} (no publish)"
+    },
+    {
+      "name": "Validate local Compose configuration",
+      "workflow": ".github/workflows/docker.yml",
+      "job": "compose-config",
+      "job_name": "Validate local Compose configuration"
     },
     {
       "name": "Validate (typecheck, lint, test, build)",
