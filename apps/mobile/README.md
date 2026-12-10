@@ -4,6 +4,7 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 
 ## Requirements
 - Node.js 24.x and npm 10+ (the repository baseline; Node 24 satisfies the Expo SDK 58 runtime requirement).
+- Python 3 with Pillow for generating the native splash PNG from the canonical logo.
 - Android Studio + Android SDK for local Android builds.
 - macOS + Xcode for local iOS builds.
 - Supabase email/password Auth enabled and RyanAI's protected `POST /api/reason` endpoint reachable over HTTPS.
@@ -12,12 +13,15 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 1. Set the Supabase URL and **publishable** key. Never put a service-role/secret key in this app.
 2. Set `EXPO_PUBLIC_RYANAI_API_URL` to the trusted RyanAI API origin. The Android CI workflow resolves this from the configured Netlify health URL.
 3. From this directory run `npm install`, `npm run typecheck`, `npx expo install --check`, then `npx expo-doctor`.
-4. Use `npx expo prebuild --platform android` and build the Android app. CI performs the APK assembly and signature verification.
+4. Install Pillow with `python -m pip install Pillow`. Run `npm run prepare:splash` before direct Expo CLI commands such as `npx expo prebuild --platform android`. The `npm run android`, `npm run ios`, and `npm start` scripts prepare it automatically.
+5. Build the Android app. CI performs APK assembly and signature verification.
 
 ## Existing RyanAI branding
-- The React Native startup and sign-in screens reuse the existing repository-root `ryanai_logo.jpg` asset directly; the artwork is not redrawn or replaced.
-- The native splash remains a neutral white launch surface. Expo requires PNG for its splash image, so the JPEG is deliberately not passed to the native splash plugin. The branded React Native startup screen appears as soon as the app UI is ready.
-- Metro is configured to watch the repository root so the mobile app can bundle this shared asset.
+- The repository-root `ryanai_logo.jpg` remains the single canonical source artwork used by the React Native startup and sign-in screens.
+- The native splash uses a generated PNG at `apps/mobile/assets/ryanai_logo.png`, converted directly from that same JPEG source at build/start time. The conversion preserves the decoded source pixels; it does not redraw, crop, recolour, or replace the artwork.
+- The generated PNG is a build asset and is not a second manually maintained logo. Re-run `npm run prepare:splash` whenever the source logo changes.
+- The native splash background remains white to match the source artwork, and the image is contained at the configured width.
+- Metro is configured to watch the repository root so the mobile app can bundle the canonical JPG for its React Native screens.
 
 ## Standalone PhoneLink
 1. Sign in to RyanAI and open **PhoneLink** from the reasoning screen.
