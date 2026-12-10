@@ -72,7 +72,9 @@ test("parses newline-delimited check runs", () => {
 test("staging catalog excludes release-only Render audit", () => {
   const staging = loadRequiredChecks(new URL("./required-staging-checks.json", import.meta.url));
   assert.equal(staging.includes("Audit Render API configuration (read-only)"), false);
-  assert.equal(staging.length, 33);
-  for (const required of ["Build api", "Build web", "Validate local Compose configuration", "Validate (typecheck, lint, test, build)", "Test agent API contracts", "Scan web-runtime image"]) assert.ok(staging.includes(required));
+  assert.equal(staging.length, 27);
+  for (const required of ["Build api", "Build web", "Validate local Compose configuration", "Validate (typecheck, lint, test, build)", "Test agent API contracts", "Scan api image", "Scan web image"]) assert.ok(staging.includes(required));
+  assert.ok(staging.includes("Scan api image"));
+  assert.ok(staging.includes("Scan web image"));
   assert.equal(new Set(staging).size, staging.length);
 });
