@@ -69,7 +69,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string }>).detail;
       if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
       if (detail.success) {
-        setNotice('This Android phone is securely paired. RyanAI device sync is ready.');
+        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.');
         setNativeRequestId('');
         nativeRequestIdRef.current = '';
         setNativeExchangeLink('');
