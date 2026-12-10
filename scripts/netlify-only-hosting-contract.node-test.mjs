@@ -99,6 +99,11 @@ test('Android APK and Windows installer builds follow the Netlify release contra
   assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
   assert.ok(mobile.includes('Assemble RyanAI Android APK'));
   assert.ok(mobile.includes('Upload RyanAI Android APK'));
+  const metro = read('apps/mobile/metro.config.js');
+  assert.ok(metro.includes('config.watchFolders = [workspaceRoot]'));
+  assert.ok(metro.includes('path.resolve(projectRoot, "../..")'));
+  assert.ok(mobile.includes('      - "apps/mobile/**"'));
+
   assert.ok(desktop.includes('NETLIFY_HEALTH_URL'));
   assert.ok(desktop.includes('Build Tauri x86 installers'));
   assert.ok(desktop.includes('Build Tauri x64 installers'));
