@@ -84,7 +84,7 @@ test('Compose web and API ports match their container listeners and health probe
   assert.match(nginxTemplate, /listen \\$\\{PORT\\};/);
   assert.match(web, /PORT: 80/);
   assert.match(web, /127\\.0\\.0\\.1:9090:80/);
-  assert.match(web, /http:\\/\\/127\\.0\\.0\\.1\\/health/);
+  assert.ok(web.includes('http://127.0.0.1/health'));
 
   assert.match(apiDockerfile, /PORT=3000/);
   assert.match(api, /PORT: 3000/);
