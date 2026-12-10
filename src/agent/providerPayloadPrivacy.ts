@@ -27,6 +27,7 @@ export function sanitizeProviderPrompt(prompt: string): string {
   }
   // eslint-disable-next-line no-control-regex -- Reject NUL bytes before provider dispatch.
   if (prompt.length > 100_000 || /\u0000/.test(prompt)) {
+  if (prompt.length > 100_000 || prompt.includes('\0')) {
     throw new Error('Provider prompt privacy boundary rejected malformed or oversized content.');
   }
 

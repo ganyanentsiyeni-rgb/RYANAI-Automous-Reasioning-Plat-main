@@ -15,6 +15,7 @@ afterEach(() => {
 });
 
 describe('normalizeApiBaseUrl', () => {
+describe('API base URL normalization', () => {
   it.each([
     ['https://api.example.test///', 'https://api.example.test'],
     ['/api///', '/api'],
@@ -46,6 +47,16 @@ describe('development API proxy resolution', () => {
   ])('routes loopback target %s through the frontend origin', (target) => {
     expect(resolveApiBaseUrl(target, true, 'https://dev.example.test')).toBe('https://dev.example.test');
   });
+it('preserves browser origin when no development API is configured', async () => {
+  vi.stubGlobal('window', { location: { origin: 'https://web.example.test' } });
+  expect((await import('./apiBaseUrl')).API_BASE_URL).toBe('https://web.example.test');
+});
+
+describe('development API proxy resolution', () => {
+  it.each(['http://127.0.0.1:3001', 'http://localhost:3001', 'http://[::1]:3001'])(
+    'routes loopback API target %s through the frontend origin',
+    (target) => expect(resolveApiBaseUrl(target, true, 'https://dev.example.test')).toBe('https://dev.example.test'),
+  );
 
   it('keeps a remote API URL direct in development', () => {
     expect(resolveApiBaseUrl('https://api.example.test/', true, 'https://dev.example.test'))
