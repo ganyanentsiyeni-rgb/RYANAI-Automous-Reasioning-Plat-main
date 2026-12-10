@@ -70,7 +70,7 @@ test('the reusable Netlify release validator cannot publish Docker images', () =
   assert.match(workflow, /npm run validate/);
 });
 
-test('no active standalone workflow can publish Docker images to a registry', () => {
+test('the legacy manual GHCR publishing workflow is removed', () => {
   assert.equal(exists('.github/workflows/docker-publish.yml'), false,
-    'the legacy manual GHCR publishing workflow must be removed');
+    'the legacy manual GHCR publishing workflow must not be executable');
 });
