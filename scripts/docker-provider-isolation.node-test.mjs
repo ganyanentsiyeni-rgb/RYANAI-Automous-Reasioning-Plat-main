@@ -105,8 +105,8 @@ test('Compose web and API ports match their container listeners and health probe
 test('Docker CI builds the dedicated API and Web targets without publishing', () => {
   const compose = read('docker-compose.yml');
   const serviceSection = compose.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';
-  const apiBlock = serviceSection.match(/^  api:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|$)/m)?.[1] ?? '';
-  const webBlock = serviceSection.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|$)/m)?.[1] ?? '';
+  const apiBlock = serviceSection.match(/^  api:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|(?![\s\S]))/m)?.[1] ?? '';
+  const webBlock = serviceSection.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|(?![\s\S]))/m)?.[1] ?? '';
   const expected = [
     { image: 'api', dockerfile: 'Dockerfile.api', target: 'api', block: apiBlock },
     { image: 'web', dockerfile: 'Dockerfile.web', target: 'web', block: webBlock },
