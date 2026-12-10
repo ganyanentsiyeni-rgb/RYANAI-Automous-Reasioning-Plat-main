@@ -33,7 +33,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
     );
   }, [trustedOrigin]);
 
-  const webViewRef = React.useRef<WebView>(null);
+  const webViewRef = React.useRef<WebView | null>(null);
   const loadingView = useMemo(() => (
     <View style={styles.loading}>
       <ActivityIndicator color="#00F2FE" size="large" />
