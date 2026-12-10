@@ -3,7 +3,7 @@
 Standalone Expo / React Native shell for Android and iOS. It provides email/password Supabase Auth, protected navigation, SecureStore-backed session persistence, and mounts the shared authenticated Agent Console.
 
 ## Requirements
-- Node.js 22.13+ for Expo SDK 58. The repository backend toolchain remains separately pinned to Node 24.
+- Use the repository Node.js 24.x baseline and npm 10+ so mobile and root tooling share one supported development environment.
 - Android Studio + Android SDK for Android builds.
 - macOS + Xcode for iOS builds.
 - Supabase email/password Auth enabled and RyanAI's protected `POST /api/reason` endpoint reachable over HTTPS.
