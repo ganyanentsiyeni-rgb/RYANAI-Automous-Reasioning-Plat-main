@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect } from 'expo-router';
-import { acknowledgeMobileEvent, disablePushNotifications, fetchMobileEvents, pairCurrentAndroid, pairingCodeFromQr, readPairedDevice, readPushNotificationStatus, registerPushNotifications } from '../src/lib/phoneLink';
+import { acknowledgeMobileEvent, disablePushNotifications, fetchMobileEvents, pairCurrentAndroid, pairingCodeFromQr, readPairedDevice, readPushNotificationStatus, refreshRegisteredPushToken, registerPushNotifications } from '../src/lib/phoneLink';
 import * as Notifications from 'expo-notifications';
 
 type MobileEvent = { id: string; eventType: string; title: string; body: string; createdAt: string };
@@ -61,10 +61,17 @@ export default function PhoneLinkRoute() {
     }, 30_000);
     const notificationSubscription = Notifications.addNotificationReceivedListener(() => { void sync(); });
     const responseSubscription = Notifications.addNotificationResponseReceivedListener(() => { void sync(); });
+    const pushTokenSubscription = Notifications.addPushTokenListener(token => {
+      if (token.type === 'android' && typeof token.data === 'string') {
+        void refreshRegisteredPushToken(token.data).catch(cause => {
+          setError(cause instanceof Error ? cause.message : 'RyanAI could not refresh the FCM registration.');
+        });
+      }
+    });
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void sync();
     });
-    return () => { clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); };
+    return () => { clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); pushTokenSubscription.remove(); };
   }, [sync]);
 
   useFocusEffect(useCallback(() => {
