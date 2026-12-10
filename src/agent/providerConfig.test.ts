@@ -361,7 +361,7 @@ describe('Qwen4 hybrid primary and secondary role selection', () => {
       adapter: 'ollama',
       model: 'qwen4:35b-a3b',
       endpoint: 'http://ollama:11434/v1',
-      credential: false,
+      credential: true,
     });
     expect(resolveBrainProviderConfig('secondary', env)).toMatchObject({
       role: 'qwen',
@@ -459,7 +459,7 @@ describe('canonical three-brain routing contract and explicit no-fallback behavi
       adapter: 'ollama',
       model: 'logic-local-model',
       endpoint: 'http://127.0.0.1:11434/v1',
-      credential: false,
+      credential: true,
     });
     expect(resolveBrainApiKey('logic', config, env)).toBe('ollama');
   });
