@@ -222,7 +222,9 @@ async function submitFcmToken(token: string) {
 
 export async function refreshRegisteredPushToken(token: string) {
   const status = await readPushNotificationStatus();
-  if (!status.capable || !status.enabled) return false;
+  // Token rotation replaces a provider credential, not the user's consent.
+  // Re-register only while the device still has notification scope and consent.
+  if (!status.capable || !status.consented) return false;
   await submitFcmToken(token);
   return true;
 }
