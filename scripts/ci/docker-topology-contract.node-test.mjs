@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml] = await Promise.all([
+const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml, localStoresCompose] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -17,6 +17,7 @@ const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDoc
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../../stacks/ryanai.stack.json", import.meta.url), "utf8"),
   readFile(new URL("../../netlify.toml", import.meta.url), "utf8"),
+  readFile(new URL("../../docker-compose.local-stores.yml", import.meta.url), "utf8"),
 ]);
 
 function serviceBlock(name) {
@@ -34,6 +35,7 @@ test("Compose syntax validation is a required canonical Docker workflow job", ()
   assert.ok(dockerWorkflow.includes("name: Validate local Compose configuration"));
   assert.ok(dockerWorkflow.includes("name: Validate Compose configuration with CI-only credentials"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
+  assert.ok(dockerWorkflow.includes("docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet"));
   assert.ok(dockerWorkflow.includes("docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet"));
   assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
 });
@@ -199,4 +201,13 @@ test("Docker and Compose web builds mirror Netlify's same-origin production cont
   assert.ok(artifactDocker.includes('ARG VITE_COMMS_BASE_URL=/api/comms'));
   assert.ok(!artifactDocker.includes('https://api.ryanai.invalid'));
   assert.ok(!artifactDocker.includes('https://comms.ryanai.invalid'));
+});
+
+test("the Netlify production three-store readiness contract has a Compose parity overlay", () => {
+  assert.ok(localStoresCompose.includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
+  assert.ok(localStoresCompose.includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
+  assert.ok(localStoresCompose.includes('MONGODB_URI: mongodb://'));
+  assert.ok(localStoresCompose.includes('audiobook-postgres:5432/audiobook'));
+  assert.ok(localStoresCompose.includes('@mongodb:27017/'));
+  assert.ok(dockerWorkflow.includes('--profile optional-stores config --quiet'));
 });
