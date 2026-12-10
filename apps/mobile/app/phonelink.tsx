@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect } from 'expo-router';
-import { acknowledgeMobileEvent, fetchMobileEvents, pairCurrentAndroid, pairingCodeFromQr, readPairedDevice } from '../src/lib/phoneLink';
+import { acknowledgeMobileEvent, disablePushNotifications, fetchMobileEvents, pairCurrentAndroid, pairingCodeFromQr, readPairedDevice, readPushNotificationStatus, registerPushNotifications } from '../src/lib/phoneLink';
+import * as Notifications from 'expo-notifications';
 
 type MobileEvent = { id: string; eventType: string; title: string; body: string; createdAt: string };
 const SCOPES = [
   { id: 'comms.receive', label: 'RyanAI Comms updates' },
   { id: 'tasks.receive', label: 'Studio task updates' },
+  { id: 'notifications.receive', label: 'Native Android notifications (optional)' },
 ];
 
 export default function PhoneLinkRoute() {
@@ -17,6 +19,9 @@ export default function PhoneLinkRoute() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [events, setEvents] = useState<MobileEvent[]>([]);
+  const [pushCapable, setPushCapable] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [status, setStatus] = useState('Your phone can pair directly with the RyanAI QR code.');
   const [error, setError] = useState('');
   const scanLock = useRef(false);
@@ -27,9 +32,14 @@ export default function PhoneLinkRoute() {
       setPaired(Boolean(device));
       if (!device) {
         setEvents([]);
+        setPushCapable(false);
+        setPushEnabled(false);
         return;
       }
       setEvents(await fetchMobileEvents());
+      const push = await readPushNotificationStatus();
+      setPushCapable(push.capable);
+      setPushEnabled(push.enabled);
       setError('');
     } catch (cause) {
       // A revoked/expired device token is cleared by fetchMobileEvents. Re-read
@@ -49,10 +59,12 @@ export default function PhoneLinkRoute() {
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void sync();
     }, 30_000);
+    const notificationSubscription = Notifications.addNotificationReceivedListener(() => { void sync(); });
+    const responseSubscription = Notifications.addNotificationResponseReceivedListener(() => { void sync(); });
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void sync();
     });
-    return () => { clearInterval(timer); subscription.remove(); };
+    return () => { clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); };
   }, [sync]);
 
   useFocusEffect(useCallback(() => {
@@ -71,14 +83,44 @@ export default function PhoneLinkRoute() {
       setStatus('Verifying the RyanAI pairing code and registering this phone…');
       const device = await pairCurrentAndroid(code, selected);
       setPaired(true);
+      let notificationError = '';
+      if (selected.includes('notifications.receive')) {
+        try {
+          await registerPushNotifications();
+          setPushCapable(true);
+          setPushEnabled(true);
+        } catch (cause) {
+          notificationError = cause instanceof Error ? cause.message : 'Push notifications could not be enabled.';
+        }
+      }
       setStatus(`${device.deviceName} is securely paired with RyanAI.`);
       await sync();
+      if (notificationError) setError(notificationError);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not pair this phone.');
       setStatus('No device was paired. You can scan another RyanAI QR code.');
     } finally {
       setBusy(false);
       scanLock.current = false;
+    }
+  }
+
+  async function togglePushNotifications() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    setError('');
+    try {
+      if (pushEnabled) {
+        await disablePushNotifications();
+        setPushEnabled(false);
+      } else {
+        await registerPushNotifications();
+        setPushEnabled(true);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update notification settings.');
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -125,7 +167,15 @@ export default function PhoneLinkRoute() {
           </View>
         )}
       </>}
-      {paired && <Text style={s.connected}>This Android device is paired. RyanAI checks for updates while the app is active and syncs again when you reopen it.</Text>}
+      {paired && <>
+        <Text style={s.connected}>This Android device is paired. RyanAI checks for updates while the app is active and syncs again when you reopen it.</Text>
+        {pushCapable ? (
+          <Pressable style={s.scope} disabled={pushBusy} onPress={() => void togglePushNotifications()}>
+            <Text style={s.scopeMark}>{pushEnabled ? '☑' : '☐'}</Text>
+            <Text style={s.scopeText}>{pushBusy ? 'Updating notifications…' : pushEnabled ? 'Disable native push notifications' : 'Enable native push notifications'}</Text>
+          </Pressable>
+        ) : <Text style={s.muted}>Native notifications were not granted during pairing. Revoke and pair again with the notification scope selected to enable FCM.</Text>}
+      </>}
       <Text style={s.section}>RyanAI mobile inbox</Text>
       {events.length === 0 ? <Text style={s.muted}>No pending updates. The inbox will refresh automatically.</Text> : events.map(event => (
         <Pressable key={event.id} onPress={() => void acknowledge(event.id)} style={s.event}>
