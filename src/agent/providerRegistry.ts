@@ -298,7 +298,9 @@ export function listProviderRegistry(
         ? selectedCredential.ref
         : genericKeySelected
           ? genericKeyName
-          : selectedCredential.ref,
+          : providerId === 'ollama' && isLocalOllamaEndpoint(endpoint)
+            ? null
+            : selectedCredential.ref,
       configured,
       modelAllowlist,
     };
