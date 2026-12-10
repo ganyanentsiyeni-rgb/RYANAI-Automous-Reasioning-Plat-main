@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
 import { parseTrustedPhoneLinkPairingCode, resolveTrustedWebShell } from './trustedWebShell';
@@ -157,4 +158,73 @@ export async function acknowledgeMobileEvent(eventId: string) {
     headers: { Accept: 'application/json', Authorization: `Bearer ${device.token}` },
   });
   if (!response.ok) throw new Error(`Could not acknowledge the RyanAI update (HTTP ${response.status}).`);
+}
+
+
+export async function readPushNotificationStatus() {
+  const device = await readPairedDevice();
+  if (!device) return { capable: false, enabled: false };
+  const response = await fetch(new URL('/api/phonelink/mobile/push-token', apiOrigin()).toString(), {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${device.token}` },
+  });
+  if (response.status === 401) {
+    await clearPairedDevice();
+    throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
+  }
+  const payload = await response.json().catch(() => ({})) as { capable?: boolean; enabled?: boolean; error?: string };
+  if (!response.ok) throw new Error(payload.error || `Could not read notification settings (HTTP ${response.status}).`);
+  return { capable: payload.capable === true, enabled: payload.enabled === true };
+}
+
+/**
+ * Requests Android notification permission only after the user explicitly
+ * enables the notification scope in PhoneLink. Only the native FCM token is
+ * sent to the API; Firebase service-account credentials never enter the APK.
+ */
+export async function registerPushNotifications() {
+  if (Platform.OS !== 'android') throw new Error('RyanAI FCM push registration is currently Android-only.');
+  const device = await readPairedDevice();
+  if (!device) throw new Error('Pair this phone with RyanAI before enabling notifications.');
+  await Notifications.setNotificationChannelAsync('ryanai-updates', {
+    name: 'RyanAI updates',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    vibrationPattern: [0, 180, 120, 180],
+  });
+  const current = await Notifications.getPermissionsAsync();
+  const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
+  if (!permission.granted) throw new Error('Android notification permission was not granted. RyanAI push remains disabled.');
+  const nativeToken = await Notifications.getDevicePushTokenAsync();
+  if (typeof nativeToken.data !== 'string' || nativeToken.data.length < 40) {
+    throw new Error('Android did not return a valid Firebase Cloud Messaging token.');
+  }
+  const response = await fetch(new URL('/api/phonelink/mobile/push-token', apiOrigin()).toString(), {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${device.token}`,
+    },
+    body: JSON.stringify({ token: nativeToken.data, consent: true }),
+  });
+  const payload = await response.json().catch(() => ({})) as { error?: string };
+  if (response.status === 401) {
+    await clearPairedDevice();
+    throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
+  }
+  if (!response.ok) throw new Error(payload.error || `Could not enable RyanAI push notifications (HTTP ${response.status}).`);
+  return true;
+}
+
+export async function disablePushNotifications() {
+  const device = await readPairedDevice();
+  if (!device) return;
+  const response = await fetch(new URL('/api/phonelink/mobile/push-token', apiOrigin()).toString(), {
+    method: 'DELETE',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${device.token}` },
+  });
+  if (response.status === 401) {
+    await clearPairedDevice();
+    throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
+  }
+  if (!response.ok) throw new Error(`Could not disable RyanAI push notifications (HTTP ${response.status}).`);
 }
