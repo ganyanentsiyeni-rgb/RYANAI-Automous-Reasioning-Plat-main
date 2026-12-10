@@ -3,23 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import ts from "typescript";
 
 const sourcePath = fileURLToPath(new URL("./trustedWebShell.ts", import.meta.url));
-const source = readFileSync(sourcePath, "utf8")
-  .replace(/export type TrustedWebShell = \{[\s\S]*?\};\n/, "")
-  .replace(/export type RyanAINativeBridgeMessage = \{[\s\S]*?\};\n/, "")
-  .replace(/export function /g, "function ")
-  .replace(/export type /g, "type ")
-  .replace(/const configuredWebUrl = process\.env\.EXPO_PUBLIC_RYANAI_WEB_URL\?\.trim\(\) \?\? "";/, 'const configuredWebUrl = "";')
-  .replace(/: string/g, "")
-  .replace(/: TrustedWebShell/g, "")
-  .replace(/: RyanAINativeBridgeMessage \| null/g, "")
-  .replace(/: unknown/g, "")
-  .replace(/ as Record<string, unknown>/g, "")
-  .replace(/ as unknown/g, "");
-const sandbox = { URL, JSON, Object };
-vm.runInNewContext(source + "\nglobalThis.api = { resolveTrustedWebShell, isTrustedWebShellNavigation, parseRyanAINativeBridgeMessage };", sandbox);
-const api = sandbox.api;
+const source = readFileSync(sourcePath, "utf8");
+const javascript = ts.transpileModule(source, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const exports = {};
+vm.runInNewContext(javascript, { exports, URL, JSON, Object, process: { env: {} } });
+const api = exports;
 
 test("accepts an explicitly configured HTTPS web application origin", () => {
   assert.equal(api.resolveTrustedWebShell("https://ryanai.example/app").origin, "https://ryanai.example");
