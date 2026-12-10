@@ -18,8 +18,6 @@ Standalone Expo / React Native shell for Android and iOS. It provides Supabase A
 - The React Native startup and sign-in screens reuse the existing repository-root `ryanai_logo.jpg` asset directly; the artwork is not redrawn or replaced.
 - The native splash remains a neutral white launch surface. Expo requires PNG for its splash image, so the JPEG is deliberately not passed to the native splash plugin. The branded React Native startup screen appears as soon as the app UI is ready.
 - Metro is configured to watch the repository root so the mobile app can bundle this shared asset.
-- The Android native splash and React Native startup/sign-in screens reuse the existing repository-root `ryanai_logo.jpg` asset directly.
-- The original logo artwork is not redrawn or replaced with a generated mark. Metro is configured to watch the repository root so the mobile app can bundle this shared asset.
 
 ## Standalone PhoneLink
 1. Sign in to RyanAI and open **PhoneLink** from the reasoning screen.
