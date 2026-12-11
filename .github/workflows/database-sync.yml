@@ -21,6 +21,7 @@ on:
       - ".github/workflows/database-sync.yml"
       - "scripts/mongodb-index-migrations.mjs"
       - "scripts/mongodb-index-migrations.node-test.mjs"
+      - "package.json"
   workflow_dispatch:
     inputs:
       target:
@@ -227,7 +228,7 @@ jobs:
     environment: database-staging
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-      MONGODB_ALLOWED_HOSTS: ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net
+      MONGODB_ALLOWED_HOSTS: ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-01.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-02.wtztnax.mongodb.net
       RYANAI_DATABASE_ENVIRONMENT: staging
     steps:
       - name: Checkout
@@ -275,7 +276,7 @@ jobs:
     environment: production-migrations
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-      MONGODB_ALLOWED_HOSTS: cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net
+      MONGODB_ALLOWED_HOSTS: cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-01.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-02.oa1y4ob.mongodb.net
       RYANAI_DATABASE_ENVIRONMENT: production
     steps:
       - name: Checkout exact main commit
