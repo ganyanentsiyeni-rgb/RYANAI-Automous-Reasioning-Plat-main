@@ -28,8 +28,8 @@ function getBackendOrigin(): URL {
 
   try {
     backend = new URL(configured || DEFAULT_BACKEND_URL);
-  } catch {
-    throw new Error("RyanAI API URL is invalid.");
+  } catch (cause) {
+    throw new Error("RyanAI API URL is invalid.", { cause });
   }
 
   const hostname = backend.hostname.replace(/^\[|\]$/g, "").toLowerCase();
@@ -184,10 +184,10 @@ export class MobileApiClient {
       };
     } catch (error) {
       if (timedOut) {
-        throw new Error("RyanAI API timed out after 120 seconds. Your request may still be processing; check task history before submitting it again.");
+        throw new Error("RyanAI API timed out after 120 seconds. Your request may still be processing; check task history before submitting it again.", { cause: error });
       }
       if (options.signal?.aborted) {
-        throw new Error("RyanAI request was cancelled.");
+        throw new Error("RyanAI request was cancelled.", { cause: error });
       }
       throw error;
     } finally {
