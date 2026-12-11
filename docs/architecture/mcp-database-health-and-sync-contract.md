@@ -8,7 +8,7 @@ This contract covers independent stores and must not collapse them into one data
 
 - **Supabase PostgreSQL** — primary RyanAI application database. The primary Prisma schema and committed Prisma migrations define application-owned structures. Supabase-owned Auth, Storage, RLS and platform objects retain their Supabase SQL ownership.
 - **Neon PostgreSQL** — separate audiobook database. `prisma/audiobook/schema.prisma` and its migration directory are authoritative. It must never fall back to the primary `DATABASE_URL`.
-- **MongoDB Atlas** — required documents store for runtime readiness, resolved through the `documents` entry in `database.yml`. Its current implementation is connectivity-only; collection ownership, validators, indexes and migration tooling remain unverified.
+- **MongoDB Atlas** — required documents store for runtime readiness, resolved through the `documents` entry in `database.yml`. Runtime health is connectivity-only. `scripts/mongodb-index-migrations.mjs` provides a narrow, explicit index-only migration for seven declared indexes, with dry-run default, environment/host allowlists, a migration ledger and index read-back. This does not establish complete collection ownership, validators, data migrations or application CRUD coverage.
 - **Dockerfile.database** — disposable local PostgreSQL compatibility target used by CI. It is not a hosted database, replication target, or replacement for Supabase, Neon, or Atlas.
 
 Runtime secrets remain environment variables; they must never be written to this contract or emitted in health responses.
@@ -46,7 +46,7 @@ These tools and CI jobs do **not** prove that live U2EB, staging, and production
 |---|---|---|
 | Supabase | Runtime required-table presence; offline structural contract for a limited core-table set; migration audit and disposable CI | A comprehensive live comparison covering all repository-owned columns, defaults, indexes, constraints, policies, grants, triggers and migration state |
 | Neon audiobook | Dedicated Prisma client; required-table presence; disposable schema/migration validation in CI | A bounded live comparison of the full audiobook schema and migration ledger |
-| MongoDB Atlas | Required bounded read-only ping; `database.yml` marks the store required | Verified collection ownership, expected indexes, validators, idempotent migration/upsert scripts and a read-only structural comparison |
+| MongoDB Atlas | Required bounded read-only ping; explicit seven-index migration with dry-run default, host/environment allowlists, ledger and read-back tests | Verified ownership for every collection, validator contracts, data migration/upsert coverage and a comprehensive read-only structural comparison |
 | Dockerfile.database | Disposable PostgreSQL build and smoke test in database CI | A durable CI evidence artifact linked to the exact commit and surfaced separately from runtime health |
 | Environments | Each API instance resolves one configured environment | Independent U2EB, staging and production evidence; no cross-environment credential sharing or implicit fan-out |
 
@@ -80,7 +80,7 @@ The approved environment direction is **one-way promotion**, never bidirectional
 - `ryanai_test` is excluded at connection-string validation, environment-secret mapping, workflow target selection, replication filters and CI fixtures. No workflow may resolve it as staging or production.
 - The Supabase project reference `omqavyppdoniehseokvx` is documented as the U2EB/staging-classified mapping. This is not proof that a dedicated protected GitHub `database-staging` environment, staging-only migration credentials, or automated Supabase migration job exists. Verify those separately before adding a staging migration job.
 - Supabase production remains separately governed by `migrate-production.yml`; its allowlist and approval gates must remain intact.
-- MongoDB is **required** in `database.yml` for runtime readiness, but its current workflow and health probe are read-only pings. Do not enable MongoDB writes until actual collection usage/ownership is inventoried and idempotent, versioned migration/upsert scripts plus offline tests exist.
+- MongoDB is **required** in `database.yml` for runtime readiness. The MCP health probe remains a bounded read-only ping. The separate `scripts/mongodb-index-migrations.mjs` script can only apply its seven-index inventory with explicit `--apply`, an explicit U2EB/staging/production environment, and a matching `MONGODB_ALLOWED_HOSTS` allowlist; it refuses missing collections and verifies index/ledger read-back. This narrow index operation is not a general collection or data migration, does not create collections, and does not prove ownership or validator parity. Do not execute it against a hosted environment until the exact target, collection inventory and approval are reviewed.
 - Neon audiobook staging/production migrations remain independent and exact-SHA gated. They do not imply that Supabase or MongoDB has been synchronized.
 - A successful migration in one engine never certifies another engine. Report status separately per environment and engine.
 
