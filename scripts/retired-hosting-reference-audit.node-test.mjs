@@ -10,18 +10,17 @@ const retired = [
 ];
 
 const patterns = retired.flatMap(({ name, caseInsensitive }) => {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const flags = caseInsensitive ? 'gi' : 'g';
   return [
-    { label: 'provider name', regex: new RegExp('\\b' + escaped + '\\b', flags) },
-    { label: 'provider domain', regex: new RegExp(escaped.toLowerCase() + '\\.(?:com|app)', 'gi') },
-    { label: 'provider environment prefix', regex: new RegExp(escaped.toUpperCase() + '_', 'g') },
+    { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
+    { label: 'provider domain', regex: new RegExp(name.toLowerCase() + '\\.(?:com|app)', 'gi') },
+    { label: 'provider environment prefix', regex: new RegExp(name.toUpperCase() + '_', 'g') },
   ];
 });
 
 test('current tracked source tree contains no retired hosting-provider references', () => {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
-    .split('\\0')
+    .split('\0')
     .filter(Boolean);
   const findings = [];
 
@@ -34,7 +33,7 @@ test('current tracked source tree contains no retired hosting-provider reference
     } catch {
       continue;
     }
-    const lines = content.split(/\\r?\\n/);
+    const lines = content.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
       for (const { label, regex } of patterns) {
         regex.lastIndex = 0;
@@ -46,5 +45,5 @@ test('current tracked source tree contains no retired hosting-provider reference
     }
   }
 
-  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\\n' + findings.join('\\n'));
+  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\n' + findings.join('\n'));
 });
