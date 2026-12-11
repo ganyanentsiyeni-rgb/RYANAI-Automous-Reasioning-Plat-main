@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Apply reviewed pending Prisma migrations to the U2EB staging project only.
+        description: Apply reviewed pending Prisma and Supabase CLI migrations to U2EB staging only.
         type: choice
         required: true
         default: "NO"
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   migrate-staging:
-    name: Apply verified Prisma migrations to Supabase staging
+    name: Apply verified Prisma and Supabase CLI migrations to Supabase staging
     if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'APPLY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -49,7 +49,7 @@ jobs:
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
           MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit"; exit 1; }
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
           node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
 
       - name: Validate staging Supabase Session Pooler target without exposing credentials
@@ -86,16 +86,37 @@ jobs:
           npm ci --legacy-peer-deps
           npm run db:generate
 
-      - name: Run migration contract tests before any database write
+      - name: Run migration and AgentRun contract tests before any database write
         run: |
-          node --test scripts/audit-prisma-structural-contract.node-test.mjs scripts/pa-runtime-schema-contract.node-test.mjs
-          npm run test:migration:scope
+          node --test scripts/ci/reconcile-supabase-migration-history.test.mjs
+          npm run test:migration:audit
+          npm run test:offline-migration-dependencies
+          npm run test:agent-run-approval
+          npm run test:durable-approval
 
-      - name: Apply committed pending Prisma migrations to staging
+      - name: Apply committed pending Prisma migrations to U2EB staging
         run: npm run db:migrate
 
-      - name: Verify migration ledger and AgentRun structural contract
+      - name: Verify Prisma migration ledger and runtime schema
         run: |
           npx prisma migrate status --schema prisma/schema.prisma
-          npm run test:db:structural-contract
-          echo "Supabase staging Prisma migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
+          npm run db:migration:audit
+
+      - name: Install the pinned Supabase CLI
+        run: |
+          npm install --global supabase@3.0.0
+          supabase --version
+
+      - name: Reconcile Supabase migration history timestamps without replaying recorded SQL
+        run: node scripts/ci/reconcile-supabase-migration-history.mjs
+
+      - name: Apply pending committed Supabase CLI migrations to U2EB staging
+        run: supabase db push --db-url "$DATABASE_URL" --include-all --yes
+
+      - name: Verify complete U2EB staging database contracts
+        run: |
+          supabase migration list --db-url "$DATABASE_URL"
+          npx prisma migrate status --schema prisma/schema.prisma
+          npm run db:migration:audit
+          node scripts/ci/verify-u2eb-staging-contract.mjs
+          echo "U2EB Supabase staging Prisma and Supabase CLI migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
