@@ -12,6 +12,15 @@ const retired = [
 const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   const flags = caseInsensitive ? 'gi' : 'g';
   const lower = name.toLowerCase();
+  return [
+    { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
+    { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
+    { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
+    { label: 'provider config filename', regex: new RegExp('\\b' + lower + '\\.(?:ya?ml|json)\\b', 'gi') },
+    { label: 'provider deployment script', regex: new RegExp('\\bdeploy[-_]' + lower + '\\b', 'gi') },
+    { label: 'provider ignore file', regex: new RegExp('\\.' + lower + 'ignore\\b', 'gi') },
+  ];
+});
   const checks = [
     { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
     { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
@@ -51,6 +60,9 @@ test('current tracked source tree contains no retired hosting-provider reference
     }
     const lines = content.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
+      for (const { label, regex } of patterns) {
+        regex.lastIndex = 0;
+        if (regex.test(lines[index])) {
       const line = lines[index];
       for (const { label, regex } of patterns) {
         regex.lastIndex = 0;
