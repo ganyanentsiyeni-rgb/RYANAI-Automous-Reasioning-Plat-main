@@ -46,7 +46,7 @@ A queued job is not running; a running job is not complete; a provider-accepted 
 
 ## 5. Deployment and data boundaries
 
-The release topology requires CI evidence for Railway (primary gate), Render, Vercel, and MCP/MCP servers. Inspect current workflows and service configuration for the exact service-to-provider mapping. A workflow definition or green build does not prove a deployment. Require exact-head terminal results, deployment identifiers, and runtime health evidence.
+Netlify is the sole active application deployment target. Use the governed **Push Deploy - Netlify** workflow only, with the exact current `main` SHA, explicit `PUSH DEPLOY` authorization, passing exact-SHA CI/security gates, and post-deploy health/readiness evidence. Docker builds are independent validation, not deployment. Render, Railway, and Vercel are excluded: never trigger, retry, repair, configure, synchronize secrets, migrate, or use them as fallbacks. Preserve their historical outcomes for audit only. MCP/MCP servers remain a separate runtime/hosting workstream and are not a substitute application-hosting target.
 
 No production deployment, production migration, secret mutation, paid upgrade, or production infrastructure change without separate explicit owner approval. Use staging/synthetic data and the correct migration owner. Never disable TLS verification.
 
