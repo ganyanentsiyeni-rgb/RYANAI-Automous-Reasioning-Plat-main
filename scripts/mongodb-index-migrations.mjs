@@ -1,6 +1,6 @@
 import { MongoClient } from 'mongodb';
 
-export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_staging_indexes';
+export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_indexes';
 
 export const MONGODB_INDEX_MIGRATIONS = [
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
