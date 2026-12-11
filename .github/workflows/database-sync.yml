@@ -6,9 +6,8 @@
 #   exact-SHA required checks, migration review, APPLY confirmation, and protected
 #   production-migrations environment approval. A push to main never writes production.
 # Supabase primary: project ref omqavyppdoniehseokvx is recorded as the U2EB/staging-classified mapping.
-#   It is not yet wired as a dedicated database-staging migration target in this workflow.
-#   Production migrations remain in migrate-production.yml (allowlisted, one migration at a time).
-#   Do not infer staging migration readiness from the existence of the U2EB project mapping.
+#   The dedicated exact-SHA gated Supabase staging path is supabase-agent-run-staging.yml.
+#   This workflow handles Neon audiobook and MongoDB Atlas staging only.
 # MongoDB: staging applies versioned allowlisted index migrations; production is manual-only after exact-SHA CI and APPLY.
 #   No document replication, cross-environment data synchronization, or ryanai_test access is permitted.
 
@@ -34,7 +33,7 @@ on:
           - staging
           - production
       confirmation:
-        description: Select APPLY only after reviewing the pending audiobook migrations for the current main commit.
+        description: Select APPLY only after reviewing pending staging or production database migrations for the current main commit.
         type: choice
         required: true
         default: "NO"
@@ -54,7 +53,7 @@ concurrency:
 jobs:
   audiobook-staging:
     name: Neon audiobook staging - apply pending migrations
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && inputs.confirmation == 'APPLY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: database-staging
@@ -67,6 +66,32 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Require current main SHA and canonical exact-SHA CI/security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit"; exit 1; }
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
+              cat checks.log
+              exit 0
+            fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then
+              echo "Required checks still running (attempt ${attempt}/40); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat checks.log
+            exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
 
       - name: Validate staging database configuration without exposing credentials
         run: |
@@ -100,8 +125,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Show pending audiobook migrations (informational)
-        continue-on-error: true
+      - name: Verify pending audiobook migrations before applying
         run: npm run db:audiobook:status
 
       - name: Apply pending audiobook migrations to staging
@@ -159,8 +183,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit"; exit 1; }
           for attempt in $(seq 1 40); do
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
             if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
               cat checks.log
               exit 0
@@ -223,7 +249,7 @@ jobs:
 
   mongo-staging:
     name: MongoDB staging - apply versioned indexes
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && inputs.confirmation == 'APPLY') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: database-staging
@@ -244,7 +270,7 @@ jobs:
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
           for attempt in $(seq 1 40); do
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
             if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
               cat checks.log
               exit 0
@@ -302,7 +328,7 @@ jobs:
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
           for attempt in $(seq 1 40); do
-            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
             if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then cat checks.log; exit 0; fi
             if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then sleep 30; continue; fi
             cat checks.log; exit 1
