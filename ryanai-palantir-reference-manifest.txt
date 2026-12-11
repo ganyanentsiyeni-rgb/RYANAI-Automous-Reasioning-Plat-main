@@ -53,8 +53,6 @@ File                                                                            
 .github\workflows\copilot-setup-steps.yml                                                     agent         
 .github\workflows\database.yml                                                                agent         
 .github\workflows\dependency-review.yml                                                       workflow      
-.github\workflows\deploy-railway.yml                                                          agent         
-.github\workflows\deploy-render.yml                                                           agent         
 .github\workflows\desktop-build.yml                                                           workflow      
 .github\workflows\docker.yml                                                                  workflow      
 .github\workflows\docker-build.yml                                                            workflow      
@@ -66,7 +64,6 @@ File                                                                            
 .github\workflows\github-workflow-maintainer.yml                                              agent         
 .github\workflows\google.yml                                                                  workflow      
 .github\workflows\greetings.yml                                                               mission       
-.github\workflows\guarded-render-api-source-repair.yml                                        agent         
 .github\workflows\human-pr-approval.yml                                                       queue         
 .github\workflows\jarvis-staging-smoke.yml                                                    workflow      
 .github\workflows\main.yml                                                                    workflow      
@@ -84,7 +81,6 @@ File                                                                            
 .github\workflows\quant-paper-reconciliation-db.yml                                           workflow      
 .github\workflows\realtime-voice-live.yml                                                     workflow      
 .github\workflows\release.yml                                                                 workflow      
-.github\workflows\render-blueprint-validation.yml                                             workflow      
 .github\workflows\ryanai-30m-health-monitor.yml                                               agent         
 .github\workflows\sbom.yml                                                                    workflow      
 .github\workflows\secret-scan.yml                                                             workflow      
@@ -191,12 +187,8 @@ docs\operations\DATABASE_MIGRATION_OWNERSHIP_AND_REPRODUCIBILITY.md             
 docs\operations\DATABASE_MIGRATION_RECONCILIATION_2026-11-08.md                               agent         
 docs\operations\main-protection-and-render-recovery.md                                        workflow      
 docs\operations\production-migrations.md                                                      agent         
-docs\operations\render-and-governance-reconciliation-plan.md                                  agent         
-docs\operations\render-primary-railway-backup-deployment-plan.md                              agent         
 docs\operations\REPAIR_PLAN_2026-11-07_FOLLOWUP.md                                            agent         
-docs\operations\SHARED_ENV_VARIABLES_RENDER_RAILWAY.md                                        agent         
 docs\operations\supabase-postgres-tls.md                                                      agent         
-docs\ops\render-staging-runtime-verification.md                                               health        
 docs\owner-communications-production-setup.md                                                 policy        
 docs\pagerduty-maintenance-windows.md                                                         workflow      
 docs\phonelink\README.md                                                                      checkpoint    
@@ -293,12 +285,8 @@ PRODUCTION_CONFIG.js                                                            
 quant-engine\quant_engine.py                                                                  decision      
 quant-engine\README.md                                                                        evidence      
 quant-engine\tests\test_quant_engine.py                                                       execution     
-railway.json                                                                                  policy        
-railway.schema.json                                                                           policy        
 reactGraph.py                                                                                 agent         
 README.md                                                                                     agent         
-render.staging.yaml                                                                           policy        
-render.yaml                                                                                   policy        
 ryanai-apps.yaml                                                                              workflow      
 ryanai-databases.yaml                                                                         policy        
 scripts\audiobook-render-worker.ts                                                            authorization 
