@@ -19,14 +19,9 @@ RyanAI is a modular, human-governed platform. Its authority chain is:
 
 ## 2. Runtime and deployment topology
 
-The release CI topology has four independently verified areas:
+Netlify is the sole active application deployment target. The governed `Push Deploy - Netlify` workflow requires the exact current `main` SHA, explicit `PUSH DEPLOY` authorization, successful exact-SHA CI/security checks, an immutable release manifest, and Netlify health/readiness verification. Docker image builds are independent CI validation and do not deploy application services.
 
-1. **Railway — primary gate** and persistent-workload target.
-2. **Render** — independent build/deployment target for configured web/API services.
-3. **Vercel** — independent build/deployment target for configured backend functions/routes.
-4. **MCP and MCP servers** — independent build, authentication, tool-discovery, delegation, and health target.
-
-The exact service-to-provider mapping must be checked against current workflow and provider configuration. No source document alone proves a live deployment. Require exact commit, workflow/job result, provider deployment ID, and runtime health evidence. A green build on one provider does not clear another provider's gate.
+Render, Railway, and Vercel are excluded from active deployment, repair, retry, secret synchronization, migration, and fallback operations. Their files and results remain historical audit evidence only. MCP and MCP servers are a separate runtime/hosting workstream, not an alternate application deployment path. No workflow definition or green build alone proves live deployment health.
 
 ## 3. Core data and migration ownership
 
@@ -34,9 +29,9 @@ The exact service-to-provider mapping must be checked against current workflow a
 
 PA Agent and Darkside Copilot use the same governed responsibility and capability model, with the Admin Console providing an administrative view of that control plane. Their shared capability surface includes internal Comms task creation and governed deployment orchestration. UI selection is never authorization; server-side owner scope and Gen-X remain authoritative.
 
-A deployment request is explicit: `PUSH DEPLOY`. The release workflow must validate the exact candidate SHA, confirm current `main`, and require every named CI/CD/security check for that exact SHA to pass before any provider job begins. Render, Railway, and Vercel then execute independently and each reports deployment identity, source SHA, provider status, and runtime health. A provider failure does not silently cancel the other provider jobs.
+A deployment request is explicit: `PUSH DEPLOY`. The Netlify release workflow validates the exact candidate SHA, confirms current `main`, and requires every named CI/security check for that exact SHA to pass before deployment. Netlify reports deployment identity, source SHA, deployment status, and runtime health. Render, Railway, and Vercel are excluded from active deployment operations and retained as historical evidence only.
 
-The PA execution receipt distinguishes workflow-dispatch acceptance from provider completion. A queued deployment receipt is never treated as a successful deployment. The durable internal Comms child task receives the per-provider outcome for reporting; it does not imply outbound delivery.
+The PA execution receipt distinguishes workflow-dispatch acceptance from Netlify deployment completion. A queued deployment receipt is never treated as a successful deployment. The durable internal Comms child task receives Netlify outcome evidence for reporting; it does not imply outbound delivery.
 
 
 
