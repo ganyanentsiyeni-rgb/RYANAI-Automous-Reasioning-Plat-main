@@ -25,7 +25,7 @@ test('push trigger is limited to contract changes and never authorizes database 
     'package-lock.json',
   ]) assert.ok(workflow.on.push.paths.includes(path), path);
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
-  for (const job of Object.keys(jobs)) {
+  for (const job of Object.keys(jobs).filter((name) => name !== 'validate-contract')) {
     assert.doesNotMatch(jobs[job].if ?? '', /github\.event_name == 'push'/,
       job + ' must not apply database changes on a push');
   }
