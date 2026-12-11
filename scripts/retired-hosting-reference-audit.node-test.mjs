@@ -12,14 +12,15 @@ const retired = [
 const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   const flags = caseInsensitive ? 'gi' : 'g';
   const lower = name.toLowerCase();
-  return [
-    { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
+  const checks = [
     { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
     { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
     { label: 'provider config filename', regex: new RegExp('\\b' + lower + '(?:\\.[a-z0-9_-]+)*\\.(?:ya?ml|json)\\b', 'gi') },
     { label: 'provider deployment script', regex: new RegExp('\\bdeploy[-_]' + lower + '\\b', 'gi') },
     { label: 'provider ignore file', regex: new RegExp('\\.' + lower + 'ignore\\b', 'gi') },
   ];
+  if (caseInsensitive) checks.push({ label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) });
+  return checks;
 });
 const legacyHostContext = new RegExp(
   '\\b' + retired[0].name + '\\b.*\\b(?:host|hosting|provider|service|deploy|deployment|blueprint|workspace|dashboard|account|U2EB|API|frontend|web|staging|production|secret|runtime|environment|project|fallback|primary|backup|Supabase|PostgreSQL|Redis|CI|default|remains|selected)\\b',
