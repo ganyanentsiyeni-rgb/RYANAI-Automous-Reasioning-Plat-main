@@ -24,7 +24,7 @@ This index identifies the primary documents for product, architecture, agents, s
 ## 2. Architecture and governance
 
 - [Architecture overview](docs/ARCHITECTURE.md)
-- [Shared PA / Darkside / Comms / three-platform Push Deploy contract](docs/operations/shared-agent-and-three-platform-push-deploy.md)
+- [Shared PA / Darkside / Comms / Netlify-only Push Deploy contract](docs/operations/shared-agent-and-three-platform-push-deploy.md)
 - [Shared PA / Darkside / Comms / release architecture addendum](architecture.md)
 - [Shared PA / Darkside / Comms / Push Deploy patch record](patches.md)
 - [Canonical topology](docs/architecture/RYANAI_CANONICAL_TOPOLOGY.md)
@@ -69,21 +69,21 @@ This index identifies the primary documents for product, architecture, agents, s
 - [Supabase U2EB migration runbook](docs/operations/supabase-u2eb-migration-runbook.md)
 - [Supabase PostgreSQL TLS trust](docs/operations/supabase-postgres-tls.md)
 - [Production migrations runbook](docs/operations/production-migrations.md)
-- [Shared Render/Railway environment variables](docs/operations/SHARED_ENV_VARIABLES_RENDER_RAILWAY.md)
+- [Archived Render/Railway environment-variable history](docs/operations/SHARED_ENV_VARIABLES_RENDER_RAILWAY.md)
 - [Audiobook staging contract](AGENTS.md#neon-database-workflow)
 
 ## 6. CI, deployment, and operations
 
 - [Governed production release](docs/governed-production-release.md)
 - [Deployment and quota runbook](docs/DEPLOYMENT_AND_QUOTA_RUNBOOK.md)
-- [Render environment alignment](docs/operations/render-environment-alignment.md)
-- [Render/Railway deployment plan](docs/operations/render-primary-railway-backup-deployment-plan.md)
+- [Archived Render environment alignment](docs/operations/render-environment-alignment.md)
+- [Archived Render/Railway deployment plan](docs/operations/render-primary-railway-backup-deployment-plan.md)
 - [Main protection and Render recovery](docs/operations/main-protection-and-render-recovery.md)
-- [Staging Render runtime verification](docs/ops/render-staging-runtime-verification.md)
+- [Archived staging Render runtime verification](docs/ops/render-staging-runtime-verification.md)
 - [Database branching and CI](docs/database-branching-cicd.md)
 - [Engineering evidence workbench](docs/engineering-evidence-workbench.md)
 
-Release CI targets: **Railway (primary gate), Render, Vercel, and MCP/MCP servers**. Each target requires exact-head terminal results, deployment identity, and runtime health evidence. Check current workflow files for exact job names and service mappings.
+Active application deployment target: **Netlify only**, through the governed exact-SHA `Push Deploy - Netlify` workflow. Docker builds are independent CI validation. Render, Railway, and Vercel are excluded from active deployment operations; their configurations and outcomes are historical audit evidence only. MCP/MCP servers are a separate runtime workstream.
 
 ## 7. Product workspaces
 
