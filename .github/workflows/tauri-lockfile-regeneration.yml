@@ -3,7 +3,7 @@ name: Regenerate Tauri Cargo lockfile
 on:
   push:
     branches:
-      - fix/tauri-213-rust-npm-alignment
+      - fix/tauri-lockfile-force-add
 
 permissions:
   contents: write
@@ -12,10 +12,10 @@ jobs:
   regenerate-lockfile:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout feature branch
+      - name: Checkout this PR branch
         uses: actions/checkout@v4
         with:
-          ref: fix/tauri-213-rust-npm-alignment
+          ref: fix/tauri-lockfile-force-add
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Regenerate Cargo lockfile for Tauri 2.13
@@ -27,10 +27,9 @@ jobs:
           if ! git diff --quiet -- src-tauri/Cargo.lock; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            # The repository-wide ignore rule excludes src-tauri; force-add only the lockfile.
             git add -f src-tauri/Cargo.lock
             git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
-            git push origin HEAD:fix/tauri-213-rust-npm-alignment
+            git push origin HEAD:fix/tauri-lockfile-force-add
+          else
+            echo 'Cargo.lock already matches the declared Tauri versions.'
           fi
-
-# Trigger lockfile generation on the completed feature-branch workflow definition.
