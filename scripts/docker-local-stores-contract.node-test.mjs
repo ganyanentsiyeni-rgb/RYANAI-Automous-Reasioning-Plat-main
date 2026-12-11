@@ -119,3 +119,13 @@ test('Docker CI boots all three local database targets, migrates PostgreSQL sche
   assert.match(commands, /services\?\.paRuntime === true/);
   assert.match(commands, /down --volumes --remove-orphans/);
 });
+
+
+test('AgentRun three-store integration exercises the worker probe helper and reports per-store latency', () => {
+  const integration = readFileSync(new URL('scripts/agent-run-three-store.integration.mjs', root), 'utf8');
+  assert.match(integration, /import\('\.\.\/dist\/server\/agent\/agentRunDatabaseStores\.js'\)/);
+  assert.match(integration, /probeAgentRunDatabaseStores\(\{ primary, audiobook, documents \}\)/);
+  assert.match(integration, /workerStoreProbes/);
+  assert.match(integration, /Number\.isFinite\(probe\.latencyMs\)/);
+  assert.match(integration, /parallel_read_only_round_trip/);
+});
