@@ -25,7 +25,7 @@ test('push trigger is limited to contract changes and never authorizes database 
     'package-lock.json',
   ]) assert.ok(workflow.on.push.paths.includes(path), path);
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
-  for (const job of Object.keys(jobs)) {
+  for (const job of Object.keys(jobs).filter((name) => name !== 'validate-contract')) {
     assert.doesNotMatch(jobs[job].if ?? '', /github\.event_name == 'push'/,
       job + ' must not apply database changes on a push');
   }
@@ -69,9 +69,16 @@ test('staging migration jobs use the protected staging environment', () => {
   }
 });
 
-test('all database sync jobs share one non-cancelling concurrency queue', () => {
-  assert.equal(workflow.concurrency.group, 'database-sync');
+test('push-only validation cannot occupy the serialized non-cancelling migration queue', () => {
+  assert.ok(workflow.concurrency.group.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(workflow.concurrency.group.includes('database-sync-write'));
+  assert.ok(workflow.concurrency.group.includes('database-sync-validation-'));
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  assert.equal(jobs['validate-contract'].if, "${{ github.event_name == 'push' }}");
+  assert.ok(runText('validate-contract').includes('database-sync-workflow-contract.node-test.mjs'));
+  assert.ok(runText('validate-contract').includes('mongodb-index-migrations.node-test.mjs'));
+  assert.equal(jobs['validate-contract'].environment, undefined);
+  assert.equal(jobs['validate-contract'].env, undefined);
 });
 
 test('MongoDB migration jobs are pinned to distinct staging and production Atlas hosts', () => {

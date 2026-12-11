@@ -46,11 +46,32 @@ permissions:
   checks: read
 
 concurrency:
-  # One queue for every database sync, so staging and production never migrate at the same time.
-  group: database-sync
+  # Manual database writes share one non-cancelling queue. Push-only contract
+  # validation gets a SHA-scoped group and cannot occupy the migration queue.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'database-sync-write' || format('database-sync-validation-{0}', github.sha) }}
   cancel-in-progress: false
 
 jobs:
+  validate-contract:
+    name: Validate database migration workflow contract
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+      - name: Validate database workflow and MongoDB migration contracts
+        run: node --test scripts/database-sync-workflow-contract.node-test.mjs scripts/mongodb-index-migrations.node-test.mjs
+
   audiobook-staging:
     name: Neon audiobook staging - apply pending migrations
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && inputs.confirmation == 'APPLY' }}
