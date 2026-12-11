@@ -49,5 +49,6 @@ test('missing URI and implicit environments fail closed', async () => {
   await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging' }), /MONGODB_URI/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb' }), /must be staging or production/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
-  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /host is not allowlisted/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid:27017,production.invalid:27017/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
 });
