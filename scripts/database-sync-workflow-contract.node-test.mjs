@@ -27,12 +27,12 @@ test('no pull_request trigger; automatic push trigger is limited to the Mongo mi
 
 test('production audiobook and MongoDB migrations are manual-only and protected', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
-    assert.match(jobs[job].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/, job);
-    assert.doesNotMatch(jobs[job].if, /github\\.event_name == 'push'/, job);
-    assert.match(runText(job), /CONFIRMATION.*APPLY|\\$CONFIRMATION.*APPLY/s, job);
-    assert.match(runText(job), /require-latest-exact-sha-checks\\.mjs/, job);
+    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
+    assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
+    assert.match(runText(job), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s, job);
+    assert.match(runText(job), /require-latest-exact-sha-checks\.mjs/, job);
   }
-  assert.match(runText('mongo-production'), /mongodb-index-migrations\\.mjs --apply/);
+  assert.match(runText('mongo-production'), /mongodb-index-migrations\.mjs --apply/);
   assert.doesNotMatch(runText('mongo-production'), /insertMany|updateMany|deleteMany|dropDatabase|replaceOne|bulkWrite/i);
 });
 
