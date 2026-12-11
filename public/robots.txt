@@ -22,4 +22,3 @@ Disallow: /workspace
 Disallow: /signin
 Disallow: /signup
 
-Sitemap: https://ryanai-web.onrender.com/sitemap.xml
