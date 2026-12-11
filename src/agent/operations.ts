@@ -1280,6 +1280,11 @@ export function startAgentTaskWorker(options: {
   if (options.testBrainInvoker && process.env.NODE_ENV !== 'test') {
     throw new Error('The deterministic reasoning adapter is available only in NODE_ENV=test.');
   }
+  if (!options.databaseStores && process.env.NODE_ENV !== 'test') {
+    console.warn('[agent-worker] Disabled: all three database clients must be injected before AgentRun execution.');
+    agentTaskWorkerStatus = { ...agentTaskWorkerStatus, state: 'stopped' };
+    return () => undefined;
+  }
   const { concurrency, recoveryIntervalMs } = resolveAgentTaskWorkerConfig(options);
   const workerId = randomUUID();
   const startedAt = new Date().toISOString();
