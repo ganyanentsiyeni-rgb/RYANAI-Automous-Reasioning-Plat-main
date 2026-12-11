@@ -38,6 +38,7 @@ import { assertObjectiveIntegrity } from './securityControlPlane.js';
 import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 import { resolveAgentTaskWorkerConfig } from './agentTaskWorkerConfig.js';
+import { probeAgentRunDatabaseStores, type AgentRunDatabaseStores } from './agentRunDatabaseStores.js';
 
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
@@ -385,6 +386,7 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000, runI
 async function processAgentRun(
   run: ClaimedAgentRun,
   testBrainInvoker?: (brain: BrainId, prompt: string, signal?: AbortSignal) => Promise<BrainOutput>,
+  databaseStores?: AgentRunDatabaseStores,
 ) {
   const cancellation = new AbortController();
   const runStartedAt = Date.now();
@@ -415,6 +417,20 @@ async function processAgentRun(
     cancellation.signal,
   );
     await assertExecutionLeaseActive();
+    if (databaseStores) {
+      const storeProbes = await probeAgentRunDatabaseStores(databaseStores);
+      await assertExecutionLeaseActive();
+      await recordRunEvidence({
+        runId: run.id,
+        eventType: 'database.stores.worker_access_verified',
+        payload: {
+          stores: storeProbes,
+          execution: 'parallel_read_only_round_trip',
+          verifiedAt: new Date().toISOString(),
+          dataAccess: 'connectivity_only_no_application_data_read_or_write',
+        },
+      });
+    }
     assertObjectiveIntegrity(run.objective, run.plan_hash);
     await recordRunEvidence({ runId: run.id, eventType: run.attempts > 1 ? 'execution.recovered' : 'execution.started', payload: { workerId: run.worker_id, attempt: run.attempts, approvalStatus: run.approval_status, planHash: run.approved_plan_hash, baseCommitSha: run.approved_commit_sha, proposedDiffHash: run.approved_diff_hash } });
     activeRegion = 'execution';
@@ -1235,7 +1251,7 @@ export async function processOneAgentRunForNetlify(runId?: string): Promise<{
     () => withTelemetrySpan(
       'agent.queue.process',
       { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
-      async () => processAgentRun(run),
+      async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores),
     ),
   );
 
@@ -1253,6 +1269,7 @@ export function startAgentTaskWorker(options: {
   reconnectBaseDelayMs?: number;
   reconnectMaxDelayMs?: number;
   testBrainInvoker?: (brain: BrainId, prompt: string, signal?: AbortSignal) => Promise<BrainOutput>;
+  databaseStores?: AgentRunDatabaseStores;
 } = {}) {
   const databaseUrl = options.connectionString?.trim() || process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
