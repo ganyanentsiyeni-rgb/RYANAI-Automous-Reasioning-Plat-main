@@ -24,7 +24,7 @@ test('default execution is dry-run and never creates indexes', async () => {
     close: async () => calls.push('close'),
     db: (name) => ({ collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
-  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', clientFactory: () => client });
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], clientFactory: () => client });
   assert.equal(result.applied, false);
   assert.equal(result.plan.length, 7);
   assert.deepEqual(calls, ['connect', 'close']);
@@ -37,7 +37,7 @@ test('apply mode creates only the seven allowlisted indexes and always closes th
     close: async () => calls.push('close'),
     db: (name) => ({ collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
-  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', apply: true, clientFactory: () => client });
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], apply: true, clientFactory: () => client });
   assert.equal(result.applied, true);
   assert.equal(calls.filter((call) => typeof call === 'object' && call.keys).length, 7);
   assert.equal(calls.filter((call) => typeof call === 'object' && call.ledger === 'ryanai').length, 1);
@@ -48,4 +48,6 @@ test('apply mode creates only the seven allowlisted indexes and always closes th
 test('missing URI and implicit environments fail closed', async () => {
   await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging' }), /MONGODB_URI/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb' }), /must be staging or production/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /host is not allowlisted/);
 });
