@@ -121,7 +121,7 @@ const originalListeners = new Map(
 beforeAll(async () => {
   vi.stubEnv(
     'CORS_ORIGINS',
-    'https://ryanai-web-u2eb.onrender.com,https://ryanai-web-authfix.onrender.com,https://ryanai-web.onrender.com',
+    'https://web.ryanai.invalid,https://authfix.ryanai.invalid,https://web.ryanai.invalid',
   );
   state.listen.mockImplementation(async () => {
     state.events.push('listen');
@@ -172,11 +172,11 @@ describe('launcher reasoning routes', () => {
     const response = await state.app!.inject({
       method: 'POST',
       url: '/api/reasoning/stream',
-      headers: { origin: 'https://ryanai-web.onrender.com', authorization: 'Bearer test-token' },
+      headers: { origin: 'https://web.ryanai.invalid', authorization: 'Bearer test-token' },
       payload: { prompt: 'hello', language: 've-ZA' },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe('https://ryanai-web.onrender.com');
+    expect(response.headers['access-control-allow-origin']).toBe('https://web.ryanai.invalid');
     expect(response.headers['content-type']).toBe('text/event-stream');
     expect(response.body).toContain('"status":"complete","result":"answer"');
     expect(state.invoke).toHaveBeenCalledWith(expect.objectContaining({
@@ -282,7 +282,7 @@ describe('launcher reasoning routes', () => {
       method: 'OPTIONS',
       url: '/api/reasoning/stream',
       headers: {
-        origin: 'https://ryanai-web.onrender.com',
+        origin: 'https://web.ryanai.invalid',
         'access-control-request-method': 'POST',
         'access-control-request-headers': 'content-type',
       },
@@ -300,13 +300,13 @@ describe('launcher reasoning routes', () => {
         method: 'OPTIONS',
         url,
         headers: {
-          origin: 'https://ryanai-web-u2eb.onrender.com',
+          origin: 'https://web.ryanai.invalid',
           'access-control-request-method': 'GET',
           'access-control-request-headers': 'authorization,content-type',
         },
       });
       expect(response.statusCode, url).toBe(204);
-      expect(response.headers['access-control-allow-origin'], url).toBe('https://ryanai-web-u2eb.onrender.com');
+      expect(response.headers['access-control-allow-origin'], url).toBe('https://web.ryanai.invalid');
       expect(response.headers['access-control-allow-methods'], url).toContain('GET');
       expect(response.headers['access-control-allow-headers']?.toLowerCase(), url).toContain('authorization');
     }
