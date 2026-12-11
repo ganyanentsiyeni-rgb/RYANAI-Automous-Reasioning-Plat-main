@@ -6,7 +6,7 @@
 # container serves the built assets and proxies API traffic to the API service.
 # Provider-neutral Docker/Compose web image. Keep build inputs aligned with the
 # canonical web target in Dockerfile; Netlify consumes the same built dist/ output.
-FROM node:25-alpine AS web-builder
+FROM node:24-alpine AS web-builder
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./

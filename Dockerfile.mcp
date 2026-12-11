@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Dedicated RyanAI MCP HTTP image. Keep the source revision and tool registry
 # aligned with Dockerfile.api's compatibility MCP target.
-FROM node:25-alpine AS mcp-builder
+FROM node:24-alpine AS mcp-builder
 ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /app/mcp-server
 
@@ -35,7 +35,7 @@ RUN node --check index.js \
     && test -s /app/stacks/ryanai.stack.json \
     && test -s node_modules/@modelcontextprotocol/sdk/package.json
 
-FROM node:25-alpine AS mcp-server
+FROM node:24-alpine AS mcp-server
 LABEL org.opencontainers.image.title="RyanAI MCP HTTP runtime" \
       org.opencontainers.image.description="Dedicated RyanAI MCP service image"
 WORKDIR /app

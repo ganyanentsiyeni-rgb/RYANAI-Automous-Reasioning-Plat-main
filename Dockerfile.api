@@ -3,7 +3,7 @@
 # Standalone API image for the RyanAI Fastify runtime.
 # Keep this build and runtime contract aligned with the "api" target in ./Dockerfile.
 
-FROM node:25-alpine AS api-deps
+FROM node:24-alpine AS api-deps
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 
@@ -32,7 +32,7 @@ RUN npm run db:generate \
 # are copied. pg_dump supports the optional, non-blocking startup backup.
 # Legacy compatibility MCP build stage retained for consumers of Dockerfile.api.
 # Compose and current Docker CI use the dedicated Dockerfile.mcp instead.
-FROM node:25-alpine AS mcp-builder
+FROM node:24-alpine AS mcp-builder
 ENV NODE_ENV=production MCP_HOST=0.0.0.0 MCP_PORT=8765 PUPPETEER_SKIP_DOWNLOAD=true
 WORKDIR /app/mcp-server
 RUN apk upgrade --no-cache && apk add --no-cache 'libexpat>=2.10.0-r0'
@@ -57,7 +57,7 @@ RUN node --check index.js \
     && test -s /app/src/mcp/canonical-tool-registry.json \
     && test -s /app/stacks/ryanai.stack.json
 
-FROM node:25-alpine AS api-runtime
+FROM node:24-alpine AS api-runtime
 LABEL org.opencontainers.image.description="RyanAI API runtime image"
 WORKDIR /app
 
