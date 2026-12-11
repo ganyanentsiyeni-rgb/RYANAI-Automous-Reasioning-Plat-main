@@ -132,6 +132,9 @@ jobs:
       - name: Validate GitHub workflows
         run: npm run workflow:validate
 
+      - name: Test CI queue and stale-run concurrency contract
+        run: node --test scripts/ci/workflow-queue-contract.node-test.mjs
+
       - name: Test exact-SHA release gate and deployment readiness audits
         run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/ci/fetch-check-provenance.test.mjs scripts/ci/validate-release-check-producers.node-test.mjs scripts/audit-deployment-readiness.test.mjs scripts/ci/deployment-workflow-contract.node-test.mjs scripts/ci/fetch-check-runs.node-test.mjs
 
