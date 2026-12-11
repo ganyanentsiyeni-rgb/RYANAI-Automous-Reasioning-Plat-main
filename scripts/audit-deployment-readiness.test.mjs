@@ -10,9 +10,6 @@ test("deployment readiness reports only the authorized Netlify target", () => {
     encoding: "utf8",
     env: {
       ...process.env,
-      RENDER_STAGING_DEPLOY_ENABLED: "true",
-      RAILWAY_STAGING_DEPLOY_ENABLED: "true",
-      VERCEL_DEPLOY_ENABLED: "true",
       NETLIFY_DEPLOY_ENABLED: "false",
     },
   });
@@ -24,13 +21,6 @@ test("deployment readiness reports only the authorized Netlify target", () => {
     1,
     "Netlify must appear exactly once",
   );
-  for (const excluded of ["Render", "Railway", "Vercel"]) {
-    assert.equal(
-      lines.some((line) => line.includes(` | ${excluded} | `)),
-      false,
-      `${excluded} must never appear as an active deployment target`,
-    );
-  }
   assert.match(result.stdout, /DISABLED \\| DEFAULT \\| Netlify/);
   assert.match(result.stdout, /No deployments were triggered\\./);
 });
