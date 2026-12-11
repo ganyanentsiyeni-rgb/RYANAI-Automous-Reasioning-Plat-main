@@ -1,1 +1,0 @@
-This dated repository inventory is superseded. It described files and workflows that no longer represent the current repository tree. Generate a fresh inventory from the current branch with `npm run audit:repository-inventory`; do not use the historical snapshot for deployment, provider, or workflow decisions.
