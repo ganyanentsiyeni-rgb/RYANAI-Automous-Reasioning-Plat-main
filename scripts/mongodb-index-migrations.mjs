@@ -6,8 +6,8 @@ export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_indexes';
 export const MONGODB_INDEX_MIGRATIONS = [
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
-  { database: 'music', collection: 'music_files', name: 'music_files_owner_checksum_idx', keys: { ownerUserId: 1, checksumSha256: 1 } },
-  { database: 'music', collection: 'music_files', name: 'music_files_owner_location_idx', keys: { ownerUserId: 1, storageLocationId: 1, relativePath: 1 } },
+  { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },
+  { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },
   { database: 'ryanai', collection: 'attachments', name: 'owner_created', keys: { owner_id: 1, created_at: -1 } },
   { database: 'ryanai', collection: 'attachments', name: 'status_created', keys: { status: 1, created_at: -1 } },
   { database: 'ryanai', collection: 'attachments', name: 'storage_ref', keys: { storage_ref: 1 } },
