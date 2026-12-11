@@ -185,7 +185,6 @@ docs\operations\agent-runs-runtime-recovery.md                                  
 docs\operations\agent-runs-runtime-schema-review.md                                           agent         
 docs\operations\DATABASE_MIGRATION_OWNERSHIP_AND_REPRODUCIBILITY.md                           agent         
 docs\operations\DATABASE_MIGRATION_RECONCILIATION_2026-11-08.md                               agent         
-docs\operations\main-protection-and-render-recovery.md                                        workflow      
 docs\operations\production-migrations.md                                                      agent         
 docs\operations\REPAIR_PLAN_2026-11-07_FOLLOWUP.md                                            agent         
 docs\operations\supabase-postgres-tls.md                                                      agent         

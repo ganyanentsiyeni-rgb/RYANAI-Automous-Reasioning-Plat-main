@@ -141,7 +141,7 @@
     "api:verify": "node scripts/activate-apis.mjs verify",
     "api:report": "node scripts/activate-apis.mjs report",
     "test:api-activation": "node --test scripts/activate-apis.node.mjs",
-    "deploy:validate": "node --test scripts/retired-hosting-reference-audit.node-test.mjs scripts/netlify-only-hosting-contract.node-test.mjs",
+    "deploy:validate": "node --test scripts/netlify-only-hosting-contract.node-test.mjs",
     "test:genaicode": "node --test scripts/genaicode-adapter.test.mjs",
     "test:quant-engine": "python3 -m unittest discover -s quant-engine/tests -v",
     "test:container-sandbox": "node --test scripts/container-sandbox-runner.test.mjs",

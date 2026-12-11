@@ -12,7 +12,7 @@ RECENT CONFIGURATION AUDIT
 - Added a canonical .env.example and clarified local versus deployment configuration.
 - Corrected Kubernetes PostgreSQL and Redis startup settings.
 - Aligned Kubernetes image names with the GitHub Container Registry publishing workflow.
-- Configured Render's static frontend API origin and required server-side environment variables.
+- Configured the Netlify static frontend API origin and required server-side environment variables.
 - Restricted credentialed API CORS to configured origins.
 - Prevented provider API credentials from being read from VITE_* browser variables.
 - Removed stale root-level IntelliJ project metadata and fixed .gitignore documentation rules.
@@ -20,7 +20,7 @@ RECENT CONFIGURATION AUDIT
 
 RELEASE GATES
 - Confirm the latest CI, integration, security, and container-build workflows pass for the release SHA.
-- Configure Render DATABASE_URL and REDIS_URL with real managed-service URLs before deploying the API.
+- Configure DATABASE_URL and REDIS_URL through the approved Netlify runtime settings before enabling the API.
 - Configure the canonical Netlify site and runtime variables only after exact-commit CI/security gates pass.
 - Verify the deployed frontend, API, database, Redis, MCP service, authentication, and provider requests in staging.
 - Confirm backup/restore and rollback procedures before production release.

@@ -36,7 +36,7 @@ Names only; this change does not create or modify credentials.
 - `RYANAI_MCP_SERVICE_TOKEN`: separate MCP-to-API service credential; at least 32 characters.
 - `RYANAI_API_BASE_URL`: API origin; HTTPS is required for remote deployments.
 - `MCP_HOST`: loopback for development; production defaults to `0.0.0.0`.
-- `PORT` or `MCP_PORT`: Render-assigned `PORT` takes precedence.
+- `PORT` or `MCP_PORT`: runtime-provided `PORT` takes precedence.
 - `MCP_ALLOWED_HOSTS`: explicit comma-separated MCP service hostnames.
 - `MCP_ALLOWED_ORIGINS`: exact browser origins; empty by default.
 - `RYANAI_MCP_ENABLED_TOOLS`: operator allowlist, intersected with the delegated user's scope.

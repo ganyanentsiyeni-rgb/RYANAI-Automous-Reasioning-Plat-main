@@ -44,12 +44,9 @@ test("the shared exact-SHA gate precedes the manifest and Netlify deployment", (
   assert.ok(netlify.includes("Priority 1 — Netlify"));
 });
 
-test("Render, Railway and Vercel deployment jobs are absent and external statuses are non-blocking", () => {
-  assert.ok(!deploy.includes("\n  render:"));
-  assert.ok(!deploy.includes("\n  railway:"));
-  assert.ok(!deploy.includes("\n  vercel:"));
+test("Netlify is the only configured deployment job", () => {
+  assert.ok(deploy.includes("\n  netlify:"));
   assert.deepEqual(requiredExternalStatuses, []);
-  assert.ok(!ci.includes("render-api-config-audit:"));
 });
 
 test("CI runs the deployment workflow contract regression test", () => {

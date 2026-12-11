@@ -145,7 +145,7 @@ describe('release approval HTTP route integration', () => {
       commitSha: SHA,
       branch: 'main',
       targetEnvironment: 'staging',
-      providerOrder: ['render', 'railway', 'vercel'],
+      providerOrder: ['netlify'],
       status: 'pending',
       workflowDispatched: false,
       deploymentStarted: false,
