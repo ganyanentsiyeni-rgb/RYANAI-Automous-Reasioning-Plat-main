@@ -1,0 +1,101 @@
+name: Supabase AgentRun staging migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Apply reviewed pending Prisma migrations to the U2EB staging project only.
+        type: choice
+        required: true
+        default: "NO"
+        options:
+          - "NO"
+          - "APPLY"
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: supabase-agent-run-staging-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate-staging:
+    name: Apply verified Prisma migrations to Supabase staging
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'APPLY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: database-staging
+    env:
+      TARGET_SHA: ${{ github.sha }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SUPABASE_SESSION_POOLER_HOST: ${{ vars.SUPABASE_SESSION_POOLER_HOST }}
+      SUPABASE_PROJECT_REF: omqavyppdoniehseokvx
+      NODE_ENV: staging
+
+    steps:
+      - name: Checkout exact main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require current main SHA and canonical exact-SHA CI/security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit"; exit 1; }
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
+
+      - name: Validate staging Supabase Session Pooler target without exposing credentials
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const raw = process.env.DATABASE_URL;
+          const expectedHost = process.env.SUPABASE_SESSION_POOLER_HOST;
+          const projectRef = process.env.SUPABASE_PROJECT_REF;
+          if (!raw) throw new Error('DATABASE_URL is missing from database-staging.');
+          if (!/^[a-z0-9-]+\\.pooler\\.supabase\\.com$/.test(expectedHost ?? '')) {
+            throw new Error('SUPABASE_SESSION_POOLER_HOST must be the verified Session Pooler hostname.');
+          }
+          let url;
+          try { url = new URL(raw); } catch { throw new Error('DATABASE_URL is not a valid PostgreSQL URL.'); }
+          if (!['postgres:', 'postgresql:'].includes(url.protocol) ||
+              url.hostname !== expectedHost ||
+              !url.username.endsWith('.' + projectRef) ||
+              !url.password ||
+              (url.port && url.port !== '5432')) {
+            throw new Error('DATABASE_URL does not match the approved Supabase staging Session Pooler target.');
+          }
+          console.log('Supabase staging endpoint validated; credentials redacted.');
+          NODE
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies and generate Prisma clients
+        run: |
+          npm ci --legacy-peer-deps
+          npm run db:generate
+
+      - name: Run migration contract tests before any database write
+        run: |
+          node --test scripts/audit-prisma-structural-contract.node-test.mjs scripts/pa-runtime-schema-contract.node-test.mjs
+          npm run test:migration:scope
+
+      - name: Apply committed pending Prisma migrations to staging
+        run: npm run db:migrate
+
+      - name: Verify migration ledger and AgentRun structural contract
+        run: |
+          npx prisma migrate status --schema prisma/schema.prisma
+          npm run test:db:structural-contract
+          echo "Supabase staging Prisma migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
