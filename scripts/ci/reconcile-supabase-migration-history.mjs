@@ -6,6 +6,8 @@
  */
 import { readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
 import pg from "pg";
 
 const { Pool } = pg;
@@ -14,23 +16,26 @@ const BOOTSTRAP_LOCAL = "20261122000000_prisma_runtime_schema_bootstrap";
 
 export function buildMigrationHistoryPlan(localFiles, remoteRows) {
   const localByName = new Map();
+  const localByVersion = new Map();
   for (const file of localFiles) {
     const base = file.replace(/\.sql$/i, "");
     const match = /^(\d{14})_(.+)$/.exec(base);
     if (!match) throw new Error("Invalid Supabase migration filename: " + file);
     if (localByName.has(base)) throw new Error("Duplicate local migration: " + base);
     localByName.set(base, { version: match[1], name: base });
+    localByVersion.set(match[1], { version: match[1], name: base });
   }
 
   const remote = remoteRows.map((row) => {
-    const rawName = String(row.name ?? "");
+    const rawName = row.name == null ? "" : String(row.name);
+    const remoteVersion = String(row.version ?? "");
     const mappedName = rawName === BOOTSTRAP_ALIAS ? BOOTSTRAP_LOCAL : rawName;
-    const local = localByName.get(mappedName);
-    if (!local) throw new Error("Remote migration has no committed local counterpart: " + rawName);
+    const local = rawName ? localByName.get(mappedName) : localByVersion.get(remoteVersion);
+    if (!local) throw new Error("Remote migration has no committed local counterpart: " + (rawName || remoteVersion));
     if (!/^\d{14}$/.test(String(row.version ?? ""))) {
       throw new Error("Invalid remote migration version for " + rawName);
     }
-    return { remoteVersion: String(row.version), remoteName: rawName, localVersion: local.version, localName: local.name };
+    return { remoteVersion, remoteName: rawName || local.name, localVersion: local.version, localName: local.name };
   });
 
   const remoteVersionOwners = new Map();
