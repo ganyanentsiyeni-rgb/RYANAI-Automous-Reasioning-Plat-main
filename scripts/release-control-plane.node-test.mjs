@@ -51,7 +51,7 @@ test("manifest hash excludes its own hash and is stable", () => {
 });
 
 test("evidence hash chain binds prior hash, provider, event and exact manifest", () => {
-  const base = { release_id: "rel-test-001", manifest_sha256: digest, commit_sha: commit, provider: "render", event_type: "deploy_started", actor: "release-control-plane", recorded_at: "2026-12-02T12:00:00.000Z", details: { deployment_id: "dep-1" } };
+  const base = { release_id: "rel-test-001", manifest_sha256: digest, commit_sha: commit, provider: "netlify", event_type: "deploy_started", actor: "release-control-plane", recorded_at: "2026-12-02T12:00:00.000Z", details: { deployment_id: "dep-1" } };
   const first = buildEvidenceEnvelope(base, null);
   const second = buildEvidenceEnvelope({ ...base, event_type: "health_verified", evidence_id: "00000000-0000-4000-8000-000000000002" }, first.record_hash);
   assert.equal(first.prev_evidence_hash, null);
@@ -62,7 +62,7 @@ test("evidence hash chain binds prior hash, provider, event and exact manifest",
 
 test("evidence rejects unsupported providers and event types", () => {
   assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "aws", event_type: "deploy_started", actor: "test" }, null), /provider/);
-  assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "render", event_type: "mystery", actor: "test" }, null), /event_type/);
+  assert.throws(() => buildEvidenceEnvelope({ release_id: "r", manifest_sha256: digest, commit_sha: commit, provider: "netlify", event_type: "mystery", actor: "test" }, null), /event_type/);
 });
 
 test("evidence chain verifier accepts a complete sequence and rejects tampering", async () => {
@@ -80,7 +80,7 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   const second = buildEvidenceEnvelope({
     ...base,
     event_type: "deploy_started",
-    provider: "render",
+    provider: "historical-source",
     recorded_at: "2026-12-02T12:01:00.000Z",
     details: { deployment_id: "dep-test" },
   }, first.record_hash);
@@ -97,10 +97,10 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
   );
 });
 
-test("new release provider order is Netlify-only while legacy evidence remains auditable", () => {
+test("new release evidence accepts only the control plane and Netlify", () => {
   assert.deepEqual(PROVIDER_ORDER, ["netlify"]);
-  assert.deepEqual(EVIDENCE_PROVIDERS, ["control-plane", "render", "railway", "vercel", "netlify"]);
-  for (const provider of ["render", "railway", "vercel", "netlify"]) {
+  assert.deepEqual(EVIDENCE_PROVIDERS, ["control-plane", "netlify"]);
+  for (const provider of ["control-plane", "netlify"]) {
     assert.doesNotThrow(() => buildEvidenceEnvelope({
       release_id: "rel-test-001",
       manifest_sha256: digest,
@@ -117,7 +117,7 @@ test("new release provider order is Netlify-only while legacy evidence remains a
 test("manifest rejects missing operator dispatch mode, noncanonical provider order and invalid timestamp", () => {
   const manifest = validManifest();
   manifest.governance.authorization_mode = "approval_required";
-  manifest.governance.provider_order = ["railway", "render", "vercel"];
+  manifest.governance.provider_order = ["external"];
   manifest.created_at = "not-a-date";
   const errors = validateReleaseManifest(manifest);
   assert.ok(errors.some((error) => error.includes("authorization_mode")));
@@ -139,7 +139,7 @@ test("Netlify release manifest binds the built application to the exact source S
   manifest.artifacts.application.source_commit_sha = "c".repeat(40);
   assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("exact source SHA")));
   manifest.artifacts.application.source_commit_sha = commit;
-  manifest.artifacts.application.provider = "render";
+  manifest.artifacts.application.provider = "external";
   assert.ok(validateReleaseManifest(manifest).some((error) => error.includes("must be netlify")));
   manifest.artifacts.application.provider = "netlify";
   manifest.artifacts.images = { api: { ref: "ghcr.io/example/api:latest", digest } };
