@@ -34,7 +34,7 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <StatusBar style="light" backgroundColor="#0D0E15" />
+      <StatusBar style="light" />
       <Stack
         screenOptions={{
           headerShown: false,
