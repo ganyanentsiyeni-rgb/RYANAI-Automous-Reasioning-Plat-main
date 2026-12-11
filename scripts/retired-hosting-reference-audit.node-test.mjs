@@ -12,16 +12,14 @@ const retired = [
 const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   const flags = caseInsensitive ? 'gi' : 'g';
   const lower = name.toLowerCase();
-  const checks = [
+  return [
+    { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
     { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
     { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
     { label: 'provider config filename', regex: new RegExp('\\b' + lower + '(?:\\.[a-z0-9_-]+)*\\.(?:ya?ml|json)\\b', 'gi') },
     { label: 'provider deployment script', regex: new RegExp('\\bdeploy[-_]' + lower + '\\b', 'gi') },
     { label: 'provider ignore file', regex: new RegExp('\\.' + lower + 'ignore\\b', 'gi') },
   ];
-  if (caseInsensitive) checks.push({ label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) });
-  else checks.push({ label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) });
-  return checks;
 });
 
 const legacyHostContext = new RegExp(
@@ -31,7 +29,7 @@ const legacyHostContext = new RegExp(
 
 test('current tracked source tree contains no retired hosting-provider references', () => {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
-    .split('\\0')
+    .split('\0')
     .filter(Boolean);
   const findings = [];
 
@@ -53,7 +51,7 @@ test('current tracked source tree contains no retired hosting-provider reference
       continue;
     }
 
-    const lines = content.split(/\\r?\\n/);
+    const lines = content.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       for (const { label, regex } of patterns) {
@@ -69,5 +67,5 @@ test('current tracked source tree contains no retired hosting-provider reference
     }
   }
 
-  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\\n' + findings.join('\\n'));
+  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\n' + findings.join('\n'));
 });
