@@ -193,12 +193,12 @@ fastify.addHook('onResponse', async (request, reply) => {
   }
 });
 
-// Initialize the core platform Prisma client and the separate optional Neon audiobook client.
+// Initialize the core platform Prisma client and the separate required Neon audiobook client.
 fastify.decorate('prisma', prisma);
 const audiobookPrisma = getAudiobookPrismaClient(databaseEnvironment);
 fastify.decorate('audiobookPrisma', audiobookPrisma);
 if (!audiobookPrisma) {
-  fastify.log.warn('Audiobook routes are disabled because AUDIOBOOK_DATABASE_URL is not configured.');
+  fastify.log.warn('Required Neon audiobook store is not configured; audiobook routes remain disabled and readiness will fail closed.');
 }
 
 // Register CORS with an explicit origin allowlist. Reflecting every Origin while
@@ -982,16 +982,16 @@ async function initializeMongo() {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
       mongoReady = false;
-      fastify.log.info('Optional MongoDB Atlas store is not configured; continuing without document-store connectivity.');
+      fastify.log.warn('Required MongoDB Atlas documents store is not configured; API liveness remains available but readiness will fail closed.');
       return false;
     }
     mongoReady = await pingMongoRuntime(mongoClient, 5000);
-    if (mongoReady) fastify.log.info('Optional MongoDB Atlas document store connected (ping verified).');
-    else fastify.log.warn('Optional MongoDB Atlas document store is configured but unavailable; primary API startup remains independent.');
+    if (mongoReady) fastify.log.info('Required MongoDB Atlas documents store connected (read-only ping verified).');
+    else fastify.log.warn('Required MongoDB Atlas documents store is configured but unavailable; readiness remains degraded.');
     return mongoReady;
   } catch {
     mongoReady = false;
-    fastify.log.warn('Optional MongoDB Atlas initialization failed; URI and credentials are omitted. Primary API startup remains independent.');
+    fastify.log.warn('Required MongoDB Atlas documents-store initialization failed; URI and credentials are omitted. Readiness remains degraded.');
     return false;
   }
 }
@@ -999,12 +999,12 @@ async function initializeMongo() {
 async function initializeAudiobook() {
   if (!audiobookPrisma) {
     audiobookReady = false;
-    fastify.log.info('Optional Neon audiobook database is not configured; audiobook routes remain disabled.');
+    fastify.log.warn('Required Neon audiobook database is not configured; audiobook routes remain disabled and readiness will fail closed.');
     return false;
   }
   audiobookReady = await pingAudiobookRuntime(5000);
   if (audiobookReady) fastify.log.info('Neon audiobook database connected (read-only ping verified).');
-  else fastify.log.warn('Neon audiobook database is configured but unavailable; audiobook operations remain unavailable.');
+  else fastify.log.warn('Required Neon audiobook database is configured but unavailable; readiness remains degraded and audiobook operations remain unavailable.');
   return audiobookReady;
 }
 
