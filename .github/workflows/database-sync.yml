@@ -2,9 +2,9 @@
 #
 # Staging (Neon audiobook): applies pending migrations automatically on push to main
 #   when prisma/audiobook changes, inside the database-staging environment.
-# Production (Neon audiobook): automatic on push to main when prisma/audiobook changes, after the
-#   exact main commit's required checks succeed. A manual run also works and requires APPLY.
-#   Runs in the production-migrations environment, so any reviewer rule on that environment applies.
+# Production (Neon audiobook): manual workflow_dispatch only, after staging validation,
+#   exact-SHA required checks, migration review, APPLY confirmation, and protected
+#   production-migrations environment approval. A push to main never writes production.
 # Supabase primary: project ref omqavyppdoniehseokvx is recorded as the U2EB/staging-classified mapping.
 #   It is not yet wired as a dedicated database-staging migration target in this workflow.
 #   Production migrations remain in migrate-production.yml (allowlisted, one migration at a time).
@@ -112,7 +112,7 @@ jobs:
 
   audiobook-production:
     name: Neon audiobook production - apply reviewed migrations
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production-migrations
