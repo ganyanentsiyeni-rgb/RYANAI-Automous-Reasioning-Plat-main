@@ -27,7 +27,10 @@ Set these in the Netlify site's runtime environment only; never commit real valu
 
 - `RYANAI_NETLIFY_WORKERS_ENABLED=true`
 - `RYANAI_NETLIFY_WORKER_TOKEN`: a dedicated high-entropy secret shared by the API Server and Netlify Functions.
-- Existing `DATABASE_URL`, Supabase pooler settings, provider credentials, and other approved RyanAI runtime configuration.
+- `DATABASE_URL`: the primary Supabase PostgreSQL runtime connection, using the approved Session Pooler contract.
+- `AUDIOBOOK_DATABASE_URL`: the separate Neon PostgreSQL runtime connection. Do not substitute the primary `DATABASE_URL`; keep the unpooled URL migration-only.
+- `MONGODB_URI`: the MongoDB Atlas documents-store connection URI.
+- Existing Supabase pooler settings, provider credentials, and other approved RyanAI runtime configuration.
 
 Netlify supplies `URL` for the deployed site. The code does not create, print, or persist the worker token.
 
