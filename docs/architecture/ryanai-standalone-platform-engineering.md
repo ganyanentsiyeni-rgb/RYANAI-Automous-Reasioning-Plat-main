@@ -160,7 +160,7 @@ Learning uses offline evaluation sets and regression suites. A proposed change i
 
 ## 10. Delivery architecture
 
-The current repository's Render and Railway boundaries remain the deployment baseline unless a separately reviewed architecture decision changes them. Supabase Auth remains the identity provider; application-owned PostgreSQL, Redis/Valkey, pgvector and separately scoped audiobook persistence retain their documented ownership boundaries.
+Netlify is the sole approved application hosting and production deployment target. Supabase Auth remains the identity provider; application-owned PostgreSQL, Redis/Valkey, pgvector and separately scoped audiobook persistence retain their documented ownership boundaries.
 
 No architecture document authorizes production deployment, production migration, secret changes, infrastructure changes or paid upgrades.
 
