@@ -68,9 +68,6 @@ jobs:
       - name: Test offline PostgreSQL migration dependency audit (no database connection)
         run: npm run test:offline-migration-dependencies
 
-      - name: Install all standalone Node.js workspaces
-        run: npm --prefix mcp-server ci --include=dev && npm --prefix workflows-ryanai ci --include=dev
-
       - name: Verify runtime toolchain and installed dependencies
         run: npm run runtime:check && npm run test:runtime:preflight
 
@@ -198,13 +195,9 @@ jobs:
           cache: npm
           cache-dependency-path: |
             mcp-server/package-lock.json
-            workflows-ryanai/package-lock.json
 
       - name: Check standalone MCP server
         run: npm ci --prefix mcp-server && npm --prefix mcp-server run check
-
-      - name: Build workflow worker
-        run: npm ci --prefix workflows-ryanai && npm --prefix workflows-ryanai run build
 
   integration:
     name: Integration and end-to-end checks

@@ -49,8 +49,6 @@ export function inspectRuntime(projectRoot = root) {
     'package-lock.json',
     'mcp-server/package.json',
     'mcp-server/package-lock.json',
-    'workflows-ryanai/package.json',
-    'workflows-ryanai/package-lock.json',
     'Dockerfile.api',
     'scripts/startup-verify.mjs',
     'src/server/launcher.ts'
@@ -74,12 +72,6 @@ export function inspectRuntime(projectRoot = root) {
       label: 'mcp-server',
       packageFile: 'mcp-server/package.json',
       modules: ['@modelcontextprotocol/sdk']
-    },
-    {
-      label: 'workflows-ryanai',
-      packageFile: 'workflows-ryanai/package.json',
-      modules: ['@renderinc/sdk', 'openai', 'tsx', 'typescript']
-    }
   ];
 
   for (const group of moduleGroups) {

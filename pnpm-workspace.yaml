@@ -1,6 +1,5 @@
 packages:
   - 'mcp-server'
-  - 'workflows-ryanai'
 
 # pnpm v10 build-script allowlist. npm remains the repository's documented
 # package manager; these settings apply only when a contributor uses pnpm.
