@@ -27,7 +27,7 @@ test('every Netlify worker entrypoint bootstraps the database contract before lo
   assert.match(bootstrap, /RYANAI_DATABASE_MANIFEST_PATH = manifestPath/);
   assert.match(bootstrap, /existsSync/);
   assert.match(bootstrap, /resolve\(projectRoot, 'database\.yml'\)/);
-  assert.match(bootstrap, /RYANAI_REPOSITORY_ROOT \?\?= projectRoot/);
+  assert.match(bootstrap, /RYANAI_REPOSITORY_ROOT = process\.env\.RYANAI_REPOSITORY_ROOT\?\.trim\(\) \|\| projectRoot/);
   assert.doesNotMatch(agentBackground + studioBackground + agentRecovery + studioRecovery, /process\.cwd\(\)/,
     'function handlers must not independently guess the repository root');
 });
