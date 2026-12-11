@@ -32,11 +32,11 @@ test('MongoDB index migration matches the seven observed production index defini
 });
 
 test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
-  for (const environment of ['staging', 'production']) {
+  for (const environment of ['u2eb', 'staging', 'production']) {
     for (const database of ['comms', 'music', 'ryanai']) assert.equal(assertMongoMigrationTarget(environment, database), true);
     assert.throws(() => assertMongoMigrationTarget(environment, 'ryanai_test'), /explicitly excluded/);
   }
-  assert.throws(() => assertMongoMigrationTarget('u2eb', 'ryanai'), /explicit staging or production/);
+  assert.throws(() => assertMongoMigrationTarget('development', 'ryanai'), /explicit U2EB, staging, or production/);
 });
 
 test('default execution is dry-run and never creates indexes or writes the ledger', async () => {
@@ -93,6 +93,16 @@ function createApplyClient({ existingLedger = null } = {}) {
   return { client, ledgerDocs, calls };
 }
 
+test('U2EB apply mode is allowlisted and records the selected environment', async () => {
+  const { client, ledgerDocs, calls } = createApplyClient();
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb', expectedHosts: ['example.invalid'], apply: true, clientFactory: () => client });
+  assert.equal(result.applied, true);
+  assert.equal(result.ledgerVerified, true);
+  assert.equal(calls.filter((call) => typeof call === 'object' && call.keys).length, 7);
+  assert.equal(ledgerDocs.get(MONGODB_INDEX_MIGRATION_ID)?.environment, 'u2eb');
+  assert.equal(calls.at(-1), 'close');
+});
+
 test('apply mode creates and reads back all seven indexes plus the migration ledger', async () => {
   const { client, ledgerDocs, calls } = createApplyClient();
   const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], apply: true, clientFactory: () => client });
@@ -125,7 +135,7 @@ test('a ledger record for another environment blocks index writes', async () => 
 
 test('missing URI and implicit environments fail closed', async () => {
   await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging' }), /MONGODB_URI/);
-  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb' }), /must be staging or production/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'development' }), /must be u2eb, staging, or production/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid:27017,production.invalid:27017/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
