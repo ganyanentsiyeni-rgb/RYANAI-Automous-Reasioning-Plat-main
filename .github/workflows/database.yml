@@ -11,10 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep each commit's database contract run; branch-scoped groups can discard
-  # pending exact-SHA runs when a newer push arrives.
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Bound read-only schema validation to one active and the newest pending
+  # run per branch/PR. Never cancel an active run on main.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-database:
