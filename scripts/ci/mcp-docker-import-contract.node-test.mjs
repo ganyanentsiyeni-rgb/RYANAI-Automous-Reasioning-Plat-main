@@ -6,7 +6,6 @@ const dockerfiles = [
   "Dockerfile.mcp",
   "mcp-server/Dockerfile",
   "Dockerfile.api",
-  "Dockerfile",
   "Dockerfile.ryanai_artifact",
 ];
 
