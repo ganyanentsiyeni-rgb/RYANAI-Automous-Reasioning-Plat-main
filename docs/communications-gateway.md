@@ -188,11 +188,10 @@ webhook URLs only in the host's secret environment settings. Do not enable
 `RYANAI_COMMS_TEST_AUTHORIZED` until the owner explicitly authorizes a provider
 test. Attachments remain disabled until malware scanning is configured.
 
-The U2EB Render Blueprint declares a separate free-plan Comms web service
-for validation only, deploying only after CI checks pass. Render's free web
-services sleep after 15 minutes without inbound traffic and can take about a
-minute to wake, so this is not a production-grade inbound webhook host. Set Netlify's public `VITE_COMMS_BASE_URL`
-to that service's HTTPS origin, and set the Comms service's `CORS_ORIGINS` to
-the exact Netlify site origin. Keep the API's `CORS_ORIGINS` aligned too for
-Phone Link and other API-only browser requests. This is a configuration target,
-not proof that Render has applied the Blueprint or that provider callbacks are live.
+Comms is part of the canonical RyanAI API runtime and is released through
+the governed Netlify application workflow; no separate Comms hosting service
+is configured. Set Netlify's public `VITE_COMMS_BASE_URL` to the verified
+canonical Netlify API route only after the route adapter is confirmed. Set
+`CORS_ORIGINS` to the exact Netlify site origin. Keep the API's
+`CORS_ORIGINS` aligned too for Phone Link and other API-only browser requests.
+This is a configuration target, not proof that external provider callbacks are live.

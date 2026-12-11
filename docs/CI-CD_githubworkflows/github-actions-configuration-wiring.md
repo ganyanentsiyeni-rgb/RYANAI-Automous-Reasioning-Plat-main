@@ -1,5 +1,3 @@
-<!-- Consolidated copy from `docs/operations/github-actions-configuration-wiring.md`; source remains authoritative. -->
-
 # GitHub Actions configuration wiring
 
 This contract maps the repository's supported model-provider runtime settings to the current Actions secret names. Values are never printed by the application or included in this document.
@@ -35,4 +33,4 @@ Canonical names take precedence over compatibility aliases. The generic RyanAI m
 
 Keep passwords, API keys, tokens, connection strings and private signing material in Actions Secrets. Move only confirmed non-sensitive configuration (for example provider base URLs, model IDs, ports, timeouts, feature flags and public origins) to Actions Variables. Do not move database connection URLs or any value containing credentials to Variables.
 
-Repository Secrets are available to workflows in this repository according to GitHub's event and environment rules; they are not automatically injected into Render, Railway, Vercel, or other hosted runtimes. Configure those providers' runtime secret stores separately through their approved workflows and access controls. No credential values are read, modified, or copied by this contract.
+Repository Secrets are available to workflows in this repository according to GitHub's event and environment rules; they are not automatically injected into hosted runtimes. Configure Netlify runtime secrets separately through the governed release workflow and protected environment controls. No credential values are read, modified, or copied by this contract.

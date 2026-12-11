@@ -128,7 +128,7 @@ Repository knowledge graphs, including the proposed Neo4j Relate proof of concep
 
 ## 10. Release and production boundaries
 
-Production deployment is a separate governed workflow, not an incidental agent tool call. It requires the explicit `PUSH DEPLOY` trigger, an exact candidate SHA, and successful completion of all required CI/CD and security checks for that exact SHA. Only then may the three configured providers—Render, Railway, and Vercel—run as independent jobs and report their own deployment and health evidence. No missing, queued, skipped, cancelled, failed, or provider-blocked check counts as a pass.
+Production deployment is a separate governed workflow, not an incidental agent tool call. It requires the explicit `PUSH DEPLOY` trigger, an exact candidate SHA, and successful completion of all required CI/CD and security checks for that exact SHA. Only then may the Netlify deployment job run and report its deployment identity and health evidence. No missing, queued, skipped, cancelled, failed, or provider-blocked check counts as a pass.
 
 No architecture document, agent plan, merge event, or workflow-dispatch receipt authorizes production deployment, production migration, secret mutation, paid upgrade, or provider configuration change.
 

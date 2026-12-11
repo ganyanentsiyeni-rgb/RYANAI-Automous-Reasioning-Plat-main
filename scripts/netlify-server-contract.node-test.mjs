@@ -255,6 +255,13 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
 });
 
 
+test('Netlify background dispatch endpoints return the accepted status expected by their callers', () => {
+  assert.match(agentRunWorker, /return new Response\(null, \{ status: 202 \}\)/);
+  assert.match(studioTaskWorker, /return new Response\(null, \{ status: 202 \}\)/);
+  assert.match(queueNotifications, /return response\.status === 202/);
+  assert.match(studioDispatch, /return response\.status === 202/);
+});
+
 test('Netlify AgentRun background rejects null and array JSON payloads before processing', async (context) => {
   const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
   const previousEnabled = process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
