@@ -60,11 +60,9 @@ try {
 
   const supabaseFiles = (await readdir("supabase/migrations"))
     .filter((file) => file.endsWith(".sql") && file !== "seed.sql").sort();
-  const supabaseVersions = supabaseFiles.map((file) => {
-    const match = /^(\d{12,14})_.+\.sql$/.exec(file);
-    assert.ok(match, `Invalid Supabase migration filename: ${file}`);
-    return match[1];
-  });
+  for (const file of supabaseFiles) {
+    assert.match(file, /^\d{12,14}_.+\.sql$/, `Invalid Supabase migration filename: ${file}`);
+  }
   const expectedSupabaseMigrationNames = supabaseFiles.map((file) => file.replace(/\\.sql$/, ""));
   const supabaseRows = await pool.query("SELECT name FROM supabase_migrations.schema_migrations ORDER BY name");
   const actualSupabaseMigrationNames = supabaseRows.rows.map((row) => String(row.name)).sort();
