@@ -70,13 +70,13 @@ test('staging migration jobs use the protected staging environment', () => {
 });
 
 test('push-only validation cannot occupy the serialized non-cancelling migration queue', () => {
-  assert.match(workflow.concurrency.group, /github\\.event_name == 'workflow_dispatch'/);
-  assert.match(workflow.concurrency.group, /database-sync-write/);
-  assert.match(workflow.concurrency.group, /database-sync-validation-/);
+  assert.ok(workflow.concurrency.group.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(workflow.concurrency.group.includes('database-sync-write'));
+  assert.ok(workflow.concurrency.group.includes('database-sync-validation-'));
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
   assert.equal(jobs['validate-contract'].if, "${{ github.event_name == 'push' }}");
-  assert.match(runText('validate-contract'), /database-sync-workflow-contract\\.node-test\\.mjs/);
-  assert.match(runText('validate-contract'), /mongodb-index-migrations\\.node-test\\.mjs/);
+  assert.ok(runText('validate-contract').includes('database-sync-workflow-contract.node-test.mjs'));
+  assert.ok(runText('validate-contract').includes('mongodb-index-migrations.node-test.mjs'));
   assert.equal(jobs['validate-contract'].environment, undefined);
   assert.equal(jobs['validate-contract'].env, undefined);
 });
