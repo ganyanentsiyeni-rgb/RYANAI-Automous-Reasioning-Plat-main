@@ -14,10 +14,10 @@ permissions:
   actions: read
 
 concurrency:
-  # This audit is evidence for one exact candidate SHA; never cancel it because
-  # another commit or PR update arrived while it was queued or running.
-  group: ci-execution-completeness-${{ github.run_id }}
-  cancel-in-progress: false
+  # Keep one active and the newest pending exact-SHA audit per branch/PR.
+  # Main runs are never cancelled; only superseded PR-head audits are cancelled.
+  group: ci-execution-completeness-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
