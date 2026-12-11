@@ -227,7 +227,7 @@
     "@sentry/profiling-node": "^11.16.0",
     "@supabase/server": "^1.6.1",
     "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
+    "@supabase/supabase-js": "^2.120.0",
     "@tauri-apps/api": "^2.2.0",
     "axios": "^1.21.1",
     "bcrypt": "^6.0.0",
