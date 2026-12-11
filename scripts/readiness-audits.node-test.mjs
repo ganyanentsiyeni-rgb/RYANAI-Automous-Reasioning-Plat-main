@@ -152,32 +152,23 @@ test('provider verification supports one brain or all three isolated brains in p
 });
 
 
-test('legacy provider deployment workflows are archived and excluded from CI', async () => {
-  const ci = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+test('Netlify is the sole application deployment workflow', async () => {
   const deploy = await readFile(new URL('../.github/workflows/deploy-platforms.yml', import.meta.url), 'utf8');
-  const repair = await readFile(new URL('../.github/workflows/guarded-render-api-source-repair.yml.disabled', import.meta.url), 'utf8');
-  assert.ok(!ci.includes('render-api-config-audit:'));
-  assert.ok(!deploy.includes('  render:'));
-  assert.ok(!deploy.includes('  railway:'));
   assert.ok(deploy.includes('  netlify:'));
-  assert.ok(repair.includes('workflow_dispatch:'));
+  assert.ok(deploy.includes("inputs.push_deploy == 'PUSH DEPLOY'"));
+  assert.ok(deploy.includes('provider_order:["netlify"]'));
 });
 
-test('legacy Render and Railway gates are ignored by active deployment readiness', () => {
-  const results = auditDeploymentTargets({
-    RENDER_STAGING_DEPLOY_ENABLED: 'true',
-    RAILWAY_STAGING_DEPLOY_ENABLED: 'true',
-    NETLIFY_DEPLOY_ENABLED: 'true',
-  });
+test('Netlify readiness is blocked without required configuration and never deploys during audit', () => {
+  const results = auditDeploymentTargets({ NETLIFY_DEPLOY_ENABLED: 'true' });
   assert.deepEqual(results.map((target) => target.name), ['Netlify']);
   assert.equal(results[0].status, 'BLOCKED');
   assert.equal(results[0].deploymentAttempted, false);
 });
 
-test('production migration remains single-owner; legacy Render staging workflow is archived', async () => {
+test('production migration remains single-owner and exact-SHA gated', async () => {
   const { readFile } = await import('node:fs/promises');
   const migration = await readFile(new URL('../.github/workflows/migrate-production.yml', import.meta.url), 'utf8');
-  const stagingDeployment = await readFile(new URL('../.github/workflows/deploy-render.yml.disabled', import.meta.url), 'utf8');
   const productionRelease = await readFile(new URL('../.github/workflows/production-release.yml', import.meta.url), 'utf8');
 
   assert.ok(migration.includes('environment: production-migrations'));
@@ -193,12 +184,6 @@ test('production migration remains single-owner; legacy Render staging workflow 
   assert.ok(!migration.includes('independently reviewed'));
   assert.ok(!/reviewer|approver/i.test(migration));
   assert.ok(!migration.includes('deployments: read'));
-
-  assert.ok(stagingDeployment.includes('name: Deploy API to Render staging'));
-  assert.ok(stagingDeployment.includes('environment: staging'));
-  assert.ok(stagingDeployment.includes("inputs.confirmation == 'STAGE'"));
-  assert.ok(!stagingDeployment.includes('environment: production'));
-  assert.ok(!stagingDeployment.includes("== 'DEPLOY'"));
 
   assert.ok(productionRelease.includes('name: production'));
   assert.ok(productionRelease.includes("inputs.confirm == 'RELEASE'"));
