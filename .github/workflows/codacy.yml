@@ -29,9 +29,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Preserve every main-push scan: each exact commit SHA is independent release evidence.
-  # Only superseded runs for the same PR may be cancelled on synchronize/reopen.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  # Keep one active and the newest pending main scan; current main is the release candidate.
+  # Only superseded scans for the same PR may be cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
