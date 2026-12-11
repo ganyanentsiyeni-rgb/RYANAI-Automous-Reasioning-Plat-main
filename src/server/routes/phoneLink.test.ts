@@ -278,7 +278,9 @@ describe('RyanAI PhoneLink native device sessions', () => {
     vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
     store.query
-      .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
+      .mockResolvedValueOnce([{
+        id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+      }])
       .mockResolvedValueOnce([{ enabled: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
     const app = await createApp();
     const response = await app.inject({
@@ -287,7 +289,25 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ capable: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z' });
+    expect(response.json()).toMatchObject({
+      capable: true, consented: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z',
+    });
+  });
+
+  it('preserves explicit consent when an invalid FCM token has been cleared for rotation', async () => {
+    store.query
+      .mockResolvedValueOnce([{
+        id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+      }])
+      .mockResolvedValueOnce([{ enabled: false, opted_in_at: null }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ capable: true, consented: true, enabled: false, optedInAt: null });
   });
 
   it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {

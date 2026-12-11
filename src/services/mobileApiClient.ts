@@ -28,8 +28,8 @@ function getBackendOrigin(): URL {
 
   try {
     backend = new URL(configured || DEFAULT_BACKEND_URL);
-  } catch {
-    throw new Error("RyanAI API URL is invalid.");
+  } catch (cause) {
+    throw new Error("RyanAI API URL is invalid.", { cause });
   }
 
   const hostname = backend.hostname.replace(/^\[|\]$/g, "").toLowerCase();

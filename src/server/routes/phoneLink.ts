@@ -90,11 +90,21 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
         'SELECT (notifications_enabled = TRUE AND push_opted_in_at IS NOT NULL AND push_token_ciphertext IS NOT NULL) AS enabled, push_opted_in_at AS opted_in_at FROM phonelink_devices WHERE id = $1 AND status = $2',
         device.id, 'paired',
       );
-      return { capable, enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
+      return {
+        capable,
+        consented: capable && device.notifications_enabled === true,
+        enabled: rows[0]?.enabled === true,
+        optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null,
+      };
     } catch {
-      // Older databases without the reviewed FCM migration report push as disabled;
-      // this keeps the existing PhoneLink inbox available before migration rollout.
-      return { capable, enabled: false, optedInAt: null };
+      // Preserve the user's recorded consent separately from token registration:
+      // an invalidated FCM token can then be refreshed without asking again.
+      return {
+        capable,
+        consented: capable && device.notifications_enabled === true,
+        enabled: false,
+        optedInAt: null,
+      };
     }
   });
 
