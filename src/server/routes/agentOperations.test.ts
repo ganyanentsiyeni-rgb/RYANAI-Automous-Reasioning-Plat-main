@@ -6,7 +6,7 @@ const paService = vi.hoisted(() => ({
   createPADelegation: vi.fn(), listPADelegations: vi.fn(), getPADelegation: vi.fn(),
   approvePADelegation: vi.fn(), rejectPADelegation: vi.fn(), linkPACommsRun: vi.fn(),
 }));
-const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
+const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn(), buildPADelegationCommsObjective: vi.fn(({ objective }: { objective: string }) => objective) }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
 const database = vi.hoisted(() => ({
   agentRun: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
