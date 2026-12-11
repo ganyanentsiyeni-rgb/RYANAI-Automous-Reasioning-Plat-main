@@ -295,6 +295,12 @@ jobs:
               console.error("RyanAI API did not become fully ready with all three stores:", JSON.stringify(last));
               process.exit(1);
             '
+      - name: Verify real owner-bound AgentRun data operations in all three stores
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores exec -T api node scripts/agent-run-three-store.integration.mjs
       - name: Show database and API logs on failure
         if: failure()
         run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb redis api
