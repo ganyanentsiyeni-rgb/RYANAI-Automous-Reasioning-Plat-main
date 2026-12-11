@@ -37,7 +37,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'rm -f .env' EXIT
           : > .env
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
             value="$(openssl rand -hex 32)"
@@ -253,4 +252,6 @@ jobs:
         run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb
       - name: Remove disposable database containers and volumes
         if: always()
-        run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml down --volumes --remove-orphans
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml down --volumes --remove-orphans
+          rm -f .env
