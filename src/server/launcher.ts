@@ -1198,7 +1198,7 @@ async function start() {
     // Production/staging startup is fail-closed: perform required dependency
     // probes before binding the HTTP listener. Local development retains the
     // existing degraded-start behavior.
-    const [databaseReady, runtimeStateReady] = await Promise.all([
+    const [databaseReady, runtimeStateReady, , documentsStoreReady, audiobookStoreReady] = await Promise.all([
       initializeDatabase(),
       verifyRuntimeStateStore(),
       verifyRedis(),
@@ -1210,6 +1210,9 @@ async function start() {
       database: databaseReady,
       runtimeStateStore: runtimeStateReady,
       agentCheckpointer: serviceStatus.agentCheckpointer,
+      threeDatabaseStoresRequired,
+      documentsStore: documentsStoreReady,
+      audiobookStore: audiobookStoreReady,
     });
 
     console.log('\n🚀 Starting Fastify Server...\n');
