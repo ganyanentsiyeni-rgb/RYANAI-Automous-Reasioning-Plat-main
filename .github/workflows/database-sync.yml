@@ -1,4 +1,4 @@
-# Database stage sync for the Neon audiobook database and a read-only MongoDB check.
+# Database stage sync for the Neon audiobook database and versioned MongoDB index migrations.
 #
 # Staging (Neon audiobook): applies pending migrations automatically on push to main
 #   when prisma/audiobook changes, inside the database-staging environment.
