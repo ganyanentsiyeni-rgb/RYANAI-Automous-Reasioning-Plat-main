@@ -116,14 +116,14 @@ test('Netlify production deploy step declares each environment key exactly once'
   assert.match(deployWorkflow, /secrets\\.NETLIFY_SITE_ID \\|\\| vars\\.NETLIFY_SITE_ID/);
   assert.match(deployWorkflow, /secrets\\.VITE_SUPABASE_PUBLISHABLE_KEY \\|\\| vars\\.VITE_SUPABASE_PUBLISHABLE_KEY/);
   assert.ok(deployWorkflow.includes('gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets'));
-  assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\\$\\(openssl rand -hex 32\\)"/);
+  assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\$\(openssl rand -hex 32\)"/);
   assert.match(deployWorkflow, /netlify env:set "\\$key" "\\$\\{!key\\}" --context production --scope functions --secret/);
 });
 
 test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {
   assert.equal(typeof agentRunBackground, 'function');
   assert.match(agentRunWorker, /config = \{ background: true \}/);
-  assert.match(agentRunRecovery, /schedule: '\\* \\* \\* \\* \\*'/);
+  assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(netlifyDeploymentDocs, /maximum execution duration of 15 minutes/);
   assert.match(netlifyDeploymentDocs, /not a permanently resident 24\/7 worker/);
   assert.match(netlifyDeploymentDocs, /resumable checkpoints/);
