@@ -48,10 +48,10 @@ test("legacy release approval rows remain server-only and retained for audit", (
 
 test("Netlify-only release migrations preserve immutable history and constrain new records", () => {
   for (const migrationText of [netlifyPurgeMigration, netlifyOnlyMigration]) {
-    assert.doesNotMatch(migrationText, /\\bUPDATE\\s+public\\.(release_manifests|release_approvals|release_evidence)\\b/i);
-    assert.match(migrationText, /CHECK \\(provider_order = ARRAY\\['netlify'\\]::TEXT\\[\\]\\) NOT VALID/);
-    assert.match(migrationText, /CHECK \\(provider IN \\('control-plane', 'netlify'\\)\\) NOT VALID/);
+    assert.doesNotMatch(migrationText, /\bUPDATE\s+public\.(release_manifests|release_approvals|release_evidence)\b/i);
+    assert.match(migrationText, /CHECK \(provider_order = ARRAY\['netlify'\]::TEXT\[\]\) NOT VALID/);
+    assert.match(migrationText, /CHECK \(provider IN \('control-plane', 'netlify'\)\) NOT VALID/);
   }
   assert.match(approvalVerifier, /"netlify"/);
-  assert.match(approvalVerifier, /\\["netlify"\\]/);
+  assert.match(approvalVerifier, /\["netlify"\]/);
 });
