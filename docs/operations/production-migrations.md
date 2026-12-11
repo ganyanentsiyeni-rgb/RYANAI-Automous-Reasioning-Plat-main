@@ -92,7 +92,7 @@ Application deployment and database migration are separate operations. Netlify a
 
 The **Deploy Platforms via CI** workflow is also manual. It requires the explicit
 `PUSH_DEPLOY` input, current exact `main` SHA, and successful exact-head CI/security
-checks. Railway, Render, and Vercel are mandatory jobs; failure or missing
+checks. Netlify is the sole application deployment target; failure or missing
 provider credentials on any target fails the release. The protected `production`
 environment remains required. This deployment workflow does not run or authorize
 database migrations; the separate migration workflow and its explicit operator dispatch remain mandatory
