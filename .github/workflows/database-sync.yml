@@ -18,7 +18,6 @@ on:
   push:
     branches: [main]
     paths:
-      - "prisma/audiobook/**"
       - ".github/workflows/database-sync.yml"
       - "scripts/mongodb-index-migrations.mjs"
       - "scripts/mongodb-index-migrations.node-test.mjs"
@@ -53,7 +52,7 @@ concurrency:
 jobs:
   audiobook-staging:
     name: Neon audiobook staging - apply pending migrations
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: database-staging
@@ -234,6 +233,29 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Wait for and require canonical exact-SHA CI and security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
+              cat checks.log
+              exit 0
+            fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then
+              echo "Required checks still running (attempt ${attempt}/40); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat checks.log
+            exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
