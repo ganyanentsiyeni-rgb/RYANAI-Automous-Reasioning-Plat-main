@@ -27,7 +27,7 @@ The platform is organized into twelve domains and four independently governed pl
 8. **Data foundation:** PostgreSQL, Supabase Auth, pgvector, Prisma, Redis, and scoped object storage.
 9. **Evidence and observability:** audit, traces, tests, CI/security evidence, health, verification, and outcomes.
 10. **Application workspaces:** Studio, Quant Lab, Audiobook Studio, Comms, PhoneLink, and administrative/operational surfaces.
-11. **Infrastructure and delivery:** Render and Railway runtime boundaries, CI commit-based delivery, and operational management.
+11. **Infrastructure and delivery:** Netlify application hosting, CI commit-based delivery, and operational management.
 12. **Learning and optimization:** evaluations, benchmarks, feedback, reliability, cost, and measured improvement.
 
 ### Four planes
@@ -440,9 +440,9 @@ The UI may guide users but cannot enforce access by hiding controls. All sensiti
 
 ## 14. Infrastructure and delivery
 
-The current RyanAI hosting boundary is **Render and Railway**. Vercel is excluded from this target architecture.
+The current RyanAI hosting boundary is **Netlify only**. No alternate hosting provider is part of this target architecture.
 
-- Render and Railway responsibilities must be documented against the current service inventory and verified runtime evidence; do not infer a service role solely from a config file.
+- Netlify responsibilities must be documented against the current service inventory and verified runtime evidence; do not infer a service role solely from a config file.
 - CI commit/workflow evidence is the deployment trigger of record; a Docker build or image push alone does not prove a release occurred.
 - Development, staging, and production identities, databases, queues, storage, and credentials must remain isolated.
 - Production deploys, production DB migrations, secret changes/rotation, paid upgrades, and externally consequential communications require separate explicit human authorization.
@@ -480,7 +480,7 @@ The following decisions are proposed and should be ratified through normal revie
 | ADR-008 | Execution uses registered capability adapters | Centralizes policy, validation, idempotency, and evidence |
 | ADR-009 | Verification is independent from execution status | Prevents technical success being mistaken for mission success |
 | ADR-010 | Memory admission is provenance- and policy-controlled | Prevents unverified claims becoming institutional facts |
-| ADR-011 | Render and Railway are the hosting boundary; Vercel excluded | Matches current platform direction |
+| ADR-011 | Netlify is the sole application hosting boundary | Matches current platform direction |
 | ADR-012 | Production and external side effects remain separately human-gated | Preserves owner authority and safety boundaries |
 
 ## 17. Implementation roadmap and exit criteria
@@ -564,7 +564,7 @@ This architecture does not authorize or propose:
 - production deployment or production database migrations;
 - secret creation, modification, rotation, or exposure;
 - paid infrastructure upgrades;
-- Vercel hosting or execution.
+- Alternate hosting-provider execution.
 
 ## 20. Mission protocol: engineering repair example
 
