@@ -8,7 +8,7 @@ const dispatchMigration = await readFile(new URL("../prisma/migrations/202612052
 const securityMigration = await readFile(new URL("../prisma/migrations/20261106000000_security_centre_core/migration.sql", import.meta.url), "utf8");
 const ownerMigration = await readFile(new URL("../prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql", import.meta.url), "utf8");
 const netlifyMigration = await readFile(new URL("../prisma/migrations/20261208120000_netlify_release_provider_contract/migration.sql", import.meta.url), "utf8");
-const netlifyOnlyMigration = await readFile(new URL("../prisma/migrations/20261208180000_netlify_only_release_provider_contract/migration.sql", import.meta.url), "utf8");
+const netlifyOnlyMigration = await readFile(new URL("../prisma/migrations/20261211150000_netlify_release_data_normalization/migration.sql", import.meta.url), "utf8");
 const approvalVerifier = await readFile(new URL("./verify-release-approval.mjs", import.meta.url), "utf8");
 
 test("legacy provider approval records remain auditable but are not required by operator dispatch", () => {
@@ -46,8 +46,9 @@ test("legacy release approval rows remain server-only and retained for audit", (
 });
 
 test("Netlify-only release migration normalizes release records without deleting evidence", () => {
-  assert.match(netlifyOnlyMigration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]/);
   assert.match(netlifyOnlyMigration, /SET provider_order = ARRAY\['netlify'\]::TEXT\[\]/);
+  assert.match(netlifyOnlyMigration, /SET provider = 'retired-hosting'/);
+  assert.match(netlifyOnlyMigration, /provider IN \('control-plane', 'retired-hosting', 'netlify'\)/);
   assert.match(netlifyOnlyMigration, /SET provider = 'retired-hosting'/);
   assert.match(netlifyOnlyMigration, /provider IN \('control-plane', 'retired-hosting', 'netlify'\)/);
   assert.match(approvalVerifier, /"netlify"/);

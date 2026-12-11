@@ -47,6 +47,7 @@ jobs:
           context: .
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
+          push: false
           outputs: type=docker,dest=/tmp/ryanai-${{ matrix.image }}.tar
           build-args: |
             VITE_APP_ENV=staging
