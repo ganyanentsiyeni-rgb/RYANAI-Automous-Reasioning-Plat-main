@@ -1,0 +1,55 @@
+import { MongoClient } from 'mongodb';
+
+export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_staging_indexes';
+
+export const MONGODB_INDEX_MIGRATIONS = [
+  { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
+  { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
+  { database: 'music', collection: 'music_files', name: 'music_files_owner_checksum_idx', keys: { ownerUserId: 1, checksumSha256: 1 } },
+  { database: 'music', collection: 'music_files', name: 'music_files_owner_location_idx', keys: { ownerUserId: 1, storageLocationId: 1, relativePath: 1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'owner_created', keys: { owner_id: 1, created_at: -1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'status_created', keys: { status: 1, created_at: -1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'storage_ref', keys: { storage_ref: 1 } },
+];
+
+export function assertMongoMigrationTarget(environment, database) {
+  if (!['staging', 'production'].includes(environment)) {
+    throw new Error('MongoDB index migrations require an explicit staging or production environment.');
+  }
+  if (!['comms', 'music', 'ryanai'].includes(database)) {
+    throw new Error('MongoDB migration database is not allowlisted; ryanai_test is explicitly excluded.');
+  }
+  return true;
+}
+
+export async function runMongoIndexMigration({ uri, environment, apply = false, clientFactory = (value) => new MongoClient(value, { serverSelectionTimeoutMS: 10000 }) }) {
+  if (!uri || !/^mongodb(\\+srv)?:\\/\\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
+  if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
+  const client = clientFactory(uri);
+  const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
+  try {
+    await client.connect();
+    for (const entry of MONGODB_INDEX_MIGRATIONS) {
+      assertMongoMigrationTarget(environment, entry.database);
+      if (apply) {
+        await client.db(entry.database).collection(entry.collection).createIndex(entry.keys, { name: entry.name });
+      }
+    }
+    return { environment, applied: apply, migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
+  } finally {
+    await client.close();
+  }
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  const apply = process.argv.includes('--apply');
+  const environment = process.env.RYANAI_DATABASE_ENVIRONMENT;
+  runMongoIndexMigration({ uri: process.env.MONGODB_URI, environment, apply })
+    .then((result) => {
+      console.log(JSON.stringify({ ...result, uri: '[redacted]' }));
+    })
+    .catch((error) => {
+      console.error(`MongoDB index migration failed: ${error.name}: ${error.message}`);
+      process.exitCode = 1;
+    });
+}
