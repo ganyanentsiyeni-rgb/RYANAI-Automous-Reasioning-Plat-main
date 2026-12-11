@@ -15,22 +15,22 @@ const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   const flags = caseInsensitive ? 'gi' : 'g';
   const lower = name.toLowerCase();
   return [
-    { label: 'provider name', regex: new RegExp('\\\\b' + name + '\\\\b', flags) },
-    { label: 'provider domain', regex: new RegExp(lower + '\\\\.(?:com|app)', 'gi') },
-    { label: 'provider environment prefix', regex: new RegExp('\\\\b' + name.toUpperCase() + '_', 'g') },
-    { label: 'provider config filename', regex: new RegExp('\\\\b' + lower + '(?:\\\\.[a-z0-9_-]+)*\\\\.(?:ya?ml|json)\\\\b', 'gi') },
-    { label: 'provider deployment script', regex: new RegExp('\\\\bdeploy[-_]' + lower + '\\\\b', 'gi') },
-    { label: 'provider ignore file', regex: new RegExp('\\\\.' + lower + 'ignore\\\\b', 'gi') },
+    { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
+    { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
+    { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
+    { label: 'provider config filename', regex: new RegExp('\\b' + lower + '(?:\\.[a-z0-9_-]+)*\\.(?:ya?ml|json)\\b', 'gi') },
+    { label: 'provider deployment script', regex: new RegExp('\\bdeploy[-_]' + lower + '\\b', 'gi') },
+    { label: 'provider ignore file', regex: new RegExp('\\.' + lower + 'ignore\\b', 'gi') },
   ];
 });
 
 const legacyHostContext = new RegExp(
-  '\\\\b' + retired[0].name + '\\\\b.*\\\\b(?:host|hosting|provider|service|deploy|deployment|blueprint|workspace|dashboard|account|U2EB|API|frontend|web|staging|production|secret|runtime|environment|project|fallback|primary|backup|Supabase|PostgreSQL|Redis|CI|default|remains|selected)\\\\b',
+  '\\b' + retired[0].name + '\\b.*\\b(?:host|hosting|provider|service|deploy|deployment|blueprint|workspace|dashboard|account|U2EB|API|frontend|web|staging|production|secret|runtime|environment|project|fallback|primary|backup|Supabase|PostgreSQL|Redis|CI|default|remains|selected)\\b',
 );
 
 test('tracked source tree contains no retired hosting-provider references', () => {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
-    .split('\\0')
+    .split('\0')
     .filter(Boolean);
   const findings = [];
 
@@ -52,7 +52,7 @@ test('tracked source tree contains no retired hosting-provider references', () =
       continue;
     }
 
-    const lines = content.split(/\\r?\\n/);
+    const lines = content.split(/\r?\n/);
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       for (const { label, regex } of patterns) {
@@ -68,5 +68,5 @@ test('tracked source tree contains no retired hosting-provider references', () =
     }
   }
 
-  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\\n' + findings.join('\\n'));
+  assert.deepEqual(findings, [], 'Retired hosting references remain in the current tree:\n' + findings.join('\n'));
 });
