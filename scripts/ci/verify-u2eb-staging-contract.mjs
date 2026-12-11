@@ -63,7 +63,7 @@ try {
   for (const file of supabaseFiles) {
     assert.match(file, /^\d{12,14}_.+\.sql$/, `Invalid Supabase migration filename: ${file}`);
   }
-  const expectedSupabaseMigrationNames = supabaseFiles.map((file) => file.replace(/\\.sql$/, ""));
+  const expectedSupabaseMigrationNames = supabaseFiles.map((file) => file.replace(/\.sql$/, ""));
   const supabaseRows = await pool.query("SELECT name FROM supabase_migrations.schema_migrations ORDER BY name");
   const actualSupabaseMigrationNames = supabaseRows.rows.map((row) => String(row.name)).sort();
   assert.deepEqual(actualSupabaseMigrationNames, expectedSupabaseMigrationNames,
@@ -91,11 +91,35 @@ try {
     const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${table}`]);
     assert.ok(result.rows[0].relation, `Missing required staging table: public.${table}`);
   }
-  for (const gatedTable of ["runtime_state", "runtime_rate_limits"]) {
-    const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${gatedTable}`]);
-    assert.equal(result.rows[0].relation, null,
-      `The separately gated Netlify runtime-state migration must not create public.${gatedTable} without explicit approval.`);
+  const runtimeTables = await pool.query(`
+    SELECT c.relname, c.relrowsecurity,
+      has_table_privilege('anon', c.oid, 'SELECT') AS anon_select,
+      has_table_privilege('anon', c.oid, 'INSERT') AS anon_insert,
+      has_table_privilege('authenticated', c.oid, 'SELECT') AS authenticated_select,
+      has_table_privilege('authenticated', c.oid, 'INSERT') AS authenticated_insert
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public'
+      AND c.relname = ANY($1::text[])
+      AND c.relkind = 'r'
+    ORDER BY c.relname
+  `, [["runtime_state", "runtime_rate_limits"]]);
+  assert.deepEqual(runtimeTables.rows.map((row) => row.relname),
+    ["runtime_rate_limits", "runtime_state"],
+    "The already-recorded Netlify runtime-state migration must have both expected tables.");
+  for (const table of runtimeTables.rows) {
+    assert.equal(table.relrowsecurity, true, `RLS must remain enabled on public.${table.relname}.`);
+    assert.equal(table.anon_select, false, `anon must not read public.${table.relname}.`);
+    assert.equal(table.anon_insert, false, `anon must not insert into public.${table.relname}.`);
+    assert.equal(table.authenticated_select, false, `authenticated must not read public.${table.relname}.`);
+    assert.equal(table.authenticated_insert, false, `authenticated must not insert into public.${table.relname}.`);
   }
+  const runtimeIndexes = await pool.query(`
+    SELECT to_regclass('public.runtime_state_expires_at_idx') IS NOT NULL AS state_index,
+           to_regclass('public.runtime_rate_limits_expires_at_idx') IS NOT NULL AS rate_limit_index
+  `);
+  assert.equal(runtimeIndexes.rows[0].state_index, true, "runtime_state expiry index is required.");
+  assert.equal(runtimeIndexes.rows[0].rate_limit_index, true, "runtime_rate_limits expiry index is required.");
 
   const index = await pool.query(`
     SELECT i.indisunique,
