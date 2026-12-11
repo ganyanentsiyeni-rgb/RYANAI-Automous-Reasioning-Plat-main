@@ -55,7 +55,7 @@ jobs:
           docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
-  build:
+  build-pr:
     name: Build and scan ${{ matrix.image }} (no publish)
     needs: [compose-config]
     runs-on: ubuntu-latest
@@ -66,12 +66,51 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - image: migrate
+            file: Dockerfile
+            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
+          - image: api-standalone
+            file: Dockerfile.api
+            target: default-api
+          - image: api-mcp
+            file: Dockerfile.api
+            target: mcp-server
+          - image: comms
+            file: Dockerfile.api
+            target: comms
+          - image: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
+          - image: postgres
+            file: Dockerfile.database
+            target: supabase-postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: neon-postgres
+          - image: documents
+            file: Dockerfile.database
+            target: mongodb
+          - image: mcpjungle
+            file: Dockerfile.database
+            target: mcpjungle
+          - image: mcp-proxy
+            file: Dockerfile.database
+            target: mcp-proxy
+          - image: mcpjungle-db
+            file: Dockerfile.database
+            target: mcpjungle-db
+          - image: mcp-server
+            file: Dockerfile.mcp
+            target: mcp-server
     steps:
       - name: Checkout exact source SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -106,3 +145,45 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
+  artifact-bundle:
+    name: Export and verify exact-SHA RyanAI topology bundle
+    needs: [compose-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Export non-published artifact bundle
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.ryanai_artifact
+          target: artifact-export
+          push: false
+          build-args: |
+            RYANAI_SOURCE_SHA=${{ github.sha }}
+            VITE_API_BASE_URL=/api
+            VITE_COMMS_BASE_URL=/api/comms
+            VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
+            VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+          outputs: type=local,dest=/tmp/ryanai-artifact
+      - name: Validate manifest, migration inventory, topology and exact source SHA
+        run: |
+          set -euo pipefail
+          test -s /tmp/ryanai-artifact/bundle-ready.txt
+          node scripts/validate-ryanai-artifact-bundle.mjs /tmp/ryanai-artifact/ryanai-artifact-bundle "$GITHUB_SHA"
+      - name: Upload verified topology artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ryanai-artifact-bundle-${{ github.sha }}
+          path: /tmp/ryanai-artifact/
+          if-no-files-found: error
+          retention-days: 14
