@@ -4,6 +4,9 @@ import { MONGODB_INDEX_MIGRATIONS, MONGODB_INDEX_MIGRATION_ID, assertMongoMigrat
 
 test('index migration inventory exactly matches the seven observed staging indexes', () => {
   assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_indexes');
+  assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
+  assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
+  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));\n  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.filter((item) => item.database === 'music'), [\n    { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },\n    { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },\n  ]);
   assert.deepEqual(MONGODB_INDEX_MIGRATIONS, [
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
@@ -13,6 +16,19 @@ test('index migration inventory exactly matches the seven observed staging index
     { database: 'ryanai', collection: 'attachments', name: 'status_created', keys: { status: 1, created_at: -1 } },
     { database: 'ryanai', collection: 'attachments', name: 'storage_ref', keys: { storage_ref: 1 } },
   ]);
+});
+
+test('MongoDB index migration matches the seven observed production index definitions', () => {
+  const expected = [
+    ['comms', 'message_templates', 'comms_templates_owner_updated_idx', { owner_id: 1, updated_at: -1 }],
+    ['comms', 'message_templates', 'comms_templates_owner_key_idx', { owner_id: 1, template_key: 1 }],
+    ['music', 'music_metadata_documents', 'music_metadata_owner_updated_idx', { ownerUserId: 1, updatedAt: -1 }],
+    ['music', 'music_scan_manifests', 'music_scan_owner_created_idx', { ownerUserId: 1, createdAt: -1 }],
+    ['ryanai', 'attachments', 'owner_created', { owner_id: 1, created_at: -1 }],
+    ['ryanai', 'attachments', 'status_created', { status: 1, created_at: -1 }],
+    ['ryanai', 'attachments', 'storage_ref', { storage_ref: 1 }],
+  ];
+  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.map(({ database, collection, name, keys }) => [database, collection, name, keys]), expected);
 });
 
 test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
@@ -28,6 +44,7 @@ test('default execution is dry-run and never creates indexes or writes the ledge
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (name) => ({ collection: (collection) => ({
       createIndex: async (...args) => calls.push({ name, collection, args }),
       listIndexes: () => ({ toArray: async () => [] }),
@@ -50,6 +67,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     calls,
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (database) => ({
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {
