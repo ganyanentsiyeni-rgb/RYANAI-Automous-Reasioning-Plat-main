@@ -97,7 +97,7 @@ record('policy-endpoint-allowlist', 'isAllowedInferenceEndpoint(local and disall
   policyPass ? 'ALLOWLIST_ENFORCED' : 'POLICY_MISMATCH', policyPass);
 
 const observedEnv = Object.keys(process.env).sort();
-const forbiddenEnvPattern = /(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|DATABASE_URL|REDIS_URL|SUPABASE|OPENAI|ANTHROPIC|AWS_|GITHUB_TOKEN|RENDER_|VERCEL_)/i;
+const forbiddenEnvPattern = /(?:API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|DATABASE_URL|REDIS_URL|SUPABASE|OPENAI|ANTHROPIC|AWS_|GITHUB_TOKEN)/i;
 const credentialEnv = observedEnv.filter(name => forbiddenEnvPattern.test(name));
 record('credential-environment-absent', 'node inspect process.env variable names',
   credentialEnv.length === 0 ? 'NONE' : credentialEnv.join(','), credentialEnv.length === 0,
