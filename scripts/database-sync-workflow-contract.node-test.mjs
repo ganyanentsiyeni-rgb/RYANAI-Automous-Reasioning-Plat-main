@@ -20,12 +20,16 @@ test('no pull_request trigger; push to main only for the audiobook path and this
   assert.ok(workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
-test('production never runs on push', () => {
+test('production runs on push to main and on a manual production dispatch', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
-    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch'/, job);
-    assert.match(jobs[job].if, /inputs\.target == 'production'/, job);
-    assert.doesNotMatch(jobs[job].if, /push/, job);
+    assert.match(jobs[job].if, /github\.event_name == 'push'/, job);
+    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
   }
+});
+
+test('all database syncs share one queue so staging and production never migrate at the same time', () => {
+  assert.equal(workflow.concurrency.group, 'database-sync');
+  assert.equal(workflow.concurrency['cancel-in-progress'], false);
 });
 
 test('staging runs automatically on push to main and on a staging dispatch only', () => {
@@ -36,19 +40,27 @@ test('staging runs automatically on push to main and on a staging dispatch only'
   }
 });
 
-test('production audiobook sync requires APPLY, main ref, exact main SHA and required checks before any migration', () => {
+test('production authorization: APPLY for manual runs; main ref, exact main SHA and required checks for every run, all before any migration', () => {
   const job = 'audiobook-production';
   const checkout = stepIndex(job, /actions\/checkout/);
-  const apply = stepIndex(job, /Select APPLY/);
-  const mainSha = stepIndex(job, /repos\/\$\{GITHUB_REPOSITORY\}\/commits\/main/);
+  const authorize = stepIndex(job, /Authorize the production run/);
   const requiredChecks = stepIndex(job, /require-latest-exact-sha-checks\.mjs/);
   const migrate = stepIndex(job, /db:audiobook:migrate/);
-  assert.ok(checkout >= 0 && apply >= 0 && mainSha >= 0 && requiredChecks >= 0 && migrate >= 0);
+  assert.ok(checkout >= 0 && authorize >= 0 && requiredChecks >= 0 && migrate >= 0);
   assert.ok(checkout < requiredChecks, 'checkout must precede the required-check script');
-  assert.ok(apply < migrate && mainSha < migrate && requiredChecks < migrate);
+  assert.ok(authorize < requiredChecks && requiredChecks < migrate);
+  assert.match(runText(job), /if \[\[ "\$EVENT_NAME" == "workflow_dispatch" \]\]; then/);
   assert.match(runText(job), /\[\[ "\$CONFIRMATION" == "APPLY" \]\]/);
   assert.match(runText(job), /\[\[ "\$GITHUB_REF" == "refs\/heads\/main" \]\]/);
   assert.match(runText(job), /\[\[ "\$GITHUB_SHA" == "\$MAIN_SHA" \]\]/);
+});
+
+test('the required-check wait is bounded, retries only pending states, and fails closed on anything else', () => {
+  const text = runText('audiobook-production');
+  assert.match(text, /seq 1 40/);
+  assert.match(text, /sleep 30/);
+  assert.match(text, /status=\(queued\|in_progress\|waiting\|requested\|pending\)\|: missing/);
+  assert.match(text, /Required checks did not finish within 20 minutes/);
 });
 
 test('each stage uses its protected environment', () => {
