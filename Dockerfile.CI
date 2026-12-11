@@ -3,7 +3,7 @@
 # It is NOT a GitHub Actions runner and does NOT deploy or publish images.
 # Mount the host Docker socket when Docker/Compose CLI access is required.
 
-FROM docker:27-cli AS docker_cli
+FROM docker:28-cli AS docker_cli
 RUN set -eux; \
     mkdir -p /out/bin /out/plugins; \
     cp "$(command -v docker)" /out/bin/docker; \
