@@ -46,9 +46,9 @@ permissions:
   checks: read
 
 concurrency:
-  # Manual database writes share one non-cancelling queue. Push-only contract
-  # validation gets a SHA-scoped group and cannot occupy the migration queue.
-  group: ${{ github.event_name == 'workflow_dispatch' && 'database-sync-write' || format('database-sync-validation-{0}', github.sha) }}
+  # Manual database writes retain their own non-cancelling queue. Push-only
+  # contract validation coalesces obsolete pending runs by branch/ref.
+  group: ${{ github.event_name == 'workflow_dispatch' && 'database-sync-write' || format('database-sync-validation-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
