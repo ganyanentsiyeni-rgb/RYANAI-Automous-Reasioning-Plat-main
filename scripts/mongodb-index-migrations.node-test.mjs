@@ -28,7 +28,7 @@ test('default execution is dry-run and never creates indexes or writes the ledge
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
-    db: (name) => ({ collection: (collection) => ({
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({
       createIndex: async (...args) => calls.push({ name, collection, args }),
       listIndexes: () => ({ toArray: async () => [] }),
       findOne: async () => null,
@@ -51,6 +51,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
     db: (database) => ({
+      listCollections: () => ({ hasNext: async () => true }),
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {
           return {
