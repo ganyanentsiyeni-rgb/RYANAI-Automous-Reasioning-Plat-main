@@ -11,7 +11,7 @@
 # compatibility and release notes before raising these lower bounds.
 # Never put live provider credentials or database URIs in source files.
 
-openai>=3.63.0
+openai>=3.66.0
 pydantic>=2.14.4
 langchain-core>=1.8.5
 langchain-openai>=1.8.8
