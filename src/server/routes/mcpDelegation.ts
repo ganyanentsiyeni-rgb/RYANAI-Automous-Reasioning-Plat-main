@@ -2,7 +2,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent, type GenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
 import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
-import { getDatabaseStore, getDatabaseUrl } from '../../config/databaseConfig.js';
+import { getDatabaseStore, getDatabaseUrl, resolveDatabaseEnvironment as resolveConfiguredDatabaseEnvironment } from '../../config/databaseConfig.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
 interface DelegationBody { scopes: string[]; }
@@ -23,9 +23,7 @@ const scopeToolNames: Record<string, string> = {
  * separately: the database name selects stores, and the policy name feeds Gen-X.
  */
 function resolveDatabaseEnvironment(): string {
-  return process.env.RYANAI_DATABASE_ENVIRONMENT
-    || (process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'u2eb');
+  return resolveConfiguredDatabaseEnvironment(process.env.NODE_ENV, process.env.RYANAI_DATABASE_ENVIRONMENT);
 }
 
 /**
