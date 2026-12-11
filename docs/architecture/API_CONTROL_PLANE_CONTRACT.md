@@ -77,8 +77,7 @@ This PR documents and references environment variable names only. It does not cr
 
 ## Deployment and verification boundaries
 
-- No Render Blueprint change, service creation, deployment, traffic shift or production configuration update.
-- No Railway project or service changes.
+- No application deployment, traffic shift, or production runtime configuration update.
 - No production database migration or schema change.
 - No secret provisioning.
 - PR C adds the delegated-token verifier to the MCP HTTP transport, tool-scope filtering, and per-invocation API/Gen-X reauthorization. It does not deploy or provision the MCP service.
