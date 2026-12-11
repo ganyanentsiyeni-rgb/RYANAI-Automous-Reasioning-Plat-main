@@ -19,7 +19,7 @@ The hosted project must have OAuth 2.1 Server enabled in **Authentication → OA
 
 - Authorization path: `/oauth/consent`
 - Dynamic client registration: **off** for the current RyanAI MCP architecture. Enable it only when the MCP client-registration path is deployed, reviewed, and monitored.
-- Site URL: `https://ryanai-web-u2eb.onrender.com`
+- Site URL: `https://YOUR-CANONICAL-NETLIFY-SITE`
 - Redirect URLs: keep only the approved RyanAI web origins and development origins actually used by the current authentication flow; do not add the API origin merely because the API is public.
 
 The local Supabase configuration in `supabase/config.toml` mirrors the OAuth Server setting for local development. It does not update the hosted project's Dashboard configuration.
@@ -28,9 +28,9 @@ The local Supabase configuration in `supabase/config.toml` mirrors the OAuth Ser
 
 For the current Render U2EB frontend, configure Supabase Authentication → URL Configuration / OAuth Server as follows:
 
-- Site URL: `https://ryanai-web-u2eb.onrender.com`
+- Site URL: `https://YOUR-CANONICAL-NETLIFY-SITE`
 - Authorization path: `/oauth/consent`
-- Preview authorization URL: `https://ryanai-web-u2eb.onrender.com/oauth/consent`
+- Preview authorization URL: `https://YOUR-CANONICAL-NETLIFY-SITE/oauth/consent`
 - OAuth 2.1 server: **enabled**
 - Dynamic OAuth app registration: **disabled** until the reviewed MCP dynamic-registration implementation is live.
 

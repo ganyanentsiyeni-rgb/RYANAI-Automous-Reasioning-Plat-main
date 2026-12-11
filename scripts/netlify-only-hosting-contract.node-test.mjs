@@ -22,19 +22,26 @@ test('Netlify is the only active production deployment provider', () => {
   assert.ok(config.includes('directory = "netlify/functions"'));
 });
 
-test('excluded provider workflows remain archived and non-executable', () => {
-  for (const name of [
-    'deploy-render.yml',
-    'deploy-railway.yml',
-    'deploy-render-u2eb-docker.yml',
-    'guarded-render-api-source-repair.yml',
-    'render-autodeploy-lockdown.yml',
-    'render-blueprint-validation.yml',
-    'render-staging-db-migration.yml',
-  ]) {
-    assert.equal(exists('.github/workflows/' + name), false, name + ' must not be an active workflow');
-    assert.equal(exists('.github/workflows/' + name + '.disabled'), true, name + ' audit snapshot must be retained');
-  }
+test('retired hosting workflows, configs, and deployment scripts are absent', () => {
+  for (const path of [
+    '.github/workflows/deploy-render.yml',
+    '.github/workflows/deploy-render.yml.disabled',
+    '.github/workflows/deploy-railway.yml',
+    '.github/workflows/deploy-railway.yml.disabled',
+    '.github/workflows/deploy-render-u2eb-docker.yml.disabled',
+    '.github/workflows/guarded-render-api-source-repair.yml.disabled',
+    '.github/workflows/render-autodeploy-lockdown.yml.disabled',
+    '.github/workflows/render-blueprint-validation.yml.disabled',
+    '.github/workflows/render-staging-db-migration.yml.disabled',
+    '.github/workflows/provider-runtime-env-sync.yml.disabled',
+    '.github/workflows/docker-publish.yml.disabled',
+    'render.yaml', 'render.u2eb.yaml', 'render.staging.yaml', 'render.docker-web.yaml',
+    'render.u2eb-db.yaml', 'railway.json', 'railway.web.json', 'railway.schema.json',
+    'vercel.json', '.railwayignore', '.vercelignore',
+    'scripts/validate-deployment-contracts.mjs',
+    'scripts/ci/sync-provider-runtime-env.mjs',
+    'scripts/migrate-render-staging.mjs',
+  ]) assert.equal(exists(path), false, path + ' must be removed from the current source tree');
 });
 
 test('API and web Dockerfiles are CI/local-Compose validation targets, not Netlify deployment inputs', () => {
@@ -64,7 +71,7 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   assert.doesNotMatch(ciCd, /workflow_dispatch:/);
   assert.doesNotMatch(ciCd, /push: true/);
   assert.equal(exists('.github/workflows/docker-publish.yml'), false);
-  assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), true);
+  assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), false);
   assert.match(docker, /push:\s*false/);
   assert.doesNotMatch(docker, /push:\s*true/);
   assert.equal(docker.includes(String.fromCharCode(92) + '${{'), false);

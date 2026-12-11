@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { pathToFileURL } from 'node:url';
 
-const DEFAULT_ENDPOINT = 'https://ryanai-api.onrender.com/api/agent/ops/awareness';
+const DEFAULT_ENDPOINT = 'http://127.0.0.1:3001/api/agent/ops/awareness';
 
 function assertAwarenessPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {

@@ -60,7 +60,7 @@
 
 ## Deployment skill contract
 
-Netlify is the sole active application deployment target. Agents may use only the governed `Push Deploy - Netlify` workflow with exact-current-main SHA, explicit `PUSH DEPLOY` authorization, passing exact-SHA CI/security gates, and Netlify health/readiness verification. Docker build validation is separate from hosting. Render, Railway, and Vercel are excluded from active work: never trigger, retry, repair, configure, synchronize secrets, migrate, or use them as fallbacks. Preserve their historical outcomes for audit only. MCP/MCP servers remain a separately verified runtime workstream.
+The deployment CI matrix includes Railway as the primary gate, Render, Vercel, and MCP/MCP servers. Agents must inspect the exact workflow definitions and environment/service configuration. For each target, report build, security, deployment, and runtime-health outcomes independently. Never infer one provider's success from another provider's status.
 
 ## Disallowed skill behavior
 

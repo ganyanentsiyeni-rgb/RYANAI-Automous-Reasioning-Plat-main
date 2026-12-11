@@ -66,7 +66,7 @@ Models are untrusted service dependencies, not principals. They cannot grant per
 
 ## 4. Deployment ownership: Netlify-first target and transition state
 
-### 4.1 Approved hosting responsibility map
+### Netlify hosting boundary
 
 | Runtime | Target responsibility | Boundaries |
 | --- | --- | --- |
@@ -91,8 +91,6 @@ The following describes committed source contracts, not live Netlify deployment 
 - The Netlify Server deliberately does not host resident AgentRun listeners, scheduler loops, Studio worker loops, alert pollers, or attachment scanners. These remain disabled or separately gated unless an explicit Netlify-compatible invocation path is implemented and tested.
 - `scripts/netlify-server-contract.node-test.mjs`, `scripts/readiness-audits.node-test.mjs`, and the deployment-contract validator cover selected source-level contracts. Passing these tests does not prove a live deploy, external callback delivery, database connectivity, or physical PhoneLink operation.
 - `.github/workflows/deploy-platforms.yml` defines the Netlify-only governed release path. It requires the exact candidate SHA, CI/security gates, immutable release evidence, the explicit `PUSH DEPLOY` phrase and health verification. This document does not authorize a release.
-
-The Docker Compose topology remains the local integration and CI reference. Docker build validation remains independent of provider deployment. Existing Render, Railway and Vercel configuration/history is retained as historical evidence only; it is not an active deployment target and must not be retried, repaired, synchronized or used as a fallback.
 
 ### 4.3 Data and migration safety
 
@@ -174,9 +172,7 @@ See [RyanAI topology integration backlog](./TOPOLOGY_INTEGRATION_BACKLOG.md) for
 
 ---
 
-## 11. Netlify-first API and MCP hosting contract — 10 December 2026
-
-This section supersedes the 7 November Render hosting assignment and the 8 December static-only/API-host-pending amendment wherever they conflict with the approved Netlify-first decision. The older provider configuration remains historical repository evidence; it is not an active runtime or deployment target.
+## Netlify hosting boundary
 
 ### 11.1 Netlify runtime ownership
 
@@ -289,13 +285,6 @@ Acceptance requires evidence for the complete controlled journey: approved Netli
 External Comms dispatch remains human-approved and separately authorized. No test message or real external dispatch is implied by this architecture change.
 
 ### 11.9 Release and provider governance
-
-- `.github/workflows/deploy-platforms.yml` is the only active application provider release workflow and targets Netlify.
-- Release is permitted only for the exact candidate SHA after required CI/security checks pass, an immutable release manifest is produced, and the owner explicitly supplies `PUSH DEPLOY`.
-- Docker image builds, artifact exports and contract validation remain separate from Netlify deployment.
-- Render, Railway and Vercel workflows/configuration are historical, non-operational outcomes. Do not trigger, retry, repair, migrate, synchronize secrets or use them as fallback targets.
-- A successful GitHub workflow does not prove the Netlify runtime is healthy; post-deploy health/readiness and service-specific acceptance evidence are still required.
-- A blocked, queued, skipped, cancelled, missing, stale or provider-blocked required check is not a pass.
 
 ### 11.10 Netlify-first completion gates
 

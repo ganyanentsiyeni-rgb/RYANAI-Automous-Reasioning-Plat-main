@@ -68,11 +68,9 @@ The verifier requires HTTP success, an application/json response, the expected s
 
 ## Grafana Alloy and alerting
 
-The Alloy configuration probes:
+The Alloy configuration probes the following environment-provided endpoints:
 
-- `https://ryanai-api.onrender.com/health`
-- `https://ryanai-api.onrender.com/api/agent/ops/awareness`
-- `https://ryanai-web.onrender.com/`
+Alloy probe targets are supplied through `RYANAI_API_HEALTH_URL`, `RYANAI_API_AWARENESS_URL`, and `RYANAI_WEB_URL`. Set these to the verified canonical Netlify deployment endpoints in the monitoring runtime; no host URL is hard-coded in the repository.
 
 Probes run every 30 seconds and require HTTP 200 with valid TLS. The Grafana alert rule is provisioned separately in `observability/grafana/provisioning/blackbox-alerts.yaml` and fires after one minute of continuous probe failure.
 

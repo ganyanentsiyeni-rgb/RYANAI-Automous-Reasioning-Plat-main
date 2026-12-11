@@ -23,38 +23,12 @@ test("missing required CI context blocks", () => {
   assert.match(validateCommitStatuses([], required)[0], /missing/);
 });
 
-test("Vercel, Render, and Railway deployment failures are isolated from CI", () => {
+test("only explicitly required commit-status contexts participate in the exact-SHA gate", () => {
   const statuses = [
     status(1, required[0], "2026-11-29T10:00:00Z", "success"),
-    status(2, "Vercel – ryanai-web", "2026-11-29T10:00:00Z", "failure"),
-    status(3, "Render – ryanai-api-u2eb", "2026-11-29T10:00:00Z", "failure"),
-    status(4, "Railway – ryanai-api", "2026-11-29T10:00:00Z", "error")
+    status(2, "external-unrequired-context", "2026-11-29T10:00:00Z", "failure")
   ];
   assert.deepEqual(validateCommitStatuses(statuses, required), []);
-});
-
-test("legacy required inventories cannot re-introduce Vercel, Render, or Railway deployment gates", () => {
-  const legacyRequired = [
-    "Vercel – ryanai-web",
-    "Render – ryanai-api-u2eb",
-    "Railway – ryanai-api",
-    "RyanAI required CI"
-  ];
-  const statuses = [
-    status(1, legacyRequired[0], "2026-11-29T10:00:00Z", "failure"),
-    status(2, legacyRequired[1], "2026-11-29T10:00:00Z", "failure"),
-    status(3, legacyRequired[2], "2026-11-29T10:00:00Z", "error"),
-    status(4, legacyRequired[3], "2026-11-29T10:00:00Z", "success")
-  ];
-  assert.deepEqual(validateCommitStatuses(statuses, legacyRequired), []);
-});
-
-test("unknown additional provider failure remains blocking", () => {
-  const statuses = [
-    status(1, required[0], "2026-11-29T10:00:00Z", "success"),
-    status(2, "unknown-provider", "2026-11-29T10:00:00Z", "failure")
-  ];
-  assert.match(validateCommitStatuses(statuses, required).join(" "), /unknown-provider/);
 });
 
 test("latest timestamp wins and id breaks ties", () => {

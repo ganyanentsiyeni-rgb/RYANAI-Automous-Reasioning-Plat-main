@@ -1,5 +1,3 @@
-<!-- Consolidated copy from `docs/operations/production-migrations.md`; source remains authoritative. -->
-
 # Production database migration procedure
 
 RyanAI never applies Prisma schema changes during API startup. The API performs
@@ -10,11 +8,11 @@ one-shot Docker image through a protected GitHub workflow.
 
 1. Review the migration files included in the current `main` commit.
 2. Confirm that the exact commit has completed the required CI/security checks
-   and isolated provider verification.
+   and all required CI/security checks.
 3. Dispatch **Production database migrations** from `main` and select
    `APPLY`.
 4. The protected `production-migrations` environment supplies secrets only; it must not require a reviewer, approver, or approval gate.
-5. After migrations succeed, any application release is a separate operation through **Push Deploy - Netlify** from the exact current `main` commit with `PUSH DEPLOY`. Exact-SHA CI/security validation remains mandatory.
+5. After migrations succeed, dispatch **Deploy Platforms via CI** from the same `main` commit and select `PUSH_DEPLOY`. Exact-SHA CI/security validation remains mandatory.
 
 Selecting `NO`, dispatching from a different branch, using a stale main
 commit, missing protected connection configuration, or failing any preflight
@@ -71,7 +69,7 @@ a successful code check, or the earlier allowlist change as authorization to exe
 Only a separate code change may add this migration back to the production
 allowlist after the impact evidence is complete. That still does not authorize
 execution: a manual dispatch from current `main`, the exact migration name,
-`APPLY`, and successful exact-commit CI/security/provider checks remain mandatory. API startup,
+`APPLY`, and successful exact-commit CI/security checks remain mandatory. API startup,
 pull-request CI, and documentation/test changes never apply DDL.
 
 ## Migration execution
@@ -88,13 +86,15 @@ The workflow:
   `sslaccept=strict`.
 - Runs only committed Prisma migrations; it does not use `prisma db push`.
 
-Render's free web services do not support `preDeployCommand`. The migration
-workflow therefore runs separately from the Render API container and from API
-startup.
+Application deployment and database migration are separate operations. Netlify application releases do not run production migrations automatically.
 
 ## Deployment dependency
 
-The **Push Deploy - Netlify** workflow is the only active application deployment path. It requires the exact current `main` SHA, explicit `PUSH DEPLOY` input, successful exact-SHA CI/security checks, and Netlify runtime configuration. Render, Railway, and Vercel are excluded from active deployment and are retained as historical audit evidence only. Netlify deployment does not run or authorize database migrations; the separate migration workflow and its explicit operator dispatch remain mandatory when a release includes database changes.
+The **Push Deploy - Netlify** workflow is also manual. It requires the explicit
+`PUSH DEPLOY` input, current exact `main` SHA, successful exact-head CI/security
+checks, and configured Netlify runtime credentials. This deployment workflow does
+not run or authorize database migrations; the separate migration workflow and its
+explicit operator dispatch remain mandatory when a release includes database changes.
 
 A migration success for an older commit cannot authorize deployment of a
 newer one. Run the migration workflow again for the current main commit.
@@ -103,7 +103,7 @@ newer one. Run the migration workflow again for the current main commit.
 
 - No migration or schema DDL is run by API startup.
 - No production database migration is run by this PR or by pull-request CI.
-- No database credentials, Supabase secrets, Netlify settings, or paid plans
+- No database credentials, Supabase secrets, Netlify runtime settings, or paid plans
   are changed by this PR.
 - The migration workflow fails closed when required protected environment
   configuration is unavailable.
