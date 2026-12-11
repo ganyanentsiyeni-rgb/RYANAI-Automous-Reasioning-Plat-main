@@ -2,9 +2,9 @@
 #
 # Staging (Neon audiobook): applies pending migrations automatically on push to main
 #   when prisma/audiobook changes, inside the database-staging environment.
-# Production (Neon audiobook): manual only. Requires APPLY on the exact current main commit,
-#   every required check green, and approval from the production-migrations environment.
-#   Nothing applies to production on push.
+# Production (Neon audiobook): automatic on push to main when prisma/audiobook changes, after the
+#   exact main commit's required checks succeed. A manual run also works and requires APPLY.
+#   Runs in the production-migrations environment, so any reviewer rule on that environment applies.
 # Supabase primary production: unchanged, still in migrate-production.yml (allowlisted, one migration at a time).
 #   There is no Supabase staging project yet, so there is nothing to sync for Supabase staging.
 # MongoDB: no schema migration tooling in this repo. Both clusters get a read-only ping.
@@ -41,7 +41,8 @@ permissions:
   checks: read
 
 concurrency:
-  group: database-sync-${{ inputs.target || 'staging' }}
+  # One queue for every database sync, so staging and production never migrate at the same time.
+  group: database-sync
   cancel-in-progress: false
 
 jobs:
@@ -108,9 +109,9 @@ jobs:
 
   audiobook-production:
     name: Neon audiobook production - apply reviewed migrations
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     environment: production-migrations
     env:
       AUDIOBOOK_DATABASE_URL: ${{ secrets.AUDIOBOOK_DATABASE_URL }}
@@ -122,35 +123,52 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require APPLY on the current main commit
+      - name: Authorize the production run on the current main commit
         env:
+          EVENT_NAME: ${{ github.event_name }}
           CONFIRMATION: ${{ inputs.confirmation }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$CONFIRMATION" == "APPLY" ]] || {
-            echo "::error::Select APPLY to authorize the production audiobook migration."
-            exit 1
-          }
           [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
             echo "::error::Production audiobook sync runs only from main."
             exit 1
           }
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$CONFIRMATION" == "APPLY" ]] || {
+              echo "::error::Select APPLY to authorize a manual production audiobook migration."
+              exit 1
+            }
+          fi
           MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           [[ "$GITHUB_SHA" == "$MAIN_SHA" ]] || {
-            echo "::error::The requested run is not for the current main commit."
+            echo "::error::This run is not for the current main commit; the run for the newest main commit syncs instead."
             exit 1
           }
 
-      - name: Require canonical exact-SHA CI and security checks
+      - name: Wait for and require canonical exact-SHA CI and security checks
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
-          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
+              cat checks.log
+              exit 0
+            fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then
+              echo "Required checks still running (attempt ${attempt}/40); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat checks.log
+            exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
 
       - name: Validate production database configuration without exposing credentials
         run: |
@@ -250,7 +268,7 @@ jobs:
 
   mongo-production:
     name: MongoDB production - read-only ping
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production-migrations
