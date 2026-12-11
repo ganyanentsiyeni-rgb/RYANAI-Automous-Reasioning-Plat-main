@@ -20,7 +20,7 @@ const activeDockerContracts = [
   '.github/workflows/ci.yml',
 ];
 
-const forbiddenProviderReference = /\b(?:render|railway|vercel)\b/i;
+const forbiddenHostedDeployment = /(?:deploy-platforms|netlify deploy --prod|hosting-provider-deploy)/i;
 
 function workflowBuildTargets(workflow) {
   return [...workflow.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
