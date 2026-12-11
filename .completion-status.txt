@@ -21,7 +21,7 @@ RECENT CONFIGURATION AUDIT
 RELEASE GATES
 - Confirm the latest CI, integration, security, and container-build workflows pass for the release SHA.
 - Configure Render DATABASE_URL and REDIS_URL with real managed-service URLs before deploying the API.
-- Configure Render and Railway staging targets only after their isolation and exact-commit CI/security gates are verified.
+- Configure the canonical Netlify site and runtime variables only after exact-commit CI/security gates pass.
 - Verify the deployed frontend, API, database, Redis, MCP service, authentication, and provider requests in staging.
 - Confirm backup/restore and rollback procedures before production release.
 
