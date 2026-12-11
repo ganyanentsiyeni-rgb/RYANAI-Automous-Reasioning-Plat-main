@@ -6,7 +6,11 @@ test('index migration inventory exactly matches the seven observed staging index
   assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_indexes');
   assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
   assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
-  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));\n  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.filter((item) => item.database === 'music'), [\n    { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },\n    { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },\n  ]);
+  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));
+  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.filter((item) => item.database === 'music'), [
+    { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },
+    { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },
+  ]);
   assert.deepEqual(MONGODB_INDEX_MIGRATIONS, [
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
@@ -32,11 +36,11 @@ test('MongoDB index migration matches the seven observed production index defini
 });
 
 test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
-  for (const environment of ['staging', 'production']) {
+  for (const environment of ['u2eb', 'staging', 'production']) {
     for (const database of ['comms', 'music', 'ryanai']) assert.equal(assertMongoMigrationTarget(environment, database), true);
     assert.throws(() => assertMongoMigrationTarget(environment, 'ryanai_test'), /explicitly excluded/);
   }
-  assert.throws(() => assertMongoMigrationTarget('u2eb', 'ryanai'), /explicit staging or production/);
+  assert.throws(() => assertMongoMigrationTarget('development', 'ryanai'), /explicit U2EB, staging, or production/);
 });
 
 test('default execution is dry-run and never creates indexes or writes the ledger', async () => {
@@ -69,6 +73,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     close: async () => calls.push('close'),
     db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (database) => ({
+      listCollections: () => ({ hasNext: async () => true }),
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {
           return {
@@ -92,6 +97,16 @@ function createApplyClient({ existingLedger = null } = {}) {
   };
   return { client, ledgerDocs, calls };
 }
+
+test('U2EB apply mode is allowlisted and records the selected environment', async () => {
+  const { client, ledgerDocs, calls } = createApplyClient();
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb', expectedHosts: ['example.invalid'], apply: true, clientFactory: () => client });
+  assert.equal(result.applied, true);
+  assert.equal(result.ledgerVerified, true);
+  assert.equal(calls.filter((call) => typeof call === 'object' && call.keys).length, 7);
+  assert.equal(ledgerDocs.get(MONGODB_INDEX_MIGRATION_ID)?.environment, 'u2eb');
+  assert.equal(calls.at(-1), 'close');
+});
 
 test('apply mode creates and reads back all seven indexes plus the migration ledger', async () => {
   const { client, ledgerDocs, calls } = createApplyClient();
@@ -125,7 +140,7 @@ test('a ledger record for another environment blocks index writes', async () => 
 
 test('missing URI and implicit environments fail closed', async () => {
   await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging' }), /MONGODB_URI/);
-  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb' }), /must be staging or production/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'development' }), /must be u2eb, staging, or production/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid:27017,production.invalid:27017/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
