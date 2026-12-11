@@ -13,6 +13,11 @@ test('CI workflows coalesce stale pending runs without interrupting main validat
     '.github/workflows/database.yml',
     '.github/workflows/docker.yml',
     '.github/workflows/codacy.yml',
+    '.github/workflows/docker-build.yml',
+    '.github/workflows/desktop-build.yml',
+    '.github/workflows/phonelink-android.yml',
+    '.github/workflows/aerial-ai-ran.yml',
+    '.github/workflows/mobile-app.yml',
   ]) {
     const source = read(path);
     assert.ok(source.includes(branchGroup), `${path} must group by PR number or ref`);
@@ -27,8 +32,10 @@ test('Netlify boundary keeps an active main check and only the newest pending br
   assert.ok(source.includes('cancel-in-progress: false'));
 });
 
-test('database write workflow retains its separate non-cancelling migration queue', () => {
+test('database push validation coalesces by branch while manual writes remain serialized', () => {
   const source = read('.github/workflows/database-sync.yml');
+  assert.ok(source.includes("format('database-sync-validation-{0}', github.ref)"));
+  assert.ok(source.includes("github.event_name == 'workflow_dispatch' && 'database-sync-write'"));
   assert.ok(source.includes('cancel-in-progress: false'));
   assert.ok(source.includes('workflow_dispatch'));
 });
