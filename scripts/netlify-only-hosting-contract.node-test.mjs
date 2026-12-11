@@ -103,8 +103,12 @@ test('Android APK and Windows installer builds follow the Netlify release contra
     assert.ok(mobile.includes('      - "' + path + '"'), 'Android APK workflow must run when ' + path + ' changes');
   }
   assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
-  assert.ok(mobile.includes('Assemble RyanAI Android APK'));
-  assert.ok(mobile.includes('Upload RyanAI Android APK'));
+  assert.ok(mobile.includes('Assemble standalone RyanAI Android release APK'));
+  assert.ok(mobile.includes('assembleRelease'), 'Android distributable must use the release variant.');
+  assert.ok(!mobile.includes('assembleDebug'), 'Android distributable must not depend on Metro through a debug APK.');
+  assert.ok(mobile.includes("assets/index.android.bundle"), 'release APK must contain the embedded React Native JavaScript bundle.');
+  assert.ok(mobile.includes('apksigner" verify --verbose'), 'release APK signature must be verified.');
+  assert.ok(mobile.includes('Upload standalone RyanAI Android APK and checksum'));
   const metro = read('apps/mobile/metro.config.js');
   assert.ok(metro.includes('config.watchFolders = [workspaceRoot]'));
   assert.ok(metro.includes('path.resolve(projectRoot, "../..")'));
