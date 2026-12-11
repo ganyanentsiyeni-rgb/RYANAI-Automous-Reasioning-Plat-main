@@ -300,7 +300,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const name = safeDeviceName(request.body?.deviceName);
     const capabilities = safeCapabilities(request.body?.capabilities);
     const updated = await fastify.prisma.$executeRawUnsafe(
-      `UPDATE phonelink_devices SET device_name = $1, capabilities = $2::jsonb, notifications_enabled = CASE WHEN $2::jsonb @> '[\"notifications.receive\"]'::jsonb THEN notifications_enabled ELSE FALSE END, notifications_opted_out_at = CASE WHEN $2::jsonb @> '[\"notifications.receive\"]'::jsonb THEN notifications_opted_out_at ELSE COALESCE(notifications_opted_out_at, NOW()) END, updated_at = NOW() WHERE id = $3 AND user_id = $4 AND status = $5`,
+      `UPDATE phonelink_devices SET device_name = $1, capabilities = $2::jsonb, notifications_enabled = CASE WHEN $2::jsonb @> '["notifications.receive"]'::jsonb THEN notifications_enabled ELSE FALSE END, notifications_opted_out_at = CASE WHEN $2::jsonb @> '["notifications.receive"]'::jsonb THEN notifications_opted_out_at ELSE COALESCE(notifications_opted_out_at, NOW()) END, updated_at = NOW() WHERE id = $3 AND user_id = $4 AND status = $5`,
       name, JSON.stringify(capabilities), request.params.id, userId, 'paired',
     );
     if (!updated) return reply.code(404).send({ error: 'Trusted device not found.' });
