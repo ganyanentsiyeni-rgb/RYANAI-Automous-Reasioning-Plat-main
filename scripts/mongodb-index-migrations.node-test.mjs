@@ -69,6 +69,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     close: async () => calls.push('close'),
     db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (database) => ({
+      listCollections: () => ({ hasNext: async () => true }),
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {
           return {
