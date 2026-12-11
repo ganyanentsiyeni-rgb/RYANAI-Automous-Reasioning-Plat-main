@@ -74,19 +74,19 @@ prometheus.exporter.blackbox "ryanai_endpoint_probes" {
 
   target {
     name    = "ryanai-api-health"
-    address = "env("RYANAI_API_HEALTH_URL")"
+    address = env("RYANAI_API_HEALTH_URL")
     module  = "http_2xx"
   }
 
   target {
     name    = "ryanai-api-awareness"
-    address = "env("RYANAI_API_AWARENESS_URL")"
+    address = env("RYANAI_API_AWARENESS_URL")
     module  = "http_2xx"
   }
 
   target {
     name    = "ryanai-web"
-    address = "env("RYANAI_WEB_URL")"
+    address = env("RYANAI_WEB_URL")
     module  = "http_2xx"
   }
 }
