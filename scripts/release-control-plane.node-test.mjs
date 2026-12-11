@@ -83,7 +83,7 @@ test("evidence chain verifier accepts a complete sequence and rejects tampering"
     provider: "historical-source",
     recorded_at: "2026-12-02T12:01:00.000Z",
     details: { deployment_id: "dep-test" },
-  }, first.record_hash);
+  }, first.record_hash, { allowHistoricalProvider: true });
   const toRow = (envelope) => ({ ...envelope });
   const poolWith = (rows) => ({ query: async () => ({ rows, rowCount: rows.length }) });
   assert.deepEqual(
