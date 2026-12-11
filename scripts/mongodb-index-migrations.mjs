@@ -39,14 +39,31 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
     await client.connect();
     const ledger = client.db('ryanai').collection('_schema_migrations');
     const existing = apply ? await ledger.findOne({ _id: MONGODB_INDEX_MIGRATION_ID }) : null;
+    if (existing && existing.environment !== environment) {
+      throw new Error('MongoDB migration ledger environment does not match the selected target.');
+    }
     if (apply) {
       for (const entry of MONGODB_INDEX_MIGRATIONS) {
         assertMongoMigrationTarget(environment, entry.database);
-        await client.db(entry.database).collection(entry.collection).createIndex(entry.keys, { name: entry.name });
+        const database = client.db(entry.database);
+        const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();
+        if (!collectionExists) throw new Error(`Refusing to create an index on missing collection ${entry.database}.${entry.collection}.`);
+        await database.collection(entry.collection).createIndex(entry.keys, { name: entry.name });
+        const collection = client.db(entry.database).collection(entry.collection);
+        await collection.createIndex(entry.keys, { name: entry.name });
+        const indexes = await collection.listIndexes().toArray();
+        const observed = indexes.find((index) => index.name === entry.name);
+        if (!observed || JSON.stringify(Object.entries(observed.key)) !== JSON.stringify(Object.entries(entry.keys))) {
+          throw new Error('MongoDB index read-back mismatch for ' + entry.database + '.' + entry.collection + '.' + entry.name);
+        }
       }
       if (!existing) await ledger.insertOne({ _id: MONGODB_INDEX_MIGRATION_ID, appliedAt: new Date(), environment });
+      const recorded = await ledger.findOne({ _id: MONGODB_INDEX_MIGRATION_ID });
+      if (!recorded || recorded.environment !== environment) {
+        throw new Error('MongoDB migration ledger read-back failed.');
+      }
     }
-    return { environment, applied: apply, alreadyApplied: Boolean(existing), migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
+    return { environment, applied: apply, alreadyApplied: Boolean(existing), ledgerVerified: apply, migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
   } finally {
     await client.close();
   }
