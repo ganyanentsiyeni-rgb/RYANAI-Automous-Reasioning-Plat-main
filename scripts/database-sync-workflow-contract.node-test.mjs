@@ -42,10 +42,10 @@ test('all database syncs share one queue so staging and production never migrate
 });
 
 test('Neon staging is manual-only pending baseline approval; Mongo staging is gated on push or staging dispatch', () => {
-  assert.match(jobs['audiobook-staging'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'staging'/);
-  assert.doesNotMatch(jobs['audiobook-staging'].if, /github\\.event_name == 'push'/);
-  assert.match(jobs['mongo-staging'].if, /github\\.event_name == 'push'/);
-  assert.match(jobs['mongo-staging'].if, /inputs\\.target == 'staging'/);
+  assert.match(jobs['audiobook-staging'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'staging'/);
+  assert.doesNotMatch(jobs['audiobook-staging'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /inputs\.target == 'staging'/);
   assert.doesNotMatch(jobs['mongo-staging'].if, /production/);
 });
 
@@ -90,9 +90,9 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
 });
 
 test('MongoDB staging requires exact-SHA CI and security checks before index writes', () => {
-  const checkout = stepIndex('mongo-staging', /actions\\/checkout/);
-  const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\\.mjs/);
-  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\\.mjs --apply/);
+  const checkout = stepIndex('mongo-staging', /actions\/checkout/);
+  const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\.mjs/);
+  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\.mjs --apply/);
   assert.ok(checkout >= 0 && requiredChecks > checkout && apply > requiredChecks);
   assert.match(runText('mongo-staging'), /seq 1 40/);
   assert.match(runText('mongo-staging'), /sleep 30/);
