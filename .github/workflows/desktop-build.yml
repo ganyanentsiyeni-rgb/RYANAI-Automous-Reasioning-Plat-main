@@ -46,8 +46,16 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: src-tauri
+      - name: Verify npm workspace lockfile
+        shell: pwsh
+        run: |
+          $lockfile = Join-Path $env:GITHUB_WORKSPACE 'package-lock.json'
+          if (-not (Test-Path -LiteralPath $lockfile -PathType Leaf)) {
+            throw "Root package-lock.json is missing from the checked-out workspace: $env:GITHUB_WORKSPACE"
+          }
+          Write-Host "Using lockfile: $lockfile"
       - name: Install locked dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci --prefix "$env:GITHUB_WORKSPACE" --legacy-peer-deps
       - name: Resolve Netlify and Supabase public build configuration
         shell: pwsh
         run: |
@@ -137,8 +145,16 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           workspaces: src-tauri
+      - name: Verify npm workspace lockfile
+        shell: pwsh
+        run: |
+          $lockfile = Join-Path $env:GITHUB_WORKSPACE 'package-lock.json'
+          if (-not (Test-Path -LiteralPath $lockfile -PathType Leaf)) {
+            throw "Root package-lock.json is missing from the checked-out workspace: $env:GITHUB_WORKSPACE"
+          }
+          Write-Host "Using lockfile: $lockfile"
       - name: Install locked dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci --prefix "$env:GITHUB_WORKSPACE" --legacy-peer-deps
       - name: Resolve Netlify and Supabase public build configuration
         shell: pwsh
         run: |
