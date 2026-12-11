@@ -115,7 +115,7 @@ jobs:
 
       - name: Build production frontend with explicit hosted API configuration
         env:
-          VITE_API_BASE_URL: https://api.ryanai.invalid
+          VITE_API_BASE_URL: /api
         run: npm run build:web
 
       - name: Audit production frontend bundle for loopback endpoints and credential-shaped values
