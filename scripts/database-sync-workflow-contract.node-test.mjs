@@ -25,6 +25,11 @@ test('no pull_request trigger; automatic push trigger is limited to the Mongo mi
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
+test('production migrations require an explicit manual production dispatch and protected approval', () => {
+  for (const job of ['audiobook-production', 'mongo-production']) {
+    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
+    assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
+    assert.equal(jobs[job].environment, 'production-migrations');
 test('production audiobook and MongoDB migrations are manual-only and protected', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
     assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
@@ -42,7 +47,6 @@ test('production audiobook migrations require an explicit manual production disp
   assert.match(runText('mongo-production'), /command\(\{ ping: 1 \}\)/);
   assert.doesNotMatch(runText('mongo-production'), /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i);
 });
-
 test('production migration jobs require a manual production dispatch and never run on push', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
     assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
@@ -62,7 +66,7 @@ test('all database syncs share one queue so staging and production never migrate
 });
 
 test('Neon staging is manual-only pending baseline approval; Mongo staging is gated on push or staging dispatch', () => {
-  assert.match(jobs['audiobook-staging'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'staging'/);
+  assert.match(jobs['audiobook-staging'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'staging' && inputs\.confirmation == 'APPLY'/);
   assert.doesNotMatch(jobs['audiobook-staging'].if, /github\.event_name == 'push'/);
   assert.match(jobs['mongo-staging'].if, /github\.event_name == 'push'/);
   assert.match(jobs['mongo-staging'].if, /inputs\.target == 'staging'/);
@@ -114,6 +118,14 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
   }
 });
 
+test('Neon and MongoDB staging require exact-SHA CI and security checks before writes', () => {
+  const audiobookCheckout = stepIndex('audiobook-staging', /actions\/checkout/);
+  const audiobookChecks = stepIndex('audiobook-staging', /require-latest-exact-sha-checks\.mjs/);
+  const audiobookApply = stepIndex('audiobook-staging', /db:audiobook:migrate/);
+  assert.ok(audiobookCheckout >= 0 && audiobookChecks > audiobookCheckout && audiobookApply > audiobookChecks);
+  assert.match(runText('audiobook-staging'), /GITHUB_REF.*refs\/heads\/main/);
+  assert.match(runText('audiobook-staging'), /GITHUB_SHA.*MAIN_SHA/);
+});
 test('MongoDB staging requires exact-SHA CI and security checks before index writes', () => {
   const checkout = stepIndex('mongo-staging', /actions\/checkout/);
   const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\.mjs/);
