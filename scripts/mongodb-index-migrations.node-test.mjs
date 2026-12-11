@@ -3,7 +3,7 @@ import test from 'node:test';
 import { MONGODB_INDEX_MIGRATIONS, MONGODB_INDEX_MIGRATION_ID, assertMongoMigrationTarget, runMongoIndexMigration } from './mongodb-index-migrations.mjs';
 
 test('index migration inventory is versioned and contains only the seven observed missing staging indexes', () => {
-  assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_staging_indexes');
+  assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_indexes');
   assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
   assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
   assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));
