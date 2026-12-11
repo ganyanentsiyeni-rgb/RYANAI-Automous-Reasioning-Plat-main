@@ -22,11 +22,11 @@ test('no pull_request trigger; push to main only for the audiobook path and this
 
 test('production migration jobs require a manual production dispatch and never run on push', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
-    assert.match(jobs[job].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/, job);
-    assert.doesNotMatch(jobs[job].if, /github\\.event_name == 'push'/, job);
+    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
+    assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
   }
-  assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\\$CONFIRMATION.*APPLY/s);
-  assert.match(runText('mongo-production'), /require-latest-exact-sha-checks\\.mjs/);
+  assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s);
+  assert.match(runText('mongo-production'), /require-latest-exact-sha-checks\.mjs/);
 });
 
 test('all database syncs share one queue so staging and production never migrate at the same time', () => {
@@ -85,10 +85,10 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
 test('MongoDB jobs apply only the versioned index migration and never replicate documents', () => {
   for (const job of ['mongo-staging', 'mongo-production']) {
     const text = runText(job);
-    assert.match(text, /mongodb-index-migrations\\.mjs --apply/, job);
+    assert.match(text, /mongodb-index-migrations\.mjs --apply/, job);
     assert.doesNotMatch(text, /insertMany|updateMany|deleteMany|dropDatabase|replaceOne|bulkWrite/i, job);
   }
-  assert.match(jobs['mongo-staging'].if, /github\\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /github\.event_name == 'push'/);
   assert.match(jobs['mongo-production'].if, /workflow_dispatch/);
   assert.equal(jobs['mongo-staging'].environment, 'database-staging');
   assert.equal(jobs['mongo-production'].environment, 'production-migrations');
