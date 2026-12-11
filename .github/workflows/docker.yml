@@ -207,7 +207,7 @@ jobs:
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> .env
           done
-          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' >> .env
+          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' 'CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev' >> .env
       - name: Boot the three Dockerfile.database engines
         shell: bash
         run: |
@@ -297,7 +297,7 @@ jobs:
             '
       - name: Show database and API logs on failure
         if: failure()
-        run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb
+        run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb redis api
       - name: Remove disposable database containers and volumes
         if: always()
         run: |
