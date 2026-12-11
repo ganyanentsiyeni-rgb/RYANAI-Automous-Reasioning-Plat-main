@@ -29,13 +29,16 @@ export async function runMongoIndexMigration({ uri, environment, apply = false, 
   const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
   try {
     await client.connect();
-    for (const entry of MONGODB_INDEX_MIGRATIONS) {
-      assertMongoMigrationTarget(environment, entry.database);
-      if (apply) {
+    const ledger = client.db('ryanai').collection('_schema_migrations');
+    const existing = apply ? await ledger.findOne({ _id: MONGODB_INDEX_MIGRATION_ID }) : null;
+    if (apply && !existing) {
+      for (const entry of MONGODB_INDEX_MIGRATIONS) {
+        assertMongoMigrationTarget(environment, entry.database);
         await client.db(entry.database).collection(entry.collection).createIndex(entry.keys, { name: entry.name });
       }
+      await ledger.insertOne({ _id: MONGODB_INDEX_MIGRATION_ID, appliedAt: new Date(), environment });
     }
-    return { environment, applied: apply, migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
+    return { environment, applied: apply, alreadyApplied: Boolean(existing), migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
   } finally {
     await client.close();
   }
