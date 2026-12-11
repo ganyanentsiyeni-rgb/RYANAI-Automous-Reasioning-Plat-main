@@ -195,20 +195,9 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='co.ryanganyane.ryanai'"
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          unzip -l "$APK" | grep -E 'assets/index.android.bundle          sha256sum "$APK" > app/build/outputs/apk/release/app-release.apk.sha256
-      - name: Upload standalone RyanAI Android APK and checksum
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: ryanai-android-standalone-apk-${{ github.sha }}
-          path: |
-            apps/mobile/android/app/build/outputs/apk/release/app-release.apk
-            apps/mobile/android/app/build/outputs/apk/release/app-release.apk.sha256
-          if-no-files-found: error
-          retention-days: 14
-
+          unzip -l "$APK" | grep -E 'assets/index.android.bundle$'
           sha256sum "$APK" > app/build/outputs/apk/release/app-release.apk.sha256
-      - name: Upload RyanAI Android APK and checksum
+      - name: Upload standalone RyanAI Android APK and checksum
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
