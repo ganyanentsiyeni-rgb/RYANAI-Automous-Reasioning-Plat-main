@@ -206,7 +206,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
       device.id, 'queued',
     );
     const granted = new Set(device.capabilities ?? []);
