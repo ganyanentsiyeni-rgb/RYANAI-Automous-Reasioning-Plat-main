@@ -131,3 +131,5 @@ database.yml                 Runtime database contract
 7. Report exact files, commit, tests, outcomes, risks, and remaining blockers.
 
 RyanAI is not production-ready merely because this README, a build, or an artifact says so. Release readiness is determined by exact-candidate evidence and the approved operational gates.
+
+A refresh-capable delegated-token broker is required before any persistent MCPJungle gateway is supported; the current static-token bridge is limited to disposable CI smoke tests.
