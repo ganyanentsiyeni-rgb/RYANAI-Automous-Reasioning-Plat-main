@@ -202,7 +202,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET; do
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> .env
