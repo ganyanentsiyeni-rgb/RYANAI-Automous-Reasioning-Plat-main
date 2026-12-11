@@ -195,7 +195,10 @@ export class AgentPAScript extends EventEmitter {
 
   public getStatus(): AgentPASerializedStatus {
     const healthy = this.health.api && this.health.database && this.health.redis
-      && this.health.agentCheckpointer !== false && this.health.agentWorker !== false
+      && this.health.agentCheckpointer !== false
+      && this.health.agentQueueContract !== false
+      && this.health.paRuntime !== false
+      && this.health.agentWorker !== false
       && this.health.mcpServer !== false
       && this.health.neonAudiobookDatabase !== false;
     return {
