@@ -202,7 +202,7 @@
     "@fastify/jwt": "^10.2.9",
     "@fastify/rate-limit": "^11.2.0",
     "@fastify/redis": "^9.0.0",
-    "@fastify/websocket": "^11.3.0",
+    "@fastify/websocket": "^11.3.8",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@grafana/faro-react": "^2.12.1",
     "@grafana/faro-web-sdk": "^2.15.0",
