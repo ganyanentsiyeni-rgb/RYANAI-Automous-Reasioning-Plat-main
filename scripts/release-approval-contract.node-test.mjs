@@ -45,14 +45,11 @@ test("legacy release approval rows remain server-only and retained for audit", (
   assert.match(migration, /GRANT ALL ON TABLE public\.release_approvals TO service_role/);
 });
 
-test("Netlify-only releases preserve legacy provider-order and evidence history", () => {
-  assert.match(netlifyMigration, /provider_order = ARRAY\['render','railway','vercel'\]::TEXT\[\]/);
-  assert.match(netlifyMigration, /provider_order = ARRAY\['render','railway','netlify'\]::TEXT\[\]/);
+test("Netlify-only release migration normalizes release records without deleting evidence", () => {
   assert.match(netlifyOnlyMigration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]/);
-  assert.match(netlifyOnlyMigration, /provider_order = ARRAY\['render','railway','vercel'\]::TEXT\[\]/);
-  assert.match(netlifyOnlyMigration, /provider_order = ARRAY\['render','railway','netlify'\]::TEXT\[\]/);
-  assert.match(netlifyOnlyMigration, /'control-plane','render','railway','vercel','netlify'/);
+  assert.match(netlifyOnlyMigration, /SET provider_order = ARRAY\['netlify'\]::TEXT\[\]/);
+  assert.match(netlifyOnlyMigration, /SET provider = 'retired-hosting'/);
+  assert.match(netlifyOnlyMigration, /provider IN \('control-plane', 'retired-hosting', 'netlify'\)/);
   assert.match(approvalVerifier, /"netlify"/);
   assert.match(approvalVerifier, /\["netlify"\]/);
-  assert.doesNotMatch(approvalVerifier, /render,railway,netlify/);
 });
