@@ -23,7 +23,7 @@ export function assertMongoMigrationTarget(environment, database) {
 }
 
 export async function runMongoIndexMigration({ uri, environment, apply = false, clientFactory = (value) => new MongoClient(value, { serverSelectionTimeoutMS: 10000 }) }) {
-  if (!uri || !/^mongodb(\\+srv)?:\\/\\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
+  if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
   if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
   const client = clientFactory(uri);
   const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
@@ -31,12 +31,12 @@ export async function runMongoIndexMigration({ uri, environment, apply = false, 
     await client.connect();
     const ledger = client.db('ryanai').collection('_schema_migrations');
     const existing = apply ? await ledger.findOne({ _id: MONGODB_INDEX_MIGRATION_ID }) : null;
-    if (apply && !existing) {
+    if (apply) {
       for (const entry of MONGODB_INDEX_MIGRATIONS) {
         assertMongoMigrationTarget(environment, entry.database);
         await client.db(entry.database).collection(entry.collection).createIndex(entry.keys, { name: entry.name });
       }
-      await ledger.insertOne({ _id: MONGODB_INDEX_MIGRATION_ID, appliedAt: new Date(), environment });
+      if (!existing) await ledger.insertOne({ _id: MONGODB_INDEX_MIGRATION_ID, appliedAt: new Date(), environment });
     }
     return { environment, applied: apply, alreadyApplied: Boolean(existing), migrationId: MONGODB_INDEX_MIGRATION_ID, plan };
   } finally {
