@@ -69,9 +69,16 @@ test('staging migration jobs use the protected staging environment', () => {
   }
 });
 
-test('all database sync jobs share one non-cancelling concurrency queue', () => {
-  assert.equal(workflow.concurrency.group, 'database-sync');
+test('push-only validation cannot occupy the serialized non-cancelling migration queue', () => {
+  assert.match(workflow.concurrency.group, /github\\.event_name == 'workflow_dispatch'/);
+  assert.match(workflow.concurrency.group, /database-sync-write/);
+  assert.match(workflow.concurrency.group, /database-sync-validation-/);
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
+  assert.equal(jobs['validate-contract'].if, "${{ github.event_name == 'push' }}");
+  assert.match(runText('validate-contract'), /database-sync-workflow-contract\\.node-test\\.mjs/);
+  assert.match(runText('validate-contract'), /mongodb-index-migrations\\.node-test\\.mjs/);
+  assert.equal(jobs['validate-contract'].environment, undefined);
+  assert.equal(jobs['validate-contract'].env, undefined);
 });
 
 test('MongoDB migration jobs are pinned to distinct staging and production Atlas hosts', () => {
