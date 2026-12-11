@@ -23,9 +23,14 @@ export function assertMongoMigrationTarget(environment, database) {
   return true;
 }
 
-export async function runMongoIndexMigration({ uri, environment, apply = false, clientFactory = (value) => new MongoClient(value, { serverSelectionTimeoutMS: 10000 }) }) {
+export async function runMongoIndexMigration({ uri, environment, expectedHosts, apply = false, clientFactory = (value) => new MongoClient(value, { serverSelectionTimeoutMS: 10000 }) }) {
   if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
   if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
+  if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
+  const authority = uri.match(/^mongodb(?:\\+srv)?:\\/\\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
+  const targetHost = authority?.split(',')[0].replace(/:\\d+$/, '').toLowerCase();
+  const allowedHosts = new Set(expectedHosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean));
+  if (!targetHost || !allowedHosts.has(targetHost)) throw new Error('MONGODB_URI host is not allowlisted for the selected database environment.');
   const client = clientFactory(uri);
   const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
   try {
@@ -48,7 +53,7 @@ export async function runMongoIndexMigration({ uri, environment, apply = false, 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const apply = process.argv.includes('--apply');
   const environment = process.env.RYANAI_DATABASE_ENVIRONMENT;
-  runMongoIndexMigration({ uri: process.env.MONGODB_URI, environment, apply })
+  runMongoIndexMigration({ uri: process.env.MONGODB_URI, environment, expectedHosts: process.env.MONGODB_ALLOWED_HOSTS?.split(',').map((host) => host.trim()).filter(Boolean), apply })
     .then((result) => {
       console.log(JSON.stringify({ ...result, uri: '[redacted]' }));
     })
