@@ -8,7 +8,7 @@
 # Supabase primary: project ref omqavyppdoniehseokvx is recorded as the U2EB/staging-classified mapping.
 #   The dedicated exact-SHA gated Supabase staging path is supabase-agent-run-staging.yml.
 #   This workflow handles Neon audiobook and MongoDB Atlas staging only.
-# MongoDB: staging applies versioned allowlisted index migrations; production is manual-only after exact-SHA CI and APPLY.
+# MongoDB: staging and production index migrations are manual-only after exact-SHA CI, APPLY, and protected-environment approval.
 #   No document replication, cross-environment data synchronization, or ryanai_test access is permitted.
 
 name: Database stage sync
@@ -250,7 +250,7 @@ jobs:
 
   mongo-staging:
     name: MongoDB staging - apply versioned indexes
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && inputs.confirmation == 'APPLY') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' && inputs.confirmation == 'APPLY' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: database-staging
