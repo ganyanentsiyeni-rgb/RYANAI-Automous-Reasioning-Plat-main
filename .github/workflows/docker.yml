@@ -202,7 +202,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          trap 'rm -f .env' EXIT
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
