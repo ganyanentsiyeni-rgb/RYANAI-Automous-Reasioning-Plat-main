@@ -14,8 +14,8 @@ export const MONGODB_INDEX_MIGRATIONS = [
 ];
 
 export function assertMongoMigrationTarget(environment, database) {
-  if (!['staging', 'production'].includes(environment)) {
-    throw new Error('MongoDB index migrations require an explicit staging or production environment.');
+  if (!['u2eb', 'staging', 'production'].includes(environment)) {
+    throw new Error('MongoDB index migrations require an explicit U2EB, staging, or production environment.');
   }
   if (!['comms', 'music', 'ryanai'].includes(database)) {
     throw new Error('MongoDB migration database is not allowlisted; ryanai_test is explicitly excluded.');
@@ -25,7 +25,7 @@ export function assertMongoMigrationTarget(environment, database) {
 
 export async function runMongoIndexMigration({ uri, environment, expectedHosts, apply = false, clientFactory = (value) => new MongoClient(value, { serverSelectionTimeoutMS: 10000 }) }) {
   if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
-  if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
+  if (!['u2eb', 'staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production.');
   if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
   const authority = uri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
   const targetHosts = authority?.split(',').map((host) => host.replace(/:\d+$/, '').toLowerCase()).filter(Boolean) ?? [];
@@ -48,8 +48,7 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
         const database = client.db(entry.database);
         const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();
         if (!collectionExists) throw new Error(`Refusing to create an index on missing collection ${entry.database}.${entry.collection}.`);
-        await database.collection(entry.collection).createIndex(entry.keys, { name: entry.name });
-        const collection = client.db(entry.database).collection(entry.collection);
+        const collection = database.collection(entry.collection);
         await collection.createIndex(entry.keys, { name: entry.name });
         const indexes = await collection.listIndexes().toArray();
         const observed = indexes.find((index) => index.name === entry.name);
