@@ -9,6 +9,19 @@ test('index migration inventory is versioned and contains only the seven observe
   assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));
 });
 
+test('MongoDB index migration matches the seven observed production index definitions', () => {
+  const expected = [
+    ['comms', 'message_templates', 'comms_templates_owner_updated_idx', { owner_id: 1, updated_at: -1 }],
+    ['comms', 'message_templates', 'comms_templates_owner_key_idx', { owner_id: 1, template_key: 1 }],
+    ['music', 'music_metadata_documents', 'music_metadata_owner_updated_idx', { ownerUserId: 1, updatedAt: -1 }],
+    ['music', 'music_scan_manifests', 'music_scan_owner_created_idx', { ownerUserId: 1, createdAt: -1 }],
+    ['ryanai', 'attachments', 'owner_created', { owner_id: 1, created_at: -1 }],
+    ['ryanai', 'attachments', 'status_created', { status: 1, created_at: -1 }],
+    ['ryanai', 'attachments', 'storage_ref', { storage_ref: 1 }],
+  ];
+  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.map(({ database, collection, name, keys }) => [database, collection, name, keys]), expected);
+});
+
 test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
   for (const environment of ['staging', 'production']) {
     for (const database of ['comms', 'music', 'ryanai']) assert.equal(assertMongoMigrationTarget(environment, database), true);
