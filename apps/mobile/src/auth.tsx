@@ -44,7 +44,7 @@ async function completeOAuthCallback(url: string) {
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(supabase));
 
   useEffect(() => {
     const client = supabase;
@@ -53,6 +53,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setLoading(false);
       return;
     }
+    if (!client) return;
 
     let active = true;
     let authChanged = false;
