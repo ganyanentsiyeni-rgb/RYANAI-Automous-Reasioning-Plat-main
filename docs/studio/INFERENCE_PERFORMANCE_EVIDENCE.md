@@ -67,7 +67,7 @@ Treat each optimisation as an independently switchable experimental variable, pi
 
 Run a baseline first, then change one variable at a time before testing combinations. Record all flags and effective settings, not just requested settings. A feature being supported by a runtime does not prove it was active during a run.
 
-Do not add GB300-specific kernels, CUDA flags, speculative-decoding settings, Dynamo configuration, NVFP4 settings, or hardware assumptions to the generic RyanAI API/Render container. The serving operator owns accelerator-specific deployment and tuning. Studio consumes verified runtime descriptors and evidence; it does not provision GPUs or mutate serving infrastructure.
+Do not add GB300-specific kernels, CUDA flags, speculative-decoding settings, Dynamo configuration, NVFP4 settings, or hardware assumptions to the generic RyanAI API runtime. The serving operator owns accelerator-specific deployment and tuning. Studio consumes verified runtime descriptors and evidence; it does not provision GPUs or mutate serving infrastructure.
 
 ## Acceptance and promotion gates
 
