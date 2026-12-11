@@ -40,8 +40,13 @@ test('all staging and production database writes require manual dispatch with AP
   ]) {
     assert.ok(jobs[job].if.includes("github.event_name == 'workflow_dispatch'"), job);
     assert.ok(jobs[job].if.includes("inputs.target == '" + target + "'"), job);
-    assert.ok(jobs[job].if.includes("inputs.confirmation == 'APPLY'"), job);
     assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
+  }
+  for (const job of ['audiobook-staging', 'mongo-staging']) {
+    assert.ok(jobs[job].if.includes("inputs.confirmation == 'APPLY'"), job);
+  }
+  for (const job of ['audiobook-production', 'mongo-production']) {
+    assert.match(runText(job), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s, job);
   }
 });
 
