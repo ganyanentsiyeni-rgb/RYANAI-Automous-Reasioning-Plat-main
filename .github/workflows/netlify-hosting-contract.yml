@@ -28,4 +28,4 @@ jobs:
         with:
           node-version: 24
       - name: Verify Netlify-only release and Docker CI boundaries
-        run: node --test scripts/netlify-only-hosting-contract.node-test.mjs
+        run: node --test scripts/netlify-only-hosting-contract.node-test.mjs scripts/retired-hosting-reference-audit.node-test.mjs
