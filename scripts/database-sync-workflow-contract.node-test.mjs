@@ -20,11 +20,13 @@ test('no pull_request trigger; push to main only for the audiobook path and this
   assert.ok(workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
-test('production runs on push to main and on a manual production dispatch', () => {
-  for (const job of ['audiobook-production', 'mongo-production']) {
-    assert.match(jobs[job].if, /github\.event_name == 'push'/, job);
-    assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
-  }
+test('production audiobook migrations require an explicit manual production dispatch; Mongo production remains read-only ping', () => {
+  assert.match(jobs['audiobook-production'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/);
+  assert.doesNotMatch(jobs['audiobook-production'].if, /github\\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/);
+  assert.match(runText('mongo-production'), /command\\(\\{ ping: 1 \\}\\)/);
+  assert.doesNotMatch(runText('mongo-production'), /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i);
 });
 
 test('all database syncs share one queue so staging and production never migrate at the same time', () => {
