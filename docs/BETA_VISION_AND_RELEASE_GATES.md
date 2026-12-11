@@ -47,10 +47,9 @@ A beta build should not be called production-ready until all applicable checks p
 
 ## Current known external blockers
 
-- The former Vercel project was deleted on 2026-11-05 and is not a supported deployment target or integration.
-- Render is the default frontend/web/API delivery provider and Railway is the default Docker/persistent-workload provider. Isolated staging targets are not yet provisioned/verified; do not use existing production or unrelated services as staging.
-- The current Render production services auto-deploy from `main`. Do not merge a change that may trigger production deployment without separate explicit approval.
-- Render workflow success is not equivalent to a successful live API smoke test.
+- Netlify is the sole application hosting and deployment target.
+- Docker API/web images are provider-independent CI/local Compose validation artifacts, not separate deployment destinations.
+- Production deployment requires the exact current main SHA, passing CI/security checks, explicit PUSH DEPLOY authorization, and successful Netlify health/readiness verification.
 - External AI-provider, Supabase, MCP, Jarvis, Datadog, and other integrations require correctly configured credentials and live verification.
 
 ## Suggested delivery order

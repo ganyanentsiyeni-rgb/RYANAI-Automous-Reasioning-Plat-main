@@ -267,7 +267,7 @@ The workflow reruns exact-SHA CI/CD validation and required security checks befo
 
 Do not dispatch the workflow unless the owner explicitly authorizes the release and all required exact-SHA checks and independent review requirements are satisfied. A PR merge, CI success, Docker image build, or generated APK does not authorize deployment.
 
-Required configuration and detailed worker/runtime limitations are documented in [Netlify deployment](netlify-deployment.md). Never use Render, Railway, or Vercel as an alternate deployment target or fallback. Their historical configuration and failures are retained as non-operative records only.
+Required configuration and detailed worker/runtime limitations are documented in [Netlify deployment](netlify-deployment.md). Netlify is the sole application deployment target; no alternate host or fallback is supported.
 
 ## 12. Troubleshooting checklist
 

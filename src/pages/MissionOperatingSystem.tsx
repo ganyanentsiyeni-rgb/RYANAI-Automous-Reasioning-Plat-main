@@ -19,7 +19,7 @@ const domains: Domain[] = [
   { id: 8, name: 'Data Foundation', plane: 'Execution', summary: 'Authoritative relational data, vector retrieval, queues and scoped artifacts.', modules: ['PostgreSQL', 'Prisma', 'pgvector', 'Redis / object storage'] },
   { id: 9, name: 'Evidence & Observability', plane: 'Evidence', summary: 'Audit, traces, tests, CI/security results, verification and provenance.', modules: ['Evidence ledger', 'Telemetry', 'Verification', 'Release receipts'] },
   { id: 10, name: 'Application Workspaces', plane: 'Execution', summary: 'Domain applications composed over shared identity, mission and evidence contracts.', modules: ['Studio', 'Quant Lab', 'Audiobook Studio', 'Comms / PhoneLink'] },
-  { id: 11, name: 'Infrastructure & Delivery', plane: 'Execution', summary: 'Render and Railway runtime boundaries, CI commit delivery and recovery.', modules: ['Render', 'Railway', 'CI workflows', 'Health and rollback'] },
+  { id: 11, name: 'Infrastructure & Delivery', plane: 'Execution', summary: 'Netlify runtime boundaries, CI commit delivery and recovery.', modules: ['Netlify Functions', 'Docker CI validation', 'Health and rollback'] },
   { id: 12, name: 'Learning & Optimization', plane: 'Evidence', summary: 'Offline evaluations, benchmarks, feedback, reliability and cost measurement.', modules: ['Benchmark harness', 'Feedback', 'Reliability', 'Cost analysis'] },
 ];
 

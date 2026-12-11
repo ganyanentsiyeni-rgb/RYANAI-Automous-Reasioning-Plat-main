@@ -76,4 +76,4 @@ In the Docker/persistent runtime, the API role owns the resident AgentRun worker
 
 ## Explicit non-goals
 
-This assessment does not authorize production deployment, DNS or routing changes, hosted database access or writes, migrations, secret changes, provider workflow retries, external Comms sends, or replacement of any existing worker. Render, Railway and Vercel workflows remain untouched.
+This assessment does not authorize production deployment, DNS or routing changes, hosted database access or writes, migrations, secret changes, deployment workflow retries, external Comms sends, or replacement of any existing worker. Application deployment remains restricted to the governed Netlify release path.

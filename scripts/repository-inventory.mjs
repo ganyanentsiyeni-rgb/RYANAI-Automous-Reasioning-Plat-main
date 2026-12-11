@@ -9,7 +9,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_IGNORED_DIRECTORIES = new Set([
-  '.git', '.next', '.turbo', '.vercel', '.vite', 'build', 'coverage',
+  '.git', '.next', '.turbo', '.vite', 'build', 'coverage',
   'dist', 'node_modules', 'out', 'target', '.venv', 'venv',
 ]);
 const SCRIPT_EXTENSIONS = new Set([
