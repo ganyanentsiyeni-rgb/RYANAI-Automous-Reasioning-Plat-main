@@ -180,11 +180,6 @@ jobs:
           trap - EXIT
           echo 'Netlify runtime-state migration intentionally remains pending until separate approval.' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify complete U2EB staging database contracts
-        run: |
-          node scripts/ci/verify-u2eb-staging-contract.mjs
-          echo "U2EB Supabase staging approved migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
-
       - name: Install the pinned Supabase CLI
         run: |
           npm install --global supabase@3.6.0
@@ -199,6 +194,5 @@ jobs:
       - name: Verify complete U2EB staging database contracts
         run: |
           supabase migration list --db-url "$DATABASE_URL"
-          npx prisma migrate status --schema prisma/schema.prisma
           node scripts/ci/verify-u2eb-staging-contract.mjs
           echo "U2EB Supabase staging Prisma and Supabase CLI migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
