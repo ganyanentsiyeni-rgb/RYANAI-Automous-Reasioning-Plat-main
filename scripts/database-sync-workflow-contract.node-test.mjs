@@ -32,6 +32,8 @@ test('production audiobook migrations require an explicit manual production disp
   assert.match(jobs['mongo-production'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/);
   assert.match(runText('mongo-production'), /command\(\{ ping: 1 \}\)/);
   assert.doesNotMatch(runText('mongo-production'), /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i);
+});
+
 test('production migration jobs require a manual production dispatch and never run on push', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
     assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
