@@ -50,7 +50,7 @@ try {
     "Every approved Prisma migration must be applied; only the separately gated Netlify runtime-state migration may remain pending.");
   assert.equal(prismaApplied.has(separatelyGatedMigration), false,
     "Netlify runtime-state DDL requires its own explicit hosted-migration approval.");
-  for (const name of prismaDirs) {
+  for (const name of expectedAppliedPrismaDirs) {
     const sql = await readFile(`prisma/migrations/${name}/migration.sql`);
     const checksum = createHash("sha256").update(sql).digest("hex");
     assert.equal(prismaApplied.get(name), checksum, `Prisma checksum mismatch: ${name}`);
@@ -91,6 +91,11 @@ try {
   for (const table of requiredTables) {
     const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${table}`]);
     assert.ok(result.rows[0].relation, `Missing required staging table: public.${table}`);
+  }
+  for (const gatedTable of ["runtime_state", "runtime_rate_limits"]) {
+    const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${gatedTable}`]);
+    assert.equal(result.rows[0].relation, null,
+      `The separately gated Netlify runtime-state migration must not create public.${gatedTable} without explicit approval.`);
   }
 
   const index = await pool.query(`
