@@ -1,0 +1,300 @@
+# Database stage sync for the Neon audiobook database and a read-only MongoDB check.
+#
+# Staging (Neon audiobook): applies pending migrations automatically on push to main
+#   when prisma/audiobook changes, inside the database-staging environment.
+# Production (Neon audiobook): manual only. Requires APPLY on the exact current main commit,
+#   every required check green, and approval from the production-migrations environment.
+#   Nothing applies to production on push.
+# Supabase primary production: unchanged, still in migrate-production.yml (allowlisted, one migration at a time).
+#   There is no Supabase staging project yet, so there is nothing to sync for Supabase staging.
+# MongoDB: no schema migration tooling in this repo. Both clusters get a read-only ping.
+
+name: Database stage sync
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "prisma/audiobook/**"
+      - ".github/workflows/database-sync.yml"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Stage to check or sync. Production applies only with APPLY on the current main commit.
+        type: choice
+        required: true
+        default: staging
+        options:
+          - staging
+          - production
+      confirmation:
+        description: Select APPLY only after reviewing the pending audiobook migrations for the current main commit.
+        type: choice
+        required: true
+        default: "NO"
+        options:
+          - "NO"
+          - "APPLY"
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: database-sync-${{ inputs.target || 'staging' }}
+  cancel-in-progress: false
+
+jobs:
+  audiobook-staging:
+    name: Neon audiobook staging - apply pending migrations
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: database-staging
+    env:
+      AUDIOBOOK_DATABASE_URL: ${{ secrets.AUDIOBOOK_DATABASE_URL }}
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${{ secrets.AUDIOBOOK_DATABASE_URL_UNPOOLED }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate staging database configuration without exposing credentials
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          for (const key of ['AUDIOBOOK_DATABASE_URL', 'AUDIOBOOK_DATABASE_URL_UNPOOLED']) {
+            const raw = process.env[key];
+            if (!raw) throw new Error(`${key} is missing from the database-staging environment.`);
+            let url;
+            try {
+              url = new URL(raw);
+            } catch {
+              throw new Error(`${key} is not a valid PostgreSQL URL.`);
+            }
+            if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.password) {
+              throw new Error(`${key} must be a credentialed PostgreSQL URL.`);
+            }
+          }
+          console.log('Staging audiobook database configuration present and well formed; credentials redacted.');
+          NODE
+        env:
+          AUDIOBOOK_DATABASE_URL: ${{ env.AUDIOBOOK_DATABASE_URL }}
+          AUDIOBOOK_DATABASE_URL_UNPOOLED: ${{ env.AUDIOBOOK_DATABASE_URL_UNPOOLED }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Show pending audiobook migrations (informational)
+        continue-on-error: true
+        run: npm run db:audiobook:status
+
+      - name: Apply pending audiobook migrations to staging
+        run: npm run db:audiobook:migrate
+
+      - name: Verify staging is up to date
+        run: |
+          set -euo pipefail
+          npm run db:audiobook:status
+          echo "Neon audiobook staging is up to date for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  audiobook-production:
+    name: Neon audiobook production - apply reviewed migrations
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-migrations
+    env:
+      AUDIOBOOK_DATABASE_URL: ${{ secrets.AUDIOBOOK_DATABASE_URL }}
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${{ secrets.AUDIOBOOK_DATABASE_URL_UNPOOLED }}
+
+    steps:
+      - name: Checkout exact main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require APPLY on the current main commit
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == "APPLY" ]] || {
+            echo "::error::Select APPLY to authorize the production audiobook migration."
+            exit 1
+          }
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || {
+            echo "::error::Production audiobook sync runs only from main."
+            exit 1
+          }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$GITHUB_SHA" == "$MAIN_SHA" ]] || {
+            echo "::error::The requested run is not for the current main commit."
+            exit 1
+          }
+
+      - name: Require canonical exact-SHA CI and security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
+
+      - name: Validate production database configuration without exposing credentials
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          for (const key of ['AUDIOBOOK_DATABASE_URL', 'AUDIOBOOK_DATABASE_URL_UNPOOLED']) {
+            const raw = process.env[key];
+            if (!raw) throw new Error(`${key} is missing from the production-migrations environment.`);
+            let url;
+            try {
+              url = new URL(raw);
+            } catch {
+              throw new Error(`${key} is not a valid PostgreSQL URL.`);
+            }
+            if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.password) {
+              throw new Error(`${key} must be a credentialed PostgreSQL URL.`);
+            }
+          }
+          console.log('Production audiobook database configuration present and well formed; credentials redacted.');
+          NODE
+        env:
+          AUDIOBOOK_DATABASE_URL: ${{ env.AUDIOBOOK_DATABASE_URL }}
+          AUDIOBOOK_DATABASE_URL_UNPOOLED: ${{ env.AUDIOBOOK_DATABASE_URL_UNPOOLED }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Show pending audiobook migrations (informational)
+        continue-on-error: true
+        run: npm run db:audiobook:status
+
+      - name: Apply pending audiobook migrations to production
+        run: npm run db:audiobook:migrate
+
+      - name: Verify production is up to date
+        run: |
+          set -euo pipefail
+          npm run db:audiobook:status
+          echo "Neon audiobook production is up to date for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  mongo-staging:
+    name: MongoDB staging - read-only ping
+    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: database-staging
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Ping staging MongoDB (read-only)
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { MongoClient } from 'mongodb';
+          const uri = process.env.MONGODB_URI;
+          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
+            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
+            process.exit(1);
+          }
+          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
+          try {
+            await client.connect();
+            const result = await client.db('admin').command({ ping: 1 });
+            if (result.ok !== 1) {
+              console.error('MongoDB ping did not return ok=1.');
+              process.exit(1);
+            }
+            console.log('Staging MongoDB ping ok; connection details redacted.');
+          } catch (error) {
+            console.error(`Staging MongoDB ping failed: ${error.name}; connection details redacted.`);
+            process.exit(1);
+          } finally {
+            await client.close();
+          }
+          NODE
+
+  mongo-production:
+    name: MongoDB production - read-only ping
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-migrations
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Ping production MongoDB (read-only)
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { MongoClient } from 'mongodb';
+          const uri = process.env.MONGODB_URI;
+          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
+            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
+            process.exit(1);
+          }
+          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
+          try {
+            await client.connect();
+            const result = await client.db('admin').command({ ping: 1 });
+            if (result.ok !== 1) {
+              console.error('MongoDB ping did not return ok=1.');
+              process.exit(1);
+            }
+            console.log('Production MongoDB ping ok; connection details redacted.');
+          } catch (error) {
+            console.error(`Production MongoDB ping failed: ${error.name}; connection details redacted.`);
+            process.exit(1);
+          } finally {
+            await client.close();
+          }
+          NODE
