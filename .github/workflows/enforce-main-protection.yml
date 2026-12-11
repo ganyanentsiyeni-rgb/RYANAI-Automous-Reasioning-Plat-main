@@ -69,7 +69,7 @@ jobs:
           if not isinstance(required_statuses, list) or any(not isinstance(name, str) or not name.strip() for name in required_statuses):
               raise SystemExit("Provider commit-status context inventory must be a list of non-empty strings")
           if len(set(required_statuses)) != len(required_statuses):
-              raise SystemExit("Vercel commit-status context inventory contains duplicates")
+              raise SystemExit("External hosting status context inventory contains duplicates")
 
           existing = json.loads(Path("ruleset-existing.json").read_text(encoding="utf-8"))
           managed_types = {
