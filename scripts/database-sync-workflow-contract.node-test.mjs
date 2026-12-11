@@ -79,6 +79,11 @@ test('each stage uses its protected environment', () => {
   assert.equal(jobs['mongo-production'].environment, 'production-migrations');
 });
 
+test('MongoDB migration jobs pin staging and production to their distinct Atlas hosts', () => {
+  assert.equal(jobs['mongo-staging'].env.MONGODB_ALLOWED_HOSTS, 'ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net');
+  assert.equal(jobs['mongo-production'].env.MONGODB_ALLOWED_HOSTS, 'cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net');
+});
+
 test('audiobook migrations use prisma migrate deploy through the audiobook scripts and verify status afterwards', () => {
   for (const job of ['audiobook-staging', 'audiobook-production']) {
     const migrate = stepIndex(job, /db:audiobook:migrate/);
