@@ -1,8 +1,6 @@
 name: Optional AWS ECS deployment
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
