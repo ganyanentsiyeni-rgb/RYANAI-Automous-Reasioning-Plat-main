@@ -104,6 +104,7 @@ try {
     'phonelink_pairings',
     'phonelink_devices',
     'phonelink_events',
+    'phonelink_push_deliveries',
     'phonelink_device_exchanges',
     'community_feedback_submissions',
     'community_beta_interest',
@@ -207,6 +208,24 @@ try {
     targetColumns: ['id'],
     onDelete: 'c',
   });
+  await assertForeignKey({
+    table: 'phonelink_push_deliveries',
+    constraint: 'phonelink_push_deliveries_event_id_fkey',
+    targetSchema: 'public',
+    targetTable: 'phonelink_events',
+    sourceColumns: ['event_id'],
+    targetColumns: ['id'],
+    onDelete: 'c',
+  });
+  await assertForeignKey({
+    table: 'phonelink_push_deliveries',
+    constraint: 'phonelink_push_deliveries_device_id_fkey',
+    targetSchema: 'public',
+    targetTable: 'phonelink_devices',
+    sourceColumns: ['device_id'],
+    targetColumns: ['id'],
+    onDelete: 'c',
+  });
 
   const uidDefaults = await pool.query(
     [
@@ -267,6 +286,18 @@ try {
     unique: true,
     partial: true,
   });
+  await assertIndex('phonelink_devices_push_token_hash_idx', {
+    columns: ['push_token_hash'],
+    unique: true,
+    partial: true,
+  });
+  await assertIndex('phonelink_push_deliveries_status_created_idx', {
+    columns: ['status', 'created_at'],
+  });
+  await assertIndex('phonelink_push_deliveries_event_id_device_id_key', {
+    columns: ['event_id', 'device_id'],
+    unique: true,
+  });
 
   await assertIndex('ryanai_attachment_scans_queue_idx', {
     columns: ['status', 'created_at'],
@@ -294,13 +325,14 @@ try {
         'phonelink_pairings',
         'phonelink_devices',
         'phonelink_events',
+        'phonelink_push_deliveries',
         'phonelink_device_exchanges',
         'ryanai_attachment_scans',
         'ryanai_attachment_upload_events',
       ],
     ]
   );
-  assert.equal(rlsTables.rowCount, 10, 'All owner-data tables must be present for RLS validation');
+  assert.equal(rlsTables.rowCount, 11, 'All owner-data tables must be present for RLS validation');
   assert.ok(rlsTables.rows.every((row) => row.rowsecurity),
     'Every listed owner-data table must keep row-level security enabled');
 

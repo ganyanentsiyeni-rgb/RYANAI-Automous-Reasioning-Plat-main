@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@prisma/client';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { phoneLinkRoutes } from './phoneLink.js';
 
 const store = vi.hoisted(() => ({
@@ -40,6 +40,8 @@ beforeEach(() => {
   store.transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock));
 });
 
+afterEach(() => vi.unstubAllEnvs());
+
 afterAll(async () => {
   await Promise.all(apps.splice(0).map(app => app.close()));
 });
@@ -76,6 +78,64 @@ describe('RyanAI PhoneLink native device sessions', () => {
     }));
   });
 
+  it('records explicit per-device notification opt-in and opt-out without provider credentials', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'], notifications_enabled: false,
+    }]);
+    const app = await createApp();
+    const enabled = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}`, 'content-type': 'application/json' },
+      payload: { enabled: true },
+    });
+    expect(enabled.statusCode).toBe(200);
+    expect(enabled.json()).toEqual({ success: true, notificationsEnabled: true, provider: 'unconfigured' });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = $1');
+    expect(store.execute.mock.calls[1]?.[0]).toContain("capabilities || '[\"notifications.receive\"]'::jsonb");
+    expect(store.execute.mock.calls[1]?.[1]).toBe(true);
+
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive', 'notifications.receive'], notifications_enabled: true,
+    }]);
+    const disabled = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}`, 'content-type': 'application/json' },
+      payload: { enabled: false },
+    });
+    expect(disabled.statusCode).toBe(200);
+    expect(disabled.json().notificationsEnabled).toBe(false);
+    expect(store.execute.mock.calls[3]?.[1]).toBe(false);
+  });
+
+  it('rejects notification consent requests without a valid device session', async () => {
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/notifications/consent',
+      payload: { enabled: true },
+    });
+    expect(response.statusCode).toBe(401);
+    expect(store.execute).not.toHaveBeenCalled();
+  });
+
+  it('turns off notification consent and registration when an owner removes the notification scope', async () => {
+    store.execute.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'PATCH',
+      url: `/api/phonelink/devices/${deviceId}`,
+      headers: { 'x-test-user': 'user-a', 'content-type': 'application/json' },
+      payload: { deviceName: 'Android phone', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(200);
+    const scopeUpdate = store.execute.mock.calls[0]?.[0] as string;
+    expect(scopeUpdate).toContain('notifications_enabled = CASE');
+    expect(scopeUpdate).toContain('notifications_opted_out_at = CASE');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
+  });
+
   it('requires a valid device bearer token for the mobile inbox', async () => {
     const app = await createApp();
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
@@ -97,6 +157,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
+    expect(response.json().notificationsEnabled).toBe(false);
     expect(response.json().events.map((event: { id: string }) => event.id)).toEqual(['1']);
     expect(store.execute).toHaveBeenCalled();
   });
@@ -209,4 +270,106 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.json().error).toMatch(/database migration/i);
     expect(response.body).not.toContain('phonelink_pairings');
   });
+
+  it('reports push capability and opt-in state only for the authenticated paired device', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
+    store.query
+      .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
+      .mockResolvedValueOnce([{ enabled: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ capable: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z' });
+  });
+
+  it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'true');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 9).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
+    const app = await createApp();
+    const token = 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk';
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token, consent: true },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, provider: 'fcm', enabled: true });
+    const registration = store.execute.mock.calls[1];
+    expect(registration?.[0]).toContain('notifications_enabled = TRUE');
+    expect(registration?.[0]).toContain('push_token_ciphertext');
+    expect(registration?.[1]).toBe('fcm');
+    expect(registration?.[2]).not.toContain(token);
+    expect(registration?.[3]).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('keeps local Android notification consent disabled after FCM opt-out', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['comms.receive', 'notifications.receive'],
+      notifications_enabled: true,
+    }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    const optOut = store.execute.mock.calls[1]?.[0] as string;
+    expect(optOut).toContain('notifications_enabled = FALSE');
+    expect(optOut).toContain('push_opted_in_at = NULL');
+    expect(optOut).toContain('notifications_opted_out_at = NOW()');
+  });
+
+  it('does not claim opt-out succeeded when the server cannot persist it', async () => {
+    store.query.mockResolvedValueOnce([{
+      id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+    }]);
+    store.execute.mockResolvedValueOnce(1).mockRejectedValueOnce(new Error('database unavailable'));
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(503);
+    expect(response.json().error).toMatch(/could not confirm notification opt-out/i);
+  });
+
+  it('rejects FCM token registration when the paired device lacks notification scope', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+      payload: { token: 'fcm-device-token-value-that-is-never-logged-or-shipped-to-apk', consent: true },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(store.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows a paired device to opt out and clears its FCM token registration', async () => {
+    store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ success: true, enabled: false });
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = FALSE');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_opted_out_at = NOW()');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
+  });
+
 });

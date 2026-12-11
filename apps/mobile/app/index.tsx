@@ -2,10 +2,16 @@ import React, { useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "../src/useAuth";
+import { RyanAIWebShell } from "../src/screens/RyanAIWebShell";
+import { isRyanAIWebShellConfigured, resolveTrustedWebShell } from "../src/lib/trustedWebShell";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
 import ryanAiLogo from "../../ryanai_logo.jpg";
 
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
+// Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
+import ryanAiLogo from "../../ryanai_logo.jpg";
+
+const trustedWebShell = resolveTrustedWebShell();
 
 function StartupScreen() {
   return (
@@ -24,6 +30,11 @@ export default function SignInRoute() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  if (isRyanAIWebShellConfigured) {
+    if (!trustedWebShell) return <View style={s.center}><Text style={s.status}>RyanAI web workspace configuration is invalid. A trusted HTTPS origin is required.</Text></View>;
+    return <RyanAIWebShell trustedShell={trustedWebShell} />;
+  }
 
   if (loading) return <StartupScreen />;
   if (session && !session.user.is_anonymous) return <Redirect href="/reasoning" />;

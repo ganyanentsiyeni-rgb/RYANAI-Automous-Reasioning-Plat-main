@@ -194,6 +194,7 @@ BEGIN
     'phonelink_device_exchanges',
     'phonelink_devices',
     'phonelink_events',
+    'phonelink_push_deliveries',
     'phonelink_pairings',
     'ryanai_attachment_scans',
     'ryanai_attachment_upload_events'
@@ -214,6 +215,7 @@ ALTER TABLE public.community_feedback_submissions SET SCHEMA ryanai_supabase_man
 ALTER TABLE public.phonelink_device_exchanges SET SCHEMA ryanai_supabase_managed;
 ALTER TABLE public.phonelink_devices SET SCHEMA ryanai_supabase_managed;
 ALTER TABLE public.phonelink_events SET SCHEMA ryanai_supabase_managed;
+ALTER TABLE public.phonelink_push_deliveries SET SCHEMA ryanai_supabase_managed;
 ALTER TABLE public.phonelink_pairings SET SCHEMA ryanai_supabase_managed;
 ALTER TABLE public.ryanai_attachment_scans SET SCHEMA ryanai_supabase_managed;
 ALTER TABLE public.ryanai_attachment_upload_events SET SCHEMA ryanai_supabase_managed;
@@ -237,6 +239,7 @@ ALTER TABLE ryanai_supabase_managed.community_beta_interest SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.community_feedback_submissions SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.phonelink_device_exchanges SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.phonelink_events SET SCHEMA public;
+ALTER TABLE ryanai_supabase_managed.phonelink_push_deliveries SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.phonelink_pairings SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.ryanai_attachment_scans SET SCHEMA public;
 ALTER TABLE ryanai_supabase_managed.ryanai_attachment_upload_events SET SCHEMA public;

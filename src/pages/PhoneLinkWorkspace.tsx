@@ -12,7 +12,7 @@ const capabilityLabels: Record<string, string> = {
   'files.receive': 'Send files to RyanAI',
   'files.send': 'Receive files from RyanAI',
   'comms.receive': 'Receive RyanAI Comms updates',
-  'notifications.receive': 'RyanAI notifications',
+  'notifications.receive': 'RyanAI notifications (Android permission required)',
   'voice.upload': 'Voice-note uploads',
   'voice.live': 'Live RyanAI voice (foreground service)',
   'camera.upload': 'Camera uploads',
@@ -43,9 +43,69 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const [claimCode, setClaimCode] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('code') ?? '');
   const [claimName, setClaimName] = useState('My Android phone');
   const [nativeExchangeLink, setNativeExchangeLink] = useState('');
+  const [nativeBridgeReady, setNativeBridgeReady] = useState(false);
+  const [nativeRequestId, setNativeRequestId] = useState('');
+  const nativeRequestIdRef = useRef('');
   const refreshRequestId = useRef(0);
   const hasLoadedRef = useRef(false);
   const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
+
+  useEffect(() => {
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+    if (!bridge) return;
+    const onReady = () => setNativeBridgeReady(true);
+    const onScanResult = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; code?: string; success?: boolean; cancelled?: boolean; error?: string }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success && detail.code) {
+        setClaimCode(detail.code);
+        setNativeRequestId(detail.requestId);
+        window.location.hash = `/p?code=${encodeURIComponent(detail.code)}&nativeRequestId=${encodeURIComponent(detail.requestId)}`;
+      } else if (!detail.cancelled) {
+        setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
+      }
+    };
+    const onPaired = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success) {
+        const pushNotice = detail.pushNotificationsRequested
+          ? detail.pushNotificationsEnabled
+            ? ' Native FCM notifications are enabled.'
+            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
+          : '';
+        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
+        setNativeRequestId('');
+        nativeRequestIdRef.current = '';
+        setNativeExchangeLink('');
+        void refresh();
+      } else {
+        setError(detail.error || 'Secure Android device setup failed. Revoke the incomplete device entry and pair again.');
+        if (detail.deviceId) void request(`/api/phonelink/devices/${encodeURIComponent(detail.deviceId)}`, { method: 'DELETE' }, userId).catch(() => undefined);
+      }
+    };
+    window.addEventListener('ryanai:native-bridge-ready', onReady);
+    window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
+    window.addEventListener('ryanai:phonelink:paired', onPaired);
+    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
+    return () => {
+      window.removeEventListener('ryanai:native-bridge-ready', onReady);
+      window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
+      window.removeEventListener('ryanai:phonelink:paired', onPaired);
+    };
+  }, [refresh, userId]);
+
+  function requestNativeScan() {
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+    if (!bridge || !nativeBridgeReady) return;
+    const requestId = crypto.randomUUID().replace(/-/g, '');
+    nativeRequestIdRef.current = requestId;
+    setNativeRequestId(requestId);
+    setError('');
+    setNotice('Opening the secure RyanAI camera scanner…');
+    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'phonelink.scan.request', requestId }));
+  }
+
 
   const refresh = useCallback(async () => {
     const requestId = ++refreshRequestId.current;
@@ -154,9 +214,23 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     if (busy || !claimCode.trim()) return;
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await request<{ exchangeCode?: string }>('/api/phonelink/pairings/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pairingCode: claimCode.trim(), deviceName: claimName, platform: 'android', capabilities: selectedCapabilities }) }, userId);
-      if (result.exchangeCode) setNativeExchangeLink(`ryanai-phonelink://pair?code=${encodeURIComponent(result.exchangeCode)}`);
-      setNotice('This phone is now registered as a trusted RyanAI device.');
+      const result = await request<{ exchangeCode?: string; device?: { id: string } }>('/api/phonelink/pairings/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pairingCode: claimCode.trim(), deviceName: claimName, platform: 'android', capabilities: selectedCapabilities }) }, userId);
+      const routeParams = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+      const requestId = routeParams.get('nativeRequestId') || nativeRequestId;
+      const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+      if (result.exchangeCode && result.device?.id && requestId && bridge && nativeBridgeReady) {
+        nativeRequestIdRef.current = requestId;
+        bridge.postMessage(JSON.stringify({
+          channel: 'ryanai-native', version: 1, type: 'phonelink.pair.complete',
+          requestId, deviceId: result.device.id, exchangeCode: result.exchangeCode,
+        }));
+        setNotice('Your account approved this phone. Finishing secure Android device setup…');
+      } else if (result.exchangeCode) {
+        setNativeExchangeLink(`ryanai-phonelink://pair?code=${encodeURIComponent(result.exchangeCode)}`);
+        setNotice('This phone is registered. Complete secure setup in the RyanAI PhoneLink app.');
+      } else {
+        setNotice('This phone is now registered as a trusted RyanAI device.');
+      }
       setClaimCode('');
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Pairing could not be completed.'); }
@@ -182,6 +256,10 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   }
 
   async function updateDevice(device: Device, next: string[]) {
+    if (device.platform === 'android' && next.includes('notifications.receive') && !device.capabilities.includes('notifications.receive')) {
+      setError('To enable native notifications, revoke and pair this Android device again, then select the optional notification capability during approval.');
+      return;
+    }
     setBusy(true); setError(''); setNotice('');
     try {
       await request(`/api/phonelink/devices/${encodeURIComponent(device.id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deviceName: device.deviceName, capabilities: next }) }, userId);
@@ -217,6 +295,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <article className="rounded-2xl border border-cyan-300/20 bg-slate-900/70 p-5 sm:p-6">
         <div className="flex items-center gap-3"><QrCode className="h-6 w-6 text-cyan-300"/><div><h2 className="font-semibold">Pair a new device</h2><p className="text-xs text-slate-400">QR link · single-use code · five-minute expiry</p></div></div>
+        {nativeBridgeReady && <button type="button" onClick={requestNativeScan} disabled={busy} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-cyan-300/40 px-4 py-2 text-sm font-semibold text-cyan-200 disabled:opacity-50"><Camera className="h-4 w-4"/> Scan QR with this phone</button>}
         {!pairingCode ? <button onClick={() => void createPairing()} disabled={busy} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{busy ? 'Preparing…' : 'Generate pairing QR'}</button> : <div className="mt-5 grid gap-4 sm:grid-cols-[190px_1fr]">
           {qrError ? <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4 text-sm text-amber-100"><p className="font-semibold">QR code unavailable</p><p className="mt-1 text-xs">{qrError}</p><p className="mt-2 text-xs">The pairing code was created, but this QR cannot be scanned. Use the copyable pairing link instead.</p></div> : <div className="rounded-xl bg-white p-3 text-slate-950"><svg role="img" aria-label="PhoneLink pairing QR code" viewBox="-4 -4 45 45" className="w-full" shapeRendering="crispEdges"><rect x="-4" y="-4" width="45" height="45" fill="white"/>{qrMatrix.map((row,y)=>row.map((dark,x)=>dark?<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#07111f"/>:null))}</svg><p className="mt-2 text-center text-[10px] text-slate-500">Scan with RyanAI PhoneLink</p></div>}
           <div className="space-y-3"><p className="text-xs text-slate-400">Expires {new Date(expiresAt).toLocaleTimeString()}</p><p className="break-all rounded-lg bg-slate-950 p-3 font-mono text-xs">{pairingCode}</p><button onClick={() => void copy(pairingUrl)} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><Copy className="h-4 w-4"/> Copy pairing link</button><button onClick={() => {setPairingCode('');setExpiresAt('');}} className="ml-2 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><X className="h-4 w-4"/> Close</button><p className="text-xs text-amber-200">The phone must sign in to the same RyanAI account. Never share this temporary code publicly.</p></div>

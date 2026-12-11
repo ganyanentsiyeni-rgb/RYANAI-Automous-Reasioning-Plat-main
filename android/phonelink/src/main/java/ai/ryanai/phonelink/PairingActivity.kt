@@ -16,6 +16,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -35,7 +36,8 @@ class PairingActivity : AppCompatActivity() {
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        statusView.text = if (granted) "PhoneLink notifications enabled." else "Notifications are off. Updates remain available in the PhoneLink inbox."
+        if (granted) updateNotificationConsent(true)
+        else statusView.text = "Notifications remain off. Updates are still available in the PhoneLink inbox."
     }
 
     private val microphonePermission = registerForActivityResult(
@@ -60,7 +62,6 @@ class PairingActivity : AppCompatActivity() {
         if (store.read() != null) {
             statusView.text = "PhoneLink is connected. Loading your mobile inbox…"
             scheduleBackgroundSync()
-            requestNotificationsIfNeeded()
             refreshEvents()
         }
     }
@@ -95,6 +96,14 @@ class PairingActivity : AppCompatActivity() {
             text = "Refresh inbox"
             setOnClickListener { refreshEvents() }
         }
+        val enableNotifications = Button(this).apply {
+            text = "Enable RyanAI notifications"
+            setOnClickListener { requestNotificationOptIn() }
+        }
+        val disableNotifications = Button(this).apply {
+            text = "Turn off RyanAI notifications"
+            setOnClickListener { updateNotificationConsent(false) }
+        }
         val startVoice = Button(this).apply {
             text = "Start RyanAI live voice"
             setOnClickListener { requestVoicePermissionAndStart() }
@@ -117,6 +126,8 @@ class PairingActivity : AppCompatActivity() {
         root.addView(title, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         root.addView(statusView, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         root.addView(refresh, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        root.addView(enableNotifications, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        root.addView(disableNotifications, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         root.addView(startVoice, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         root.addView(stopVoice, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         root.addView(voicePrivacy, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -180,7 +191,6 @@ class PairingActivity : AppCompatActivity() {
                 runOnUiThread {
                     statusView.text = "Phone securely paired. Your RyanAI mobile inbox is ready."
                     scheduleBackgroundSync()
-                    requestNotificationsIfNeeded()
                     refreshEvents()
                 }
             } catch (error: Exception) {
@@ -198,10 +208,55 @@ class PairingActivity : AppCompatActivity() {
         )
     }
 
-    private fun requestNotificationsIfNeeded() {
+    private fun requestNotificationOptIn() {
+        if (store.read() == null) {
+            statusView.text = "Pair this phone with RyanAI before enabling notifications."
+            return
+        }
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) {
+            statusView.text = "Enable RyanAI notifications in Android system settings, then try again."
+            return
+        }
+        updateNotificationConsent(true)
+    }
+
+    private fun updateNotificationConsent(enabled: Boolean) {
+        val token = store.read() ?: run {
+            statusView.text = "Pair this phone with RyanAI before changing notification preferences."
+            return
+        }
+        executor.execute {
+            try {
+                val connection = (URL(BuildConfig.RYANAI_BASE_URL + "/api/phonelink/mobile/notifications/consent").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer " + token)
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                connection.outputStream.use { it.write(JSONObject().put("enabled", enabled).toString().toByteArray()) }
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val payload = JSONObject(stream.bufferedReader().use { it.readText() })
+                if (status !in 200..299) throw IllegalStateException(payload.optString("error", "Could not update notification preferences."))
+                runOnUiThread {
+                    statusView.text = if (enabled) {
+                        "Notification consent saved. Native push delivery is not configured yet; inbox sync remains available."
+                    } else {
+                        "RyanAI notifications turned off for this device. Inbox sync remains available."
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread { statusView.text = error.message ?: "Could not update RyanAI notification preferences." }
+            }
+        }
     }
 
     private fun refreshEvents() {

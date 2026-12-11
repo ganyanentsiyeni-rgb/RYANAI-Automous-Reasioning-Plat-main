@@ -32,3 +32,6 @@
 # Credential exports (e.g. MongoDB Atlas onboarding). Never commit.
 atlas-credentials.env
 *-credentials.env
+
+# Firebase Android client configuration (inject at build time; never commit)
+apps/mobile/google-services.json
