@@ -28,9 +28,11 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
   if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
   if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
   const authority = uri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
-  const targetHost = authority?.split(',')[0].replace(/:\d+$/, '').toLowerCase();
+  const targetHosts = authority?.split(',').map((host) => host.replace(/:\d+$/, '').toLowerCase()).filter(Boolean) ?? [];
   const allowedHosts = new Set(expectedHosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean));
-  if (!targetHost || !allowedHosts.has(targetHost)) throw new Error('MONGODB_URI host is not allowlisted for the selected database environment.');
+  if (targetHosts.length === 0 || targetHosts.some((host) => !allowedHosts.has(host))) {
+    throw new Error('Every MONGODB_URI seed host must be allowlisted for the selected database environment.');
+  }
   const client = clientFactory(uri);
   const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
   try {
