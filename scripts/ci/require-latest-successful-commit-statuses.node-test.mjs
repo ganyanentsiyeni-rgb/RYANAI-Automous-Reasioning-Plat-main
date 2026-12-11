@@ -23,12 +23,12 @@ test("missing required CI context blocks", () => {
   assert.match(validateCommitStatuses([], required)[0], /missing/);
 });
 
-test("any unexpected failing status blocks the exact-SHA gate", () => {
+test("only explicitly required commit-status contexts participate in the exact-SHA gate", () => {
   const statuses = [
     status(1, required[0], "2026-11-29T10:00:00Z", "success"),
-    status(2, "unrecognized-status-context", "2026-11-29T10:00:00Z", "failure")
+    status(2, "external-unrequired-context", "2026-11-29T10:00:00Z", "failure")
   ];
-  assert.match(validateCommitStatuses(statuses, required).join(" "), /unrecognized-status-context/);
+  assert.deepEqual(validateCommitStatuses(statuses, required), []);
 });
 
 test("latest timestamp wins and id breaks ties", () => {
