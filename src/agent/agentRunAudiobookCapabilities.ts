@@ -38,7 +38,7 @@ export async function executeAgentRunAudiobookRead(
   stores: AgentRunDatabaseStores,
   context: AgentRunAudiobookOwnerContext,
   operation: AgentRunAudiobookReadOperation,
-  input: { projectId?: string } = {},
+  input: { projectId?: string },
   assertAuthority: AssertAgentRunAudiobookAuthority,
 ): Promise<unknown> {
   requireOwnerContext(context);
