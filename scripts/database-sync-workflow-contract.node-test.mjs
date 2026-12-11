@@ -25,6 +25,13 @@ test('no pull_request trigger; automatic push trigger is limited to the Mongo mi
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
+test('production audiobook migrations require an explicit manual production dispatch; Mongo production remains read-only ping', () => {
+  assert.match(jobs['audiobook-production'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/);
+  assert.doesNotMatch(jobs['audiobook-production'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/);
+  assert.match(runText('mongo-production'), /command\(\{ ping: 1 \}\)/);
+  assert.doesNotMatch(runText('mongo-production'), /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i);
 test('production migration jobs require a manual production dispatch and never run on push', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
     assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
