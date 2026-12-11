@@ -114,7 +114,7 @@ test('accepts a complete schema and vector-memory installation', () => {
     operationalColumnRows: [
       { table_name: 'pa_delegations', column_name: 'comms_run_id', data_type: 'text', is_nullable: 'YES', character_maximum_length: null },
       { table_name: 'pending_actions', column_name: 'thread_id', data_type: 'text', is_nullable: 'NO', character_maximum_length: null },
-      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 120 },
+      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 240 },
     ],
     sharedColumns: new Set(['profiles.id', 'profiles.email', 'profiles.full_name', 'profiles.avatar_url', 'profiles.created_at', 'profiles.updated_at', 'conversations.id', 'conversations.user_id', 'conversations.title', 'conversations.model', 'conversations.created_at', 'conversations.updated_at', 'messages.id', 'messages.conversation_id', 'messages.role', 'messages.content', 'messages.model', 'messages.steps', 'messages.created_at', 'messages.metadata', 'memory_entries.id', 'memory_entries.user_id', 'memory_entries.key', 'memory_entries.value', 'memory_entries.category', 'memory_entries.created_at', 'rooms.id', 'rooms.name', 'rooms.created_by', 'rooms.created_at', 'room_members.room_id', 'room_members.user_id', 'room_members.joined_at', 'room_messages.id', 'room_messages.room_id', 'room_messages.sender_id', 'room_messages.body', 'room_messages.created_at']),
     indexes: vectorIndexes,
@@ -155,7 +155,7 @@ test('fails closed on an unsafe AgentRun approval default and missing operationa
     operationalColumnRows: [
       { table_name: 'pa_delegations', column_name: 'comms_run_id', data_type: 'text', is_nullable: 'NO', character_maximum_length: null },
       { table_name: 'pending_actions', column_name: 'thread_id', data_type: 'text', is_nullable: 'YES', character_maximum_length: null },
-      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 120 },
+      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 240 },
     ],
   });
   assert.equal(result.agentRun.approvalDefaultMatches, false);
@@ -166,7 +166,7 @@ test('fails closed on an unsafe AgentRun approval default and missing operationa
     'pending_actions.thread_id',
     'studio_artifacts.idempotency_key',
   ]);
-  assert.equal(result.mismatchedOperationalColumns.length, 3);
+  assert.equal(result.mismatchedOperationalColumns.length, 2);
   assert.equal(result.commsRunForeignKeyMatches, false);
   assert.deepEqual(result.missingOperationalIndexes, ['pending_actions_thread_lookup_idx', 'studio_artifacts_idempotency_key_key', 'pa_delegations_comms_run_id_key']);
   assert.deepEqual(result.missingOperationalConstraints, ['pa_delegations_comms_run_id_fkey']);
