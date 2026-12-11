@@ -125,6 +125,7 @@ COPY Dockerfile.web /bundle/topology/Dockerfile.web
 COPY Dockerfile.database /bundle/topology/Dockerfile.database
 COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
+COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
 COPY Caddyfile /bundle/topology/Caddyfile
 COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml

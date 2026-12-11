@@ -7,13 +7,13 @@ const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.
 const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
 
 test('MongoDB Node.js driver stays on the patched SRV-validation release', () => {
-  assert.equal(manifest.dependencies.mongodb, '^7.9.0');
+  assert.equal(manifest.dependencies.mongodb, '^7.10.0');
   assert.equal(lock.packages[''].dependencies.mongodb, manifest.dependencies.mongodb);
   const driver = lock.packages['node_modules/mongodb'];
-  assert.equal(driver.version, '7.9.0');
-  assert.equal(driver.resolved, 'https://registry.npmjs.org/mongodb/-/mongodb-7.9.0.tgz');
+  assert.equal(driver.version, '7.10.0');
+  assert.equal(driver.resolved, 'https://registry.npmjs.org/mongodb/-/mongodb-7.10.0.tgz');
   assert.match(driver.integrity, /^sha512-/);
-  assert.equal(lock.packages['node_modules/bson'].version, '7.3.2');
+  assert.equal(lock.packages['node_modules/bson'].version, '7.3.4');
   assert.equal(lock.packages['node_modules/mongodb-connection-string-url'].version, '7.0.2');
   assert.equal(lock.packages['node_modules/@types/whatwg-url'].version, '13.0.0');
 
