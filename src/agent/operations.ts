@@ -351,9 +351,8 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000, runI
         "lease_expires_at" = NULL
     WHERE "status" = 'running'
       AND "queue_type" = 'reasoning'
-      AND "approval_status" = 'approved'
       AND "lease_expires_at" <= NOW()
-      AND "attempts" >= "max_attempts"
+      AND ("cancel_requested_at" IS NOT NULL OR "attempts" >= "max_attempts")
     RETURNING "id", "status"
   `;
   for (const expired of exhausted) {
