@@ -27,7 +27,8 @@ jobs:
           if ! git diff --quiet -- src-tauri/Cargo.lock; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add src-tauri/Cargo.lock
+            # The repository-wide ignore rule excludes src-tauri; force-add only the lockfile.
+            git add -f src-tauri/Cargo.lock
             git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
             git push origin HEAD:fix/tauri-213-rust-npm-alignment
           fi
