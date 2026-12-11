@@ -165,7 +165,19 @@ export async function fetchMobileEvents() {
   }
   const payload = await response.json().catch(() => ({})) as { events?: Array<{ id: string; deviceId: string; eventType: string; title: string; body: string; createdAt: string }> ; error?: string };
   if (!response.ok) throw new Error(payload.error || `PhoneLink sync failed (HTTP ${response.status}).`);
-  return payload.events ?? [];
+  return (payload.events ?? []).flatMap(event => {
+    if (!event || typeof event.id !== 'string' || typeof event.deviceId !== 'string' ||
+      typeof event.eventType !== 'string' || typeof event.title !== 'string' ||
+      typeof event.body !== 'string' || typeof event.createdAt !== 'string') return [];
+    return [{
+      id: event.id,
+      deviceId: event.deviceId,
+      eventType: event.eventType,
+      title: event.title,
+      body: event.body,
+      createdAt: event.createdAt,
+    }];
+  });
 }
 
 export async function acknowledgeMobileEvent(eventId: string) {
