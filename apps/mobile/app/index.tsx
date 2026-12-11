@@ -9,6 +9,10 @@ import ryanAiLogo from "../../ryanai_logo.jpg";
 
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
+import ryanAiLogo from "../../ryanai_logo.jpg";
+
+// Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
+// Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
 import ryanAiLogo from "../../../ryanai_logo.jpg";
 
 const trustedWebShell = resolveTrustedWebShell();
