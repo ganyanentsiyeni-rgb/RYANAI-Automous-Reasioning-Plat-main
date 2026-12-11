@@ -221,82 +221,43 @@ jobs:
           echo "Neon audiobook production is up to date for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
   mongo-staging:
-    name: MongoDB staging - read-only ping
+    name: MongoDB staging - apply versioned indexes
     if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: database-staging
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-
+      RYANAI_DATABASE_ENVIRONMENT: staging
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
-
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
-
       - name: Apply versioned MongoDB index migration to staging
-        env:
-          RYANAI_DATABASE_ENVIRONMENT: staging
         run: node scripts/mongodb-index-migrations.mjs --apply
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import { MongoClient } from 'mongodb';
-          const uri = process.env.MONGODB_URI;
-          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
-            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
-            process.exit(1);
-          }
-          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
-          try {
-            await client.connect();
-            const result = await client.db('admin').command({ ping: 1 });
-            if (result.ok !== 1) {
-              console.error('MongoDB ping did not return ok=1.');
-              process.exit(1);
-            }
-            console.log('Staging MongoDB ping ok; connection details redacted.');
-          } catch (error) {
-            console.error(`Staging MongoDB ping failed: ${error.name}; connection details redacted.`);
-            process.exit(1);
-          } finally {
-            await client.close();
-          }
-          NODE
 
   mongo-production:
     name: MongoDB production - reviewed index migration
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment: production-migrations
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-
+      RYANAI_DATABASE_ENVIRONMENT: production
     steps:
-      - name: Checkout
+      - name: Checkout exact main commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install locked dependencies
-        run: npm ci --legacy-peer-deps
-
       - name: Authorize MongoDB production migration on the current main commit
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
@@ -307,7 +268,6 @@ jobs:
           [[ "$CONFIRMATION" == "APPLY" ]] || { echo "::error::Select APPLY to authorize the MongoDB production migration."; exit 1; }
           MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           [[ "$GITHUB_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit."; exit 1; }
-
       - name: Wait for and require canonical exact-SHA CI and security checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -323,32 +283,7 @@ jobs:
           done
           echo "::error::Required checks did not finish within 20 minutes."
           exit 1
-
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
       - name: Apply reviewed MongoDB production index migration
-        env:
-          RYANAI_DATABASE_ENVIRONMENT: production
         run: node scripts/mongodb-index-migrations.mjs --apply
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import { MongoClient } from 'mongodb';
-          const uri = process.env.MONGODB_URI;
-          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
-            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
-            process.exit(1);
-          }
-          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
-          try {
-            await client.connect();
-            const result = await client.db('admin').command({ ping: 1 });
-            if (result.ok !== 1) {
-              console.error('MongoDB ping did not return ok=1.');
-              process.exit(1);
-            }
-            console.log('Production MongoDB ping ok; connection details redacted.');
-          } catch (error) {
-            console.error(`Production MongoDB ping failed: ${error.name}; connection details redacted.`);
-            process.exit(1);
-          } finally {
-            await client.close();
-          }
-          NODE
