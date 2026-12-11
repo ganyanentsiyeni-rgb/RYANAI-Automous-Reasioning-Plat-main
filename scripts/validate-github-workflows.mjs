@@ -176,15 +176,20 @@ assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
     || text.includes('publish_images') || text.includes('publish_artifacts')) {
     fail(filePath, 'Docker CI must not contain a container or artifact publishing path');
   }
-  const build = document.jobs?.build;
+  const build = document.jobs?.['build-pr'];
   const targets = build?.strategy?.matrix?.include ?? [];
   const targetNames = targets.map((item) => item?.image).sort();
-  if (JSON.stringify(targetNames) !== JSON.stringify(['api', 'web'])) {
-    fail(filePath, 'Docker CI must build exactly the API and web images');
+  const expectedTargets = [
+    'api', 'api-mcp', 'api-standalone', 'audiobook', 'comms',
+    'documents', 'mcp-proxy', 'mcp-server', 'mcpjungle', 'mcpjungle-db',
+    'migrate', 'postgres', 'studio-worker', 'studio-worker-standalone', 'web',
+  ].sort();
+  if (JSON.stringify(targetNames) !== JSON.stringify(expectedTargets)) {
+    fail(filePath, 'Docker CI must build the complete canonical topology matrix');
   }
   const buildStep = (build?.steps ?? []).find((step) => step.name === 'Build local CI image (never publish)');
   if (String(buildStep?.with?.push) !== 'false') {
-    fail(filePath, 'API/web Docker CI must set push: false');
+    fail(filePath, 'canonical topology Docker CI must set push: false');
   }
   if (text.includes(String.fromCharCode(92) + '${{')) {
     fail(filePath, 'GitHub Actions expressions must not be escaped in the Docker CI workflow');
