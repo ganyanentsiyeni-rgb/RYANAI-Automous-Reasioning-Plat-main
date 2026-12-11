@@ -1,8 +1,6 @@
 name: Optional Azure Kubernetes Service deployment
 
 on:
-  push:
-    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +20,7 @@ env:
 jobs:
   buildImage:
     name: Build image for AKS
-    if: ${{ vars.AZURE_AKS_DEPLOY_ENABLED == 'true' }}
+    if: ${{ false }}
     permissions:
       contents: read
       id-token: write
@@ -64,7 +62,7 @@ jobs:
 
   deploy:
     name: Deploy to AKS
-    if: ${{ vars.AZURE_AKS_DEPLOY_ENABLED == 'true' }}
+    if: ${{ false }}
     permissions:
       actions: read
       contents: read
