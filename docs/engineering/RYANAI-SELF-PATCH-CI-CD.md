@@ -20,13 +20,13 @@ This subsystem owns only the RyanAI application repository and its own CI/CD wor
 - Audit jobs are read-only and use least-privilege GitHub token permissions.
 - No workflow dispatch or rerun by the monitor.
 - No production deployment, database migration, infrastructure mutation, paid upgrade, secret creation/update/rotation, or credential disclosure.
-- No raw GitHub, Render, Vercel or Railway secret values. Environment inventory reports names/presence only.
+- No raw GitHub or deployment secret values. Environment inventory reports names/presence only.
 - Never treat queued, skipped, cancelled, missing, provider-blocked or unavailable evidence as success.
 - A repair PR is not a deployment authorization.
 
 ## Environment coverage
 
-The audit enumerates GitHub Actions workflows and GitHub deployment-environment names. Runtime configuration is represented as presence-only metadata. Render, Vercel and Railway require their respective authenticated read-only integration adapters to inspect provider-side environment-variable names and deployment health. Provider secret values are never fetched.
+The audit enumerates GitHub Actions workflows and GitHub deployment-environment names. Runtime configuration is represented as presence-only metadata. Netlify runtime configuration is inspected through protected GitHub environment metadata and the deployment workflow. Secret values are never fetched or printed.
 
 ## PA Agent and Comms integration gate
 

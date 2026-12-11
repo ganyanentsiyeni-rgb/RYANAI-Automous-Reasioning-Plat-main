@@ -52,7 +52,7 @@ Rules:
 
 ## Current RyanAI execution and release contract (10 December 2026)
 
-- **Hosting:** Netlify is the sole approved application deployment target. It hosts the Vite static frontend and the canonical Fastify API through Netlify Server, with selected bounded Background/Scheduled Function adapters. Render, Railway, and Vercel configuration/statuses are historical only; do not trigger, repair, configure, or use them as deployment targets or fallbacks.
+- **Hosting:** Netlify is the sole approved application deployment target. It hosts the Vite static frontend and the canonical Fastify API through Netlify Server, with selected bounded Background/Scheduled Function adapters. No alternate application-hosting target or fallback is authorized.
 - **Docker:** `Dockerfile.web` and `Dockerfile.api` are independent local/CI build-validation contracts. A Docker image build does not deploy to Netlify and does not prove runtime health.
 - **Release:** Production deployment is a separate manual GitHub Actions workflow, **Push Deploy - Netlify**. It requires the exact current `main` SHA and the explicit `PUSH DEPLOY` input, then validates the exact SHA and required CI/security checks before deployment. Ordinary pushes, PR merges, and successful CI do not deploy production.
 - A release is not green until all required checks have terminal passing results on the exact candidate SHA, independent human review is recorded, Netlify identifies the deployed revision, and required runtime health checks pass. Queued, pending, skipped, cancelled, missing, stale-SHA, or provider-blocked evidence is not a pass.

@@ -8,7 +8,7 @@ The control plane separates three records:
 
 1. **Release manifest** — immutable declaration of one release candidate: repository, exact 40-character source SHA, target environment, operator-dispatch authorization mode, required exact-SHA check results, provider order, and the Netlify application source/build contract.
 2. **Release evidence** — append-only events describing what actually happened. Evidence is never inferred from workflow dispatch acceptance.
-3. **Provider outcomes** — Netlify deployment and health events. Historical Render, Railway, and Vercel evidence remains auditable, but those providers are excluded from active RyanAI deployment workflows.
+3. **Deployment outcomes** — Netlify deployment and health events, recorded against the exact source SHA.
 
 A new active manifest must have `gate_status: PASSED`, `authorization_mode: operator_dispatch`, `provider_order: ["netlify"]`, successful uniquely named required checks on the same exact SHA, and an application artifact with `provider: "netlify"`, `source_commit_sha` equal to the manifest source SHA, and `build_contract: "netlify.toml"`. It must not contain unused container-image artifacts. The validator retains legacy image-manifest validation for historical compatibility; that does not make image publication part of the Netlify release path.
 
@@ -24,7 +24,7 @@ The release manifest binds the application to the exact source SHA and `netlify.
 
 The active Netlify release workflow does not log in to GHCR, publish API/web container images, or scan newly published GHCR images. Dockerfile build and security validation remain a separate CI concern; no container publication is implied by a Netlify source-build manifest.
 
-Netlify is the only authorized application deployment platform. Render, Railway, and Vercel deployment pipelines are excluded and must not be retried, repaired, or reintroduced as active release targets. Their historical failures and evidence may remain visible for audit.
+Netlify is the only authorized application hosting and deployment target. No alternate hosting path or fallback is part of the RyanAI release architecture.
 
 ## Runtime boundary
 

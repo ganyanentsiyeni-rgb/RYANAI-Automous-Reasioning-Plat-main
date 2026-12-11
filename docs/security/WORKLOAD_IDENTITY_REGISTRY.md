@@ -46,7 +46,7 @@ Do not record bearer tokens, private-key material, raw secret-manager exports, o
 |---|---|---|
 | Local development | Developer-owned process and ignored local secret store | Local principal/configuration inspection; loopback/network binding check; no committed secrets |
 | U2EB | RyanAI-2 non-production services and databases | Service-to-principal binding; environment-scoped secret references; least-privilege resource grants; revocation test |
-| Staging | Railway/Render staging workloads and staging data only | Exact service/environment identity; scoped credentials; deployment SHA; successful positive and negative authorization tests |
+| Staging | Netlify staging Functions and isolated staging data services only | Exact site/environment identity; scoped credentials; deployment SHA; successful positive and negative authorization tests |
 | Production | Production workloads and production data only | Explicit owner authorization; production-scoped principal; least-privilege grants; audited rotation and revocation path; exact-SHA CI/deployment evidence |
 
 No U2EB, staging, or production identity is marked active by this registry. Never reuse a staging credential in production or grant a workload access to an environment merely because it shares a service name.
