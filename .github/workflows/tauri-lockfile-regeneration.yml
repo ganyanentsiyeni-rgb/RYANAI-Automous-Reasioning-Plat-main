@@ -3,7 +3,7 @@ name: Regenerate Tauri Cargo lockfile
 on:
   push:
     branches:
-      - fix/tauri-lockfile-force-add
+      - fix/tauri-lockfile-main-sync
 
 permissions:
   contents: write
@@ -12,10 +12,10 @@ jobs:
   regenerate-lockfile:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout this PR branch
+      - name: Checkout this repair branch
         uses: actions/checkout@v4
         with:
-          ref: fix/tauri-lockfile-force-add
+          ref: fix/tauri-lockfile-main-sync
       - name: Install stable Rust
         uses: dtolnay/rust-toolchain@stable
       - name: Regenerate Cargo lockfile for Tauri 2.13
@@ -29,7 +29,7 @@ jobs:
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add -f src-tauri/Cargo.lock
             git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
-            git push origin HEAD:fix/tauri-lockfile-force-add
+            git push origin HEAD:fix/tauri-lockfile-main-sync
           else
             echo 'Cargo.lock already matches the declared Tauri versions.'
           fi
