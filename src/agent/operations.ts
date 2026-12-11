@@ -1351,7 +1351,7 @@ export function startAgentTaskWorker(options: {
           const claimedAt = new Date().toISOString();
           updateStatus({ lastClaimedTask: { runId: run.id, trigger: taskTrigger, claimedAt } });
           inFlight += 1;
-          void runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker)))
+          void runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores)))
             .then(async () => {
               const persisted = await prisma.agentRun.findUnique({ where: { id: run.id }, select: { status: true } });
               updateStatus({
