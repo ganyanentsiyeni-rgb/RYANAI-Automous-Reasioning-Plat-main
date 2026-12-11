@@ -11,10 +11,14 @@ const retired = [
 
 const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   const flags = caseInsensitive ? 'gi' : 'g';
+  const lower = name.toLowerCase();
   return [
     { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
-    { label: 'provider domain', regex: new RegExp(name.toLowerCase() + '\\.(?:com|app)', 'gi') },
-    { label: 'provider environment prefix', regex: new RegExp('\\\\b' + name.toUpperCase() + '_', 'g') },
+    { label: 'provider domain', regex: new RegExp(lower + '\\.(?:com|app)', 'gi') },
+    { label: 'provider environment prefix', regex: new RegExp('\\b' + name.toUpperCase() + '_', 'g') },
+    { label: 'provider config filename', regex: new RegExp('\\b' + lower + '\\.(?:ya?ml|json)\\b', 'gi') },
+    { label: 'provider deployment script', regex: new RegExp('\\bdeploy[-_]' + lower + '\\b', 'gi') },
+    { label: 'provider ignore file', regex: new RegExp('\\.' + lower + 'ignore\\b', 'gi') },
   ];
 });
 
@@ -25,6 +29,13 @@ test('current tracked source tree contains no retired hosting-provider reference
   const findings = [];
 
   for (const file of files) {
+    for (const { label, regex } of patterns) {
+      regex.lastIndex = 0;
+      if (regex.test(file)) {
+        findings.push(file + ' (path: ' + label + ')');
+        break;
+      }
+    }
     let content;
     try {
       const bytes = readFileSync(file);
