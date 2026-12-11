@@ -181,7 +181,7 @@ export async function acknowledgeMobileEvent(eventId: string) {
 
 export async function readPushNotificationStatus() {
   const device = await readPairedDevice();
-  if (!device) return { capable: false, enabled: false };
+  if (!device) return { capable: false, consented: false, enabled: false };
   const response = await fetch(new URL('/api/phonelink/mobile/push-token', apiOrigin()).toString(), {
     headers: { Accept: 'application/json', Authorization: `Bearer ${device.token}` },
   });
@@ -189,9 +189,13 @@ export async function readPushNotificationStatus() {
     await clearPairedDevice();
     throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
   }
-  const payload = await response.json().catch(() => ({})) as { capable?: boolean; enabled?: boolean; error?: string };
+  const payload = await response.json().catch(() => ({})) as { capable?: boolean; consented?: boolean; enabled?: boolean; error?: string };
   if (!response.ok) throw new Error(payload.error || `Could not read notification settings (HTTP ${response.status}).`);
-  return { capable: payload.capable === true, enabled: payload.enabled === true };
+  return {
+    capable: payload.capable === true,
+    consented: payload.consented === true,
+    enabled: payload.enabled === true,
+  };
 }
 
 /**
@@ -221,10 +225,39 @@ async function submitFcmToken(token: string) {
 }
 
 export async function refreshRegisteredPushToken(token: string) {
+  if (Platform.OS !== 'android') return false;
   const status = await readPushNotificationStatus();
-  if (!status.capable || !status.enabled) return false;
+  // Token rotation replaces a provider credential, not the user's consent.
+  // Re-register only while the device still has notification scope and consent.
+  if (!status.capable || !status.consented) return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    // If Android permission was revoked in system settings, revoke the server
+    // registration too instead of continuing remote delivery under stale consent.
+    await disablePushNotifications();
+    return false;
+  }
   await submitFcmToken(token);
   return true;
+}
+
+/**
+ * Reconcile a consented device's current native token on app startup. This
+ * covers token rotations that happened while the JavaScript runtime was not
+ * running and therefore could not be observed by the live token listener.
+ */
+export async function refreshCurrentRegisteredPushToken() {
+  if (Platform.OS !== 'android') return false;
+  const status = await readPushNotificationStatus();
+  if (!status.capable || !status.consented || status.enabled) return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    await disablePushNotifications();
+    return false;
+  }
+  const nativeToken = await Notifications.getDevicePushTokenAsync();
+  if (typeof nativeToken.data !== 'string' || nativeToken.data.length < 40) return false;
+  return refreshRegisteredPushToken(nativeToken.data);
 }
 
 export async function registerPushNotifications() {

@@ -50,6 +50,42 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const hasLoadedRef = useRef(false);
   const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
 
+  const refresh = useCallback(async () => {
+    const requestId = ++refreshRequestId.current;
+    if (!hasLoadedRef.current) setLoading(true);
+    try {
+      const [deviceResult, capabilityResult] = await Promise.all([
+        request<{ devices: Device[] }>('/api/phonelink/devices', undefined, userId),
+        request<{ capabilities: Capability[] }>('/api/phonelink/capabilities', undefined, userId),
+      ]);
+      if (requestId !== refreshRequestId.current) return;
+      setDevices(deviceResult.devices ?? []);
+      const nextCapabilities = capabilityResult.capabilities ?? [];
+      setCapabilities(nextCapabilities);
+      const grantableIds = new Set(nextCapabilities.filter(capability => capability.state === 'available').map(capability => capability.id));
+      setSelectedCapabilities(current => current.filter(id => grantableIds.has(id)));
+      try {
+        const inbox = await request<{ events: PhoneEvent[] }>('/api/phonelink/events', undefined, userId);
+        if (requestId === refreshRequestId.current) {
+          setEvents(inbox.events ?? []);
+          setInboxError('');
+        }
+      } catch (cause) {
+        if (requestId === refreshRequestId.current) {
+          setInboxError(cause instanceof Error ? cause.message : 'PhoneLink inbox could not load.');
+        }
+      }
+      if (requestId === refreshRequestId.current) setError('');
+    } catch (cause) {
+      if (requestId === refreshRequestId.current) setError(cause instanceof Error ? cause.message : 'PhoneLink could not load.');
+    } finally {
+      if (requestId === refreshRequestId.current) {
+        hasLoadedRef.current = true;
+        setLoading(false);
+      }
+    }
+  }, [userId]);
+
   useEffect(() => {
     const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
     if (!bridge) return;
@@ -107,41 +143,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   }
 
 
-  const refresh = useCallback(async () => {
-    const requestId = ++refreshRequestId.current;
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      const [deviceResult, capabilityResult] = await Promise.all([
-        request<{ devices: Device[] }>('/api/phonelink/devices', undefined, userId),
-        request<{ capabilities: Capability[] }>('/api/phonelink/capabilities', undefined, userId),
-      ]);
-      if (requestId !== refreshRequestId.current) return;
-      setDevices(deviceResult.devices ?? []);
-      const nextCapabilities = capabilityResult.capabilities ?? [];
-      setCapabilities(nextCapabilities);
-      const grantableIds = new Set(nextCapabilities.filter(capability => capability.state === 'available').map(capability => capability.id));
-      setSelectedCapabilities(current => current.filter(id => grantableIds.has(id)));
-      try {
-        const inbox = await request<{ events: PhoneEvent[] }>('/api/phonelink/events', undefined, userId);
-        if (requestId === refreshRequestId.current) {
-          setEvents(inbox.events ?? []);
-          setInboxError('');
-        }
-      } catch (cause) {
-        if (requestId === refreshRequestId.current) {
-          setInboxError(cause instanceof Error ? cause.message : 'PhoneLink inbox could not load.');
-        }
-      }
-      if (requestId === refreshRequestId.current) setError('');
-    } catch (cause) {
-      if (requestId === refreshRequestId.current) setError(cause instanceof Error ? cause.message : 'PhoneLink could not load.');
-    } finally {
-      if (requestId === refreshRequestId.current) {
-        hasLoadedRef.current = true;
-        setLoading(false);
-      }
-    }
-  }, [userId]);
+
 
   useEffect(() => {
     // A workspace can remain mounted while the authenticated account changes.
