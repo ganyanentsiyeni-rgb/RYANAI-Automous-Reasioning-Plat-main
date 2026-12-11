@@ -39,10 +39,6 @@ function fixture(t) {
   put('k8s/kustomization.yaml');
   put('k8s/ryanai-apps.yaml');
   put('k8s/ryanai-databases.yaml');
-  put('.github/workflows/deploy-render.yml');
-  put('.github/workflows/deploy-railway.yml');
-  put('railway.json', JSON.stringify({ build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile.api' }, deploy: { healthcheckPath: '/health' } }));
-  put('render.yaml');
   put('docker-compose.yml', [
     'services:',
     '  postgres:',
