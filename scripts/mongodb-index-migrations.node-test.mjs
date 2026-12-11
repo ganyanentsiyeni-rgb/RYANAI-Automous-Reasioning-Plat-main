@@ -6,7 +6,7 @@ test('index migration inventory is versioned and contains only the seven observe
   assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_indexes');
   assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
   assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
-  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));
+  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));\n  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.filter((item) => item.database === 'music'), [\n    { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },\n    { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },\n  ]);
 });
 
 test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
@@ -22,7 +22,7 @@ test('default execution is dry-run and never creates indexes', async () => {
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
-    db: (name) => ({ collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
   const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], clientFactory: () => client });
   assert.equal(result.applied, false);
@@ -35,7 +35,7 @@ test('apply mode creates only the seven allowlisted indexes and always closes th
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
-    db: (name) => ({ collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
   const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], apply: true, clientFactory: () => client });
   assert.equal(result.applied, true);
