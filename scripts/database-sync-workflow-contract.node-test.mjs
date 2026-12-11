@@ -14,10 +14,13 @@ const lastStepIndex = (job, pattern) => {
   return matches.at(-1) ?? -1;
 };
 
-test('no pull_request trigger; push to main includes the audiobook and database sync paths', () => {
+test('no pull_request trigger; automatic push trigger is limited to the Mongo migration workflow and tests', () => {
   assert.equal(workflow.on.pull_request, undefined);
   assert.deepEqual(workflow.on.push.branches, ['main']);
-  assert.ok(workflow.on.push.paths.includes('prisma/audiobook/**'));
+  assert.ok(workflow.on.push.paths.includes('.github/workflows/database-sync.yml'));
+  assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.mjs'));
+  assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.node-test.mjs'));
+  assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
 test('production migration jobs require a manual production dispatch and never run on push', () => {
@@ -38,12 +41,12 @@ test('all database syncs share one queue so staging and production never migrate
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
 });
 
-test('staging runs automatically on push to main and on a staging dispatch only', () => {
-  for (const job of ['audiobook-staging', 'mongo-staging']) {
-    assert.match(jobs[job].if, /github\.event_name == 'push'/, job);
-    assert.match(jobs[job].if, /inputs\.target == 'staging'/, job);
-    assert.doesNotMatch(jobs[job].if, /production/, job);
-  }
+test('Neon staging is manual-only pending baseline approval; Mongo staging is gated on push or staging dispatch', () => {
+  assert.match(jobs['audiobook-staging'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'staging'/);
+  assert.doesNotMatch(jobs['audiobook-staging'].if, /github\\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /github\\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /inputs\\.target == 'staging'/);
+  assert.doesNotMatch(jobs['mongo-staging'].if, /production/);
 });
 
 test('production authorization: APPLY for manual runs; main ref, exact main SHA and required checks for every run, all before any migration', () => {
@@ -84,6 +87,15 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
     assert.ok(verify > migrate, `${job} must verify status after migrating`);
     assert.match(steps(job)[verify].name, /Verify/, job);
   }
+});
+
+test('MongoDB staging requires exact-SHA CI and security checks before index writes', () => {
+  const checkout = stepIndex('mongo-staging', /actions\\/checkout/);
+  const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\\.mjs/);
+  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\\.mjs --apply/);
+  assert.ok(checkout >= 0 && requiredChecks > checkout && apply > requiredChecks);
+  assert.match(runText('mongo-staging'), /seq 1 40/);
+  assert.match(runText('mongo-staging'), /sleep 30/);
 });
 
 test('MongoDB jobs apply only the versioned index migration and never replicate documents', () => {
