@@ -7,7 +7,7 @@ const raw = await readFile(new URL('../.github/workflows/database-sync.yml', imp
 const workflow = parse(raw);
 const jobs = workflow.jobs;
 const steps = (job) => jobs[job].steps ?? [];
-const runText = (job) => steps(job).map((step) => step.run ?? '').join('\\n');
+const runText = (job) => steps(job).map((step) => step.run ?? '').join('\n');
 const stepIndex = (job, pattern) => steps(job).findIndex((step) => pattern.test(JSON.stringify(step)));
 const lastStepIndex = (job, pattern) => {
   const matches = steps(job).map((step, index) => (pattern.test(JSON.stringify(step)) ? index : -1)).filter((index) => index >= 0);
@@ -26,7 +26,7 @@ test('push trigger is limited to contract changes and never authorizes database 
   ]) assert.ok(workflow.on.push.paths.includes(path), path);
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
   for (const job of Object.keys(jobs)) {
-    assert.doesNotMatch(jobs[job].if ?? '', /github\\.event_name == 'push'/,
+    assert.doesNotMatch(jobs[job].if ?? '', /github\.event_name == 'push'/,
       job + ' must not apply database changes on a push');
   }
 });
@@ -38,17 +38,19 @@ test('all staging and production database writes require manual dispatch with AP
     ['audiobook-production', 'production'],
     ['mongo-production', 'production'],
   ]) {
-    assert.match(jobs[job].if, new RegExp("github\\\\.event_name == 'workflow_dispatch'.*inputs\\\\.target == '" + target + "'.*inputs\\\\.confirmation == 'APPLY'"), job);
-    assert.doesNotMatch(jobs[job].if, /github\\.event_name == 'push'/, job);
+    assert.ok(jobs[job].if.includes("github.event_name == 'workflow_dispatch'"), job);
+    assert.ok(jobs[job].if.includes("inputs.target == '" + target + "'"), job);
+    assert.ok(jobs[job].if.includes("inputs.confirmation == 'APPLY'"), job);
+    assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
   }
 });
 
 test('production migration jobs use the protected production environment and exact-SHA gate', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
     assert.equal(jobs[job].environment, 'production-migrations');
-    assert.match(runText(job), /CONFIRMATION.*APPLY|\\$CONFIRMATION.*APPLY/s, job);
-    assert.match(runText(job), /require-latest-exact-sha-checks\\.mjs/, job);
-    assert.match(runText(job), /refs\\/heads\\/main/, job);
+    assert.match(runText(job), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s, job);
+    assert.match(runText(job), /require-latest-exact-sha-checks\.mjs/, job);
+    assert.match(runText(job), /refs\/heads\/main/, job);
     assert.match(runText(job), /MAIN_SHA/, job);
   }
 });
@@ -56,8 +58,8 @@ test('production migration jobs use the protected production environment and exa
 test('staging migration jobs use the protected staging environment', () => {
   for (const job of ['audiobook-staging', 'mongo-staging']) {
     assert.equal(jobs[job].environment, 'database-staging');
-    assert.match(runText(job), /require-latest-exact-sha-checks\\.mjs/, job);
-    assert.match(runText(job), /refs\\/heads\\/main/, job);
+    assert.match(runText(job), /require-latest-exact-sha-checks\.mjs/, job);
+    assert.match(runText(job), /refs\/heads\/main/, job);
     assert.match(runText(job), /MAIN_SHA/, job);
   }
 });
@@ -85,26 +87,26 @@ test('Neon audiobook migrations verify status after applying', () => {
 });
 
 test('MongoDB staging checks exact-SHA CI before the explicit index apply step', () => {
-  const checkout = stepIndex('mongo-staging', /actions\\/checkout/);
-  const checks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\\.mjs/);
-  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\\.mjs --apply/);
+  const checkout = stepIndex('mongo-staging', /actions\/checkout/);
+  const checks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\.mjs/);
+  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\.mjs --apply/);
   assert.ok(checkout >= 0 && checks > checkout && apply > checks);
   assert.match(runText('mongo-staging'), /seq 1 40/);
   assert.match(runText('mongo-staging'), /sleep 30/);
 });
 
 test('MongoDB production checks authorization and exact-SHA CI before the explicit index apply step', () => {
-  const checkout = stepIndex('mongo-production', /actions\\/checkout/);
+  const checkout = stepIndex('mongo-production', /actions\/checkout/);
   const authorize = stepIndex('mongo-production', /Authorize MongoDB production migration/);
-  const checks = stepIndex('mongo-production', /require-latest-exact-sha-checks\\.mjs/);
-  const apply = stepIndex('mongo-production', /mongodb-index-migrations\\.mjs --apply/);
+  const checks = stepIndex('mongo-production', /require-latest-exact-sha-checks\.mjs/);
+  const apply = stepIndex('mongo-production', /mongodb-index-migrations\.mjs --apply/);
   assert.ok(checkout >= 0 && authorize > checkout && checks > authorize && apply > checks);
-  assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\\$CONFIRMATION.*APPLY/s);
+  assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s);
 });
 
 test('MongoDB jobs run only the versioned index migration and never replicate documents', () => {
   for (const job of ['mongo-staging', 'mongo-production']) {
-    assert.match(runText(job), /mongodb-index-migrations\\.mjs --apply/, job);
+    assert.match(runText(job), /mongodb-index-migrations\.mjs --apply/, job);
     assert.doesNotMatch(runText(job), /insertMany|updateMany|deleteMany|dropDatabase|replaceOne|bulkWrite/i, job);
   }
 });
@@ -112,7 +114,7 @@ test('MongoDB jobs run only the versioned index migration and never replicate do
 test('no step interpolates a secret into a shell or script body', () => {
   for (const job of Object.keys(jobs)) {
     for (const step of steps(job)) {
-      if (step.run) assert.doesNotMatch(step.run, /\\$\\{\\{\\s*secrets\\./, job);
+      if (step.run) assert.doesNotMatch(step.run, /\$\{\{\s*secrets\./, job);
     }
   }
 });
