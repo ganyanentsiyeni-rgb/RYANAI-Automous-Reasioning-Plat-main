@@ -105,7 +105,14 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
   }
 });
 
-test('MongoDB staging requires exact-SHA CI and security checks before index writes', () => {
+test('Neon and MongoDB staging require exact-SHA CI and security checks before writes', () => {
+  const audiobookCheckout = stepIndex('audiobook-staging', /actions\\/checkout/);
+  const audiobookChecks = stepIndex('audiobook-staging', /require-latest-exact-sha-checks\\.mjs/);
+  const audiobookApply = stepIndex('audiobook-staging', /db:audiobook:migrate/);
+  assert.ok(audiobookCheckout >= 0 && audiobookChecks > audiobookCheckout && audiobookApply > audiobookChecks);
+  assert.match(runText('audiobook-staging'), /GITHUB_REF.*refs\\/heads\\/main/);
+  assert.match(runText('audiobook-staging'), /GITHUB_SHA.*MAIN_SHA/);
+
   const checkout = stepIndex('mongo-staging', /actions\/checkout/);
   const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\.mjs/);
   const apply = stepIndex('mongo-staging', /mongodb-index-migrations\.mjs --apply/);
