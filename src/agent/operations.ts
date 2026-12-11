@@ -39,9 +39,9 @@ import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 import { resolveAgentTaskWorkerConfig } from './agentTaskWorkerConfig.js';
 import { probeAgentRunDatabaseStores, type AgentRunDatabaseStores } from './agentRunDatabaseStores.js';
-import { getAudiobookPrismaClient } from '../server/audiobookPrisma.js';
+import { createAudiobookPrismaClient } from '../server/audiobookPrisma.js';
 import { createMongoRuntimeClient } from '../server/mongoRuntime.js';
-import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
+import { getDatabaseUrl, resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
@@ -1246,15 +1246,18 @@ export async function processOneAgentRunForNetlify(runId?: string): Promise<{
   }
 
   const environment = resolveDatabaseEnvironment(process.env.NODE_ENV, process.env.RYANAI_DATABASE_ENVIRONMENT);
-  const audiobook = getAudiobookPrismaClient(environment);
+  const audiobookUrl = getDatabaseUrl(environment, 'audiobook');
   const documents = createMongoRuntimeClient(environment);
-  if (!audiobook || !documents) {
+  if (!audiobookUrl || !documents) {
     throw new Error('Netlify AgentRun worker requires the configured Neon audiobook and MongoDB documents stores.');
   }
 
+  // Background Function invocations are independently recycled. Own and close
+  // these clients per invocation rather than leaking one Prisma pool per warm run.
+  const audiobook = createAudiobookPrismaClient(audiobookUrl);
   const workerId = `netlify-${randomUUID()}`;
   try {
-    await documents.connect();
+    await Promise.all([audiobook.$connect(), documents.connect()]);
     const run = await claimNextAgentRun(workerId, 30_000, runId);
     if (!run) return { claimed: false, runId: runId ?? null, status: null };
 
@@ -1277,7 +1280,7 @@ export async function processOneAgentRunForNetlify(runId?: string): Promise<{
     });
     return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
   } finally {
-    await documents.close();
+    await Promise.allSettled([audiobook.$disconnect(), documents.close()]);
   }
 }
 
