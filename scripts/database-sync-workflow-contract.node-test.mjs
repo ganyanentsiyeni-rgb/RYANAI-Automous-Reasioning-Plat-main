@@ -157,9 +157,10 @@ test('this workflow never touches the Supabase production URL; that gate stays i
   assert.match(migrateProduction, /confirmation/);
 });
 
-test('U2EB staging keeps the separately gated Netlify runtime-state migration pending', () => {
-  const job = 'migrate-staging';
-  const stepsText = runText(job);
+test('U2EB staging keeps the separately gated Netlify runtime-state migration pending', async () => {
+  const supabaseWorkflow = await readFile(new URL('../.github/workflows/supabase-agent-run-staging.yml', import.meta.url), 'utf8');
+  const parsedSupabaseWorkflow = parse(supabaseWorkflow);
+  const stepsText = parsedSupabaseWorkflow.jobs['migrate-staging'].steps.map((step) => step.run ?? '').join('\n');
   assert.match(stepsText, /20261209100000_netlify_runtime_state_store/);
   assert.match(stepsText, /mv "\$gated" "\$hold\//);
   assert.match(stepsText, /trap restore_gated_migration EXIT/);
