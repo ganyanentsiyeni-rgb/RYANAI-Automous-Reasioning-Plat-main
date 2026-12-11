@@ -457,7 +457,7 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101/approve',
-      headers: { 'x-test-user': 'user-1' },
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
       payload: {},
     });
     expect(response.statusCode).toBe(409);

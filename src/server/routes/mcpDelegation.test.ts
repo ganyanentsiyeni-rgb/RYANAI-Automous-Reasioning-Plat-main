@@ -196,16 +196,35 @@ describe('API MCP delegation endpoint', () => {
     expect(response.statusCode, response.body).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.json()).toMatchObject({
-      status: 'healthy',
+      status: 'degraded',
       environment: 'u2eb',
       stores: {
         supabase: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
-        neonAudiobook: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
-        mongoAtlas: { configured: false, reachable: false, schema: 'not_checked' },
+        neonAudiobook: { configured: true, required: true, reachable: true, schema: 'healthy', missingTables: [] },
+        mongoAtlas: { configured: false, required: true, reachable: false, schema: 'not_checked' },
         dockerDatabase: { applicable: false, ciContract: 'not_reported' },
       },
     });
     expect(JSON.stringify(response.json())).not.toContain('health-test.invalid');
+  });
+
+  it('marks database health degraded when a required Neon or MongoDB store is unconfigured', async () => {
+    vi.stubEnv('AUDIOBOOK_DATABASE_URL', '');
+    const issued = issueMcpDelegationToken({
+      subject: 'verified-user-id', role: 'user', actorType: 'human',
+      scopes: ['database_health'], secret: signingSecret,
+    });
+    const response = await app.inject({
+      method: 'GET', url: '/api/internal/mcp/database-health',
+      headers: {
+        'x-ryanai-service-token': serviceToken,
+        authorization: 'Bearer ' + issued.token,
+      },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().status).toBe('degraded');
+    expect(response.json().stores.neonAudiobook).toMatchObject({ configured: false, required: true });
+    expect(response.json().stores.mongoAtlas).toMatchObject({ configured: false, required: true });
   });
 
   it('pings configured MongoDB read-only and closes its client', async () => {
@@ -229,7 +248,7 @@ describe('API MCP delegation endpoint', () => {
     expect(pingMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, reachable: true, schema: 'not_checked',
+      configured: true, required: true, reachable: true, schema: 'not_checked',
     });
   });
 

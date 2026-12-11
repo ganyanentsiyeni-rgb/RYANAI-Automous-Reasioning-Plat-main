@@ -151,6 +151,10 @@ describe('Twilio delivery status callback', () => {
       state: 'accepted',
       agentRunId: 'run-inbound-reply',
       channel: 'sms',
+    }).mockResolvedValueOnce({
+      id: 'dispatch-inbound-reply',
+      communicationMessageId: 'message-inbound-reply',
+      providerMessageId: sid,
     });
     const response = await post({
       AccountSid: 'AC' + 'c'.repeat(32),
@@ -172,6 +176,10 @@ describe('Twilio delivery status callback', () => {
       state: 'accepted',
       agentRunId: 'run-phone-link-outage',
       channel: 'sms',
+    }).mockResolvedValueOnce({
+      id: 'dispatch-phone-link-outage',
+      communicationMessageId: 'message-phone-link-outage',
+      providerMessageId: sid,
     });
     prisma.$executeRawUnsafe.mockRejectedValueOnce(new Error('PhoneLink inbox table is unavailable'));
     const response = await post({

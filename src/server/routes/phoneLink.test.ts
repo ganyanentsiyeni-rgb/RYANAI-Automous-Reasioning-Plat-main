@@ -250,8 +250,8 @@ describe('RyanAI PhoneLink native device sessions', () => {
     });
     expect(response.statusCode).toBe(404);
     expect(response.json().error).toMatch(/not found/i);
-    expect(store.execute.mock.calls[0]?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
-    expect(store.execute.mock.calls[0]?.[3]).toBe(deviceId);
+    expect(store.execute.mock.calls[1]?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
+    expect(store.execute.mock.calls[1]?.[3]).toBe(deviceId);
   });
 
   it('still requires an authenticated RyanAI account to create browser pairing codes', async () => {

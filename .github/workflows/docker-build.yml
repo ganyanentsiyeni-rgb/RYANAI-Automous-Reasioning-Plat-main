@@ -47,12 +47,51 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - image: migrate
+            file: Dockerfile
+            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
+          - image: api-standalone
+            file: Dockerfile.api
+            target: default-api
+          - image: api-mcp
+            file: Dockerfile.api
+            target: mcp-server
+          - image: comms
+            file: Dockerfile.api
+            target: comms
+          - image: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
+          - image: postgres
+            file: Dockerfile.database
+            target: supabase-postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: neon-postgres
+          - image: documents
+            file: Dockerfile.database
+            target: mongodb
+          - image: mcpjungle
+            file: Dockerfile.database
+            target: mcpjungle
+          - image: mcp-proxy
+            file: Dockerfile.database
+            target: mcp-proxy
+          - image: mcpjungle-db
+            file: Dockerfile.database
+            target: mcpjungle-db
+          - image: mcp-server
+            file: Dockerfile.mcp
+            target: mcp-server
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

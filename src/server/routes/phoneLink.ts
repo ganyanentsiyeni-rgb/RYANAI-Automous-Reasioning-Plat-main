@@ -90,21 +90,11 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
         'SELECT (notifications_enabled = TRUE AND push_opted_in_at IS NOT NULL AND push_token_ciphertext IS NOT NULL) AS enabled, push_opted_in_at AS opted_in_at FROM phonelink_devices WHERE id = $1 AND status = $2',
         device.id, 'paired',
       );
-      return {
-        capable,
-        consented: capable && device.notifications_enabled === true,
-        enabled: rows[0]?.enabled === true,
-        optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null,
-      };
+      return { capable, consented: device.notifications_enabled === true, enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
     } catch {
-      // Preserve the user's recorded consent separately from token registration:
-      // an invalidated FCM token can then be refreshed without asking again.
-      return {
-        capable,
-        consented: capable && device.notifications_enabled === true,
-        enabled: false,
-        optedInAt: null,
-      };
+      // Older databases without the reviewed FCM migration report push as disabled;
+      // this keeps the existing PhoneLink inbox available before migration rollout.
+      return { capable, consented: device.notifications_enabled === true, enabled: false, optedInAt: null };
     }
   });
 
@@ -206,7 +196,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
+      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
       device.id, 'queued',
     );
     const granted = new Set(device.capabilities ?? []);

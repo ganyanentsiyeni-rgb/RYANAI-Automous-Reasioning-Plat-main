@@ -32,3 +32,29 @@ test('exact-SHA gate is a mandatory ancestor of the manifest and Netlify deploym
     assert.match(block, /needs\.manifest\.result == 'success'/, provider + ' must require a successful manifest');
   }
 });
+
+const frontendGate = await readFile(new URL('../.github/workflows/frontend-gate.yml', import.meta.url), 'utf8');
+const ciWorkflow = await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+
+test('frontend verification builds pass the same-origin /api path, not a cross-origin placeholder', () => {
+  for (const [name, text] of [['frontend-gate.yml', frontendGate], ['ci.yml', ciWorkflow]]) {
+    assert.doesNotMatch(text, /VITE_API_BASE_URL: https:\/\/api\.ryanai\.invalid/, name + ' must not pass a cross-origin API URL');
+    assert.match(text, /VITE_API_BASE_URL: \/api$/m, name + ' must pass the same-origin /api path');
+  }
+});
+
+test('Netlify sync maps and synchronizes the server Supabase key and the FCM runtime settings', () => {
+  const syncStep = workflow.match(/- name: Validate and synchronize Netlify production runtime configuration[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
+  assert.ok(syncStep, 'the Netlify runtime synchronization step must exist');
+  const lineWith = (needle) => syncStep.split('\n').find((line) => line.includes(needle)) ?? '';
+  const requiredLoop = lineWith('for key in NETLIFY_AUTH_TOKEN');
+  const optionalLoop = lineWith('for key in AUDIOBOOK_DATABASE_URL_UNPOOLED');
+  assert.ok(requiredLoop && optionalLoop, 'the required and optional synchronization loops must exist');
+  assert.match(syncStep, /^\s+SUPABASE_PUBLISHABLE_KEY: \$\{\{ secrets\.SUPABASE_PUBLISHABLE_KEY/m, 'SUPABASE_PUBLISHABLE_KEY must be mapped from GitHub configuration');
+  assert.match(requiredLoop, /\bSUPABASE_PUBLISHABLE_KEY\b/, 'SUPABASE_PUBLISHABLE_KEY must be verified as a required Netlify runtime value');
+  assert.match(lineWith('for key in DATABASE_URL SUPABASE_URL'), /\bSUPABASE_PUBLISHABLE_KEY\b/, 'SUPABASE_PUBLISHABLE_KEY must be written to Netlify Functions scope, not only checked');
+  for (const key of ['PHONELINK_FCM_ENABLED', 'FIREBASE_SERVICE_ACCOUNT_JSON', 'PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY']) {
+    assert.match(syncStep, new RegExp('^\\s+' + key + ': \\$\\{\\{', 'm'), key + ' must be mapped from GitHub configuration');
+    assert.match(optionalLoop, new RegExp('\\b' + key + '\\b'), key + ' must be synchronized to Netlify Functions scope');
+  }
+});

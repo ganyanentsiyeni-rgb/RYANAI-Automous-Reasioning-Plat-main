@@ -57,6 +57,6 @@ test('routine audit workflow never receives the privileged governance token', ()
 test('privileged governance workflow is isolated to the main-governance environment', () => {
   const workflow = readFileSync('.github/workflows/enforce-main-protection.yml', 'utf8');
   assert.match(workflow, /environment: main-governance/);
-  assert.match(workflow, /required_approving_review_count": 0/);
-  assert.ok(workflow.includes('assert pr.get("required_approving_review_count") == 0'));
+  assert.match(workflow, /required_approving_review_count": 1/);
+  assert.ok(workflow.includes('assert pr.get("required_approving_review_count") >= 1'));
 });

@@ -60,7 +60,7 @@ jobs:
 
       - name: Production web build with non-secret placeholder configuration
         env:
-          VITE_API_BASE_URL: https://api.ryanai.invalid
+          VITE_API_BASE_URL: /api
           RYANAI_TRACE_FRONTEND_LOOPBACKS: '1'
         run: npm run build:web
 

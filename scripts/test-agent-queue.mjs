@@ -139,14 +139,42 @@ try {
       nextAttemptAt: new Date(Date.now() - 1_000),
     },
   });
+  const cancelledBeforeExhaustion = await prisma.agentRun.create({
+    data: {
+      userId,
+      objective: 'CI cancelled non-exhausted lease fixture',
+      status: 'running',
+      approvalStatus: 'pending',
+      queueType: 'reasoning',
+      workerId: 'ci-worker-cancelled-retryable-' + suffix,
+      attempts: 1,
+      maxAttempts: 3,
+      lockedAt: new Date(Date.now() - 4 * 60_000),
+      leaseExpiresAt: new Date(Date.now() - 1_000),
+      cancelRequestedAt: new Date(Date.now() - 2_000),
+      nextAttemptAt: new Date(Date.now() - 1_000),
+    },
+  });
   const noExhaustedClaim = await claimNextAgentRun('ci-worker-exhausted-' + suffix);
-  assert.equal(noExhaustedClaim, null, 'exhausted stale work must not be claimed');
+  assert.equal(noExhaustedClaim, null, 'exhausted or cancelled stale work must not be claimed');
   const cancelledExhaustedState = await prisma.agentRun.findUnique({
     where: { id: exhaustedCancelled.id },
     select: { status: true, workerId: true, lockedAt: true },
   });
   assert.deepEqual(cancelledExhaustedState, { status: 'cancelled', workerId: null, lockedAt: null },
     'an exhausted lease with a pending cancellation must finalize as cancelled');
+  const cancelledBeforeExhaustionState = await prisma.agentRun.findUnique({
+    where: { id: cancelledBeforeExhaustion.id },
+    select: { status: true, workerId: true, lockedAt: true },
+  });
+  assert.deepEqual(cancelledBeforeExhaustionState, { status: 'cancelled', workerId: null, lockedAt: null },
+    'an expired cancellation must finalize even below max attempts and after approval changes');
+  const cancellationEvidence = await prisma.agentRunEvidence.findMany({
+    where: { runId: cancelledBeforeExhaustion.id },
+    orderBy: { sequence: 'asc' },
+  });
+  assert.ok(cancellationEvidence.some((event) => event.eventType === 'execution.cancelled'),
+    'expired cancellation finalization must append durable cancellation evidence');
   const exhaustedState = await prisma.agentRun.findUnique({
     where: { id: exhausted.id },
     select: { status: true, workerId: true, lockedAt: true },

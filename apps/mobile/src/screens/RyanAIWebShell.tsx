@@ -7,7 +7,8 @@ import {
   parseRyanAINativeBridgeMessage,
   type TrustedWebShell,
 } from "../lib/trustedWebShell";
-import { exchangeWebClaimForDeviceSession, fetchMobileEvents, pairingCodeFromQr, readPairedDevice } from "../lib/phoneLink";
+import * as Notifications from "expo-notifications";
+import { exchangeWebClaimForDeviceSession, fetchMobileEvents, pairingCodeFromQr, readPairedDevice, refreshCurrentRegisteredPushToken, refreshRegisteredPushToken } from "../lib/phoneLink";
 
 type Props = { trustedShell: TrustedWebShell };
 
@@ -72,13 +73,37 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   }, [dispatchToWeb]);
 
   useEffect(() => {
+    // Reconcile the current FCM token on startup/resume. Android may rotate it
+    // while the JavaScript runtime is stopped; server consent remains authoritative.
+    const refreshPushRegistration = () => {
+      void refreshCurrentRegisteredPushToken().catch(() => undefined);
+    };
+    refreshPushRegistration();
     const timer = setInterval(() => void syncDeviceInbox(), 30_000);
+    const notificationReceived = Notifications.addNotificationReceivedListener(() => {
+      void syncDeviceInbox();
+    });
+    const notificationResponse = Notifications.addNotificationResponseReceivedListener(() => {
+      // A notification is only a wake-up signal; the authenticated inbox is authoritative.
+      void syncDeviceInbox();
+    });
+    const pushToken = Notifications.addPushTokenListener(token => {
+      if (token.type === "android" && typeof token.data === "string") {
+        void refreshRegisteredPushToken(token.data).catch(() => undefined);
+      }
+    });
     const subscription = AppState.addEventListener("change", state => {
-      if (state === "active") void syncDeviceInbox();
+      if (state === "active") {
+        refreshPushRegistration();
+        void syncDeviceInbox();
+      }
     });
     return () => {
       clearInterval(timer);
       subscription.remove();
+      notificationReceived.remove();
+      notificationResponse.remove();
+      pushToken.remove();
     };
   }, [syncDeviceInbox]);
 
