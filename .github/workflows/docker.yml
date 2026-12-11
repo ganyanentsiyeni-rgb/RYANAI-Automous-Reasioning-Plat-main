@@ -246,7 +246,56 @@ jobs:
               --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin \
               --eval "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
           '
-      - name: Show database logs on failure
+      - name: Start RyanAI API against all three local stores
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores up --build --detach --wait api
+      - name: Verify API and AgentRun three-store readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores exec -T api node --input-type=module -e '
+              const deadline = Date.now() + 120000;
+              let last = { error: "readiness probe did not return" };
+              while (Date.now() < deadline) {
+                try {
+                  const response = await fetch("http://127.0.0.1:3000/readyz", {
+                    signal: AbortSignal.timeout(5000),
+                  });
+                  const body = await response.json();
+                  last = {
+                    httpStatus: response.status,
+                    databaseStores: body.databaseStores,
+                    databases: body.databases,
+                    agentQueueContract: body.services?.agentQueueContract,
+                    paRuntime: body.services?.paRuntime,
+                  };
+                  const ready = response.ok
+                    && body.databaseStores?.required === true
+                    && body.databaseStores?.ready === true
+                    && body.databases?.primary?.connected === true
+                    && body.databases?.primary?.schemaReady === true
+                    && body.databases?.audiobook?.connected === true
+                    && body.databases?.audiobook?.schemaReady === true
+                    && body.databases?.documents?.connected === true
+                    && body.services?.agentQueueContract === true
+                    && body.services?.paRuntime === true;
+                  if (ready) {
+                    console.log(JSON.stringify(last));
+                    process.exit(0);
+                  }
+                } catch (error) {
+                  last = { error: error instanceof Error ? error.message : String(error) };
+                }
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+              }
+              console.error("RyanAI API did not become fully ready with all three stores:", JSON.stringify(last));
+              process.exit(1);
+            '
+      - name: Show database and API logs on failure
         if: failure()
         run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb
       - name: Remove disposable database containers and volumes
