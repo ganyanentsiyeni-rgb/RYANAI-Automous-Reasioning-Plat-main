@@ -3,9 +3,9 @@ import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View 
 import { Redirect } from "expo-router";
 import { useAuth } from "../src/useAuth";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
+import ryanAiLogo from "../../ryanai_logo.jpg";
 
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
-const ryanAiLogo = require("../../ryanai_logo.jpg");
 
 function StartupScreen() {
   return (
