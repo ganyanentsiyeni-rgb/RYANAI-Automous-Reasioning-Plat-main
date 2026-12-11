@@ -52,7 +52,7 @@ This index is a navigation aid, not evidence of implementation or production hea
 - [Release control plane](docs/release-control-plane.md)
 - [Engineering evidence workbench](docs/engineering-evidence-workbench.md)
 
-**Hosting policy:** Netlify is the sole approved application deployment target. Docker Web/API image builds are separate validation artifacts. Render, Railway, and Vercel configuration and historical outcomes are retained for traceability only; they are not active targets or fallbacks.
+**Hosting policy:** Netlify is the sole approved application deployment target. Docker Web/API image builds are separate provider-independent validation artifacts. Retired hosting configurations, workflows, and operational runbooks are removed from the current source tree.
 
 ## 5. Agents, integrations and communications
 
