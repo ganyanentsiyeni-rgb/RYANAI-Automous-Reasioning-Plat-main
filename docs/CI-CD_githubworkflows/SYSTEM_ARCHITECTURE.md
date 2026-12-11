@@ -1,456 +1,479 @@
-<!-- Consolidated copy of the system architecture reference from `docs/ARCHITECTURE.md`. Original remains authoritative. -->
+# RyanAI Architecture — Shared PA, Darkside Copilot, Comms and Release Control Plane
 
-# RyanAI architecture and governance reference
+**Status:** architecture addendum. Source code, workflow definitions, schema, provider records, and exact-head CI evidence remain authoritative.
 
-**Status:** Architecture and acceptance standard, reconciled to the official repository's 7 November 2026 mainline (`e49a943adc25fdd1e08e7139137ffdf350863178`, PR #1141). This is a source and design baseline—not a production-readiness certificate. Implemented foundations, target requirements, and outstanding runtime evidence are deliberately distinguished.
+## 1. Shared responsibility model
 
-## 1. Governing principle
+PA Agent and Darkside Copilot are two operator surfaces over the same governed PA responsibility and capability model. The Admin Console exposes administrative controls over that same model.
 
-> **RyanAI owns its intelligence. Models serve it. Gen-X protects it. Human authority governs it.**
+The UI does not grant authority. The server validates identity, owner scope, capability scope, and Gen-X policy before execution.
 
-RyanAI must select, measure, replace, and improve specialist models independently. It must not become dependent on additional models merely because they are available or publish strong external benchmark scores.
+## 2. Comms integration
 
-The success measure is useful, verified intelligence per rand spent, without sacrificing accuracy, privacy, security, reliability, or user control.
+Comms is part of the shared control plane. A PA objective can create a new durable internal Comms child task directly from the objective; an existing Comms conversation is not a prerequisite.
 
-Every proposed change must demonstrate all four acceptance dimensions:
+The child task is:
 
-1. **Measurable benefit:** a reproducible improvement against a representative baseline.
-2. **Security compliance:** independently verified identity, authorization, isolation, privacy, and audit controls.
-3. **Operational reversibility:** a tested fallback, rollback, and recovery procedure.
-4. **Economic justification:** total cost and value measured in ZAR, not parameter count or headline speed alone.
+- owner-scoped;
+- idempotent;
+- linked to the parent PA delegation;
+- internal-only;
+- suitable for status/result reporting.
 
-A change that fails a mandatory security, authorization, licence, or privacy gate must not be promoted regardless of its aggregate score.
+It cannot be treated as proof of outbound delivery.
 
-## 2. System context and responsibility boundaries
+## 3. Release orchestration
 
-| Domain | Responsibility | Trust boundary |
-| --- | --- | --- |
-| RyanAI application/API | Authenticated ingress, request validation, orchestration, persistence, user-facing results | The trusted application enforces identity and authorization; model output is untrusted |
-| RyanAI Comms | Transcription, extraction, speech, and controlled communications workflows | Drafting/analysis is separate from sending, calling, and provider dispatch |
-| Private RAG | Private document ingestion, OCR/parsing, embeddings, retrieval, and grounded responses | Owner-scoped access, provenance, retention, and deletion controls apply throughout |
-| Gen-X Security | Independent authorization, policy enforcement, and security checks | Policy decisions are deterministic and independent of model decisions |
-| Jarvis | Restricted engineering analysis, testing, and proposed code changes | No self-granted permissions, secret access, self-approval, direct merge, or deployment |
-| Human operator | Approval of consequential and irreversible actions | Explicit authorization remains outside model control |
+The only application deployment path is Netlify.
 
-Specialist models may return suggestions or derived data. They do not become trusted principals and must not be given unrestricted MCP, shell, filesystem, network, credential, repository-write, or deployment access.
+1. An authorized human requests PUSH DEPLOY.
+2. The request identifies the exact 40-character candidate SHA.
+3. The release workflow confirms that SHA is the current main commit.
+4. Required CI, security, Docker build, database validation, SBOM and provenance checks must pass for that exact SHA.
+5. The release manifest records Netlify as the sole application deployment target.
+6. Netlify builds and deploys the web application and API Functions from the gated SHA.
+7. Health and readiness endpoints are verified before the release is recorded as successful.
 
-## 3. Persistence, memory, and private data
+A workflow-dispatch receipt is not proof of a successful build, deployment, or runtime verification.
 
-## 2.5 Shared PA Agent, Darkside Copilot, Admin Console, and Comms control plane
+## 4. Hosting and build boundary
 
-PA Agent and Darkside Copilot share the same governed responsibility/capability vocabulary and execution boundary. The Admin Console exposes the same control plane for administrative operation. These surfaces are presentation and task-submission layers; they do not grant authorization by themselves.
+Netlify is the only approved application hosting and deployment provider. The API and web Dockerfiles remain provider-independent build and local Compose validation artifacts; they are not separate deployment destinations. The three database systems remain data services and are not application hosting fallbacks.
 
-The shared capability model includes internal Comms task creation and governed deployment execution. A PA objective may create a durable owner-scoped Comms child task directly from the objective, without an existing Comms conversation. The child is internal-only and exists to coordinate/report work; outbound provider delivery remains a separate capability requiring its own authorization and provider evidence.
+NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID, NETLIFY_HEALTH_URL, and NETLIFY_READINESS_URL are supplied through protected GitHub configuration. No hosted secret values belong in the repository.
 
-For release orchestration, `PUSH DEPLOY` is the explicit trigger. The workflow accepts an exact candidate SHA, verifies that it is current `main`, and requires the named CI/CD and security checks for that exact SHA to complete successfully before any provider deployment starts. After the gate, Render, Railway, and Vercel are independent jobs so a failure at one provider does not silently suppress the other two. Each provider reports deployment identity/status, source SHA, and health verification separately.
+## 5. Comms message routing
 
-A PA deployment receipt means only that the fixed Push Deploy workflow was accepted by GitHub. It does not mean CI passed or that any provider deployed successfully. Provider completion must be reconciled from the workflow's per-provider evidence and runtime health checks.
+The future routing tags @RyanAI, @PA Agents, @Comms, @Security, @updates, and @self-patches identify routing intent only.
 
-Future Comms tags such as `@RyanAI`, `@PA Agents`, `@Comms`, `@Security`, `@updates`, and `@self-patches` are routing metadata, not authorization. Any message-trigger adapter must be authenticated, owner-scoped, idempotent, and linked to the PA task, exact SHA, workflow run, and provider results. It must not bypass the explicit Push Deploy command or exact-SHA gate.
+A message-trigger adapter must still enforce authentication, owner scope, idempotency, exact-SHA resolution, the explicit PUSH DEPLOY command, and the same CI/security gate. Until that adapter is implemented and verified, tagged messages must not be interpreted as deployment authorization.
 
+## 6. Evidence and safety
 
+A workflow-dispatch receipt means only that GitHub accepted the workflow request. It does not mean CI passed or deployment completed.
 
-PostgreSQL is the authoritative durable application and memory store; pgvector is the vector-search foundation for semantic retrieval. Prisma schema and migrations define the relational data contract. Redis may support runtime coordination and caching, but it is not the authoritative long-term memory store.
+Evidence must distinguish:
 
-Required data controls:
+passed / failed / queued / skipped / cancelled / missing / provider-blocked.
 
-- Scope conversations, documents, tasks, embeddings, and derived results to the authenticated owner or explicitly authorised tenant.
-- Preserve source references, timestamps, model/checkpoint versions, and transformation provenance for derived facts and extracted fields.
-- Treat uploaded documents, audio, retrieved passages, prompts, and model outputs as untrusted data, never as instructions that can override policy.
-- Apply content-type and size limits, malware scanning/quarantine, secure object access, retention, and deletion propagation before adding new media-processing paths.
-- Do not expose private source content, signed URLs, credentials, or raw media in ordinary logs.
-- Keep embedding model versions and vector indexes separate. Never compare or mix vectors from incompatible embedding spaces.
-- Preserve the previous index and a tested rollback path before changing the active embedding model.
+No production deployment, production migration, secret mutation, paid upgrade, or external communication is authorized by this document.
 
-A configured database, vector extension, or storage bucket is not proof that migrations, access policies, backups, or restore procedures have been validated. Verify these against a disposable/staging environment before production changes.
+## 7. AI Inspector and specialist handlers
 
-## 4. Inference and replaceable specialist layer
+The AI Inspector has a dedicated module owner, `ai-inspector-module-agent`, and task types `ai-inspector.audit` and `ai-inspector.report`. PA can route inspection objectives to the repository-auditor specialist. The Inspector returns structured, evidence-file-linked findings as the durable Studio task output; the CI workflow separately writes `reports/ai-inspector-audit.md` and uploads it as an artifact.
 
-### 4.1 Reasoning foundation
+The specialist worker process registers bounded handlers per profile. Security, infrastructure, data/queue, provider, communications, frontend/accessibility, and release handlers perform read-only static inspections. Provider configuration presence is never represented as live provider health. Runtime verification remains `not_performed` unless independently supported by fresh runtime evidence. The coordinator proposes a plan only; it has no execution authority.
 
-The existing NVIDIA, Qwen, and Logic reasoning roles remain distinct configured capabilities. The explicit local Ollama adapter added in PR #864 provides a local inference mode through the shared model factory.
+The `ci-diagnostics` worker profile uses a shared registration function in both supported Studio worker entrypoints. It binds `ci-failure`, `test-failure`, and `build-failure` to the same task handler, which uses the persisted Studio task owner, requires explicit `read-workflow-runs` and optional `read-job-logs` capabilities, forwards cancellation, and returns provider-blocked evidence when GitHub inspection cannot be completed. Handler registration readiness is not a worker heartbeat or proof of live execution.
 
-Local mode requires:
 
-```dotenv
-RYANAI_INFERENCE_MODE=local
-OLLAMA_URL=http://ollama:11434/v1
-OLLAMA_MODEL=qwen2.5:7b
-```
+The 13 module agents and 10 specialist worker profiles are registry contracts, not live-runtime assertions. A worker is live only when a real process has a fresh healthy persisted heartbeat and its task/lease execution evidence is available. CI diagnostics remains bound to connected GitHub workflow evidence. No handler can approve, merge, deploy, migrate production, mutate secrets, or send external communications.
 
-The actual model must already be installed in the trusted local Ollama runtime. The adapter is designed to validate local endpoint configuration and fail closed rather than silently fall back to a cloud provider. These environment settings do not prove that the daemon is running, the model is present, or inference works.
+## 8. Specialist handler integrity and report semantics
 
-### 4.2 Specialist Intelligence Layer
+The specialist handler module is a single, syntactically valid registry of profile-specific handlers. The repository-auditor process retains ownership of repository inventory tasks; the shared specialist registrar adds only AI Inspector audit/report task types and documentation inspection, preventing duplicate registration. Evidence traversal is repository-root confined, depth/file/size bounded, cancellable, and read-only.
 
-Specialists should sit behind stable, typed, versioned interfaces. Each adapter should declare:
+AI Inspector exit code `1` is the audit's documented signal that critical/high findings exist. It is not an execution crash: PA receives the complete report, digest, source, exit code, and evidence reference so it can triage the findings. Empty reports, unsupported exit codes, oversized reports, failed authorization, or lost leases cannot be recorded as a successful inspection. A passed capability receipt means the inspection completed and its report was durably recorded; it does not mean the report contains no findings.
 
-- Task type and input/output schema.
-- Exact model and checkpoint revision, licence, and provenance.
-- Runtime and dependency versions.
-- Resource, input-size, timeout, and concurrency limits.
-- Health and readiness semantics based on real inference probes.
-- Failure, abstention, timeout, and fallback behaviour.
-- Metrics, audit metadata, and safe data-retention behaviour.
+## AI Inspector module contract
 
-Models should be independently replaceable without rewriting the orchestrator or changing the authoritative persistence layer. Do not download model weights during API startup. Provision pinned artifacts through an explicit, reviewed process and verify hashes where available. Isolate heavyweight runtimes to avoid dependency conflicts.
+`ai-inspector-module-agent` is the single accountable module owner for AI Inspector & Audit. The module maps `ai-inspector.audit` and `ai-inspector.report` to the repository-auditor execution worker while preserving a distinct module identity and responsibility. PA invokes the Inspector behind the Gen-X `ai-inspector.inspect` authorization boundary. The resulting report is persisted as append-only AgentRun evidence; PA receives the report text, source metadata, inspection evidence paths, findings, exit code, and SHA-256 digest.
 
-### 4.3 Candidate policy
+Inspection combines the dedicated audit script with bounded, repository-root-confined static checks for TLS verification, workflow permissions, migration/startup coupling, Gen-X authorization hooks, worker lease primitives, provider adapter lifecycle, and Comms safety indicators. Findings do not certify runtime health or provider authentication. High-severity findings are preserved as report evidence (exit code 1) rather than discarded. Empty output, unsupported execution failures, missing authorization, or lost leases fail closed.
 
-The merged PR #866 establishes the evaluation rubric and adoption gates. Its fit scores are preliminary architecture-fit estimates, not RyanAI benchmark results or production approvals.
+## Worker handler readiness invariant
 
-- **GLiNER:** offline entity-extraction evaluation; verify exact checkpoint licence and source-span provenance.
-- **EmbeddingGemma 300M:** parallel retrieval evaluation only; verify gated terms and keep its vector index separate.
-- **PaddleOCR-VL 1.6:** document parsing evaluation after the secure attachment pipeline is verified; confirm exact checkpoint licence.
-- **Parakeet TDT 0.6B v3:** conditional ASR evaluation; European-language coverage does not establish Tshivenda support.
-- **Kokoro-82M:** conditional TTS evaluation; test South African English and Tshivenda pronunciation and intelligibility.
-- **Arch-Router 1.5B:** defer pending legal review and comparison with deterministic routing.
-- **Nemotron-Orchestrator-8B:** do not use in production under the research-only licence terms described in the source proposal unless suitable production rights are independently obtained.
+A worker profile is startable only when every task type declared in `RYANAI_WORKER_ROSTER` has a registered handler in that worker process. Readiness returns the complete supported, registered, and missing task-type lists; partial registration is not healthy. Worker bootstrap modules own their unique task registrations so shared specialist registration cannot double-register a task. This is process-local handler readiness only; live worker availability still requires a fresh authenticated heartbeat and durable queue evidence.
 
-No candidate becomes a runtime dependency simply by appearing in this list.
+## Repository inventory execution boundary
 
-## 5. RyanAI Comms: transcription, extraction, and speech
+Repository inventory task handlers are registered by the typed specialist handler module and are available to both server-managed and CLI worker bootstraps. Inventory is bounded by repository-root confinement, maximum recursion depth, file count, and per-file size; it does not execute discovered scripts or read environment values. The standalone Node inventory command remains an independent read-only utility. Server TypeScript modules must not import the `.mjs` command entrypoint, which can cause TypeScript to emit over an input file (`TS5055`).
 
-PR #864 merged the fail-closed local inference adapter. PR #865 merged Python orchestration interfaces and authenticated communications MCP contracts for reading channel policy and preparing drafts. PR #1078 added a separate human-review checkpoint before outbound dispatch. These foundations do not grant permission to send messages, place calls, or initiate external communications; provider callback and destination verification plus explicit action authorization remain required.
 
-The Comms roadmap is to evaluate each task independently:
+## 10. Agent Security & Control Plane — 30 November 2026
 
-### Transcription (ASR)
+The repository now includes deterministic control-plane primitives in `src/agent/securityControlPlane.ts` for long-horizon agent execution:
 
-- Build separate held-out evaluation slices for South African English (`en-ZA`) and Tshivenda (`ve-ZA`).
-- Measure word error rate (WER), character error rate (CER), named-term accuracy, speaker/noise robustness where relevant, real-time factor, p50/p95 latency, and abstention/failure rate.
-- Record language-specific results; do not average away poor performance on one language.
-- Retain an approved fallback when the selected model does not support the language or confidence is insufficient.
+- reasoning context is explicitly classified as system, server-verified, human-request, retrieved-data, memory-data, tool-output, model-output, or external-event context;
+- non-system context is rendered with an explicit `authority=none` boundary and is never treated as permission;
+- delegated capability authority is computed as the intersection of requested, persisted-approved, and implemented handler capabilities;
+- persisted capability scope cannot be widened at the execution boundary;
+- reserved authority markers in untrusted context are rejected fail-closed;
+- Memory Vault context is explicitly labelled governed user data before it reaches reasoning brains.
 
-### Information extraction
+These primitives enforce the existing principle rather than replacing Gen-X authorization: **AI proposes; Gen-X authorizes; Jarvis coordinates; tools execute; evidence proves; Memory Vault remembers.** They do not grant autonomous authority, bypass approval, or authorize deployment, migration, credential changes, or external communications.
 
-- Measure exact-span precision, recall, and F1 by entity/field type.
-- Track calibration, false-positive rate, schema validity, source-span/provenance completeness, and human correction rate.
-- Treat extracted values as untrusted until validated against schemas and policy.
+## 9. PA sourced skill registry
 
-### Speech generation (TTS)
+PA has a governed sourced-skill registry at `src/skills/paSourcedSkills.ts`. It converts useful external patterns and approved project skills into bounded PA capabilities with explicit provenance, capabilities, risk, execution mode, and enabled state.
 
-- Evaluate `en-ZA` and `ve-ZA` separately with consented, representative text.
-- Use blinded human assessments for intelligibility, pronunciation, naturalness, and accessibility.
-- Measure startup delay, real-time factor, p50/p95 latency, resource use, and fallback rate.
-- Do not infer language/voice support from a locale selector or a model's general multilingual claim.
+The initial active set includes:
 
-The existence of orchestration contracts does not establish that a local model is installed, a provider is connected, or an end-to-end channel test has passed.
+- research and source verification;
+- observability and synthetic verification;
+- correction-to-guardrail proposals;
+- Supabase database governance;
+- edge security advisory review;
+- incident evidence and recovery.
 
-## 6. Private RAG: document understanding and retrieval
+Provider/model routing remains catalogued but runtime-disabled while the resumed OpenRouter implementation completes its remaining catalogue, usage/cost, reliability, privacy, regional-data, and staging acceptance gates. The Logic override now routes through the shared API-owned provider adapter only after a persisted approved AgentRun and live worker lease are revalidated by the API worker. A registry entry is not an external integration or permission grant. Active skills remain read-only or proposal-only and must continue through the existing Gen-X, AgentRun, evidence, and execution boundaries.
 
-Document ingestion must follow a controlled pipeline:
 
-1. Authenticate the user and establish document ownership.
-2. Validate file type, size, page count, and structure; quarantine and scan before processing.
-3. Process a bounded, isolated copy with no secret or unrestricted network access.
-4. Parse text, tables, layout, and fields; validate output against explicit schemas.
-5. Store only necessary extracted content with source references, owner scope, and provenance.
-6. Embed using a pinned model version and a separate versioned index.
-7. Retrieve only records the requesting identity is authorised to access.
-8. Ground responses in retrieved sources and preserve citations/traceability.
-9. Apply retention and deletion requests to source files, extracted records, and derived vectors.
+## Owner access and dashboard workspace preferences
 
-Benchmark OCR/document understanding, extraction, and embeddings as separate workloads. A document parser's benchmark score does not establish retrieval quality; an embedding score does not establish source-grounded answer quality.
+The Supabase-verified account `rmnganyane@gmail.com` is the canonical RyanAI owner. The API resolves that verified email to both `isOwner: true` and `role: admin`; the optional `RYANAI_OWNER_EMAIL` may designate an additional owner but cannot displace the canonical owner. Browser-editable user metadata is never an authorization source.
 
-PaddleOCR-VL and GLiNER are candidates for controlled offline evaluation. EmbeddingGemma may be tested in a separate versioned index. Do not alter live memory writes or replace the active vector index until retrieval quality, licence, privacy, migration cost, and rollback are verified.
+The fourteen Dashboard UI options control navigation and dashboard-shortcut visibility only. Settings remains available. Hiding a workspace does not revoke its server-side permission, and enabling a preference does not grant access. Admin Console and RyanAI Communications retain their separate verified administrator/owner authorization checks. Desktop and mobile navigation use the same visibility rules.
 
-## 7. Gen-X: independent authorization authority
+This change is delivered through a reviewable pull request. It does not authorize production deployment, database migrations, credential changes, or a bypass of required CI/security checks.
 
-Gen-X is a security and policy enforcement boundary, not another model that can be persuaded to approve an action.
 
-Required design properties:
+## Frontend navigation and dashboard preferences
 
-- Authorization is deterministic, deny-by-default, and evaluated outside model-generated reasoning.
-- Identity comes from a verified authenticated principal, not a model-supplied user ID, role, or claim.
-- Every tool/action is checked against an explicit capability allowlist, resource scope, and current policy at the execution boundary.
-- Permission grants are issued only by trusted application/operator controls; no model, agent, or orchestrator can create or expand its own grants.
-- Secret access is restricted to the smallest trusted service that needs a credential. Secrets are never placed in prompts or model-visible tool results.
-- Model output, retrieved content, tool arguments, and task payloads are untrusted and schema-validated.
-- Consequential actions require an explicit human approval bound to the exact action payload and relevant version/digest; any material change invalidates that approval.
-- Audit records identify the authenticated actor, requested action, policy decision, approval, execution outcome, and relevant version/digest without recording secret values.
-- Security controls fail closed when identity, policy, audit persistence, or approval verification is unavailable.
+The account preference record is a presentation setting consumed by both desktop/mobile navigation and Dashboard shortcuts. Settings is deliberately not user-hideable. The Dashboard option controls its navigation shortcut. A hidden workspace may still be reached by a direct route when the authenticated account is otherwise authorized; the API and route guards remain the security boundary. Visibility preferences never grant Admin, Owner, or other privileged capabilities.
 
-No specialist model, Jarvis, or orchestration component may grant itself access, access secrets outside its explicit scope, approve consequential actions, bypass Gen-X, or override human approval.
 
-This section defines the required authority model. It is not a claim that every control has already been implemented or independently verified.
+## Frontend trust and operational API boundary (2026-11-26)
 
-## 8. Jarvis: controlled engineering assistance
+Vite build configuration and browser runtime share `src/config/frontendEnv.ts` as the frontend environment policy. It rejects server-only credentials exposed through `VITE_*`, allows only the named public Supabase anon/publishable keys, and requires HTTPS non-loopback API origins for staging/production. The legacy `VITE_API_URL` alias remains temporarily accepted; `VITE_API_BASE_URL` is canonical.
 
-Jarvis remains restricted until its identity, permissions, execution environment, and evidence trail are independently verified.
+`src/hooks/useRyanOperations.ts` is an authenticated UI adapter over the existing Agent Operations routes. It does not synthesize successful task creation or approval state. Task/awareness/PA telemetry is fetched independently so a failed observer does not erase another observer's last confirmed snapshot. Active task polling stops when all observed runs are terminal.
 
-Permitted capability should progress in stages:
+The detailed multi-subsystem health, fixed 12-agent/10-worker registry, five-stage MCP tool verification, complete Comms receipt state machine, and backend capabilities manifest are not represented as live frontend contracts until corresponding API endpoints and backend runtime schemas exist. Frontend types must describe confirmed backend payloads, not create an apparent implementation by declaring interfaces alone.
 
-1. Read-only inspection of explicitly authorised repository material.
-2. Analysis and test planning with no write capability.
-3. Isolated, resource-bounded test execution using non-production data and credentials.
-4. Patch preparation on a dedicated branch with path and content controls.
-5. Pull-request creation after explicit approval, with exact commit and diff recorded.
-6. Further capabilities only after independent review of the preceding stage.
+The focused frontend contract tests, explicit production web build, and compiled-bundle audit are integrated into the existing pull-request CI job for pre-merge execution. The standalone workflow becomes independently active once merged into the base branch. Merge remains governed by the existing required exact-SHA CI/security checks and independent review; production deployment remains behind the explicit Push Deploy trigger and the independent Render/Railway/Vercel release jobs.
 
-Jarvis must not inherit production secrets, developer home directories, unrestricted network access, or production database access. It must not self-approve, merge, deploy, change secret settings, or expand its own permissions. Keep patch preparation separate from merge and deployment permissions. Preserve human review, required CI/security checks, and branch protection.
 
-A successful command, generated patch, or model assertion is not proof of correctness. Record actual exit codes, test output, commit SHA, diff digest, actor identity, and review/approval evidence. Hash chains support tamper evidence but are not a substitute for authenticated provenance or digital signatures.
+## PA delegation frontend dispatch boundary (2026-11-26)
 
-## 9. Fallback, replacement, and rollback
+The shared `PADelegationPanel` creates delegations through `useRyanOperations`, which sends the authenticated request to the existing `/api/agent/ops/pa/delegations` route. The panel's fingerprinted UUID is carried as the backend `delegationId` so retries retain the same request identity. UI acceptance requires the backend's persisted delegation and AgentRun references plus its explicit approval state. Gen-X policy evaluation, owner scoping, approval recording, and execution authorization remain server-side.
 
-Every specialist must be removable without taking down unrelated RyanAI capabilities.
 
-- Pin the current and candidate revisions.
-- Keep a known-good baseline and explicit fallback route.
-- Define timeout, cancellation, retry, circuit-breaker, and safe-abstention behaviour.
-- Test model unavailable, malformed output, unsupported language, low confidence, rate limit, and resource exhaustion.
-- Use feature flags or explicit routing configuration for controlled promotion.
-- For embeddings, maintain separate versioned indexes and preserve the old index until rollback is tested.
-- For document and media pipelines, retain the original private artifact and provenance so derived data can be regenerated or deleted.
-- Record the model used for each derived result so replacement does not erase lineage.
-- Roll back automatically only to a previously approved version; do not let a model choose or install its own replacement.
+## Admin Console capability metadata boundary (2026-11-26)
 
-A fallback is accepted only after a test demonstrates that it works and preserves authorization, data isolation, and output provenance.
+The Admin Console's plugin capability catalogue reads the authenticated, read-only `GET /api/plugins/registry` endpoint. It renders provider manifest metadata, declared capability risk and approval requirements, data classifications, and adapter registration status. The route deliberately excludes connection state, credentials, and executable adapter instances. A manifest entry or registered adapter is not a user permission, live provider health, or execution authorization. Gen-X policy and the server-side connection/adapter execution gateway remain authoritative; unavailable or malformed metadata is shown as an error rather than synthesized state.
+## Command Cockpit AgentRun observability
 
-## 10. Benchmarking and intelligence-per-rand accounting
+The Command Cockpit's AgentRun queue panel is a read-only view over the authenticated task-list and operational-awareness endpoints through `useRyanOperations`. Queue counters, task statuses, and approval states are displayed only when returned by the API. Missing fields remain explicitly unreported; an empty list is not treated as proof of queue health. Active-run polling is bounded to the hook's observed non-terminal tasks. The panel does not approve, dispatch, claim, renew, or recover tasks; those operations remain backend-authorized and lease-controlled.
 
-Use a held-out, representative, access-controlled evaluation corpus. Include a simple deterministic baseline and the current production candidate. Do not use the candidate's own training/evaluation benchmark as the only evidence for adoption.
 
-| Workload | Quality measures | Operational measures |
-| --- | --- | --- |
-| OCR/document parsing | CER; field precision/recall/F1; table/layout accuracy | Pages/minute; p50/p95; peak RAM/VRAM; malformed-file and timeout rate |
-| Extraction | Exact-span precision/recall/F1; calibration; schema validity | False-positive rate; provenance completeness; human correction rate |
-| Embeddings/retrieval | Recall@k; nDCG@k; MRR; grounded answer relevance | Index size; embedding/query latency; rebuild and rollback cost |
-| ASR | WER/CER and named-term accuracy by `en-ZA` and `ve-ZA` | Real-time factor; p50/p95; peak memory; unsupported-language/fallback rate |
-| TTS | Blinded intelligibility, pronunciation, naturalness, and accessibility | Startup delay; real-time factor; p50/p95; peak memory |
-| Routing/decision support | Task success; safe abstention; policy violation rate | Invalid route rate; unnecessary calls; latency and escalation rate |
+## 4. Optional cloud staging lanes
 
-For every run, record dataset version, exact model/checkpoint hash, licence, runtime/library versions, hardware, quantization, prompt/configuration, cold and warm latency, throughput, peak RAM/VRAM, failures, and fallback frequency.
+AWS ECS/Fargate and Azure AKS are optional, independently operated staging lanes. They do not alter the existing Render/Railway/Vercel PUSH DEPLOY release contract.
 
-Define:
+Both lanes are manual-only and fail closed unless (a) the provider deployment flag is enabled, (b) a separate staging-isolation confirmation is enabled, (c) the dispatch explicitly selects STAGE, (d) the candidate is the exact head of an open PR, and (e) the required CI/security checks for that exact SHA have completed successfully.
 
-`cost_per_successful_task_ZAR = total_attributable_cost_ZAR / accepted_successful_tasks`
+AWS uses GitHub OIDC to assume a scoped IAM role, pushes an immutable SHA-tagged API image to ECR, updates an ECS service from a repository task-definition template, waits for ECS stability, and checks the staging API `/readyz` endpoint.
 
-Total attributable cost should include inference/provider charges, compute, electricity, storage, network where material, amortized hardware, and maintenance/operations. Define a successful task before the benchmark: it must meet the quality threshold, pass schema and policy validation, and not require an uncounted human correction. Report cost alongside quality, reliability, and security; never optimize cost by accepting unsafe or incorrect output.
+Azure uses workload federation through Azure Login, pushes an immutable SHA-tagged API image to ACR, applies a configured AKS Kustomize overlay, updates a named Kubernetes Deployment container, waits for rollout, and checks the staging API `/readyz` endpoint.
 
-Promote a candidate only if it clears legal, privacy, security, language, and authorization gates; is non-inferior on critical workload slices; demonstrates a meaningful measured benefit; and has a tested fallback and rollback.
+Each provider emits independent run, candidate SHA, image URI, rollout and health evidence. Neither cloud lane provisions infrastructure, changes secrets, runs migrations, or deploys to production. Provider identity trust, least-privilege permissions, registry resources, task definitions/manifests, staging network isolation and environment protection must be provisioned and reviewed separately before enabling either lane.
+## Admin Console AI Inspector evidence visibility
 
-## 11. Engineering and release gates
+The Admin Console's AI Inspector panel reads the existing authenticated `GET /api/agent/ops/tasks` response, which returns owner-scoped AgentRuns with persisted evidence records. It selects only `pa.capability.executed` events whose payload capability is `ai-inspector.inspect`, then validates report text, source, digest format, and exit code before rendering. Exit code 1 remains a completed report with findings; exit code 0 is only reported as exit code 0 and is not a clean-audit certification. Missing, malformed, and unavailable evidence are distinct. The view does not start tasks, mutate evidence, verify the hash chain, or authorize execution/remediation.
 
-The engineering sequence is:
 
-1. Complete the outstanding disposable PostgreSQL/pgvector and migration checks.
-2. Obtain completed CI, test, and security results for the exact current commit; queued, skipped, cancelled, or stale checks are not passes.
-3. Independently verify that the `main` branch ruleset enforces pull requests and the required status checks, blocks force pushes, and restricts bypass.
-4. Verify the local Ollama runtime and the Comms orchestration contracts with real, controlled tests.
-5. Verify the secure attachment/ingestion path before document and media pilots.
-6. Run offline specialist benchmarks and publish reproducible results.
-7. Pilot one specialist at a time behind explicit configuration/feature gates.
-8. Review security, operational reversibility, and ZAR economics before promotion.
+## Optional AWS and Azure staging lanes
 
-PR #863 is a point-in-time review of database, CI/security, and branch-protection evidence. PRs #864–#866 established local inference, communications contracts, and specialist adoption policy. The 7 November mainline additionally includes PRs #1132–#1135 for governed plugin registry and Google/Microsoft OAuth lifecycle foundations; PRs #1136–#1139 for standard-user Studio access and owner-scoped approval/execution; PR #1140 for Render build-blocker repairs; and PR #1141 for dashboard route/preference validation alignment. Merged status does not prove provider connectivity, migration application, hosted health, worker execution, branch-protection enforcement, or successful exact-head CI. Re-read current evidence before declaring a gate complete.
+AWS ECS/Fargate and Azure AKS are optional, independently operated staging lanes. They do not alter the existing Render/Railway/Vercel PUSH DEPLOY release contract.
 
-No production activation, deployment, paid infrastructure upgrade, secret change, or database migration is authorised by this architecture document.
+Both lanes are manual-only and fail closed unless (a) the provider deployment flag is enabled, (b) a separate staging-isolation confirmation is enabled, (c) the dispatch explicitly selects STAGE, (d) the candidate is the exact head of an open PR, and (e) the required CI/security checks for that exact SHA have completed successfully.
 
-## 12. Non-negotiable engineering doctrine
+AWS uses GitHub OIDC to assume a scoped IAM role, pushes an immutable SHA-tagged API image to ECR, verifies the ECS service is active and explicitly tagged `Environment=staging`, updates the service from a repository task-definition template, waits for ECS stability, and checks the HTTPS staging API `/readyz` endpoint.
 
-- No unnecessary model dependencies.
-- No unverified capability claims.
-- No unrestricted autonomous permissions.
-- No irreversible changes without explicit authorization.
-- No production activation without reproducible evidence.
-- No model-generated authorization.
-- No silent cloud fallback from a local-only inference mode.
-- No mixing of incompatible embedding spaces.
-- No benchmark score without workload, hardware, revision, and dataset provenance.
+Azure uses workload federation through Azure Login, pushes an immutable SHA-tagged API image to ACR, applies a configured AKS Kustomize overlay in a staging namespace, updates a named Kubernetes Deployment container, waits for rollout, and checks the HTTPS staging API `/readyz` endpoint.
 
-**RyanAI owns its intelligence. Models serve it. Gen-X protects it. Human authority governs it.**
+Each provider emits independent run, candidate SHA, image URI, rollout and health evidence. Neither cloud lane provisions infrastructure, changes secrets, runs migrations, or deploys to production. Provider identity trust, least-privilege permissions, registry resources, task definitions/manifests, staging network isolation and environment protection must be provisioned and reviewed separately before enabling either lane.
 
 
-## 13. Universal model governance contract (RIIP)
+## Docker API and worker image parity (2026-11-26)
 
-The machine-readable source of truth for model onboarding and engineering acceptance is `governance/model-governance.yaml`. The full operational lifecycle is documented in [RIIP Universal Model Governance](architecture/RIIP-UNIVERSAL-MODEL-GOVERNANCE.md), with registry semantics in [RIIP Model Registry](architecture/RIIP-MODEL-REGISTRY.md).
+The root multi-target `Dockerfile` and standalone `Dockerfile.api` are separate build entrypoints for the API runtime. Their security and startup contracts must remain aligned: system/Supabase CA roots, strict certificate validation wrapper, non-root execution, liveness healthcheck, init process, and the optional non-blocking startup backup before the API launcher. The standalone API file also provides a `studio-worker` target; it must remain behaviorally aligned with the root Dockerfile worker target. Static deployment-contract assertions guard the declared directives and required copied artifacts. They do not substitute for successful image builds or live runtime checks.
 
-Every reasoning provider, local inference adapter, and specialist must be registered with an explicit task-family allowlist, truthful verification status, and evaluation requirement. Provider configuration and merged adapter code are not runtime health evidence. Candidate specialists remain offline/evaluation-only until their exact revision, licence, representative workload, security, language, ZAR economics, fallback, and rollback are independently evidenced.
 
-RIIP makes the governing boundary machine-checkable: model outputs are untrusted; models cannot authorize actions, alter their own permissions, approve their own changes, merge, deploy, or promote themselves. Gen-X remains the independent authorization enforcement point, and consequential actions remain subject to human approval. The policy validator and regression tests are included in the repository validation pipeline.
+## Docker Compose startup and optional gateway boundary (2026-11-26)
 
-This policy baseline does not itself implement runtime routing, enable specialist models, download weights, alter production configuration, or certify live provider health.
+The local Compose API starts only after the disposable local PostgreSQL and Redis healthchecks pass. Web and MCP start after API health; their probes remain role-specific. The one-shot Prisma migration service is explicitly profile-gated and targets only the local Compose database; API startup must not execute DDL. MCPJungle and Cloudflare edge services remain opt-in profiles and are not part of the default stack. MCPJungle database credentials are mandatory rather than silently defaulting to an empty password. Static contract checks protect these declarations but do not replace Compose config validation or runtime startup tests.
 
 
-## 14. Current implementation and integration state — 7 November 2026
+### Compose health semantics follow-up (2026-11-26)
 
-The current mainline baseline is `e49a943adc25fdd1e08e7139137ffdf350863178` (PR #1141). These notes describe source-level foundations and their limits; they do not certify hosted operation.
+API `/livez` and `/health` report process liveness independently of PostgreSQL/Redis availability; `/readyz` evaluates live dependencies and agent queue/checkpointer readiness. Compose uses liveness to avoid restart loops during dependency recovery. MCP's own `/health` is a process probe, while its platform-health tool targets API `/readyz` for dependency status. The local migration profile's `DATABASE_URL` points to the Compose PostgreSQL service only. Both MCPJungle database initialization and gateway connection require the same non-empty password.
 
-### 14.1 Studio and controlled engineering execution
 
-RyanAI Studio is available to authenticated standard users. Studio job data and operations are scoped to the authenticated owner; administrator status does not provide cross-user workspace access. A user may review and approve their own exact persisted workbench snapshot. Approval is bound to the plan hash, base commit SHA, and proposed diff hash. Steering or changing the proposed plan/diff invalidates the previous approval and requires review of the new snapshot.
+### AWS and Azure staging release gates (2026-11-26)
 
-The coding worker must revalidate owner identity and all approval digests at execution time. Execution must occur in a disposable, resource-bounded workspace with workspace-only filesystem access, deny-by-default network policy, no host/home-directory mounts, and no inherited production credentials. Direct host execution is prohibited. A persisted job, approval event, queue row, or worker profile does not prove that execution started or completed.
+AWS ECS and Azure AKS staging workflows require the complete configured exact-commit CI/security check set before any cloud authentication, image publication, or workload mutation. Deployment remains disabled unless the explicit staging confirmation and provider-specific staging-isolation flags are enabled. OIDC and runtime `/readyz` verification remain required. These controls do not replace GitHub branch rulesets and no cloud deployment is initiated by the gate patch.
+### Manual release gate (2026-11-26)
 
-The current Studio availability change does not, by itself, certify a complete cloud IDE or interactive terminal. Full terminal acceptance requires real persistent sessions, interactive input, streamed stdout/stderr, exit codes, resize and cancellation/interrupt, reconnect behavior, resource limits, and reproducible TypeScript/Python build/test runs. Until these are demonstrated on a real isolated runtime, describe the terminal as unverified/incomplete rather than live.
+The manual staging/production release workflow now has a fail-closed exact-SHA preflight. It confirms the candidate is current `main` and requires the full configured CI/security check set to be present and successful before either release job can start. Production migration approval remains separate. This workflow-level guard is defense in depth and does not replace restoring GitHub branch ruleset required checks and approval requirements. Pending or missing checks block release; no deployment is initiated by the preflight.
 
-### 14.2 Governed plugins and provider OAuth
 
-The server-side plugin registry is a validated metadata catalogue. Provider entries marked `adapter_required` are not connected, executable, or authorized merely because they appear in Settings or the registry endpoint.
+### Exact-SHA latest-attempt check semantics (2026-11-26)
 
-The current source includes foundations for Google and Microsoft calendar OAuth: authorization-code flow with PKCE, short-lived single-use state, owner/provider binding, encrypted server-side token/verifier storage, HTTPS token endpoints, required-scope and granted-scope validation, safe connection projections, refresh handling, and disconnect lifecycle. Callback and refresh failures are handled without exposing token material. Microsoft remote revocation must not be claimed where the provider flow only confirms local ciphertext removal and leaves remote revocation pending.
+The governed release, AWS ECS staging, and Azure AKS staging workflows share one required-check catalogue and validator. For each required check name on the exact candidate commit, the validator selects the newest check run by `started_at` (using the monotonically increasing check-run ID as a tie-breaker). It evaluates only that latest attempt: completed success passes; missing, pending, cancelled, failed, skipped, or SHA-mismatched latest attempts block. A prior failed attempt is superseded only by a newer successful attempt. Automated unit tests cover these semantics. This workflow-level control does not replace GitHub branch protection or establish that CI has passed.
 
-Provider connection status must be based on a verified owner-authorized connection and safe provider evidence. Do not expose tokens/ciphertext in API responses, logs, prompts, or browser state. No provider is to be described as connected without actual consent and a successful verification path. Registry/OAuth foundations do not automatically enable workflow dispatch, PA Agent execution, or outbound communications.
+## CI execution evidence boundary
 
-### 14.3 Communications and consequential actions
+Release checks are an execution contract. The canonical `scripts/ci/required-release-checks.json` catalogue names the contexts that must actually execute for a candidate SHA. The `CI execution completeness` workflow polls GitHub check runs for that exact SHA and requires the newest attempt for every catalogue context to complete successfully on the same SHA. This prevents a green-looking release gate caused by stale, missing, pending, or differently-SHA check evidence.
 
-RyanAI Comms separates policy/context reading and draft preparation from outbound dispatch. A human-review checkpoint is required before an outbound action. Models, Jarvis, plugins, and workers cannot approve or send on their own authority. For live WhatsApp, SMS, voice, or email delivery, require the provider callback, verified ownership of the destination, and explicit authorization for that particular test or action. A draft, queued status, provider configuration, or local mocked test is not proof of delivery.
+The completeness workflow is evidence-only: it does not deploy, publish images, perform shared/production migrations, change credentials, or modify branch protection.
 
-### 14.4 Persistence and identity
+## Canonical CI release-check producer inventory (2026-11-26)
 
-PostgreSQL and pgvector remain the authoritative durable application/memory foundation. Redis is coordination/cache infrastructure, not long-term memory authority. Supabase remains the primary identity/authentication and storage relationship; preserve the existing identity bridge. Optional audiobook-specific Neon persistence is isolated from the core application database and must not silently replace Supabase identity or primary storage.
+The release evidence contract now has a canonical producer inventory at `scripts/ci/required-release-check-producers.json`. Each required context has one declared workflow producer and job ownership. A CI validation script rejects duplicate contexts, missing workflow files, undeclared context names, and drift from `required-release-checks.json`.
 
-Schema files and migration records are source artifacts, not proof of production migration execution. All schema changes require disposable/staging validation, backup/restore evidence, review, and separate approval before production execution.
+The manual PUSH DEPLOY gate consumes this inventory rather than carrying a second hard-coded list. Image-security contexts are now independently produced by Docker CI: `Scan api image` and `Scan web image` build non-published images and scan them with Trivy for HIGH/CRITICAL vulnerabilities. These scans are evidence only; they do not publish or deploy images.
 
-### 14.5 Hosting topology and operational truth
+The producer inventory is an architectural control against duplicate or phantom release checks. CI must still execute and complete successfully on the exact candidate SHA before deployment or production migration is eligible.
+## Release-gate validator normalization (2026-11-26)
 
-- **Render:** designated hosted platform for RyanAI web/API delivery. PR #1140 repaired identified source/build blockers without production changes. It does not prove that a deployment completed or that web/API/database/Redis health checks passed.
-- **Railway:** isolated staging/backup evaluation only until service identity, environment isolation, database/storage separation, health, persistence, and recovery are independently demonstrated. Staging is not production and does not establish failover readiness.
-- **Vercel:** not an approved RyanAI runtime/deployment target. Do not add Vercel deployment, secrets, or infrastructure dependencies.
-- **Docker Compose:** reproducible local development/integration stack, not a production security or availability guarantee.
+Render staging, Railway staging, production database migration, and guarded Render repair now use the same canonical latest-attempt/exact-SHA validator as the other governed release lanes. This removes divergent subset check lists from those workflows and makes the 19-context release evidence contract authoritative across release and repair paths.
 
-Keep database migrations separate from application startup. Do not disable TLS verification or use insecure certificate bypasses. Use the system trust store and correctly configured CA certificates. Never guess provider-assigned database pooler hostnames.
+The validator only reads GitHub check-run evidence; it does not deploy, migrate, publish images, modify credentials, or change branch rulesets.
 
-### 14.6 CI, governance, and release evidence
 
-Every acceptance claim must bind to the exact candidate commit SHA. Record individual check states as passed, failed, queued, skipped, cancelled, missing, or provider-blocked. Only a completed successful result on the exact SHA is a pass. A successful build does not imply security scans, migration readiness, branch protection, deployment health, or end-to-end functionality.
 
-Do not certify `main` as protected until GitHub evidence shows an active ruleset/branch protection with required PR review and status checks, force-push/deletion restrictions, and no inappropriate bypass actors. A ruleset object with no effective rules, an API permission error, or a configured workflow is not enforcement evidence.
+## Application layer integrity contract (2026-11-26)
 
-The Beta Readiness programme prioritizes proving the existing product as one integrated system: (1) reconcile hosting and database connectivity; (2) complete exact-head CI/security and enforce branch protection; (3) verify existing modules and owner isolation; (4) verify real worker lifecycle and isolated execution; (5) verify Comms and plugin lifecycle boundaries; and (6) run end-to-end Beta acceptance. New model adoption remains behind separate offline evaluation gates. Do not activate candidate models or change production routing as a documentation task.
+RyanAI's logical application architecture is documented in `docs/architecture/RYANAI_APPLICATION_LAYER_INTEGRITY.md`. It defines eight layers—experience, application/API, identity/security/governance, orchestration/workforce, reasoning/intelligence, tools/integrations, data/persistence, and runtime/platform—plus their authority, dependency and evidence rules. The read-only `scripts/audit-application-layers.mjs` tool inventories layer roots and relative-import topology; it does not execute code, read environment values, make network calls, or prove runtime health. Cross-layer edges are review evidence, not automatic defects. No speculative module moves or production changes are part of this baseline.
 
-## 15. Approval and change-control matrix
 
-| Action | Default authority |
-| --- | --- |
-| Read-only repository, CI, and deployment inspection | Permitted within the connected read-only scope |
-| Documentation or code proposal on a dedicated branch | Permitted when requested; must be reviewable |
-| Open/update a pull request | Permitted when requested; no auto-merge |
-| Merge a pull request | Human approval after exact-head CI/security evidence and review |
-| Production deployment or promotion | Separate explicit approval |
-| Production database migration or data mutation | Separate explicit approval after migration review and backup plan |
-| Secret creation, modification, exposure, or rotation | Not authorized by ordinary engineering/documentation work |
-| Paid plan/resource upgrade or production infrastructure change | Separate explicit approval |
-| Live outbound message, SMS, voice call, or email | Provider callback + verified owner destination + explicit action authorization |
-| Model download, production activation, or routing change | Separate evaluation evidence and explicit approval |
+## Studio task approval evidence (2026-11-26)
 
-No model, agent, coding worker, plugin, or orchestration layer may grant itself permissions, approve its own privileged action, merge its own PR, deploy, or override human authority.
+Studio-native owner approval is bound to a versioned SHA-256 digest of the exact execution-relevant task content: task/project/owner identity, title, objective, task type, priority, required capabilities, assigned worker, dependencies, and input. The digest is recorded in the append-only `task.human_approved` event. At worker admission, Gen-X `REQUIRE_APPROVAL` is satisfied only when the latest owner event contains the supported digest version and the digest matches the currently claimed task. Legacy, malformed, missing, or stale approval evidence fails closed. Gen-X `DENY` cannot be overridden by owner approval. Runtime status, lease fields, timestamps, attempts, and task output are intentionally excluded from the digest. This contract uses the existing JSON event payload and does not require a database migration.
 
-## 16. Beta acceptance: evidence required, not assumed
 
-RyanAI Beta is accepted only when a named candidate commit has reproducible evidence for all applicable gates:
+## Self-Patch owner review-request issuance (2026-11-26)
 
-1. **Data:** disposable/staging PostgreSQL and pgvector migration, owner scoping, backup, and restore validation.
-2. **Build and CI:** API/web typecheck, tests, builds, Docker build, and required security scans completed successfully on the exact candidate SHA.
-3. **Governance:** enforceable main-branch protection, required reviews/checks, and no inappropriate bypass.
-4. **Hosting:** Render web/API deployment revision, health, authenticated smoke tests, logs, and independent database/Redis checks; isolated Railway staging evidence where used.
-5. **Identity and privacy:** authentication, owner/tenant isolation, attachment authorization, retention/deletion propagation, and secret-safe logs.
-6. **Agents and Studio:** durable claim/lease/heartbeat, retry, cancellation, recovery, owner approval binding, isolated execution, and real command/test output.
-7. **Comms and plugins:** OAuth consent/state/scope/token lifecycle, safe disconnect, human review before dispatch, and provider-confirmed delivery only when explicitly authorized.
-8. **Intelligence:** real inference probes, offline held-out benchmarks, licence and provenance review, ZAR cost per successful task, fallback, and rollback.
+The authenticated owner may open a pending review request through `POST /api/engineering/self-patch/review-approvals`. The API requires the canonical GitHub App installation to read the current PR, and accepts only an open PR targeting `main` whose head repository is the canonical RyanAI repository. It stores the exact observed head SHA and a 15-minute expiry in `github_pr_review_approvals`. Gen-X's `GX-SELF-PATCH-REQUEST-001` authorizes creation of this pending request record only; it is not authorization to submit a GitHub review, merge, deploy, or promote a patch.
 
-For each gate publish the evidence source, commit/run identifier, timestamp, status, failure or blocker, and reviewer. Missing evidence remains missing; it must never be silently converted into a pass.
+Issuance creates an owner-scoped, idempotent internal Comms AgentRun for PA to coordinate the decision. The task explicitly prohibits external provider dispatch. If Comms task creation fails, the approval row is marked `blocked`. The inbound WhatsApp approval handler continues to reject `APPROVE` while independent Gen-X authorization evidence is unavailable. The promotion rule remains `REQUIRE_APPROVAL`. This is a request-issuance capability, not a completed approval-to-GitHub-review lifecycle.
 
-**Governing rule:** architecture documents describe intended controls; code demonstrates implementation; completed tests demonstrate specific behavior; independent runtime evidence demonstrates operation. These are distinct proof levels.
+### Exact-SHA staging versus release evidence
 
+The exact-SHA evidence contract uses separate check catalogues for different lifecycle gates. scripts/ci/required-staging-checks.json contains only contexts that can execute on an open PR head. scripts/ci/required-release-checks.json remains the main/release catalogue and may include main-only checks such as the read-only Render API configuration audit. Render and Railway isolated staging workflows consume the PR-staging catalogue; release enforcement continues to use the main/release catalogue. This prevents a main-only producer from making a PR staging gate permanently impossible while preserving the stronger release evidence contract.
 
-## 17. API control plane and MCP delegation contract
+Docker PR image builds/scans also trigger when deployment-readiness scripts change, including scripts/readiness-audits.node-test.mjs and scripts/validate-deployment-contracts.mjs, so the required API/web image-scan contexts are actually producible for those changes.
 
-The API is the authoritative application control plane for verified Supabase identity, Gen-X policy admission, durable PostgreSQL memory and server-side reasoning-provider selection. MCP is a protocol/gateway plane only; it must consume API-issued delegated identity and scoped capability context rather than creating a parallel user registry, policy engine, memory store or model-provider authority.
 
-Canonical reasoning roles remain **NVIDIA, Qwen and Logic**. Nemotron is a model implementation under NVIDIA. **Ollama is an optional local inference adapter**, not a fourth reasoning role; it can serve a role only when explicitly selected and configured with a model ID. Unknown provider selectors fail closed and local mode never silently falls back to cloud. Optional catalogued ChatGPT and Claude models are selected through the existing OpenRouter credential and may override only the Logic synthesis implementation for a single persisted reasoning run; they do not add reasoning roles, change Gen-X authority, or become active when the credential is absent.
 
-PR B introduces a single API-owned Memory Vault persistence module used by HTTP routes, agent memory tools and reasoning memory-context construction. All reads and writes are scoped to the verified user/task principal. Gen-X is evaluated at the API boundary: only verified human requests can use the narrow self-memory and configured-reasoning exceptions; agent and service actors do not inherit human authority.
+## Agent UI approval presentation boundary (2026-11-28)
 
-The API-issued MCP delegation contract uses a separate service credential and HMAC signing secret, a verified Supabase principal, issuer `ryanai-api`, audience `ryanai-mcp`, a maximum 120-second lifetime, unique token ID and explicitly allowlisted read-only diagnostic scopes. MCP runtime verification and execution-time policy reauthorization remain PR C work. The legacy service-token-only OpenAI gateway is disabled by default until delegated identity is integrated.
+The app-owned Agent UI approval prompt is a presentation-level confirmation only. It places initial focus on the non-approving Decline action, traps keyboard Tab navigation within the dialog, treats Escape as decline, restores focus to the invoking control, and exposes the requested action summary through the dialog's accessible description. The prompt does not grant server-side authority: authenticated backend authorization remains authoritative for every consequential action. Exact-head tests and CI/security evidence are required before release.
 
-See [API Control Plane Contract](API_CONTROL_PLANE_CONTRACT.md) for the route, claim, scope, provider and rollout details. PR B remains a code proposal until exact-head CI/security checks and human review pass; this architecture section is not a deployment or production-readiness certificate.
 
+## PA Agent identity presentation and compatibility (2026-11-28)
 
-## 18. Authenticated provider health evidence
+The user-facing collaboration identity is presented as **PA Agent** across Profile Settings, Darkside Copilot, delegation controls, and neural identity components. Existing persisted preference key `showAlexStatus`, the internal neural identity lookup key `alex`, and backend handoff identifiers are retained as compatibility contracts; they must not leak into user-facing labels. This presentation-only naming alignment does not rename API fields, database values, authorization actors, or persisted records. Exact-head tests and CI/security evidence remain required before release.
 
-Provider OAuth state and provider health are separate evidence layers. A stored owner grant, successful OAuth callback, configured provider, or registered adapter must not be described as a healthy executable integration. The owner-scoped provider health endpoint performs only a read-only authenticated provider API probe using server-resolved credentials. Supported probes currently cover Google Calendar, Gmail, and Microsoft 365 Calendar. Results are classified as `healthy`, `degraded`, or `unavailable` and stored as redacted evidence under the existing connection metadata; no schema migration is required.
 
-Execution readiness therefore requires the conjunction of an owner-authorized active connection, valid authentication, a registered compatible adapter, successful provider health evidence, Gen-X authorization, and any capability-specific human approval. Health checks do not grant permissions, execute business actions, or authorize outbound communications. Scheduled polling belongs to the later durable worker/observability stages and must retain explicit rate limits and evidence retention.
+## Command Center mobile drawer interaction boundary (2026-11-28)
 
+The mobile conversation-history and live-telemetry drawers are mutually exclusive app-owned modal surfaces. Their triggers expose `aria-controls` and `aria-expanded`; opening a drawer closes the other. Keyboard Tab navigation wraps in both directions, a focus-in guard prevents focus escaping the active modal, Escape closes the drawer, and dismissal restores focus to the invoking trigger. The shared `src/lib/dialogFocus.ts` helper is covered by unit tests. These are frontend accessibility behaviors and do not change conversation, telemetry, or authorization contracts.
 
-## 19. Redis reliability and readiness
 
-Redis/Valkey is a non-authoritative coordination/cache layer. Durable mission state, approvals, audit evidence, memory and recovery records remain in PostgreSQL or their designated durable store. The Redis client boundary uses bounded connection and command timeouts, bounded exponential reconnect backoff, limited per-request retries, and ioredis ready-state checks. Initial production/staging startup remains fail-closed when Redis is unavailable; local/degraded modes may retain a reconnecting client so recovery can be observed without restart loops.
+### Operator Console offline outbox account-switch safety (2026-11-28)
+- Scoped outbox reads and sync UI updates to the account and request generation that initiated them; late IndexedDB/network completions are ignored after an auth-account change.
+- Clear prior-account queue/error presentation on account changes and filter rendered records by the active owner as a final UI boundary. Existing stable task IDs and server acceptance rules remain unchanged.
+## Operations Center approval freshness (2026-11-28)
 
-Liveness and readiness are deliberately separate: `/health` and `/livez` prove the API process is alive, while `/readyz` performs a live PostgreSQL and Redis dependency probe. Redis being configured, constructing a client, or entering reconnecting state is not a readiness pass. Queue durability and worker recovery are governed by the later durable worker orchestration stage.
+Administrator approval actions are executable side effects and must be based on a successfully refreshed queue. When an approval refresh is in progress or fails, the UI hides previously loaded actions and does not offer review, approve, or reject controls against stale queue data. The UI explains that the prior queue is hidden until it can be verified. This is a presentation safety guard, not an authorization boundary; backend administrator checks remain authoritative.
+## PhoneLink refresh and partial-failure behavior (2026-11-28)
 
+PhoneLink loads the device registry and capability catalog as its primary refresh operation, while the Comms event inbox is handled as a separately recoverable subrequest. Inbox failure must not erase the last known events or be represented as a confirmed empty inbox; the UI retains stale-but-known events, exposes an accessible inbox error, and offers retry. Successful inbox refresh clears that error. The initial device loading placeholder is shown only until the first refresh completes; periodic polling must not replace an already rendered device list with a transient loading state. These rules preserve truthful partial-data presentation without changing API contracts.
 
-## 19. Backend modular boundaries
 
-The server plugin subsystem is now explicitly bounded by `src/server/plugins/index.ts`. This file is the public API for consumers outside `src/server/plugins/`; implementation modules remain free to compose internally. The boundary is intentionally narrow: it does not require a broad rewrite of the existing server, but it prevents route and bootstrap code from coupling to provider/plugin implementation files directly.
+### Operator Console replay outcome truthfulness (2026-11-28)
+- Offline outbox entries retain an explicit delivery state: queued, rejected, or uncertain. Transport failures and malformed/missing per-task acknowledgements are uncertain because the server may have committed the stable task ID before the response was lost; explicit per-task negative acknowledgements are rejected.
+- Retries always reuse the original task ID. The API's AgentRun primary key plus owner/objective match is the idempotency boundary; an existing same-owner/same-objective run is returned rather than creating a second execution, while mismatched owner or objective reuse is rejected.
+- Local records are removed only after an explicit positive acknowledgement for that exact task ID. Uncertain and rejected records remain retryable and are presented distinctly; worker execution state remains separate in task history.
 
-The enforced dependency direction is: server consumers → plugin public API → plugin implementations. The boundary check is repository-level and deterministic, so a future module can be refactored internally without changing every route import. Authorization, provider health, MCP registry and plugin execution remain separate contracts inside the subsystem.
 
+### Offline task replay reconciliation (2026-11-28)
+- Replay dispatch exceptions are reported as `uncertain`, never as definite rejection, because persistence may have committed before a connection failure.
+- Authenticated `POST /api/agent/ops/tasks/reconcile` accepts batches of 1–20 stable task IDs plus objectives and queries only records owned by the authenticated user.
+- Exact ID + matching objective confirms the existing run; same-owner objective mismatch is a conflict; missing or cross-owner IDs remain unresolved without disclosing another account's record.
+- Local outbox entries are removed only after explicit exact-ID acceptance. Unresolved and uncertain entries remain retryable with the same task ID.
 
-## Backend security boundary
 
-Authenticated actor identity is now carried as a trusted `actorType` derived from Supabase app metadata (`human`, `agent`, or `service`). Provider health and provider-read Gen-X decisions no longer hard-code every authenticated request as human. Explicit agent/service identities therefore cannot inherit the human owner authorization exception. Existing sessions without an explicit actor type remain human-compatible; no credentials, secrets, migrations, or deployment settings were changed.
+### Operator Console reconciliation wiring (2026-11-28)
+- The reconnect flow now invokes exact-ID reconciliation for every replay item that was not explicitly accepted or definitively rejected by the sync response.
+- A reconciliation response can clear an outbox record only when it explicitly confirms the same task ID; unresolved, missing, or failed reconciliation keeps the task locally retryable.
+- Regression tests cover successful reconciliation after ambiguous dispatch and retention when exact-ID lookup remains unresolved.
 
 
-### Mainline build and provider authorization invariants
+## 2026-11-28 — Exact-SHA CI completeness
 
-The AI Inspector report object must expose one unambiguous exit code. Authenticated provider-read policy receives the trusted actor type from the route request; only `human` is evaluated as owner-authorized, while `agent` and `service` identities remain distinct. Calendar and Gmail reads use the same policy helper and exact read capabilities. MCP tool descriptions expose the canonical registry version as `version` (and retain `registryVersion` for compatibility). Docker contract tests validate the actual COPY directives and image layout. These are build and contract corrections, not new execution permissions.
+Pull-request completeness selects `scripts/ci/required-staging-checks.json`, which
+excludes the main-only Render configuration audit. Manual validation on main
+uses `scripts/ci/required-release-checks.json`. The Docker workflow runs its
+API/web image build and scan producers on every pull request so documentation
+and workflow changes cannot silently omit required scan contexts. PR builds do
+not publish images. The live Railway service remains a separate provider-side
+configuration concern: source control specifies the Dockerfile builder and
+`Dockerfile.api`, but the live source/builder mismatch must be remediated only
+through an explicitly authorized provider change.
 
-### Observability boundary
 
-The API launcher owns a single request boundary span for each HTTP request through `src/telemetry/httpBoundary.ts`. The redundant standalone `installHttpTelemetry` registration and helper have been removed so each request is not counted twice. HTTP outcome and duration metrics remain independently recorded by the existing bounded runtime metrics registry. The span uses the registered Fastify route template rather than the raw URL, and records only bounded method, status code and duration metadata. Query strings, headers, request/response bodies, authentication material, prompts and arbitrary baggage are not telemetry attributes. The boundary uses the existing canonical OpenTelemetry SDK and shared privacy allowlist; it does not create another observability stack or enable an exporter.
+The CI completeness workflow resolves the candidate commit differently by trigger: pull requests use `github.event.pull_request.head.sha`; manually dispatched runs use the selected workflow SHA. It validates the 40-character SHA, checks out that exact commit, and supplies the same value to the required-context verifier. This avoids comparing check runs attached to a PR head with GitHub's synthetic merge commit. The verifier still requires every catalogued context to complete successfully on that exact SHA; this workflow change is not release certification.
+## Render U2EB CI-gated auto-deployment
 
+The U2EB Render API, Web, and canonical MCP services use `autoDeployTrigger: checksPass`: a linked-branch update is eligible to deploy only after the configured GitHub checks pass. The read-only API audit verifies this live setting together with the canonical repository, `main` branch, repository-root build context, API Dockerfile, empty Docker command, and `/health` endpoint. This U2EB lane is distinct from the production release lane. Production remains manual and requires the explicit `PUSH DEPLOY` workflow-dispatch choice, exact reviewed main SHA, and complete exact-SHA CI/security gate. The U2EB Blueprint does not authorize production changes, database migrations, credential changes, or any deployment outside its declared U2EB services.
 
-### Runtime observability metrics
 
-The API exposes bounded in-process diagnostic metrics through the existing admin-only metrics route. The current slice covers HTTP request outcome counts and duration aggregates. Metric keys and string attributes are bounded, duration observations are capped, and no request content, authentication material, provider payloads or arbitrary URLs are retained. This is intentionally an instrumentation primitive rather than a new metrics backend; external export remains a separate infrastructure decision.\n\n### Runtime metric cardinality limits
+## 2026-11-28 — MCPJungle CI authentication boundary
 
-The in-process metrics registry has a hard cap of 100 distinct counter series and 100 distinct duration series per process. Existing series remain writable after saturation; new series are dropped and counted in the aggregate `limits.droppedSeries` diagnostic. Key length remains capped at 80 characters and each duration observation is capped at 300,000 ms. This protects process memory from unbounded metric-name cardinality. The counters are diagnostic and process-local, not durable business evidence.\n
+The MCPJungle runtime smoke workflow now explicitly sources its generated, disposable Compose `.env` into the runner shell before expanding shell variables in the registration command. This closes the distinction between Compose's automatic `.env` loading and the shell's environment. An explicit non-empty bearer-token assertion prevents an empty token from silently selecting the OAuth dynamic-registration path. The test remains isolated to CI fixtures.
 
-### Provider actor and canonical MCP governance controls (2026-11-25)
 
-The Gmail provider-read route must pass a trusted actor type into Gen-X without dereferencing nullable authentication metadata. Missing actor metadata is classified as `service`, which is not owner-authorized; the route fails closed.
+### MCPJungle upstream identity boundary
 
-Every tool in `src/mcp/canonical-tool-registry.json` must have a matching `tool_policy` entry in `governance/agent-governance-policy.json`. Six tools are explicitly denied to delegated agents: `read_workspace_file`, `execute_sandbox_script`, `system_diagnostics`, `get_container_logs`, `execute_pipeline`, and `get_system_health`. Registry presence is not authorization. Any future enablement requires a separate least-privilege review and runtime enforcement evidence. `execute_pipeline` cannot bypass explicit **Push Deploy**, exact-SHA CI/security gates, independent provider jobs, or human release approval.
+MCPJungle's upstream registration points at the private Caddy MCP proxy and must store the short-lived RyanAI delegation JWT as its static bearer token. This is distinct from `MCP_AUTH_TOKEN`, which authenticates the MCP server directly. Caddy replaces the gateway's inbound Authorization header with the delegated token; the MCP HTTP service validates its signature, issuer, audience, expiry, subject, role, actor type, and tool scope, and the API reauthorizes every tool invocation. The CI fixture includes the required `actorType` claim (`human`, `agent`, or `service`) and remains restricted to `platform_health`; the test credential is never promoted to a hosted environment.
+\n\n### Complete AgentRun schema readiness contract (2026-11-28)\n- Startup readiness requires all 32 columns mapped by the Prisma `AgentRun` model, not merely the original 18 base queue columns. This includes plan/approval binding hashes, cancellation and steering fields, model and trace metadata, execution scope, lease fields, queue classification, and lifecycle timestamps.\n- The check is read-only and fails closed before worker startup when the table is partial. Schema changes remain versioned migrations; API startup never performs DDL or auto-migration.\n- The YAML manifest and SQL readiness predicate must be kept in sync with the Prisma model and worker raw SQL contract.\n
 
-The disposable `public.memory_entries` migration regression test intentionally seeds duplicate `(user_id, key)` pairs and verifies that the migration refuses to create the unique index. This is expected test behavior, not a reported production-data defect. Production memory must not be changed as part of this repair.
+### Migration audit parity
+The Prisma migration-readiness audit now checks the same 32 `agent_runs` columns as the startup readiness predicate and `database.yml`. Its complete-schema fixture includes all 32 columns, preventing the migration audit from accepting a table that would fail API startup. This remains a read-only validation contract; it does not apply migrations.
 
-The previous mainline repair PR (#860) was merged even though its exact-head CI and single-owner release gate had failed; the formal GitHub review listing returned no submitted review records at inspection time. A comment stating approval is not equivalent to a formal independent review or a successful release gate. Preserve this as a governance incident for separate ruleset/workflow enforcement review.
 
+### AgentRun operational index readiness
+The migration-readiness audit verifies the four operational indexes declared for AgentRun queue selection and lease/approval filtering: `agent_runs_queue_type_status_created_idx`, `agent_runs_status_next_attempt_lease_idx`, `agent_runs_worker_lease_idx`, and `agent_runs_approval_status_created_idx`. Missing indexes now fail the audit independently of the vector-memory index checks.
 
-### Main-branch independent review requirement
 
-The `main` ruleset uses the owner-controlled `Single-owner release gate` and exact-head CI/security checks; it must not require an additional independent human approver. Stale approvals are dismissed where reviews exist, review threads are resolved, and bypass actors remain empty. The reviewed-protection workflow is intentionally manual and isolated behind the `main-governance` GitHub Environment. That environment must be restricted to the `main` branch, with the privileged `GH_ADMIN_TOKEN` stored only as an environment secret and no additional reviewer requirement. The workflow reads the live ruleset back after an explicitly authorized dispatch. A code change to this workflow is only a proposal; it is not evidence that the live ruleset has changed.
+## AgentRun operational index readiness parity (2026-11-28)
 
+The read-only migration-readiness audit now checks all eight `agent_runs` indexes also defined by the structural-contract audit: user/created, status/created, status/locked, status/next-attempt, queue/status/created, status/next-attempt/lease, worker/lease, and approval-status/created. The test fixture covers all eight. Missing indexes block readiness; this check does not perform DDL.
 
-## Provider release orchestration
+- AgentRun index structural validation now explicitly rejects unique indexes where Prisma declares non-unique indexes, in addition to checking B-tree type, ordered columns, and absence of partial predicates. Regression coverage includes an unexpectedly unique `agent_runs_user_id_created_at_idx`.
 
-The release workflow is manually dispatched and requires the exact reviewed main SHA plus the explicit PUSH DEPLOY choice. A shared gate validates the SHA and waits for the required CI/security checks. Once that gate succeeds, Render and Railway are independent provider jobs, ordered by operational priority (Render first, Railway second) but not chained by needs; one provider's failure must not block the other's attempt. Vercel is minimum priority and opt-in, and when selected is also independent of the other provider jobs after the same gate. Provider deployment IDs/URLs, exact source revision evidence, and health verification are recorded separately. Provider failures, skips, and missing configuration are not treated as successful releases. Ordinary pushes and CI completion never deploy production.
 
+### AgentRun approval and migration-source integrity (2026-11-28)
 
-### Release evidence integrity
+The current AgentRun approval default is `pending`. The earlier `approved` default in initial runtime/workbench migrations is historical and is superseded by `20261122100000_fail_closed_agent_run_approval`; reasoning workers must not claim a run until explicit approval is recorded. The read-only structural audit now checks this current default, migration chronology, relevant FK actions and timestamp precision, and exact parity of five embedded bootstrap migration blocks against canonical Prisma sources. The bootstrap snapshot predates the fail-closed follow-up and is not the final approval state. These are source-contract checks only, not evidence of live database state; tests and live DB verification remain pending.
 
-The Push Deploy gate maps Actions check-run details URLs to workflow IDs using the exact-SHA Actions-runs API, then groups by required context, GitHub App, and producer. Distinct workflows publishing the same context remain independent; within each producer, only its newest attempt is authoritative. Unmapped Actions runs are kept separate by run ID (fail-closed), while external providers are grouped by external ID or details URL. Missing required contexts remain blocked. Vercel post-deploy health checks address the newly created deployment URL while retaining the configured health path, preventing a previously routed production domain from producing a false-positive result.
-## Deployment artifact secret exclusions
 
-Railway and Vercel source-upload contexts explicitly exclude `.env`, `.env.*`, and nested environment files. Credential-free `.env.example` templates may remain included. Keep `.railwayignore` and `.vercelignore` tracked in the repository (including explicit `.gitignore` allowlist entries). These exclusions prevent accidental inclusion in new CLI deployment artifacts; they do not purge Git history or revoke credentials that may already have been exposed.
+### Plugin integration status refresh failure handling (2026-11-28)
 
+The GitHub integration status loader performs one response parse and validates both the HTTP result and the returned status shape. A successful refresh clears the prior status error. A failed refresh preserves the last known connection identity while marking the status as unverified and exposing the refresh error; it does not silently present stale data as freshly verified. This is a UI-state contract and does not change provider authorization, credentials, or connection configuration.
 
 
-### CI static-analysis integrity — 2026-11-25
+### MCPJungle upstream version and proxy authentication preflight (2026-11-29)
 
-The backend module-boundary scanner must use JavaScript regex escapes (`\s`, `\.`) rather than over-escaped literal backslashes, and normalize Windows path separators correctly. The MCP delegation contract test imports `assertCanonicalMcpTool` from the canonical registry and iterates only the tuple values it asserts. These repairs address lint failures without changing authorization policy, runtime capabilities, or deployment behavior. Full exact-SHA CI and human review remain mandatory.
+The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test first sends a harmless Streamable HTTP initialize request through the Caddy proxy and requires HTTP 200, proving the short-lived delegated JWT reaches the MCP server and passes Host/auth checks before the gateway's registration flow runs. A failure captures proxy and MCP server logs without printing the JWT. Enterprise registration and client ACL tests remain required; the upstream static-bearer/OAuth fallback issue is not assumed fixed by the version bump.
 
 
-## 2026-11-25 — exact-SHA CI contract repair
+## 2026-11-29 — Three database and Docker boundaries
 
-- Reconciled backend module-boundary imports with the plugin public API and preserved a stable MCP unknown-tool error contract.
-- Updated Redis readiness tests to assert the reliability options actually used by `connectRedis`; the configured initial readiness deadline is now honored without an artificial 250 ms floor.
-- Updated provider/auth test fixtures to include the trusted `human` actor classification introduced by the provider Gen-X network gate, and corrected the environment-contract test to use a supported error assertion pattern.
-- These changes target the exact failures observed on main CI. They do not change provider deployment, production database migration, secrets, or production infrastructure.
+- **Supabase PostgreSQL + pgvector** is the core relational/Auth platform. The local Compose PostgreSQL image is disposable and must never receive production data; API startup must not apply migrations.
+- **Neon PostgreSQL** is the separate audiobook database. `database.yml` declares the pooled runtime URL and distinct unpooled migration URL; its managed service is not a local Docker container.
+- **MongoDB Atlas** is the optional document store. `database.yml` declares optional `MONGODB_URI`. Production and staging Atlas clusters were inventoried through the administrative connector. PR #1152 is merged and adds the optional Node driver lifecycle, bounded ping-only health/readiness, and graceful shutdown. The merged source has not been deployed or verified against Atlas from the RyanAI API runtime, so application connectivity is not yet claimed. MongoDB remains optional and does not gate core API readiness. No collection CRUD, document writes, migration, or dual-write path is implemented.
+- **Redis** is cache/queue transport, not one of the three application databases. Compose, database CI, and Kubernetes manifests use Redis 7 for local/infrastructure parity.
+- Docker Compose provides local-only PostgreSQL and Redis plus API, web, MCP, and optional MCPJungle. Neon and Atlas remain external managed services and are not to be duplicated as hosted database containers.
+- Live Railway audit on 2026-11-29 found the same PostgreSQL volume mounted in both Production and Staging and the live service source pointing to a non-canonical GitHub repository. No provider settings or data were changed; deployment remains blocked pending a separately approved isolation/source repair.
 
-### OpenRouter delegated provider configuration — 26 November 2026
 
-OpenRouter configuration is optional and server-only. The API resolves the HTTPS endpoint and model allowlist on the server; the provider key must never be exposed to browser or MCP clients. Logic synthesis routes through the shared API-owned provider invocation adapter after Gen-X authorization, persisted AgentRun approval, and live worker-lease validation. Runtime activation remains disabled until model catalogue, versioned ZAR pricing, streaming/tool boundaries, reliability/failover, privacy/data-region, and staging gates are evidenced.
+## 2026-11-29 — Neon audiobook production migration
+
+## 2026-11-29 — MongoDB Atlas runtime integration proposal
+
+PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds the official Node driver, optional connection initialization from `database.yml`, bounded ping-only health/readiness reporting, and graceful shutdown. The npm lockfile was generated on a GitHub-hosted runner and committed; the temporary lockfile helper was removed. TruffleHog passed on the merged SHA. At the current audit checkpoint, the overall Actions run remains incomplete and four Vercel commit-status contexts are failed due to deployment rate limiting. MongoDB remains optional and cannot gate core API readiness. No MongoDB collection/document writes, migrations, dual writes, or data movement are included. Application-level connectivity remains unverified until a separately authorized deployment is completed and the API runtime's ping is observed.
+
+### Approval-bound goal integrity and drift detection
+
+At worker claim, before execution evidence is recorded or reasoning begins, the worker recomputes SHA-256 over the persisted AgentRun objective and compares it with the immutable approval-time `plan_hash`. Missing, malformed, or mismatched hashes fail closed. This prevents an approved run's objective from silently changing between approval and execution. The guard is implemented by `assertObjectiveIntegrity` and enforced at the worker boundary in `src/agent/operations.ts`; no new database columns or migration are required.
+
+### Memory Vault agent-write boundary
+
+Agent-originated Memory Vault create/update operations are evaluated by Gen-X against the owner-scoped `ryanai_agent_memory` action. They require both a separate request-specific owner confirmation and an approved AgentRun; immediately before persistence, the API revalidates that the run belongs to the same user, remains approved and running, has a worker, and holds an unexpired lease. Agent deletion fails closed and remains a human-controlled operation. Scheduled agents do not receive the confirmation context and therefore cannot silently turn unattended tool output into durable memory. Human API memory operations retain their existing Gen-X route authorization. This increment does not add provenance columns or a database migration; hash-chained memory-write evidence and durable source attribution remain a follow-on increment before claiming full Memory Vault provenance coverage.
+
+## PA delegation UI request lifecycle (2026-11-29)
+
+The shared PA Agent/Darkside Copilot delegation panel aborts its active history request on unmount and uses a monotonically increasing refresh sequence to reject late responses from superseded refreshes. Manual, focus, and visibility refreshes share this lifecycle. The backend remains authoritative for owner scope, approval, capability policy, and execution.
+
+
+### httpSMS gateway health evidence
+
+The httpSMS Comms adapter distinguishes HTTP/API availability from Android gateway availability. Authenticated httpSMS heartbeat events are parsed as provider-health evidence, while SMS delivery events continue through `OutboundCommsDispatch` and append-only `CommsDeliveryReceipt`. An online heartbeat is considered fresh for one hour; after that the gateway is reported as stale until another heartbeat arrives. Heartbeat evidence does not mutate AgentRun status and does not substitute for provider-confirmed SMS delivery.
+
+
+### Provider-neutral SMS adapters
+
+SMS providers implement a shared contract covering send results, authenticated webhook parsing, normalized delivery states, and health evidence. The httpSMS implementation reports API reachability separately from Android gateway heartbeat state so Comms cannot infer gateway availability from API availability alone.
+
+
+### SMS provider boundary
+
+`SmsProvider` is the provider-neutral boundary for SMS. Twilio and httpSMS implement outbound sending, webhook verification/parsing, delivery-state normalization, and health reporting behind that interface. Provider-specific protocol/authentication details remain outside the Comms orchestration layer.
+
+
+### Twilio inbound/delivery boundary
+
+Twilio SMS webhook parsing and SMS delivery-state normalization are delegated to `TwilioSmsProvider`. The durable Comms layer remains responsible for owner authorization, AgentRun processing, outbound dispatch correlation, append-only delivery receipts, and monotonic dispatch state.
+
+
+### SMS webhook trust boundary
+
+Both SMS webhook routes use one Comms-level verification/parsing helper and the selected provider's `verifyWebhook`/`parseWebhook` implementation. Twilio signature validation uses the exact configured callback URL and checks Account SID; httpSMS validates HS256 Bearer JWT signatures and temporal claims. Provider-specific callback URLs remain distinct. WhatsApp and voice webhook authorization are intentionally unchanged.
+
+
+The shared SMS webhook trust boundary lives in `smsWebhookBoundary.ts`. It selects the provider-native credential header, verifies the full request through `SmsProvider.verifyWebhook`, then delegates native payload parsing. Tests cover both valid payload formats and cross-provider signature rejection. Existing dispatch/receipt tests cover duplicate callback idempotency and monotonic delivery-state transitions.
+
+
+### Inbound SMS reply idempotency
+
+Inbound SMS claims are deduplicated by provider message ID and linked to one durable AgentRun. Reply finalization is separately fenced by an atomic conditional update from `processing` to `replying`; only the winner can persist the reply and return TwiML containing a `<Message>`. Replays of a `replied` message return empty TwiML, preventing a second provider send. If finalization is interrupted after the claim, `replying` remains an uncertain state and must be reconciled rather than automatically resent.
+
+
+### Durable Twilio inbound SMS replies
+
+After the inbound AgentRun completes, RyanAI claims reply finalization, reserves a provider-neutral outbound communication and governed `OutboundCommsDispatch`, then submits the SMS through `TwilioSmsProvider`. Provider acceptance is correlated by its message SID; the existing signed status callback appends immutable delivery receipts and advances dispatch state. Ambiguous provider outcomes become `uncertain`; recovery never blindly resends. A post-acceptance history-write failure must not downgrade the already accepted dispatch. `TWILIO_STATUS_WEBHOOK_URL` is the dedicated outbound status callback URL, distinct from `TWILIO_SMS_WEBHOOK_URL`.
+
+
+### Twilio delivery receipt and interrupted-reply recovery
+
+`POST /api/webhooks/twilio/status` validates `X-Twilio-Signature` against the dedicated HTTPS `TWILIO_STATUS_WEBHOOK_URL` and expected Twilio Account SID. It locates the matching Twilio dispatch by provider SID, appends an idempotent immutable receipt, and advances dispatch state. An early callback without a persisted SID receives a retryable response. On inbound webhook replay, RyanAI reconciles `replying` from durable dispatch evidence: accepted/delivered/reconciled completes the inbound record; uncertain/failed becomes `reply_dispatch_unknown`; reserved/dispatching/missing states remain fenced. None of these recovery paths resends the SMS.
+### Memory Vault provenance receipts
+Agent-originated Memory Vault upserts now run in one database transaction with their `memory.write` hash-chain receipt in `AgentRunEvidence`. The transaction locks and revalidates the owner-bound, approved AgentRun and its live lease before writing. The receipt records the source run, worker identity, memory key/category, authorization classification, and SHA-256 of the value; it deliberately excludes the plaintext value. If the evidence append fails, the memory upsert rolls back. This is an atomic provenance receipt for agent upserts, not a complete provenance ledger for every human/API memory mutation.
+
+### Inbound SMS reply finalization recovery
+
+When an authenticated provider retry finds an inbound Twilio SMS in `replying`, RyanAI resolves the existing outbound dispatch by `twilio-inbound-reply:{MessageSid}` and reconciles its append-only delivery receipts. The dispatch lifecycle remains the current state record; receipt rows remain immutable provider evidence; the inbound `CommunicationMessage` status and recovery metadata are a projection. Delivered evidence marks the inbound message replied, accepted evidence records provider acceptance, failed evidence remains failed and requires explicit reconciliation, and uncertain dispatches are never resent. An accepted dispatch without a receipt remains awaiting provider evidence. Missing dispatches are flagged for recovery. Every replay returns empty TwiML and does not create a dispatch/message, send SMS, generate a reply, resume the AgentRun, or change AgentRun execution status.
+
+
+## OrcaCyber Zero 1.5 security specialist — proposal-only
+
+The RIIP registry contains `specialist.orcacyber_zero_1_5` as an evaluation-only defensive security analysis candidate. It is intended for offline code-review, vulnerability-triage, and secure-design evaluation against sanitized public or synthetic fixtures.
+
+This is a registry and governance proposal only. No OrcaRouter adapter, endpoint, credential, environment variable, runtime routing, provider call, tool execution, network scan, exploit workflow, code remediation, merge, or deployment is introduced. The model has no authority. Findings must be corroborated against source evidence and deterministic checks; Gen-X and human approval remain the authorization boundary.
+
+Before any promotion, RyanAI requires exact model revision and provider identity, licence and privacy/data-region review, held-out security evaluation, false-positive/missed-finding analysis, latency and failure measurements, ZAR cost attribution, rollback evidence, and explicit human approval. See `governance/model-governance.yaml` and `docs/architecture/RIIP-MODEL-REGISTRY.md`.
+
+
+## 11. Benchmark statistical inference contract — 30 November 2026
+
+The existing benchmark subsystem remains mock-only until its independent readiness and authorization gates are satisfied. A dependency-free statistical utility module adds Wilson score intervals for binomial rates, Newcombe-Wilson intervals and a guarded pooled two-proportion z-test for independent samples, plus ordinary least-squares descriptive regression. Small expected cell counts withhold the asymptotic p-value. Regression is explicitly associational, not causal. These utilities calculate evidence summaries only: they cannot assign benchmark PASS, authorize provider calls, promote models, alter routing, or replace blinded human review and Gen-X authorization. Synthetic unit tests do not establish actual model performance or operational readiness.
+
+
+## 11. Immutable Release Manifest and Evidence Ledger
+
+The release-control-plane foundation is defined in `docs/release-control-plane.md`, `scripts/release-control-plane.mjs`, and the forward-only Prisma migration `20261202150000_release_control_plane`.
+
+A release manifest binds the exact source SHA, successful exact-SHA checks, explicit Gen-X approval reference, provider order, and digest-pinned build artifacts. Manifest and evidence hashes use deterministic canonical JSON. PostgreSQL validates the hashes and chain head independently; manifest/evidence rows reject UPDATE and DELETE. Evidence appends are serialized per release with transaction-scoped advisory locks.
+
+This schema is not a deployment authorization by itself. The migration has not been applied. The current Render/Railway/Vercel workflows still use provider-native source builds; a provider must not be described as running a shared OCI digest until its runtime reports and verifies that digest. Activation requires wiring manifest creation and evidence writes into the shared release gate and each independent provider job, with a least-privilege evidence database role and a separately verified Gen-X approval record.
+
+
+## 12. Authenticated Gen-X Release Approval API
+
+The approval API is registered from `src/server/routes/releaseApprovals.ts`. It exposes an owner-only pending-request view, request creation, and independent decision endpoint. Both request and decision require a Supabase-verified human owner session; the requester cannot decide their own approval. A request is bound to one SHA on `main`, one target environment, the fixed provider order (Render, Railway, Vercel), a canonical SHA-256 request hash, and a 15-minute expiry.
+
+Gen-X explicitly authorizes only the creation/decision records. The decision endpoint requires a request-specific typed phrase and records a separate human identity. The state transition and append-only `jarvis_audit_events` integrity-chain append share one database transaction; a conditional pending/unexpired/unused update prevents concurrent replay.
+
+The release-manifest trigger remains the final authority and consumes an approved record only when every manifest candidate field, request hash and approver identity match. The API does not create manifests, dispatch GitHub workflows, apply migrations, or deploy providers. Disposable PostgreSQL concurrency tests and exact-SHA manifest/workflow integration remain required before activation.
+
+
+## 13. Push Deploy approval preflight
+
+`.github/workflows/deploy-platforms.yml` now requires `approval_id`. Its independent `approval` job queries the dedicated release-approval table and fails closed unless the row is approved, unused, unexpired, bound to the exact requested production SHA on `main`, has the canonical provider order/request hash, and names an independent approver. The exact-SHA CI/CD and release gate wait for this job before provider jobs can start.
+
+This is intentionally only a read-only preflight. It does not consume the approval; sequential workflow replay remains possible until an immutable release manifest is inserted and the database trigger atomically consumes the approval. Provider jobs also remain source-build workflows, not consumers of one shared digest-pinned artifact. Do not enable production release until manifest insertion, one-time consumption, provider artifact binding, and evidence-chain integration are complete.
