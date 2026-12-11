@@ -101,8 +101,22 @@ jobs:
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
           MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
           [[ "$TARGET_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit"; exit 1; }
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
-          node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA"
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[] | tojson' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
+              cat checks.log
+              exit 0
+            fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then
+              echo "Required checks still running (attempt ${attempt}/40); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat checks.log
+            exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
 
       - name: Validate staging Supabase Session Pooler target without exposing credentials
         run: |
@@ -156,8 +170,8 @@ jobs:
 
       - name: Install the pinned Supabase CLI
         run: |
-          npm install --global supabase@3.0.0
-          supabase --version
+          npm install --global supabase@3.6.0
+          supabase --version | grep -F '3.6.0'
 
       - name: Reconcile Supabase migration history timestamps without replaying recorded SQL
         run: node scripts/ci/reconcile-supabase-migration-history.mjs
