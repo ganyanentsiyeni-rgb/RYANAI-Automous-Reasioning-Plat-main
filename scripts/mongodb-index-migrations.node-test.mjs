@@ -22,7 +22,7 @@ test('default execution is dry-run and never creates indexes', async () => {
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
-    db: (name) => ({ collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }) }) }),
+    db: (name) => ({ collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
   const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', clientFactory: () => client });
   assert.equal(result.applied, false);
@@ -35,11 +35,12 @@ test('apply mode creates only the seven allowlisted indexes and always closes th
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
-    db: (name) => ({ collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }) }) }),
+    db: (name) => ({ collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
   };
   const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', apply: true, clientFactory: () => client });
   assert.equal(result.applied, true);
-  assert.equal(calls.filter((call) => typeof call === 'object').length, 7);
+  assert.equal(calls.filter((call) => typeof call === 'object' && call.keys).length, 7);
+  assert.equal(calls.filter((call) => typeof call === 'object' && call.ledger === 'ryanai').length, 1);
   assert.ok(calls.every((call) => typeof call !== 'object' || !['ryanai_test'].includes(call.name)));
   assert.equal(calls.at(-1), 'close');
 });
