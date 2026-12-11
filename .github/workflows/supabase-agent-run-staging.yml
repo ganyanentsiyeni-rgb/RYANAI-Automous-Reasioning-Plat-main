@@ -160,13 +160,30 @@ jobs:
           npm run test:agent-run-approval
           npm run test:durable-approval
 
-      - name: Apply committed pending Prisma migrations to U2EB staging
-        run: npm run db:migrate
-
-      - name: Verify Prisma migration ledger and runtime schema
+      - name: Apply approved pending Prisma migrations; hold Netlify runtime-state DDL for separate approval
+        shell: bash
         run: |
-          npx prisma migrate status --schema prisma/schema.prisma
-          npm run db:migration:audit
+          set -euo pipefail
+          gated='prisma/migrations/20261209100000_netlify_runtime_state_store'
+          hold="$(mktemp -d)"
+          restore_gated_migration() {
+            if [[ -d "$hold/20261209100000_netlify_runtime_state_store" ]]; then
+              mv "$hold/20261209100000_netlify_runtime_state_store" "$gated"
+            fi
+            rmdir "$hold" 2>/dev/null || true
+          }
+          [[ -d "$gated" ]] || { echo '::error::Expected separately gated Netlify runtime-state migration is missing.'; exit 1; }
+          mv "$gated" "$hold/"
+          trap restore_gated_migration EXIT
+          npm run db:migrate
+          restore_gated_migration
+          trap - EXIT
+          echo 'Netlify runtime-state migration intentionally remains pending pending separate approval.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify complete U2EB staging database contracts
+        run: |
+          node scripts/ci/verify-u2eb-staging-contract.mjs
+          echo "U2EB Supabase staging approved migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install the pinned Supabase CLI
         run: |
@@ -183,6 +200,5 @@ jobs:
         run: |
           supabase migration list --db-url "$DATABASE_URL"
           npx prisma migrate status --schema prisma/schema.prisma
-          npm run db:migration:audit
           node scripts/ci/verify-u2eb-staging-contract.mjs
           echo "U2EB Supabase staging Prisma and Supabase CLI migrations verified for $TARGET_SHA." >> "$GITHUB_STEP_SUMMARY"
