@@ -241,6 +241,25 @@ export async function refreshRegisteredPushToken(token: string) {
   return true;
 }
 
+/**
+ * Reconcile a consented device's current native token on app startup. This
+ * covers token rotations that happened while the JavaScript runtime was not
+ * running and therefore could not be observed by the live token listener.
+ */
+export async function refreshCurrentRegisteredPushToken() {
+  if (Platform.OS !== 'android') return false;
+  const status = await readPushNotificationStatus();
+  if (!status.capable || !status.consented || status.enabled) return false;
+  const permission = await Notifications.getPermissionsAsync();
+  if (!permission.granted) {
+    await disablePushNotifications();
+    return false;
+  }
+  const nativeToken = await Notifications.getDevicePushTokenAsync();
+  if (typeof nativeToken.data !== 'string' || nativeToken.data.length < 40) return false;
+  return refreshRegisteredPushToken(nativeToken.data);
+}
+
 export async function registerPushNotifications() {
   if (Platform.OS !== 'android') throw new Error('RyanAI FCM push registration is currently Android-only.');
   const device = await readPairedDevice();
