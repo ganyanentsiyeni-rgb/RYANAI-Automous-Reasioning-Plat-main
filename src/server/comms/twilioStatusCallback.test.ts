@@ -143,7 +143,7 @@ describe('Twilio delivery status callback', () => {
   });
 
   it('does not update an owner approval for inbound automated replies without an approval binding', async () => {
-    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValue({
       id: 'dispatch-inbound-reply',
       communicationMessageId: 'message-inbound-reply',
       approvalId: null,
@@ -164,7 +164,7 @@ describe('Twilio delivery status callback', () => {
   });
 
   it('keeps the authenticated provider callback successful if the PhoneLink inbox is unavailable', async () => {
-    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValue({
       id: 'dispatch-phone-link-outage',
       communicationMessageId: 'message-phone-link-outage',
       approvalId: null,
