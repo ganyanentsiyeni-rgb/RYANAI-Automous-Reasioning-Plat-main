@@ -1,9 +1,9 @@
 name: Regenerate Tauri Cargo lockfile
 
 on:
-  push:
+  pull_request:
     branches:
-      - fix/tauri-lockfile-main-sync
+      - main
 
 permissions:
   contents: write
