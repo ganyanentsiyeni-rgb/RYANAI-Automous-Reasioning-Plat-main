@@ -188,3 +188,69 @@ jobs:
           path: /tmp/ryanai-artifact/
           if-no-files-found: error
           retention-days: 14
+
+  three-database-runtime:
+    name: Boot and verify all three local database targets
+    needs: [compose-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create disposable local database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'rm -f .env' EXIT
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            printf '%s=%s\\n' "$name" "$value" >> .env
+          done
+          printf '%s\\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' >> .env
+      - name: Boot the three Dockerfile.database engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores up --build --detach --wait \
+            postgres audiobook-postgres mongodb
+      - name: Apply local-only PostgreSQL migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores --profile migrations run --build --rm migrate
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores --profile migrations run --build --rm migrate-audiobook
+      - name: Verify Supabase-compatible, Neon-compatible and MongoDB engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T postgres sh -lc '
+            PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
+              SELECT (to_regclass('\''public.users'\'') IS NOT NULL
+                AND to_regclass('\''auth.users'\'') IS NOT NULL
+                AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''authenticated'\''))::text
+            "'
+          ' | grep -qx true
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T audiobook-postgres sh -lc '
+            PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
+              SELECT (to_regclass('\''public.audiobook_projects'\'') IS NOT NULL
+                AND to_regclass('\''public.audiobook_chapters'\'') IS NOT NULL
+                AND to_regclass('\''public.audiobook_render_jobs'\'') IS NOT NULL)::text
+            "'
+          ' | grep -qx true
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T mongodb sh -lc '
+            mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
+              --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin \
+              --eval "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
+          '
+      - name: Show database logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb
+      - name: Remove disposable database containers and volumes
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.local-stores.yml down --volumes --remove-orphans
