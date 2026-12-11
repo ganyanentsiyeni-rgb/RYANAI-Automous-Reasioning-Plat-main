@@ -11,6 +11,20 @@ export interface AgentRunDatabaseStores {
   documents: MongoRuntimeClient;
 }
 
+async function withProbeTimeout<T>(label: string, operation: Promise<T>, timeoutMs = 2_000): Promise<T> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      operation,
+      new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => reject(new Error(label + ' database probe exceeded ' + timeoutMs + 'ms.')), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export interface AgentRunDatabaseStoreProbe {
   store: 'supabase' | 'neon' | 'mongodb';
   latencyMs: number;
@@ -26,17 +40,17 @@ export async function probeAgentRunDatabaseStores(
   const probes = await Promise.all([
     (async () => {
       const started = performance.now();
-      await stores.primary.$queryRawUnsafe('SELECT 1');
+      await withProbeTimeout('Supabase', stores.primary.$queryRawUnsafe('SELECT 1'));
       return { store: 'supabase' as const, latencyMs: Math.round(performance.now() - started) };
     })(),
     (async () => {
       const started = performance.now();
-      await stores.audiobook.$queryRawUnsafe('SELECT 1');
+      await withProbeTimeout('Neon', stores.audiobook.$queryRawUnsafe('SELECT 1'));
       return { store: 'neon' as const, latencyMs: Math.round(performance.now() - started) };
     })(),
     (async () => {
       const started = performance.now();
-      await stores.documents.db('admin').command({ ping: 1 });
+      await withProbeTimeout('MongoDB', stores.documents.db('admin').command({ ping: 1 }));
       return { store: 'mongodb' as const, latencyMs: Math.round(performance.now() - started) };
     })(),
   ]);
