@@ -23,8 +23,8 @@ test('Netlify is the only active production deployment provider', () => {
 test('new release-control writes are restricted to Netlify while historical audit rows remain readable', () => {
   const migration = read('prisma/migrations/20261211190000_enforce_netlify_only_release_providers/migration.sql');
   const readiness = read('scripts/audit-deployment-readiness.mjs');
-  assert.match(migration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]\\) NOT VALID/);
-  assert.match(migration, /provider IN \\('control-plane', 'netlify'\\)\\) NOT VALID/);
+  assert.match(migration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]\) NOT VALID/);
+  assert.match(migration, /provider IN \('control-plane', 'netlify'\)\) NOT VALID/);
   assert.equal((migration.match(/NOT VALID/g) ?? []).length, 3,
     'manifest, approval and evidence provider constraints must reject future legacy-provider writes');
   assert.doesNotMatch(readiness, /Vercel|Render|Railway/i,
