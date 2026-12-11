@@ -14,7 +14,7 @@ const patterns = retired.flatMap(({ name, caseInsensitive }) => {
   return [
     { label: 'provider name', regex: new RegExp('\\b' + name + '\\b', flags) },
     { label: 'provider domain', regex: new RegExp(name.toLowerCase() + '\\.(?:com|app)', 'gi') },
-    { label: 'provider environment prefix', regex: new RegExp(name.toUpperCase() + '_', 'g') },
+    { label: 'provider environment prefix', regex: new RegExp('\\\\b' + name.toUpperCase() + '_', 'g') },
   ];
 });
 
