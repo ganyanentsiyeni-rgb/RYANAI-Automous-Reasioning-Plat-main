@@ -178,7 +178,7 @@ jobs:
           npm run db:migrate
           restore_gated_migration
           trap - EXIT
-          echo 'Netlify runtime-state migration intentionally remains pending pending separate approval.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Netlify runtime-state migration intentionally remains pending until separate approval.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify complete U2EB staging database contracts
         run: |
