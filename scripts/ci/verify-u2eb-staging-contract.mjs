@@ -65,10 +65,11 @@ try {
     assert.ok(match, `Invalid Supabase migration filename: ${file}`);
     return match[1];
   });
-  const supabaseRows = await pool.query("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version");
-  const actualVersions = supabaseRows.rows.map((row) => String(row.version)).sort();
-  assert.deepEqual(actualVersions, supabaseVersions,
-    "Supabase CLI migration ledger must exactly match every committed migration timestamp.");
+  const expectedSupabaseMigrationNames = supabaseFiles.map((file) => file.replace(/\\.sql$/, ""));
+  const supabaseRows = await pool.query("SELECT name FROM supabase_migrations.schema_migrations ORDER BY name");
+  const actualSupabaseMigrationNames = supabaseRows.rows.map((row) => String(row.name)).sort();
+  assert.deepEqual(actualSupabaseMigrationNames, expectedSupabaseMigrationNames,
+    "Supabase CLI migration ledger names must exactly match every committed migration filename.");
 
   const columnRows = await pool.query(`
     SELECT table_name, column_name, is_nullable, column_default
