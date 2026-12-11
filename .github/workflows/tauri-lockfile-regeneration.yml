@@ -1,0 +1,33 @@
+name: Regenerate Tauri Cargo lockfile
+
+on:
+  push:
+    branches:
+      - fix/tauri-213-rust-npm-alignment
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: fix/tauri-213-rust-npm-alignment
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Regenerate Cargo lockfile for Tauri 2.13
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri --precise 2.13.0
+          cargo update --manifest-path src-tauri/Cargo.toml -p tauri-build --precise 2.8.0
+      - name: Commit regenerated lockfile
+        run: |
+          if ! git diff --quiet -- src-tauri/Cargo.lock; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add src-tauri/Cargo.lock
+            git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
+            git push origin HEAD:fix/tauri-213-rust-npm-alignment
+          fi
