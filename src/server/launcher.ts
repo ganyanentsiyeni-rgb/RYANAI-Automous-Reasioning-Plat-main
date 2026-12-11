@@ -1246,9 +1246,20 @@ async function start() {
       // recovery sweep is authoritative. Redis is not a queue dependency.
       const canRun = canMonitorBrains
         && serviceStatus.agentQueueContract
-        && serviceStatus.paRuntime;
+        && serviceStatus.paRuntime
+        && audiobookReady
+        && Boolean(audiobookPrisma)
+        && mongoReady
+        && Boolean(mongoClient);
       if (canRun && !stopAgentWorker) {
-        stopAgentWorker = startAgentTaskWorker({ connectionString: config.database.url });
+        stopAgentWorker = startAgentTaskWorker({
+          connectionString: config.database.url,
+          databaseStores: {
+            primary: prisma,
+            audiobook: audiobookPrisma!,
+            documents: mongoClient!,
+          },
+        });
         fastify.log.info('Durable agent task worker started after dependency recovery.');
       } else if (!canRun && stopAgentWorker) {
         stopAgentWorker();
