@@ -38,12 +38,25 @@ try {
   const prismaRows = await pool.query(
     "SELECT migration_name, checksum, finished_at, rolled_back_at FROM public._prisma_migrations ORDER BY migration_name",
   );
+  const separatelyGatedMigration = "20261209100000_netlify_runtime_state_store";
+  assert.ok(prismaDirs.includes(separatelyGatedMigration),
+    "The separately gated Netlify runtime-state migration must remain in the repository.");
   const prismaApplied = new Map(
     prismaRows.rows.filter((row) => row.finished_at && !row.rolled_back_at)
       .map((row) => [row.migration_name, row.checksum]),
   );
-  assert.deepEqual([...prismaApplied.keys()].sort(), prismaDirs,
-    "Prisma migration ledger must exactly match committed migration directories.");
+  const expectedAppliedPrismaDirs = prismaDirs.filter((name) => name !== separatelyGatedMigration);
+  assert.deepEqual([...prismaApplied.keys()].sort(), expectedAppliedPrismaDirs,
+    "Every approved Prisma migration must be applied; only the separately gated Netlify runtime-state migration may remain pending.");
+  assert.equal(prismaApplied.has(separatelyGatedMigration), false,
+    "Netlify runtime-state DDL requires its own explicit hosted-migration approval.");
+  for (const name of expectedAppliedPrismaDirs) {
+    const sql = await readFile(`prisma/migrations/${name}/migration.sql`);
+    const checksum = createHash("sha256").update(sql).digest("hex");
+    assert.equal(prismaApplied.get(name), checksum, `Prisma checksum mismatch: ${name}`);
+  }
+  assert.equal(prismaRows.rows.filter((row) => !row.finished_at && !row.rolled_back_at).length, 0,
+    "Prisma ledger contains unfinished migrations.");
   for (const name of prismaDirs) {
     const sql = await readFile(`prisma/migrations/${name}/migration.sql`);
     const checksum = createHash("sha256").update(sql).digest("hex");
@@ -54,7 +67,7 @@ try {
 
   const supabaseFiles = (await readdir("supabase/migrations"))
     .filter((file) => file.endsWith(".sql") && file !== "seed.sql").sort();
-  const supabaseVersions = supabaseFiles.map((file) => file.slice(0, 14));
+  const supabaseVersions = supabaseFiles.map((file) => {\n    const match = /^(\\d{12,14})_.+\\.sql$/.exec(file);\n    assert.ok(match, `Invalid Supabase migration filename: ${file}`);\n    return match[1];\n  });
   const supabaseRows = await pool.query("SELECT version FROM supabase_migrations.schema_migrations ORDER BY version");
   const actualVersions = supabaseRows.rows.map((row) => String(row.version)).sort();
   assert.deepEqual(actualVersions, supabaseVersions,
@@ -76,11 +89,16 @@ try {
 
   const requiredTables = [
     "phonelink_push_deliveries", "release_manifests", "release_approvals",
-    "release_evidence", "runtime_state", "runtime_rate_limits",
+    "release_evidence",
   ];
   for (const table of requiredTables) {
     const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${table}`]);
     assert.ok(result.rows[0].relation, `Missing required staging table: public.${table}`);
+  }
+  for (const gatedTable of ["runtime_state", "runtime_rate_limits"]) {
+    const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${gatedTable}`]);
+    assert.equal(result.rows[0].relation, null,
+      `The separately gated Netlify runtime-state migration must not create public.${gatedTable} without explicit approval.`);
   }
 
   const index = await pool.query(`
@@ -117,7 +135,19 @@ try {
     "finish_ryanai_orphan_attachment_cleanup_v1",
     "claim_ryanai_quarantine_purge_v1",
     "finish_ryanai_quarantine_purge_v1",
+    "finalize_ryanai_attachment_scan_exhausted_v1",
   ];
+  const expectedServiceRole = new Map([
+    ["claim_ryanai_attachment_scan", false],
+    ["finish_ryanai_attachment_scan", false],
+    ["claim_ryanai_attachment_scan_v2", true],
+    ["finish_ryanai_attachment_scan_v2", true],
+    ["claim_ryanai_orphan_attachment_cleanup", true],
+    ["finish_ryanai_orphan_attachment_cleanup_v1", true],
+    ["claim_ryanai_quarantine_purge_v1", true],
+    ["finish_ryanai_quarantine_purge_v1", true],
+    ["finalize_ryanai_attachment_scan_exhausted_v1", true],
+  ]);
   const grants = await pool.query(`
     SELECT p.proname,
       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute,
@@ -131,7 +161,8 @@ try {
   for (const row of grants.rows) {
     assert.equal(row.anon_execute, false, `${row.proname} must not be executable by anon.`);
     assert.equal(row.authenticated_execute, false, `${row.proname} must not be executable by authenticated.`);
-    assert.equal(row.service_role_execute, true, `${row.proname} must remain executable by service_role.`);
+    assert.equal(row.service_role_execute, expectedServiceRole.get(row.proname),
+      `${row.proname} has an unexpected service_role grant.`);
   }
 
   const pushPolicy = await pool.query(`
@@ -141,7 +172,7 @@ try {
   `);
   assert.equal(pushPolicy.rowCount, 1, "PhoneLink push delivery reads must be owner-scoped.");
 
-  console.log("PASS: U2EB Supabase Prisma and CLI migration ledgers, AgentRun approval, PA bindings, PhoneLink consent/FCM, attachment worker fencing, release/runtime tables, and core security grants verified.");
+  console.log("PASS: U2EB Supabase Prisma and CLI migration ledgers, AgentRun approval, PA bindings, PhoneLink consent/FCM, attachment worker fencing, release tables, and core security grants verified. Netlify runtime-state migration remains pending separate approval.");
 } finally {
   await pool.end();
 }
