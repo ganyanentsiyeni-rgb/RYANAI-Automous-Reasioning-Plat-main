@@ -22,6 +22,7 @@ on:
       - "scripts/mongodb-index-migrations.mjs"
       - "scripts/mongodb-index-migrations.node-test.mjs"
       - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
     inputs:
       target:
