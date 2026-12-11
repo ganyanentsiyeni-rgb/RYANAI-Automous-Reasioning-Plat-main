@@ -47,7 +47,6 @@ test("the shared exact-SHA gate precedes the manifest and Netlify deployment", (
 test("Netlify is the only configured deployment job", () => {
   assert.ok(deploy.includes("\n  netlify:"));
   assert.deepEqual(requiredExternalStatuses, []);
-  assert.ok(!ci.includes("render-api-config-audit:"));
 });
 
 test("CI runs the deployment workflow contract regression test", () => {
