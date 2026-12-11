@@ -63,13 +63,17 @@ export function assessMigrationLedger(localMigrations, ledgerRows) {
   };
 }
 
-export function assessSchema({ columns, tables, indexes, extensions, memoryColumns, cacheColumns, sharedColumns = new Set(), tableColumns = new Set(), agentRunApprovalDefault = null, agentRunRlsEnabled = null, agentRunPolicyCount = null, eventAttemptColumns = null, eventAttemptConstraints = [], eventAttemptIndexes = [], eventAttemptRlsEnabled = null, checkpointWritePrimaryKeyColumns = null }) {
+export function assessSchema({ columns, tables, indexes, extensions, memoryColumns, cacheColumns, sharedColumns = new Set(), tableColumns = new Set(), operationalConstraints = new Set(), agentRunApprovalDefault = null, agentRunRlsEnabled = null, agentRunPolicyCount = null, eventAttemptColumns = null, eventAttemptConstraints = [], eventAttemptIndexes = [], eventAttemptRlsEnabled = null, checkpointWritePrimaryKeyColumns = null }) {
   const requiredColumns = ["id","user_id","objective","requested_model","trace_context","execution_scope","approval_status","plan_snapshot","plan_hash","base_commit_sha","proposed_diff_hash","approved_plan_hash","approved_commit_sha","approved_diff_hash","approved_by","approved_at","steering_notes","cancel_requested_at","status","result","error","attempts","max_attempts","worker_id","locked_at","lease_expires_at","heartbeat_at","next_attempt_at","created_at","updated_at","completed_at","queue_type"];
   const requiredTables = ['agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence', 'jarvis_audit_events', 'coding_tasks', 'profiles', 'conversations', 'messages', 'memory_entries', 'rooms', 'room_members', 'room_messages', 'pa_delegations', 'pending_actions', 'studio_artifacts', 'release_manifests', 'release_evidence', 'release_approvals'];
   const requiredSharedColumns = ['profiles.id', 'profiles.email', 'profiles.full_name', 'profiles.avatar_url', 'profiles.created_at', 'profiles.updated_at', 'conversations.id', 'conversations.user_id', 'conversations.title', 'conversations.model', 'conversations.created_at', 'conversations.updated_at', 'messages.id', 'messages.conversation_id', 'messages.role', 'messages.content', 'messages.model', 'messages.steps', 'messages.created_at', 'messages.metadata', 'memory_entries.id', 'memory_entries.user_id', 'memory_entries.key', 'memory_entries.value', 'memory_entries.category', 'memory_entries.created_at', 'rooms.id', 'rooms.name', 'rooms.created_by', 'rooms.created_at', 'room_members.room_id', 'room_members.user_id', 'room_members.joined_at', 'room_messages.id', 'room_messages.room_id', 'room_messages.sender_id', 'room_messages.body', 'room_messages.created_at'];
   const missingSharedColumns = requiredSharedColumns.filter((name) => !sharedColumns.has(name));
   const requiredOperationalColumns = ['pa_delegations.comms_run_id', 'pending_actions.thread_id', 'studio_artifacts.idempotency_key'];
   const missingOperationalColumns = requiredOperationalColumns.filter((name) => !tableColumns.has(name));
+  const requiredOperationalIndexes = ['pending_actions_thread_lookup_idx', 'studio_artifacts_idempotency_key_key', 'pa_delegations_comms_run_id_key'];
+  const missingOperationalIndexes = requiredOperationalIndexes.filter((name) => !indexes.has(name));
+  const requiredOperationalConstraints = ['pa_delegations_comms_run_id_fkey'];
+  const missingOperationalConstraints = requiredOperationalConstraints.filter((name) => !operationalConstraints.has(name));
   const normalizedApprovalDefault = String(agentRunApprovalDefault ?? '').trim().replace(/::(?:text|character varying)$/i, '').replace(/^'(.*)'$/, '$1');
   const agentRun = {
     approvalDefault: agentRunApprovalDefault,
@@ -149,7 +153,7 @@ export function assessSchema({ columns, tables, indexes, extensions, memoryColum
     rlsEnabledExpected: true,
   };
   return {
-    missingColumns, missingTables, missingSharedColumns, missingOperationalColumns, missingAgentRunIndexes, agentRun,
+    missingColumns, missingTables, missingSharedColumns, missingOperationalColumns, missingOperationalIndexes, missingOperationalConstraints, missingAgentRunIndexes, agentRun,
     vector: { extensionPresent: extensions.has('vector'), missingTables: missingVectorTables, missingMemoryColumns, missingCacheColumns, missingIndexes, indexPresent: missingIndexes.length === 0 },
     eventAttempts,
     checkpointWrites,
@@ -187,7 +191,7 @@ async function main() {
     } else {
       state = assessMissingMigrationLedger(localMigrations);
     }
-    const [columnResult, tableResult, indexResult, extensionResult, memoryColumnResult, cacheColumnResult, sharedColumnResult, tableColumnResult, agentRunDefaultResult, agentRunRlsResult, attemptColumnResult, attemptConstraintResult, attemptIndexResult, attemptRlsResult, checkpointWritePrimaryKeyResult] = await Promise.all([
+    const [columnResult, tableResult, indexResult, extensionResult, memoryColumnResult, cacheColumnResult, sharedColumnResult, tableColumnResult, operationalConstraintResult, agentRunDefaultResult, agentRunRlsResult, attemptColumnResult, attemptConstraintResult, attemptIndexResult, attemptRlsResult, checkpointWritePrimaryKeyResult] = await Promise.all([
       client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_runs'"),
       client.query("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"),
       client.query("SELECT indexname FROM pg_indexes WHERE schemaname='public'"),
@@ -196,6 +200,7 @@ async function main() {
       client.query("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='reasoning_cache'"),
       client.query("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('profiles','conversations','messages','memory_entries','rooms','room_members','room_messages')"),
       client.query("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('pa_delegations','pending_actions','studio_artifacts')"),
+      client.query("SELECT conname FROM pg_constraint WHERE conrelid=to_regclass('public.pa_delegations')"),
       client.query("SELECT column_default FROM information_schema.columns WHERE table_schema='public' AND table_name='agent_runs' AND column_name='approval_status'"),
       client.query("SELECT c.relrowsecurity, (SELECT count(*)::int FROM pg_policies p WHERE p.schemaname='public' AND p.tablename='agent_runs') AS policy_count FROM pg_class c WHERE c.oid=to_regclass('public.agent_runs')"),
       client.query("SELECT a.attname AS column_name, format_type(a.atttypid, a.atttypmod) AS formatted_type FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname='intelligence_event_attempts' AND a.attnum > 0 AND NOT a.attisdropped"),
@@ -213,6 +218,7 @@ async function main() {
       cacheColumns: new Set(cacheColumnResult.rows.map((row) => row.column_name)),
       sharedColumns: new Set(sharedColumnResult.rows.map((row) => row.table_name + '.' + row.column_name)),
       tableColumns: new Set(tableColumnResult.rows.map((row) => row.table_name + '.' + row.column_name)),
+      operationalConstraints: new Set(operationalConstraintResult.rows.map((row) => row.conname)), 
       agentRunApprovalDefault: agentRunDefaultResult.rows[0]?.column_default ?? null,
       agentRunRlsEnabled: agentRunRlsResult.rows[0]?.relrowsecurity ?? false,
       agentRunPolicyCount: agentRunRlsResult.rows[0]?.policy_count ?? null,
@@ -224,7 +230,7 @@ async function main() {
     });
     await client.query('COMMIT');
     console.log(JSON.stringify({ mode: 'read-only', migrationState: state, schema, remediation: 'Review each pending migration against live schema before applying. This command never applies DDL.' }, null, 2));
-    if (!state.ledgerPresent || (state.pending?.length ?? 0) || (state.databaseOnly?.length ?? 0) || (state.checksumMismatches?.length ?? 0) || (state.unresolved?.length ?? 0) || (state.duplicateCompleted?.length ?? 0) || schema.missingColumns.length || schema.missingTables.length || schema.missingSharedColumns.length || schema.missingOperationalColumns.length || schema.agentRun.approvalDefaultMatches !== true || schema.agentRun.rlsEnabled !== true || schema.missingAgentRunIndexes.length || !schema.vector.extensionPresent || schema.vector.missingTables.length || schema.vector.missingMemoryColumns.length || schema.vector.missingCacheColumns.length || schema.vector.missingIndexes.length || !schema.eventAttempts.tablePresent || schema.eventAttempts.missingColumns.length || schema.eventAttempts.mismatchedColumns.length || schema.eventAttempts.missingConstraints.length || schema.eventAttempts.mismatchedConstraints.length || schema.eventAttempts.missingIndexes.length || schema.eventAttempts.mismatchedIndexes.length || schema.eventAttempts.rlsEnabled !== true || !schema.checkpointWrites.primaryKeyMatches) process.exitCode = 1;
+    if (!state.ledgerPresent || (state.pending?.length ?? 0) || (state.databaseOnly?.length ?? 0) || (state.checksumMismatches?.length ?? 0) || (state.unresolved?.length ?? 0) || (state.duplicateCompleted?.length ?? 0) || schema.missingColumns.length || schema.missingTables.length || schema.missingSharedColumns.length || schema.missingOperationalColumns.length || schema.missingOperationalIndexes.length || schema.missingOperationalConstraints.length || schema.agentRun.approvalDefaultMatches !== true || schema.agentRun.rlsEnabled !== true || schema.missingAgentRunIndexes.length || !schema.vector.extensionPresent || schema.vector.missingTables.length || schema.vector.missingMemoryColumns.length || schema.vector.missingCacheColumns.length || schema.vector.missingIndexes.length || !schema.eventAttempts.tablePresent || schema.eventAttempts.missingColumns.length || schema.eventAttempts.mismatchedColumns.length || schema.eventAttempts.missingConstraints.length || schema.eventAttempts.mismatchedConstraints.length || schema.eventAttempts.missingIndexes.length || schema.eventAttempts.mismatchedIndexes.length || schema.eventAttempts.rlsEnabled !== true || !schema.checkpointWrites.primaryKeyMatches) process.exitCode = 1;
   } catch {
     if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('BLOCKED: migration metadata/schema audit failed. Check database connectivity and permissions; connection details were suppressed.');
