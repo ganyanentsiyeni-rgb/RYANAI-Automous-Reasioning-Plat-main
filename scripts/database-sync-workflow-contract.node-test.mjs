@@ -14,17 +14,28 @@ const lastStepIndex = (job, pattern) => {
   return matches.at(-1) ?? -1;
 };
 
-test('no pull_request trigger; push to main only for the audiobook path and this workflow', () => {
+test('no pull_request trigger; automatic push trigger is limited to the Mongo migration workflow and tests', () => {
   assert.equal(workflow.on.pull_request, undefined);
   assert.deepEqual(workflow.on.push.branches, ['main']);
-  assert.ok(workflow.on.push.paths.includes('prisma/audiobook/**'));
+  assert.ok(workflow.on.push.paths.includes('.github/workflows/database-sync.yml'));
+  assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.mjs'));
+  assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.node-test.mjs'));
+  assert.ok(workflow.on.push.paths.includes('package.json'));
+  assert.ok(workflow.on.push.paths.includes('package-lock.json'));
+  assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
-test('production runs on push to main and on a manual production dispatch', () => {
+test('production migration jobs require a manual production dispatch and never run on push', () => {
   for (const job of ['audiobook-production', 'mongo-production']) {
-    assert.match(jobs[job].if, /github\.event_name == 'push'/, job);
     assert.match(jobs[job].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/, job);
+    assert.doesNotMatch(jobs[job].if, /github\.event_name == 'push'/, job);
   }
+  assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s);
+  assert.match(runText('mongo-production'), /require-latest-exact-sha-checks\.mjs/);
+  const mongoAuthorize = stepIndex('mongo-production', /Authorize MongoDB production migration/);
+  const mongoChecks = stepIndex('mongo-production', /require-latest-exact-sha-checks\.mjs/);
+  const mongoApply = stepIndex('mongo-production', /mongodb-index-migrations\.mjs --apply/);
+  assert.ok(mongoAuthorize >= 0 && mongoChecks > mongoAuthorize && mongoApply > mongoChecks);
 });
 
 test('all database syncs share one queue so staging and production never migrate at the same time', () => {
@@ -32,12 +43,12 @@ test('all database syncs share one queue so staging and production never migrate
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
 });
 
-test('staging runs automatically on push to main and on a staging dispatch only', () => {
-  for (const job of ['audiobook-staging', 'mongo-staging']) {
-    assert.match(jobs[job].if, /github\.event_name == 'push'/, job);
-    assert.match(jobs[job].if, /inputs\.target == 'staging'/, job);
-    assert.doesNotMatch(jobs[job].if, /production/, job);
-  }
+test('Neon staging is manual-only pending baseline approval; Mongo staging is gated on push or staging dispatch', () => {
+  assert.match(jobs['audiobook-staging'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'staging'/);
+  assert.doesNotMatch(jobs['audiobook-staging'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-staging'].if, /inputs\.target == 'staging'/);
+  assert.doesNotMatch(jobs['mongo-staging'].if, /production/);
 });
 
 test('production authorization: APPLY for manual runs; main ref, exact main SHA and required checks for every run, all before any migration', () => {
@@ -70,6 +81,11 @@ test('each stage uses its protected environment', () => {
   assert.equal(jobs['mongo-production'].environment, 'production-migrations');
 });
 
+test('MongoDB migration jobs pin staging and production to their distinct Atlas hosts', () => {
+  assert.equal(jobs['mongo-staging'].env.MONGODB_ALLOWED_HOSTS, 'ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-01.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-02.wtztnax.mongodb.net');
+  assert.equal(jobs['mongo-production'].env.MONGODB_ALLOWED_HOSTS, 'cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-01.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-02.oa1y4ob.mongodb.net');
+});
+
 test('audiobook migrations use prisma migrate deploy through the audiobook scripts and verify status afterwards', () => {
   for (const job of ['audiobook-staging', 'audiobook-production']) {
     const migrate = stepIndex(job, /db:audiobook:migrate/);
@@ -80,12 +96,25 @@ test('audiobook migrations use prisma migrate deploy through the audiobook scrip
   }
 });
 
-test('Mongo jobs are ping-only and cannot write documents or indexes', () => {
+test('MongoDB staging requires exact-SHA CI and security checks before index writes', () => {
+  const checkout = stepIndex('mongo-staging', /actions\/checkout/);
+  const requiredChecks = stepIndex('mongo-staging', /require-latest-exact-sha-checks\.mjs/);
+  const apply = stepIndex('mongo-staging', /mongodb-index-migrations\.mjs --apply/);
+  assert.ok(checkout >= 0 && requiredChecks > checkout && apply > requiredChecks);
+  assert.match(runText('mongo-staging'), /seq 1 40/);
+  assert.match(runText('mongo-staging'), /sleep 30/);
+});
+
+test('MongoDB jobs apply only the versioned index migration and never replicate documents', () => {
   for (const job of ['mongo-staging', 'mongo-production']) {
     const text = runText(job);
-    assert.match(text, /command\(\{ ping: 1 \}\)/, job);
-    assert.doesNotMatch(text, /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i, job);
+    assert.match(text, /mongodb-index-migrations\.mjs --apply/, job);
+    assert.doesNotMatch(text, /insertMany|updateMany|deleteMany|dropDatabase|replaceOne|bulkWrite/i, job);
   }
+  assert.match(jobs['mongo-staging'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /workflow_dispatch/);
+  assert.equal(jobs['mongo-staging'].environment, 'database-staging');
+  assert.equal(jobs['mongo-production'].environment, 'production-migrations');
 });
 
 test('no step interpolates a secret into a shell or script body', () => {
@@ -96,7 +125,7 @@ test('no step interpolates a secret into a shell or script body', () => {
   }
 });
 
-test('the workflow is read-only and every job has a timeout', () => {
+test('the workflow uses read-only GitHub permissions and every job has a timeout', () => {
   assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'read' });
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
   for (const job of Object.keys(jobs)) {
