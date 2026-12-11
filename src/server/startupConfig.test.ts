@@ -339,6 +339,21 @@ describe('production and staging startup dependency gate', () => {
     ).not.toThrow();
   });
 
+  it('blocks strict startup when either required secondary database store is unavailable', () => {
+    const common = { database: true, runtimeStateStore: true, agentCheckpointer: true, threeDatabaseStoresRequired: true };
+    expect(() => assertProductionDependencies('production', { ...common, audiobookStore: false, documentsStore: true }))
+      .toThrow('required Neon audiobook store');
+    expect(() => assertProductionDependencies('staging', { ...common, audiobookStore: true, documentsStore: false }))
+      .toThrow('required MongoDB documents store');
+  });
+
+  it('allows strict startup when all three required database stores are ready', () => {
+    expect(() => assertProductionDependencies('production', {
+      database: true, runtimeStateStore: true, agentCheckpointer: true,
+      threeDatabaseStoresRequired: true, audiobookStore: true, documentsStore: true,
+    })).not.toThrow();
+  });
+
   it('keeps non-production degraded startup behavior unchanged', () => {
     expect(() =>
       assertProductionDependencies('development', { database: false, runtimeStateStore: false, agentCheckpointer: false }),
