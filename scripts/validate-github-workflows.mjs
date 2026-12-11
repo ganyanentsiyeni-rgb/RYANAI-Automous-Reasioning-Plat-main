@@ -193,30 +193,33 @@ assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
 
 const manualPublishWorkflow = join(workflowDir, 'docker-publish.yml');
 const archivedPublishWorkflow = join(workflowDir, 'docker-publish.yml.disabled');
-if (statSafe(manualPublishWorkflow)) {
-  fail(manualPublishWorkflow, 'legacy manual GHCR publisher must not be an active workflow');
-}
-if (!statSafe(archivedPublishWorkflow)) {
-  fail(archivedPublishWorkflow, 'legacy manual GHCR publisher audit snapshot must be retained');
+if (statSafe(manualPublishWorkflow) || statSafe(archivedPublishWorkflow)) {
+  errors.push('legacy manual container publisher must be absent from the current workflow tree');
 }
 
-// Provider deployment, repair, migration and secret-sync workflows are archived
-// with a non-YAML suffix. They remain readable for audit but cannot be executed.
-for (const name of [
-  'deploy-render.yml',
-  'deploy-railway.yml',
-  'deploy-render-u2eb-docker.yml',
-  'guarded-render-api-source-repair.yml',
-  'provider-runtime-env-sync.yml',
-  'render-autodeploy-lockdown.yml',
-  'render-blueprint-validation.yml',
-  'render-staging-db-migration.yml',
-]) {
-  const archived = join(workflowDir, name + '.disabled');
-  const active = join(workflowDir, name);
-  if (!statSafe(archived)) fail(archived, 'legacy provider workflow must remain archived for history');
-  if (statSafe(active)) fail(active, 'provider workflow must not be executable from .github/workflows');
+const netlifyReleaseWorkflow = join(workflowDir, 'deploy-platforms.yml');
+if (!statSafe(netlifyReleaseWorkflow)) {
+  errors.push('Missing .github/workflows/deploy-platforms.yml');
+} else {
+  const releaseText = readFileSync(netlifyReleaseWorkflow, 'utf8');
+  let releaseDocument;
+  try {
+    releaseDocument = parse(releaseText);
+  } catch (error) {
+    fail(netlifyReleaseWorkflow, 'invalid YAML: ' + error.message);
+  }
+  if (!releaseDocument?.on?.workflow_dispatch) {
+    fail(netlifyReleaseWorkflow, 'Netlify release must require manual workflow dispatch');
+  }
+  if (!releaseDocument?.jobs?.netlify) {
+    fail(netlifyReleaseWorkflow, 'Netlify release job is required');
+  }
+  if (!releaseText.includes("PUSH DEPLOY") || !releaseText.includes('netlify deploy --prod')
+      || !releaseText.includes('provider_order:["netlify"]')) {
+    fail(netlifyReleaseWorkflow, 'Netlify release must use explicit authorization, exact release evidence, and production deploy command');
+  }
 }
+
 if (statSafe(join(workflowDir, 'preview.yml'))) {
   assertPermissionsWorkflow('preview.yml', (filePath, _text, document) => {
     if (document.permissions?.contents !== 'read') {

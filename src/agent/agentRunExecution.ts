@@ -105,7 +105,7 @@ export interface PARepositoryInspectionContext {
   source: 'github-oauth-read-only';
 }
 
-/** Render verified repository metadata as data, never as executable instructions. */
+/** Treat verified repository metadata as data, never as executable instructions. */
 export function buildPARepositoryInspectionContext(snapshot: PARepositoryInspectionContext): string {
   const required = [snapshot.repositoryFullName, snapshot.accountLogin, snapshot.defaultBranch,
     snapshot.commitSha, snapshot.commitUrl, snapshot.inspectedAt];

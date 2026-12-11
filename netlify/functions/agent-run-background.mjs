@@ -47,5 +47,5 @@ export default async function agentRunBackground(request) {
     runId: result.runId,
     status: result.status,
   });
-  return new Response(null, { status: 204 });
+  return new Response(null, { status: 202 });
 }

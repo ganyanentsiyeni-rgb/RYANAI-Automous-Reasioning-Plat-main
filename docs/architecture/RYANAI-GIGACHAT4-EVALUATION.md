@@ -123,7 +123,7 @@ Any numerical acceptance thresholds must be pre-registered against the baseline 
 
 ## 7. Infrastructure and data boundary
 
-The FP8 artifact is approximately 726 GB. Do not download it to a developer phone, application container, Render, Railway, or Vercel. Do not provision GPUs or incur paid inference spend as part of this documentation stage.
+The FP8 artifact is approximately 726 GB. Do not download it to a developer phone, application container, or hosted application runtime. Do not provision GPUs or incur paid inference spend as part of this documentation stage.
 
 Any later isolated serving evaluation requires a separately approved infrastructure plan, verified hardware compatibility, immutable image and model digests, network isolation, resource quotas, access logging, deletion/retention controls, and a shutdown/rollback procedure.
 

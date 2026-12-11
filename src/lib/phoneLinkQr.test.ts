@@ -5,7 +5,7 @@ import { createPhoneLinkQr } from './phoneLinkQr';
 // Golden digest of the module matrix for a canonical pairing URL. The matrix
 // was independently decoded (OpenCV QRCodeDetector) back to this exact URL, so
 // any encoder change that alters the symbol must be re-verified with a decoder.
-const CANONICAL_PAIRING_URL = 'https://ryanai-automous-reasioning-plat-main.vercel.app/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx';
+const CANONICAL_PAIRING_URL = 'https://ryanai.example.test/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx';
 const CANONICAL_MATRIX_SHA256 = 'c101472886dbe183895e729e1942858e9d9c1fb6ec265cdba83c6e2fa89c6b98';
 
 describe('PhoneLink QR encoder', () => {
@@ -29,7 +29,7 @@ describe('PhoneLink QR encoder', () => {
   });
 
   it('accepts the compact PhoneLink alias on a long deployment origin', () => {
-    const url = 'https://ryanai-automous-reasioning-plat-main.vercel.app/#/p?code=abcdefghijklmnopqrstuvwx';
+    const url = 'https://ryanai.example.test/#/p?code=abcdefghijklmnopqrstuvwx';
     expect(new TextEncoder().encode(url).length).toBeLessThanOrEqual(106);
     expect(createPhoneLinkQr(url)).toHaveLength(37);
   });
