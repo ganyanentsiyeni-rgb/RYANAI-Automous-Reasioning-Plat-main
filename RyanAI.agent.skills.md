@@ -60,7 +60,7 @@
 
 ## Deployment skill contract
 
-The deployment CI matrix includes Railway as the primary gate, Render, Vercel, and MCP/MCP servers. Agents must inspect the exact workflow definitions and environment/service configuration. For each target, report build, security, deployment, and runtime-health outcomes independently. Never infer one provider's success from another provider's status.
+Netlify is the sole approved hosting and production deployment target. Dockerfiles remain CI/local validation artifacts only. Agents must inspect the Netlify workflow, build configuration, release gates, deployment identity, and runtime-health evidence. No alternate hosting provider, fallback, or provider-specific deployment workflow is permitted.
 
 ## Disallowed skill behavior
 

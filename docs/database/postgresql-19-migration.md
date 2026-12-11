@@ -53,9 +53,9 @@ These features are not enabled blindly. Each requires workload evidence and comp
 
 ## Current external blocker
 
-The connected Neon organization is Vercel-managed and the available Neon management API rejected creation of a new PostgreSQL 19 project from this environment. The existing RyanAI Neon PostgreSQL 18.7 database therefore remains untouched.
+The connected Neon organization and the available Neon management API rejected creation of a new PostgreSQL 19 project from this environment. The existing RyanAI Neon PostgreSQL 18.7 database therefore remains untouched.
 
-Once a PostgreSQL 19 target is provisioned in the same approved Neon/Vercel environment, the migration can proceed using the validated target rather than changing the production source in place.
+Once a PostgreSQL 19 target is provisioned in the same approved Neon organization, the migration can proceed using the validated target rather than changing the production source in place.
 
 ## Safety boundary
 
