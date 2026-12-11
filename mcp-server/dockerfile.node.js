@@ -31,3 +31,43 @@ test('MCP Dockerfile copies the canonical tool registry contract', () => {
     'MCP Dockerfile must package src/mcp/canonical-tool-registry.json',
   );
 });
+
+const mcpDockerfile = readFileSync(new URL('../Dockerfile.mcp', import.meta.url), 'utf8');
+const mcpEntrypoints = ['index.js', 'http.js', 'stdio.js'];
+
+function copiedMcpServerModules(text) {
+  const copyLine = text.split(/\r?\n/).find((line) => /^COPY\s/.test(line) && line.includes('mcp-server/index.js'));
+  assert.ok(copyLine, 'Dockerfile.mcp must copy the mcp-server modules in one COPY line');
+  return new Set(
+    copyLine
+      .split(/\s+/)
+      .slice(1, -1)
+      .filter((entry) => entry.startsWith('mcp-server/'))
+      .map((entry) => entry.slice('mcp-server/'.length)),
+  );
+}
+
+function localImports(source) {
+  return [...source.matchAll(/^\s*(?:import|export)\s[^;]*?\sfrom\s+['"](\.{1,2}\/[^'"]+)['"]/gm)].map((match) => match[1]);
+}
+
+test('MCP Dockerfile copies every local module the runtime entrypoints import, transitively', () => {
+  const copied = copiedMcpServerModules(mcpDockerfile);
+  const queue = [...mcpEntrypoints];
+  const seen = new Set();
+  const missing = [];
+  while (queue.length > 0) {
+    const name = queue.shift();
+    if (seen.has(name)) continue;
+    seen.add(name);
+    const source = readFileSync(new URL(name, import.meta.url), 'utf8');
+    for (const specifier of localImports(source)) {
+      // Repo-root files such as ../src/mcp/canonical-tool-registry.json are covered by their own COPY line test above.
+      if (specifier.startsWith('../')) continue;
+      const target = specifier.replace(/^\.\//, '');
+      if (!copied.has(target)) missing.push(`${name} imports ${target}, which Dockerfile.mcp does not copy`);
+      else queue.push(target);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
