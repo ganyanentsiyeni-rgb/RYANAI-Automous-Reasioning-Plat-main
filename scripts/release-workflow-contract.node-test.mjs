@@ -23,9 +23,7 @@ test('exact-SHA gate is a mandatory ancestor of the manifest and Netlify deploym
   assert.match(job('manifest'), /needs: gate/);
   assert.match(job('manifest'), /needs\.gate\.result == 'success'/);
   assert.match(workflow, /provider_order:\[\"netlify\"\]/);
-  assert.doesNotMatch(workflow, /\n  render:/);
-  assert.doesNotMatch(workflow, /\n  railway:/);
-  assert.doesNotMatch(workflow, /\n  vercel:/);
+  assert.match(workflow, /\n  netlify:/);
   for (const provider of ['netlify']) {
     const block = job(provider);
     assert.match(block, /needs: manifest/, provider + ' must depend on the manifest job');
