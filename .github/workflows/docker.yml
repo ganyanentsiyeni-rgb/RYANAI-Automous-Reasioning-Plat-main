@@ -207,7 +207,7 @@ jobs:
             echo "::add-mask::$value"
             printf '%s=%s\n' "$name" "$value" >> .env
           done
-          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' >> .env
+          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' 'CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev' >> .env
       - name: Boot the three Dockerfile.database engines
         shell: bash
         run: |
