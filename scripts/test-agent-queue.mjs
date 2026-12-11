@@ -169,6 +169,12 @@ try {
   });
   assert.deepEqual(cancelledBeforeExhaustionState, { status: 'cancelled', workerId: null, lockedAt: null },
     'an expired cancellation must finalize even below max attempts and after approval changes');
+  const cancellationEvidence = await prisma.agentRunEvidence.findMany({
+    where: { runId: cancelledBeforeExhaustion.id },
+    orderBy: { sequence: 'asc' },
+  });
+  assert.ok(cancellationEvidence.some((event) => event.eventType === 'execution.cancelled'),
+    'expired cancellation finalization must append durable cancellation evidence');
   const exhaustedState = await prisma.agentRun.findUnique({
     where: { id: exhausted.id },
     select: { status: true, workerId: true, lockedAt: true },
