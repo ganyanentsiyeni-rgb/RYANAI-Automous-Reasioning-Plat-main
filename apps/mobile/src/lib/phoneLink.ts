@@ -83,8 +83,8 @@ export async function pairCurrentAndroid(code: string, capabilities: string[]) {
     await clearPairedDevice().catch(() => undefined);
     try {
       await authenticatedRequest('/api/phonelink/devices/' + encodeURIComponent(result.device.id), { method: 'DELETE' });
-    } catch {
-      throw new Error('PhoneLink could not finish secure setup and automatic cleanup failed. Open RyanAI PhoneLink on the web, revoke the incomplete device entry, then pair again.');
+    } catch (cleanupError) {
+      throw new Error('PhoneLink could not finish secure setup and automatic cleanup failed. Open RyanAI PhoneLink on the web, revoke the incomplete device entry, then pair again.', { cause: cleanupError });
     }
     if (cause instanceof Error) throw new Error('PhoneLink setup was rolled back: ' + cause.message, { cause });
     throw new Error('PhoneLink setup failed and the incomplete device entry was revoked. Please scan the QR code again.', { cause });
