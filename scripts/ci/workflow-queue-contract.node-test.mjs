@@ -17,6 +17,7 @@ test('CI workflows coalesce stale pending runs without interrupting main validat
     '.github/workflows/desktop-build.yml',
     '.github/workflows/phonelink-android.yml',
     '.github/workflows/aerial-ai-ran.yml',
+    '.github/workflows/mobile-app.yml',
   ]) {
     const source = read(path);
     assert.ok(source.includes(branchGroup), `${path} must group by PR number or ref`);
