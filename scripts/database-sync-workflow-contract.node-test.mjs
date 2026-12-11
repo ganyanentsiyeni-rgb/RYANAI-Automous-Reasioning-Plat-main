@@ -21,6 +21,7 @@ test('no pull_request trigger; automatic push trigger is limited to the Mongo mi
   assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.mjs'));
   assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.node-test.mjs'));
   assert.ok(workflow.on.push.paths.includes('package.json'));
+  assert.ok(workflow.on.push.paths.includes('package-lock.json'));
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
