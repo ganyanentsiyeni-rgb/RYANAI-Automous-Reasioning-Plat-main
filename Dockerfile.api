@@ -41,11 +41,13 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx
-COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY mcp-server/index.js mcp-server/http.js mcp-server/http-lifecycle.js mcp-server/http-request-signal.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
 COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
 COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
 RUN node --check index.js \
     && node --check http.js \
+    && node --check http-lifecycle.js \
+    && node --check http-request-signal.js \
     && node --check provider-router.js \
     && node --check stdio.js \
     && node --check health-url.js \

@@ -30,6 +30,8 @@ jobs:
         run: node --test scripts/docker-up-contract.node-test.mjs
       - name: Verify Docker and Netlify runtime parity contracts
         run: node --test scripts/ci/docker-topology-contract.node-test.mjs
+      - name: Verify MCP runtime imports are copied by every Docker build path
+        run: node --test scripts/ci/mcp-docker-import-contract.node-test.mjs
       - name: Validate Compose configuration with CI-only credentials
         shell: bash
         run: |
