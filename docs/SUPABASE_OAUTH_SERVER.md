@@ -26,7 +26,7 @@ The local Supabase configuration in `supabase/config.toml` mirrors the OAuth Ser
 
 ## U2EB hosted configuration
 
-For the current Render U2EB frontend, configure Supabase Authentication → URL Configuration / OAuth Server as follows:
+For the current Netlify U2EB frontend, configure Supabase Authentication → URL Configuration / OAuth Server as follows:
 
 - Site URL: `https://YOUR-CANONICAL-NETLIFY-SITE`
 - Authorization path: `/oauth/consent`
