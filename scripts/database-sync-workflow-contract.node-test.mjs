@@ -20,6 +20,7 @@ test('no pull_request trigger; automatic push trigger is limited to the Mongo mi
   assert.ok(workflow.on.push.paths.includes('.github/workflows/database-sync.yml'));
   assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.mjs'));
   assert.ok(workflow.on.push.paths.includes('scripts/mongodb-index-migrations.node-test.mjs'));
+  assert.ok(workflow.on.push.paths.includes('package.json'));
   assert.ok(!workflow.on.push.paths.includes('prisma/audiobook/**'));
 });
 
@@ -80,8 +81,8 @@ test('each stage uses its protected environment', () => {
 });
 
 test('MongoDB migration jobs pin staging and production to their distinct Atlas hosts', () => {
-  assert.equal(jobs['mongo-staging'].env.MONGODB_ALLOWED_HOSTS, 'ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net');
-  assert.equal(jobs['mongo-production'].env.MONGODB_ALLOWED_HOSTS, 'cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net');
+  assert.equal(jobs['mongo-staging'].env.MONGODB_ALLOWED_HOSTS, 'ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-01.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-02.wtztnax.mongodb.net');
+  assert.equal(jobs['mongo-production'].env.MONGODB_ALLOWED_HOSTS, 'cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-01.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-02.oa1y4ob.mongodb.net');
 });
 
 test('audiobook migrations use prisma migrate deploy through the audiobook scripts and verify status afterwards', () => {
