@@ -684,6 +684,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DROP TABLE
             public.phonelink_device_exchanges,
+            public.phonelink_push_deliveries,
             public.phonelink_events,
             public.phonelink_pairings,
             public.phonelink_devices,
