@@ -19,6 +19,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
   const scanLock = useRef(false);
   const syncInFlight = useRef(false);
+  const webReady = useRef(false);
   const trustedOrigin = trustedShell.origin;
   const webViewRef = useRef<WebView | null>(null);
 
@@ -50,7 +51,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   }, [permission, requestPermission]);
 
   const syncDeviceInbox = useCallback(async () => {
-    if (AppState.currentState !== "active" || syncInFlight.current) return;
+    if (AppState.currentState !== "active" || !webReady.current || syncInFlight.current) return;
     syncInFlight.current = true;
     try {
       const device = await readPairedDevice();
@@ -71,7 +72,6 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   }, [dispatchToWeb]);
 
   useEffect(() => {
-    void syncDeviceInbox();
     const timer = setInterval(() => void syncDeviceInbox(), 30_000);
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void syncDeviceInbox();
@@ -87,6 +87,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
     const message = parseRyanAINativeBridgeMessage(event.nativeEvent.data);
     if (!message) return;
     if (message.type === "ready") {
+      webReady.current = true;
       webViewRef.current?.injectJavaScript(
         "window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready',{detail:{version:1}}));true;"
       );
