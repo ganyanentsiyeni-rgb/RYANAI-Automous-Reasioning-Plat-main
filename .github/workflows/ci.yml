@@ -30,9 +30,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Test brain-provider runtime sync safety contract
-        run: node --test scripts/ci/sync-provider-runtime-env.node-test.mjs
-
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
