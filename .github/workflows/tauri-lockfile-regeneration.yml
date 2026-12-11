@@ -31,3 +31,5 @@ jobs:
             git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
             git push origin HEAD:fix/tauri-213-rust-npm-alignment
           fi
+
+# Trigger lockfile generation on the completed feature-branch workflow definition.
