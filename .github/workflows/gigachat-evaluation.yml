@@ -62,7 +62,7 @@ jobs:
         run: node --import tsx scripts/gigachat-evaluation-probe.mjs
       - name: Upload sanitized GigaChat evaluation evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ryanai-gigachat-evidence-${{ github.run_id }}
           path: provider-evidence/gigachat-evaluation.json
