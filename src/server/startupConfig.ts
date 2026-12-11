@@ -205,7 +205,14 @@ export function resolveConnectionUrls(
  */
 export function assertProductionDependencies(
   nodeEnv: string,
-  services: { database: boolean; runtimeStateStore: boolean; agentCheckpointer: boolean },
+  services: {
+    database: boolean;
+    runtimeStateStore: boolean;
+    agentCheckpointer: boolean;
+    threeDatabaseStoresRequired?: boolean;
+    audiobookStore?: boolean;
+    documentsStore?: boolean;
+  },
 ): void {
   if (nodeEnv !== 'production' && nodeEnv !== 'staging') return;
 
@@ -213,6 +220,8 @@ export function assertProductionDependencies(
     !services.database ? 'PostgreSQL' : undefined,
     !services.runtimeStateStore ? 'durable runtime-state store' : undefined,
     !services.agentCheckpointer ? 'agent checkpointer' : undefined,
+    services.threeDatabaseStoresRequired && !services.audiobookStore ? 'required Neon audiobook store' : undefined,
+    services.threeDatabaseStoresRequired && !services.documentsStore ? 'required MongoDB documents store' : undefined,
   ].filter(Boolean);
 
   if (unavailable.length) {
