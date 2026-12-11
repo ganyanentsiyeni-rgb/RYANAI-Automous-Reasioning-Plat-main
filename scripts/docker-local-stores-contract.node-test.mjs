@@ -110,5 +110,12 @@ test('Docker CI boots all three local database targets, migrates PostgreSQL sche
   assert.match(commands, /public\.users/);
   assert.match(commands, /public\.audiobook_projects/);
   assert.match(commands, /mongosh/);
+  assert.match(commands, /up --build --detach --wait api/);
+  assert.match(commands, /Verify API and AgentRun three-store readiness/);
+  assert.match(commands, /databaseStores\?\.ready === true/);
+  assert.match(commands, /databases\?\.audiobook\?\.schemaReady === true/);
+  assert.match(commands, /databases\?\.documents\?\.connected === true/);
+  assert.match(commands, /services\?\.agentQueueContract === true/);
+  assert.match(commands, /services\?\.paRuntime === true/);
   assert.match(commands, /down --volumes --remove-orphans/);
 });
