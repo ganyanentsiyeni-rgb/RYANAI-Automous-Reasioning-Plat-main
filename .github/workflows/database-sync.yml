@@ -283,6 +283,11 @@ jobs:
           done
           echo "::error::Required checks did not finish within 20 minutes."
           exit 1
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
       - name: Apply reviewed MongoDB production index migration
