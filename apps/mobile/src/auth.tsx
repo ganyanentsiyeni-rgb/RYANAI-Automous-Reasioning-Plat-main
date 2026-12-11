@@ -47,7 +47,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setSession(null);
       setLoading(false);
       return;
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     let active = true;
     let authChanged = false;
     let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       authChanged = true;
       if (restoreTimer) clearTimeout(restoreTimer);
@@ -73,7 +74,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }, SESSION_RESTORE_TIMEOUT_MS);
       });
       try {
-        const result = await Promise.race([supabase.auth.getSession(), timeout]);
+        const result = await Promise.race([client.auth.getSession(), timeout]);
         if (!active || authChanged) return;
         if (restoreTimer) clearTimeout(restoreTimer);
         setSession(result.error || result.data.session?.user.is_anonymous ? null : result.data.session);
