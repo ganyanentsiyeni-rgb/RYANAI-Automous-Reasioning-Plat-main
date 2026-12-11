@@ -33,8 +33,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-apk-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # Coalesce stale APK builds per PR or branch instead of creating a queue per SHA.
+  group: android-apk-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
