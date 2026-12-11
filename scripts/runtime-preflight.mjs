@@ -72,6 +72,7 @@ export function inspectRuntime(projectRoot = root) {
       label: 'mcp-server',
       packageFile: 'mcp-server/package.json',
       modules: ['@modelcontextprotocol/sdk']
+    }
   ];
 
   for (const group of moduleGroups) {
