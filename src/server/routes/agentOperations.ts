@@ -129,13 +129,13 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const capabilities = rawCapabilities.filter((item): item is PADelegationCapability => typeof item === 'string' && PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability));
     if (capabilities.length === 0 || capabilities.length !== rawCapabilities.length) return reply.code(400).send({ error: 'PA delegation has no valid capability scope.' });
     if (!capabilities.includes('comms.task.create')) return reply.code(409).send({ error: 'This PA delegation cannot be approved because its required internal Comms capability is missing.' });
-    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
-    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(409).send({
       error: 'This PA delegation cannot be approved because its requested capabilities are not implemented by the RyanAI AgentRun worker.',
       unsupportedCapabilities,
     });
+    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const reasoningPolicy = evaluateGenXSecurityEvent({
       agentId: 'ryanai-pa', principal: user.id, toolName: 'api_reasoning_request',
       action: 'NETWORK', target: 'configured-approved-provider', environment: policyEnvironment(), actorType: 'human',

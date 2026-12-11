@@ -92,7 +92,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(enabled.statusCode).toBe(200);
     expect(enabled.json()).toEqual({ success: true, notificationsEnabled: true, provider: 'unconfigured' });
     expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = $1');
-    expect(store.execute.mock.calls[1]?.[0]).toContain("capabilities || '[\"notifications.receive\"]'::jsonb");
+    expect(store.execute.mock.calls[1]?.[0]).toContain("capabilities || '["notifications.receive"]'::jsonb");
     expect(store.execute.mock.calls[1]?.[1]).toBe(true);
 
     store.query.mockResolvedValueOnce([{

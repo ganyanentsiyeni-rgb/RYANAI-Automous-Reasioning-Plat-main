@@ -58,7 +58,7 @@ export function encryptFcmToken(token: string): string {
 export function decryptFcmToken(value: string): string {
   const [ivPart, tagPart, ciphertextPart] = value.split('.');
   if (!ivPart || !tagPart || !ciphertextPart) throw new Error('Invalid encrypted PhoneLink push token.');
-  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(ivPart, 'base64url'));
+  const decipher = createDecipheriv('aes-256-gcm', encryptionKey(), Buffer.from(ivPart, 'base64url'), { authTagLength: 16 });
   decipher.setAuthTag(Buffer.from(tagPart, 'base64url'));
   return Buffer.concat([
     decipher.update(Buffer.from(ciphertextPart, 'base64url')),
