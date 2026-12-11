@@ -86,9 +86,7 @@ The workflow:
   `sslaccept=strict`.
 - Runs only committed Prisma migrations; it does not use `prisma db push`.
 
-Render's free web services do not support `preDeployCommand`. The migration
-workflow therefore runs separately from the Render API container and from API
-startup.
+Application deployment and database migration are separate operations. Netlify application releases do not run production migrations automatically.
 
 ## Deployment dependency
 
@@ -107,7 +105,7 @@ newer one. Run the migration workflow again for the current main commit.
 
 - No migration or schema DDL is run by API startup.
 - No production database migration is run by this PR or by pull-request CI.
-- No database credentials, Supabase secrets, Render settings, or paid plans
+- No database credentials, Supabase secrets, Netlify runtime settings, or paid plans
   are changed by this PR.
 - The migration workflow fails closed when required protected environment
   configuration is unavailable.
