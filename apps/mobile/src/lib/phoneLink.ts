@@ -261,7 +261,7 @@ export async function refreshRegisteredPushToken(token: string) {
 export async function refreshCurrentRegisteredPushToken() {
   if (Platform.OS !== 'android') return false;
   const status = await readPushNotificationStatus();
-  if (!status.capable || !status.consented || status.enabled) return false;
+  if (!status.capable || !status.consented) return false;
   const permission = await Notifications.getPermissionsAsync();
   if (!permission.granted) {
     await disablePushNotifications();
