@@ -135,10 +135,10 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
-    const images = [...workflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
     assert.deepEqual(images, expectedTopologyImages, "canonical Docker workflows must build every topology image target");
   }
-  const securityImages = [...containerSecurityWorkflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+  const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
   assert.deepEqual(securityImages, ["api", "web"], "container security scan retains the focused API/web matrix");
 });
 test("web image serves static output and routes to the private Compose API service", () => {
@@ -190,12 +190,12 @@ test("Docker CI validates the complete topology without publishing images", () =
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
-    const images = [...workflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+    const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
     assert.deepEqual(images, expectedTopologyImages);
     assert.ok(workflow.includes("push: false"));
     assert.ok(!workflow.includes("push: true"));
   }
-  const securityImages = [...containerSecurityWorkflow.matchAll(/^\\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+  const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
   assert.deepEqual(securityImages, ["api", "web"]);
   assert.ok(containerSecurityWorkflow.includes("push: false"));
   assert.ok(!containerSecurityWorkflow.includes("push: true"));
