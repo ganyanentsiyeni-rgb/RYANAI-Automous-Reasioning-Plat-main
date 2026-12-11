@@ -155,7 +155,7 @@ test('fails closed on an unsafe AgentRun approval default and missing operationa
     operationalColumnRows: [
       { table_name: 'pa_delegations', column_name: 'comms_run_id', data_type: 'text', is_nullable: 'NO', character_maximum_length: null },
       { table_name: 'pending_actions', column_name: 'thread_id', data_type: 'text', is_nullable: 'YES', character_maximum_length: null },
-      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 240 },
+      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 120 },
     ],
   });
   assert.equal(result.agentRun.approvalDefaultMatches, false);
