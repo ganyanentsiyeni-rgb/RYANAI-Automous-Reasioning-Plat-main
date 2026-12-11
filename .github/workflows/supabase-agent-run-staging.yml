@@ -1,6 +1,16 @@
 name: Supabase AgentRun staging migrations
 
 on:
+  push:
+    branches:
+      - fix/supabase-agent-run-staging-migrations-2026-12-11
+    paths:
+      - .github/workflows/supabase-agent-run-staging.yml
+      - scripts/ci/reconcile-supabase-migration-history.mjs
+      - scripts/ci/reconcile-supabase-migration-history.test.mjs
+      - scripts/ci/verify-u2eb-staging-contract.mjs
+      - prisma/migrations/**
+      - supabase/migrations/**
   workflow_dispatch:
     inputs:
       confirmation:
@@ -21,6 +31,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-staging-contract:
+    name: Validate U2EB staging migration contracts without database writes
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run Supabase history reconciliation unit tests
+        run: node --test scripts/ci/reconcile-supabase-migration-history.test.mjs
+
+      - name: Run database migration, AgentRun and approval contract tests
+        run: |
+          npm run test:migration:audit
+          npm run test:offline-migration-dependencies
+          npm run test:agent-run-approval
+          npm run test:durable-approval
+          npm run test:database-config
+
+      - name: Validate staging verifier source syntax
+        run: |
+          node --check scripts/ci/reconcile-supabase-migration-history.mjs
+          node --check scripts/ci/verify-u2eb-staging-contract.mjs
+
   migrate-staging:
     name: Apply verified Prisma and Supabase CLI migrations to Supabase staging
     if: ${{ github.ref == 'refs/heads/main' && inputs.confirmation == 'APPLY' }}
