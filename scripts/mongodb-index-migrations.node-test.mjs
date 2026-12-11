@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { MONGODB_INDEX_MIGRATIONS, MONGODB_INDEX_MIGRATION_ID, assertMongoMigrationTarget, runMongoIndexMigration } from './mongodb-index-migrations.mjs';
+
+test('index migration inventory is versioned and contains only the seven observed missing staging indexes', () => {
+  assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_staging_indexes');
+  assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
+  assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
+  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));
+});
+
+test('migration target allowlist excludes ryanai_test and all unknown databases', () => {
+  for (const environment of ['staging', 'production']) {
+    for (const database of ['comms', 'music', 'ryanai']) assert.equal(assertMongoMigrationTarget(environment, database), true);
+    assert.throws(() => assertMongoMigrationTarget(environment, 'ryanai_test'), /explicitly excluded/);
+  }
+  assert.throws(() => assertMongoMigrationTarget('u2eb', 'ryanai'), /explicit staging or production/);
+});
+
+test('default execution is dry-run and never creates indexes', async () => {
+  const calls = [];
+  const client = {
+    connect: async () => calls.push('connect'),
+    close: async () => calls.push('close'),
+    db: (name) => ({ collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }) }) }),
+  };
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', clientFactory: () => client });
+  assert.equal(result.applied, false);
+  assert.equal(result.plan.length, 7);
+  assert.deepEqual(calls, ['connect', 'close']);
+});
+
+test('apply mode creates only the seven allowlisted indexes and always closes the client', async () => {
+  const calls = [];
+  const client = {
+    connect: async () => calls.push('connect'),
+    close: async () => calls.push('close'),
+    db: (name) => ({ collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }) }) }),
+  };
+  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', apply: true, clientFactory: () => client });
+  assert.equal(result.applied, true);
+  assert.equal(calls.filter((call) => typeof call === 'object').length, 7);
+  assert.ok(calls.every((call) => typeof call !== 'object' || !['ryanai_test'].includes(call.name)));
+  assert.equal(calls.at(-1), 'close');
+});
+
+test('missing URI and implicit environments fail closed', async () => {
+  await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging' }), /MONGODB_URI/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'u2eb' }), /must be staging or production/);
+});
