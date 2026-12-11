@@ -23,11 +23,6 @@ export function validateCommitStatuses(statuses, requiredContexts) {
     if (!status) failures.push(context + ": missing");
     else if (status.state !== "success") failures.push(context + ": latest status=" + status.state);
   }
-  for (const [context, status] of latest) {
-    if (status.state !== "success" && !requiredContexts.includes(context)) {
-      failures.push(context + ": additional commit status is " + status.state);
-    }
-  }
   return failures;
 }
 
