@@ -19,6 +19,7 @@ const userId = randomUUID();
 const runId = randomUUID();
 const email = 'agent-run-three-store-' + runId + '@integration.invalid';
 const collection = documents.db('ryanai').collection('agent_run_integration_fixtures');
+const { probeAgentRunDatabaseStores } = await import('../dist/server/agent/agentRunDatabaseStores.js');
 let createdUser = false;
 let createdIdentity = false;
 let createdProject = false;
@@ -26,6 +27,16 @@ let createdDocument = false;
 
 try {
   await Promise.all([primary.$connect(), audiobook.$connect(), documents.connect()]);
+
+  // Exercise the same parallel read-only probe used at the AgentRun worker boundary.
+  const workerStoreProbes = await probeAgentRunDatabaseStores({ primary, audiobook, documents });
+  const observedStores = workerStoreProbes.map((probe) => probe.store).sort();
+  if (JSON.stringify(observedStores) !== JSON.stringify(['mongodb', 'neon', 'supabase'])) {
+    throw new Error('AgentRun worker database probe did not verify all three injected stores.');
+  }
+  if (workerStoreProbes.some((probe) => !Number.isFinite(probe.latencyMs) || probe.latencyMs < 0)) {
+    throw new Error('AgentRun worker database probe returned an invalid latency measurement.');
+  }
 
   // A terminal fixture is deliberately not eligible for queue claiming.
   await primary.user.create({ data: { id: userId, email, name: 'RyanAI disposable integration fixture' } });
@@ -94,6 +105,10 @@ try {
   console.log(JSON.stringify({
     status: 'passed',
     fixture: 'terminal-non-claimable',
+    workerProbe: {
+      execution: 'parallel_read_only_round_trip',
+      stores: workerStoreProbes,
+    },
     stores: {
       supabase: { agentRun: 'create+read', evidence: 'create+read', ownerBound: true },
       neon: { audiobookProject: 'create+read', identityAnchor: 'create', ownerBound: true },
