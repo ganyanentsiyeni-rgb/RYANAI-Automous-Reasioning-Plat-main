@@ -31,14 +31,14 @@ function workflowBuildTargets(workflow) {
     }));
 }
 
-test('active Docker, database, and CI contracts stay independent of excluded hosting providers', () => {
+test('active Docker, database, and CI contracts remain build-only', () => {
   const violations = activeDockerContracts.flatMap((path) => {
     const lines = read(path).split(/\r?\n/);
-    return lines.flatMap((line, index) => forbiddenProviderReference.test(line)
+    return lines.flatMap((line, index) => forbiddenHostedDeployment.test(line)
       ? [{ path, line: index + 1, content: line.trim() }]
       : []);
   });
-  assert.deepEqual(violations, [], 'Excluded hosting-provider references must not enter active Docker contracts.');
+  assert.deepEqual(violations, [], 'Hosted deployment commands must not enter active Docker contracts.');
 });
 
 test('legacy manual GHCR image publication workflow remains removed', () => {
