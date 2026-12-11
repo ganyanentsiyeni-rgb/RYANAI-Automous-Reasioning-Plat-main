@@ -50,50 +50,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const hasLoadedRef = useRef(false);
   const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
 
-  useEffect(() => {
-    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
-    if (!bridge) return;
-    const onReady = () => setNativeBridgeReady(true);
-    const onScanResult = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId?: string; code?: string; success?: boolean; cancelled?: boolean; error?: string }>).detail;
-      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
-      if (detail.success && detail.code) {
-        setClaimCode(detail.code);
-        setNativeRequestId(detail.requestId);
-        window.location.hash = `/p?code=${encodeURIComponent(detail.code)}&nativeRequestId=${encodeURIComponent(detail.requestId)}`;
-      } else if (!detail.cancelled) {
-        setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
-      }
-    };
-    const onPaired = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
-      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
-      if (detail.success) {
-        const pushNotice = detail.pushNotificationsRequested
-          ? detail.pushNotificationsEnabled
-            ? ' Native FCM notifications are enabled.'
-            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
-          : '';
-        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
-        setNativeRequestId('');
-        nativeRequestIdRef.current = '';
-        setNativeExchangeLink('');
-        void refresh();
-      } else {
-        setError(detail.error || 'Secure Android device setup failed. Revoke the incomplete device entry and pair again.');
-        if (detail.deviceId) void request(`/api/phonelink/devices/${encodeURIComponent(detail.deviceId)}`, { method: 'DELETE' }, userId).catch(() => undefined);
-      }
-    };
-    window.addEventListener('ryanai:native-bridge-ready', onReady);
-    window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
-    window.addEventListener('ryanai:phonelink:paired', onPaired);
-    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
-    return () => {
-      window.removeEventListener('ryanai:native-bridge-ready', onReady);
-      window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
-      window.removeEventListener('ryanai:phonelink:paired', onPaired);
-    };
-  }, [refresh, userId]);
+
 
   function requestNativeScan() {
     const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
@@ -142,6 +99,51 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       }
     }
   }, [userId]);
+
+  useEffect(() => {
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+    if (!bridge) return;
+    const onReady = () => setNativeBridgeReady(true);
+    const onScanResult = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; code?: string; success?: boolean; cancelled?: boolean; error?: string }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success && detail.code) {
+        setClaimCode(detail.code);
+        setNativeRequestId(detail.requestId);
+        window.location.hash = `/p?code=${encodeURIComponent(detail.code)}&nativeRequestId=${encodeURIComponent(detail.requestId)}`;
+      } else if (!detail.cancelled) {
+        setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
+      }
+    };
+    const onPaired = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success) {
+        const pushNotice = detail.pushNotificationsRequested
+          ? detail.pushNotificationsEnabled
+            ? ' Native FCM notifications are enabled.'
+            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
+          : '';
+        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
+        setNativeRequestId('');
+        nativeRequestIdRef.current = '';
+        setNativeExchangeLink('');
+        void refresh();
+      } else {
+        setError(detail.error || 'Secure Android device setup failed. Revoke the incomplete device entry and pair again.');
+        if (detail.deviceId) void request(`/api/phonelink/devices/${encodeURIComponent(detail.deviceId)}`, { method: 'DELETE' }, userId).catch(() => undefined);
+      }
+    };
+    window.addEventListener('ryanai:native-bridge-ready', onReady);
+    window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
+    window.addEventListener('ryanai:phonelink:paired', onPaired);
+    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
+    return () => {
+      window.removeEventListener('ryanai:native-bridge-ready', onReady);
+      window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
+      window.removeEventListener('ryanai:phonelink:paired', onPaired);
+    };
+  }, [refresh, userId]);
 
   useEffect(() => {
     // A workspace can remain mounted while the authenticated account changes.
