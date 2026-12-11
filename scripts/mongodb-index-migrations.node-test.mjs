@@ -4,6 +4,9 @@ import { MONGODB_INDEX_MIGRATIONS, MONGODB_INDEX_MIGRATION_ID, assertMongoMigrat
 
 test('index migration inventory exactly matches the seven observed staging indexes', () => {
   assert.equal(MONGODB_INDEX_MIGRATION_ID, '20261211_01_core_indexes');
+  assert.equal(MONGODB_INDEX_MIGRATIONS.length, 7);
+  assert.equal(new Set(MONGODB_INDEX_MIGRATIONS.map((item) => item.name)).size, 7);
+  assert.ok(MONGODB_INDEX_MIGRATIONS.every((item) => ['comms', 'music', 'ryanai'].includes(item.database)));\n  assert.deepEqual(MONGODB_INDEX_MIGRATIONS.filter((item) => item.database === 'music'), [\n    { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },\n    { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', keys: { ownerUserId: 1, createdAt: -1 } },\n  ]);
   assert.deepEqual(MONGODB_INDEX_MIGRATIONS, [
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
     { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
@@ -28,6 +31,7 @@ test('default execution is dry-run and never creates indexes or writes the ledge
   const client = {
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (name) => ({ collection: (collection) => ({
       createIndex: async (...args) => calls.push({ name, collection, args }),
       listIndexes: () => ({ toArray: async () => [] }),
@@ -50,6 +54,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     calls,
     connect: async () => calls.push('connect'),
     close: async () => calls.push('close'),
+    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (database) => ({
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {

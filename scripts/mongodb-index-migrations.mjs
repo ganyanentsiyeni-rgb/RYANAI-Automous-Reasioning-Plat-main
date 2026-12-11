@@ -45,6 +45,10 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
     if (apply) {
       for (const entry of MONGODB_INDEX_MIGRATIONS) {
         assertMongoMigrationTarget(environment, entry.database);
+        const database = client.db(entry.database);
+        const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();
+        if (!collectionExists) throw new Error(`Refusing to create an index on missing collection ${entry.database}.${entry.collection}.`);
+        await database.collection(entry.collection).createIndex(entry.keys, { name: entry.name });
         const collection = client.db(entry.database).collection(entry.collection);
         await collection.createIndex(entry.keys, { name: entry.name });
         const indexes = await collection.listIndexes().toArray();
