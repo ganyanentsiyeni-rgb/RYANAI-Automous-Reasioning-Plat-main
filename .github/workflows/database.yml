@@ -751,4 +751,20 @@ jobs:
           POSTGRES_TEST_IMAGE: pgvector/pgvector:pg15
         run: npm run test:docker:postgres
 
+  validate-database-dockerfile:
+    name: Build and verify canonical Dockerfile.database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
+      - name: Verify all three canonical database image targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull --file Dockerfile.database --target supabase-postgres --tag "ryanai-database:supabase-${GITHUB_SHA}" .
+          docker build --pull --file Dockerfile.database --target neon-postgres --tag "ryanai-database:neon-${GITHUB_SHA}" .
+          docker build --pull --file Dockerfile.database --target mongodb --tag "ryanai-database:mongodb-${GITHUB_SHA}" .
