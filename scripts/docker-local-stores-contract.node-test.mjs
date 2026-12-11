@@ -6,6 +6,8 @@ import test from 'node:test';
 const root = new URL('../', import.meta.url);
 const base = parse(readFileSync(new URL('docker-compose.yml', root), 'utf8'));
 const local = parse(readFileSync(new URL('docker-compose.local-stores.yml', root), 'utf8'));
+const dockerfile = readFileSync(new URL('Dockerfile.database', root), 'utf8');
+const dockerWorkflow = parse(readFileSync(new URL('.github/workflows/docker.yml', root), 'utf8'));
 
 test('Dockerfile.database optional store images are explicitly profiled and isolated', () => {
   assert.deepEqual(base.services['audiobook-postgres'].profiles, ['optional-stores']);
@@ -86,4 +88,34 @@ test('explicit three-store startup migrates local audiobook storage before API r
   assert.equal(migration.environment.AUDIOBOOK_DATABASE_URL_UNPOOLED.includes('${'), false, 'Audiobook migration direct URL must stay local.');
   assert.equal(migration.depends_on['audiobook-postgres'].condition, 'service_healthy');
   assert.equal(migration.restart, 'no');
+});
+
+
+test('Dockerfile.database defines all three expected engine targets and the Supabase auth bootstrap', () => {
+  assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
+  assert.match(dockerfile, /COPY scripts\/docker-init\/01-supabase-auth-compat\.sql \/docker-entrypoint-initdb\.d\/01-supabase-auth-compat\.sql/);
+  assert.match(dockerfile, /FROM postgres AS neon-postgres/);
+  assert.match(dockerfile, /FROM mongo:9 AS mongodb/);
+});
+
+test('Docker CI boots all three local database targets, migrates PostgreSQL schemas and verifies each engine', () => {
+  const job = dockerWorkflow.jobs['three-database-runtime'];
+  assert.ok(job, 'Docker CI must run a real three-database startup smoke test.');
+  assert.deepEqual(job.needs, ['compose-config']);
+  const commands = job.steps.map((step) => step.run ?? '').join('\\n');
+  assert.match(commands, /docker-compose\.local-stores\.yml/);
+  assert.match(commands, /up --build --detach --wait[\s\\\\]+postgres audiobook-postgres mongodb/);
+  assert.match(commands, /run --build --rm migrate/);
+  assert.match(commands, /run --build --rm migrate-audiobook/);
+  assert.match(commands, /public\.users/);
+  assert.match(commands, /public\.audiobook_projects/);
+  assert.match(commands, /mongosh/);
+  assert.match(commands, /up --build --detach --wait api/);
+  assert.match(commands, /Verify API and AgentRun three-store readiness/);
+  assert.match(commands, /databaseStores\?\.ready === true/);
+  assert.match(commands, /databases\?\.audiobook\?\.schemaReady === true/);
+  assert.match(commands, /databases\?\.documents\?\.connected === true/);
+  assert.match(commands, /services\?\.agentQueueContract === true/);
+  assert.match(commands, /services\?\.paRuntime === true/);
+  assert.match(commands, /down --volumes --remove-orphans/);
 });

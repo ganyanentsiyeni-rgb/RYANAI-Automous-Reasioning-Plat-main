@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-installers-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+  # A SHA-specific group leaves every obsolete installer build queued indefinitely.
+  # Keep one active main build and the newest pending one; cancel superseded PR builds.
+  group: desktop-installers-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-windows-x86:

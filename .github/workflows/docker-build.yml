@@ -38,6 +38,11 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  # Coalesce superseded pending Docker builds per PR or branch; preserve active main runs.
+  group: docker-build-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: Build ${{ matrix.image }}
