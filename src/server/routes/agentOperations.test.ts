@@ -6,7 +6,7 @@ const paService = vi.hoisted(() => ({
   createPADelegation: vi.fn(), listPADelegations: vi.fn(), getPADelegation: vi.fn(),
   approvePADelegation: vi.fn(), rejectPADelegation: vi.fn(), linkPACommsRun: vi.fn(),
 }));
-const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
+const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn(), buildPADelegationCommsObjective: vi.fn(({ objective }: { objective: string }) => objective) }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
 const database = vi.hoisted(() => ({
   agentRun: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
@@ -457,7 +457,7 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101/approve',
-      headers: { 'x-test-user': 'user-1' },
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
       payload: {},
     });
     expect(response.statusCode).toBe(409);
