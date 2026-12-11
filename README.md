@@ -86,7 +86,7 @@ Docker validation is a separate engineering gate. `Dockerfile.web` and `Dockerfi
 
 Production deployment is manual and exact-SHA gated through **Push Deploy - Netlify**. It requires the exact current `main` SHA and the explicit `PUSH DEPLOY` input, then reruns required CI/security validation before deployment. Ordinary pushes, PR merges, and green builds do not deploy production.
 
-Render, Railway, and Vercel configuration and historical results are retained for traceability only. Do not trigger, repair, configure, or use those providers as deployment targets or fallbacks. No paid upgrade, gate bypass, startup migration, or production database mutation is authorized by this documentation.
+Netlify is the sole application hosting and deployment target. Retired hosting-provider workflows, configs, deployment scripts, and operational runbooks are removed from the current source tree. Dockerfiles remain provider-independent CI/local validation artifacts. Do not add alternate hosting fallbacks.
 
 ## Data and migration safety
 
