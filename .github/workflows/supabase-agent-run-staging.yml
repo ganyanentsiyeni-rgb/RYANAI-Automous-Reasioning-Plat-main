@@ -3,7 +3,7 @@ name: Supabase AgentRun staging migrations
 on:
   push:
     branches:
-      - fix/supabase-agent-run-staging-migrations-2026-12-11
+      - fix/u2eb-staging-final-gates-2026-12-11
     paths:
       - .github/workflows/supabase-agent-run-staging.yml
       - scripts/ci/reconcile-supabase-migration-history.mjs
@@ -11,6 +11,7 @@ on:
       - scripts/ci/verify-u2eb-staging-contract.mjs
       - scripts/mongodb-index-migrations.mjs
       - scripts/mongodb-index-migrations.node-test.mjs
+      - scripts/database-sync-workflow-contract.node-test.mjs
       - .github/workflows/database-sync.yml
       - prisma/migrations/**
       - supabase/migrations/**
