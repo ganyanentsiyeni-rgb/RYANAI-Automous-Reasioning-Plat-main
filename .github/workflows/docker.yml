@@ -207,9 +207,9 @@ jobs:
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
-            printf '%s=%s\\n' "$name" "$value" >> .env
+            printf '%s=%s\n' "$name" "$value" >> .env
           done
-          printf '%s\\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' >> .env
+          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' >> .env
       - name: Boot the three Dockerfile.database engines
         shell: bash
         run: |
@@ -234,14 +234,14 @@ jobs:
               SELECT (to_regclass('\''public.users'\'') IS NOT NULL
                 AND to_regclass('\''auth.users'\'') IS NOT NULL
                 AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''authenticated'\''))::text
-            "'
+            "
           ' | grep -qx true
           docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T audiobook-postgres sh -lc '
             PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
               SELECT (to_regclass('\''public.audiobook_projects'\'') IS NOT NULL
                 AND to_regclass('\''public.audiobook_chapters'\'') IS NOT NULL
                 AND to_regclass('\''public.audiobook_render_jobs'\'') IS NOT NULL)::text
-            "'
+            "
           ' | grep -qx true
           docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T mongodb sh -lc '
             mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
