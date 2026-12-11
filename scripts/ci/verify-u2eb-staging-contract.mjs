@@ -38,12 +38,18 @@ try {
   const prismaRows = await pool.query(
     "SELECT migration_name, checksum, finished_at, rolled_back_at FROM public._prisma_migrations ORDER BY migration_name",
   );
+  const separatelyGatedMigration = "20261209100000_netlify_runtime_state_store";
+  assert.ok(prismaDirs.includes(separatelyGatedMigration),
+    "The separately gated Netlify runtime-state migration must remain in the repository.");
   const prismaApplied = new Map(
     prismaRows.rows.filter((row) => row.finished_at && !row.rolled_back_at)
       .map((row) => [row.migration_name, row.checksum]),
   );
-  assert.deepEqual([...prismaApplied.keys()].sort(), prismaDirs,
-    "Prisma migration ledger must exactly match committed migration directories.");
+  const expectedAppliedPrismaDirs = prismaDirs.filter((name) => name !== separatelyGatedMigration);
+  assert.deepEqual([...prismaApplied.keys()].sort(), expectedAppliedPrismaDirs,
+    "Every approved Prisma migration must be applied; only the separately gated Netlify runtime-state migration may remain pending.");
+  assert.equal(prismaApplied.has(separatelyGatedMigration), false,
+    "Netlify runtime-state DDL requires its own explicit hosted-migration approval.");
   for (const name of prismaDirs) {
     const sql = await readFile(`prisma/migrations/${name}/migration.sql`);
     const checksum = createHash("sha256").update(sql).digest("hex");
@@ -80,7 +86,7 @@ try {
 
   const requiredTables = [
     "phonelink_push_deliveries", "release_manifests", "release_approvals",
-    "release_evidence", "runtime_state", "runtime_rate_limits",
+    "release_evidence",
   ];
   for (const table of requiredTables) {
     const result = await pool.query("SELECT to_regclass($1) AS relation", [`public.${table}`]);
@@ -158,7 +164,7 @@ try {
   `);
   assert.equal(pushPolicy.rowCount, 1, "PhoneLink push delivery reads must be owner-scoped.");
 
-  console.log("PASS: U2EB Supabase Prisma and CLI migration ledgers, AgentRun approval, PA bindings, PhoneLink consent/FCM, attachment worker fencing, release/runtime tables, and core security grants verified.");
+  console.log("PASS: U2EB Supabase approved Prisma and CLI migration ledgers, AgentRun approval, PA bindings, PhoneLink consent/FCM, attachment worker fencing, release tables, and core security grants verified. Netlify runtime-state migration remains pending separate approval.");
 } finally {
   await pool.end();
 }
