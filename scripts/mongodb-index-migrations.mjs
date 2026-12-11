@@ -27,8 +27,8 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
   if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
   if (!['staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be staging or production.');
   if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
-  const authority = uri.match(/^mongodb(?:\\+srv)?:\\/\\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
-  const targetHost = authority?.split(',')[0].replace(/:\\d+$/, '').toLowerCase();
+  const authority = uri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
+  const targetHost = authority?.split(',')[0].replace(/:\d+$/, '').toLowerCase();
   const allowedHosts = new Set(expectedHosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean));
   if (!targetHost || !allowedHosts.has(targetHost)) throw new Error('MONGODB_URI host is not allowlisted for the selected database environment.');
   const client = clientFactory(uri);
