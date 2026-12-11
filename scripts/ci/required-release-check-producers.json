@@ -26,7 +26,7 @@
     {
       "name": "Build and scan api (no publish)",
       "workflow": ".github/workflows/docker.yml",
-      "job": "build",
+      "job": "build-pr",
       "job_name": "Build and scan api (no publish)",
       "matrix": {
         "key": "image",
@@ -37,7 +37,7 @@
     {
       "name": "Build and scan web (no publish)",
       "workflow": ".github/workflows/docker.yml",
-      "job": "build",
+      "job": "build-pr",
       "job_name": "Build and scan web (no publish)",
       "matrix": {
         "key": "image",
