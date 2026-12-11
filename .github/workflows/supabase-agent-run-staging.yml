@@ -60,7 +60,7 @@ jobs:
           const expectedHost = process.env.SUPABASE_SESSION_POOLER_HOST;
           const projectRef = process.env.SUPABASE_PROJECT_REF;
           if (!raw) throw new Error('DATABASE_URL is missing from database-staging.');
-          if (!/^[a-z0-9-]+\\.pooler\\.supabase\\.com$/.test(expectedHost ?? '')) {
+          if (!/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(expectedHost ?? '')) {
             throw new Error('SUPABASE_SESSION_POOLER_HOST must be the verified Session Pooler hostname.');
           }
           let url;
