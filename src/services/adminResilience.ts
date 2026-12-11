@@ -450,7 +450,7 @@ export async function createDatabaseBackup(): Promise<BackupResult> {
       format: 'ryanai-admin-backup-v1',
       backupId,
       createdAt: new Date().toISOString(),
-      gitCommit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || null,
+      gitCommit: process.env.GITHUB_SHA || null,
       databaseDump: { object: 'database.dump', bytes: dump.length, sha256 },
       secretsIncluded: false,
       recoveryTargetRequired: true,
