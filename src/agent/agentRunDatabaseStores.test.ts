@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { probeAgentRunDatabaseStores, type AgentRunDatabaseStores } from './agentRunDatabaseStores.js';
 
 describe('AgentRun three-database runtime access', () => {
-  it('performs a real read-only round trip against all stores concurrently', async () => {
+  it('uses mocked clients to exercise the read-only probes concurrently', async () => {
     const calls: string[] = [];
     const stores = {
       primary: {
