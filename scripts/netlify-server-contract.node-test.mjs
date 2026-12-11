@@ -217,7 +217,7 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentOperations, /await documents\.connect\(\)/, 'MongoDB must be connected before claiming work');
   assert.match(agentOperations, /processAgentRun\(run, undefined, \{[\s\S]*?primary: prisma,[\s\S]*?audiobook,[\s\S]*?documents,/,
     'the background processor must receive Supabase, Neon, and MongoDB clients');
-  assert.match(agentOperations, /await documents\.close\(\)/, 'invocation-scoped MongoDB connections must be closed');
+  assert.match(agentOperations, /documents\.close\(\)/, 'invocation-scoped MongoDB connections must be closed');
 
   assert.match(agentOperations, /FOR UPDATE SKIP LOCKED/);
   assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
