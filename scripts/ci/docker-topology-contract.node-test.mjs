@@ -197,7 +197,7 @@ test("Docker CI validates the complete topology without publishing images", () =
   }
   const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
   assert.deepEqual(securityImages, ["api", "web"]);
-  assert.ok(containerSecurityWorkflow.includes("push: false"));
+  assert.ok(containerSecurityWorkflow.includes("outputs: type=docker,dest=/tmp/ryanai-${{ matrix.image }}.tar"));
   assert.ok(!containerSecurityWorkflow.includes("push: true"));
 });
 
