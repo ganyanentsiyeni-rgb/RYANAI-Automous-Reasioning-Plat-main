@@ -1,4 +1,5 @@
 import { MongoClient } from 'mongodb';
+import { pathToFileURL } from 'node:url';
 
 export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_indexes';
 
@@ -44,7 +45,7 @@ export async function runMongoIndexMigration({ uri, environment, apply = false, 
   }
 }
 
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const apply = process.argv.includes('--apply');
   const environment = process.env.RYANAI_DATABASE_ENVIRONMENT;
   runMongoIndexMigration({ uri: process.env.MONGODB_URI, environment, apply })
