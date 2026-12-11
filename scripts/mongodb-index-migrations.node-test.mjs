@@ -63,7 +63,7 @@ test('default execution is dry-run and never creates indexes or writes the ledge
   assert.deepEqual(calls, ['connect', 'close']);
 });
 
-function createApplyClient({ existingLedger = null } = {}) {
+function createApplyClient({ existingLedger = null, collectionExists = true } = {}) {
   const calls = [];
   const ledgerDocs = new Map(existingLedger ? [[existingLedger._id, existingLedger]] : []);
   const indexStore = new Map();
@@ -73,7 +73,7 @@ function createApplyClient({ existingLedger = null } = {}) {
     close: async () => calls.push('close'),
     db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (keys, options) => calls.push({ name, collection, keys, options }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
     db: (database) => ({
-      listCollections: () => ({ hasNext: async () => true }),
+      listCollections: () => ({ hasNext: async () => collectionExists }),
       collection: (collection) => {
         if (database === 'ryanai' && collection === '_schema_migrations') {
           return {
@@ -144,4 +144,20 @@ test('missing URI and implicit environments fail closed', async () => {
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
   await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid:27017,production.invalid:27017/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
+});
+
+test('apply mode refuses to create an unexpected missing collection', async () => {
+  const { client, ledgerDocs, calls } = createApplyClient({ collectionExists: false });
+  await assert.rejects(
+    () => runMongoIndexMigration({
+      uri: 'mongodb://example.invalid',
+      environment: 'u2eb',
+      expectedHosts: ['example.invalid'],
+      apply: true,
+      clientFactory: () => client,
+    }),
+    /missing collection/,
+  );
+  assert.equal(ledgerDocs.has(MONGODB_INDEX_MIGRATION_ID), false);
+  assert.deepEqual(calls, ['connect', 'close']);
 });
