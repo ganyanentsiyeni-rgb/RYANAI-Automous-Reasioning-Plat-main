@@ -47,6 +47,10 @@ export function buildMigrationHistoryPlan(localFiles, remoteRows) {
 
   const localVersions = new Map();
   for (const row of remote) {
+    const targetOwner = remoteVersionOwners.get(row.localVersion);
+    if (targetOwner && targetOwner !== row.localName) {
+      throw new Error("Local timestamp is already owned by another remote migration: " + row.localVersion);
+    }
     const owner = localVersions.get(row.localVersion);
     if (owner && owner !== row.localName) throw new Error("Local migration version collision: " + row.localVersion);
     localVersions.set(row.localVersion, row.localName);
@@ -126,7 +130,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll("\\", "/"))) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   main().catch((error) => {
     console.error("Supabase migration history reconciliation blocked:", error instanceof Error ? error.message : "unknown error");
     process.exitCode = 1;
