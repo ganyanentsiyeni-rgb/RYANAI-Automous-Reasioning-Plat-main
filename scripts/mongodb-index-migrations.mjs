@@ -42,7 +42,10 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
     if (apply) {
       for (const entry of MONGODB_INDEX_MIGRATIONS) {
         assertMongoMigrationTarget(environment, entry.database);
-        const database = client.db(entry.database);\n        const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();\n        if (!collectionExists) throw new Error(`Refusing to create an index on missing collection ${entry.database}.${entry.collection}.`);\n        await database.collection(entry.collection).createIndex(entry.keys, { name: entry.name });
+        const database = client.db(entry.database);
+        const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();
+        if (!collectionExists) throw new Error(`Refusing to create an index on missing collection ${entry.database}.${entry.collection}.`);
+        await database.collection(entry.collection).createIndex(entry.keys, { name: entry.name });
       }
       if (!existing) await ledger.insertOne({ _id: MONGODB_INDEX_MIGRATION_ID, appliedAt: new Date(), environment });
     }
