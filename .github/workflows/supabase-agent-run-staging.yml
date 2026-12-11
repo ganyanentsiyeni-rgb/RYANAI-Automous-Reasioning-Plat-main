@@ -9,6 +9,9 @@ on:
       - scripts/ci/reconcile-supabase-migration-history.mjs
       - scripts/ci/reconcile-supabase-migration-history.test.mjs
       - scripts/ci/verify-u2eb-staging-contract.mjs
+      - scripts/mongodb-index-migrations.mjs
+      - scripts/mongodb-index-migrations.node-test.mjs
+      - .github/workflows/database-sync.yml
       - prisma/migrations/**
       - supabase/migrations/**
   workflow_dispatch:
@@ -62,6 +65,7 @@ jobs:
           npm run test:agent-run-approval
           npm run test:durable-approval
           npm run test:database-config
+          node --test scripts/mongodb-index-migrations.node-test.mjs
 
       - name: Validate staging verifier source syntax
         run: |
