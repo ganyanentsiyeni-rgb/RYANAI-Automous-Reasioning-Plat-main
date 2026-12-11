@@ -19,7 +19,7 @@ export function buildMigrationHistoryPlan(localFiles, remoteRows) {
   const localByVersion = new Map();
   for (const file of localFiles) {
     const base = file.replace(/\.sql$/i, "");
-    const match = /^(\d{14})_(.+)$/.exec(base);
+    const match = /^(\d{12,14})_(.+)$/.exec(base);
     if (!match) throw new Error("Invalid Supabase migration filename: " + file);
     if (localByName.has(base)) throw new Error("Duplicate local migration: " + base);
     if (localByVersion.has(match[1])) throw new Error("Duplicate local migration timestamp: " + match[1]);
@@ -33,7 +33,7 @@ export function buildMigrationHistoryPlan(localFiles, remoteRows) {
     const mappedName = rawName === BOOTSTRAP_ALIAS ? BOOTSTRAP_LOCAL : rawName;
     const local = rawName ? localByName.get(mappedName) : localByVersion.get(remoteVersion);
     if (!local) throw new Error("Remote migration has no committed local counterpart: " + (rawName || remoteVersion));
-    if (!/^\d{14}$/.test(String(row.version ?? ""))) {
+    if (!/^\d{12,14}$/.test(remoteVersion)) {
       throw new Error("Invalid remote migration version for " + rawName);
     }
     return { remoteVersion, remoteName: rawName || local.name, localVersion: local.version, localName: local.name };
