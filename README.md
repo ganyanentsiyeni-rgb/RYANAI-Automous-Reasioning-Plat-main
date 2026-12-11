@@ -40,7 +40,7 @@ Do not use archived, suspended, or historical repository names as a clone, deplo
 | Specialist models | Replaceable reasoning and task adapters | Models are untrusted dependencies, not principals |
 | PostgreSQL / pgvector | Authoritative application records, approvals, task state, evidence, and memory | Migrations have explicit ownership and approval |
 | Redis | Local/persistent-runtime cache and coordination where configured | Not the authoritative memory or durable task record |
-| MCP | Governed tool access through a delegated boundary | Allowlisted tools, scoped credentials, validated arguments, audit |
+| MCP | Governed tool access through a delegated boundary | Allowlisted tools, scoped credentials, validated arguments, audit; a refresh-capable delegated-token broker is required before persistent MCPJungle runtime |
 | Netlify | Approved application hosting: static Vite web plus canonical Fastify API | Netlify runtime conversion is staged; not every resident workload is ported |
 
 ## Quick start

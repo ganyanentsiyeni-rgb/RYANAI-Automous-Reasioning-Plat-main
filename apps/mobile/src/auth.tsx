@@ -48,6 +48,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     const client = supabase;
+    if (!client) {
+      setSession(null);
+      setLoading(false);
+      return;
+    }
     if (!client) return;
 
     let active = true;

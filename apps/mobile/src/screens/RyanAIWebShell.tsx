@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import {
@@ -7,7 +7,8 @@ import {
   parseRyanAINativeBridgeMessage,
   type TrustedWebShell,
 } from "../lib/trustedWebShell";
-import { exchangeWebClaimForDeviceSession, pairingCodeFromQr } from "../lib/phoneLink";
+import * as Notifications from "expo-notifications";
+import { exchangeWebClaimForDeviceSession, fetchMobileEvents, pairingCodeFromQr, readPairedDevice, refreshCurrentRegisteredPushToken, refreshRegisteredPushToken } from "../lib/phoneLink";
 
 type Props = { trustedShell: TrustedWebShell };
 
@@ -18,6 +19,8 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   const [pendingScanId, setPendingScanId] = useState("");
   const [permission, requestPermission] = useCameraPermissions();
   const scanLock = useRef(false);
+  const syncInFlight = useRef(false);
+  const webReady = useRef(false);
   const trustedOrigin = trustedShell.origin;
   const webViewRef = useRef<WebView | null>(null);
 
@@ -48,14 +51,72 @@ export function RyanAIWebShell({ trustedShell }: Props) {
     setScanning(true);
   }, [permission, requestPermission]);
 
+  const syncDeviceInbox = useCallback(async () => {
+    if (AppState.currentState !== "active" || !webReady.current || syncInFlight.current) return;
+    syncInFlight.current = true;
+    try {
+      const device = await readPairedDevice();
+      if (!device) {
+        dispatchToWeb("ryanai:phonelink:device-events", { paired: false, events: [] });
+        return;
+      }
+      const events = await fetchMobileEvents();
+      dispatchToWeb("ryanai:phonelink:device-events", { paired: true, events });
+    } catch (cause) {
+      dispatchToWeb("ryanai:phonelink:device-events", {
+        paired: false,
+        error: cause instanceof Error ? cause.message : "RyanAI device inbox sync is temporarily unavailable.",
+      });
+    } finally {
+      syncInFlight.current = false;
+    }
+  }, [dispatchToWeb]);
+
+  useEffect(() => {
+    // Reconcile the current FCM token on startup/resume. Android may rotate it
+    // while the JavaScript runtime is stopped; server consent remains authoritative.
+    const refreshPushRegistration = () => {
+      void refreshCurrentRegisteredPushToken().catch(() => undefined);
+    };
+    refreshPushRegistration();
+    const timer = setInterval(() => void syncDeviceInbox(), 30_000);
+    const notificationReceived = Notifications.addNotificationReceivedListener(() => {
+      void syncDeviceInbox();
+    });
+    const notificationResponse = Notifications.addNotificationResponseReceivedListener(() => {
+      // A notification is only a wake-up signal; the authenticated inbox is authoritative.
+      void syncDeviceInbox();
+    });
+    const pushToken = Notifications.addPushTokenListener(token => {
+      if (token.type === "android" && typeof token.data === "string") {
+        void refreshRegisteredPushToken(token.data).catch(() => undefined);
+      }
+    });
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") {
+        refreshPushRegistration();
+        void syncDeviceInbox();
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      subscription.remove();
+      notificationReceived.remove();
+      notificationResponse.remove();
+      pushToken.remove();
+    };
+  }, [syncDeviceInbox]);
+
   const handleMessage = useCallback(async (event: { nativeEvent: { data: string; url: string } }) => {
     if (!isTrustedWebShellNavigation(event.nativeEvent.url, trustedOrigin)) return;
     const message = parseRyanAINativeBridgeMessage(event.nativeEvent.data);
     if (!message) return;
     if (message.type === "ready") {
+      webReady.current = true;
       webViewRef.current?.injectJavaScript(
         "window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready',{detail:{version:1}}));true;"
       );
+      void syncDeviceInbox();
       return;
     }
     if (message.type === "phonelink.scan.request") {
@@ -69,6 +130,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
       setPendingScanId("");
       try {
         const pairing = await exchangeWebClaimForDeviceSession(message.exchangeCode, message.deviceId);
+        void syncDeviceInbox();
         dispatchToWeb("ryanai:phonelink:paired", {
           requestId: message.requestId,
           deviceId: message.deviceId,
@@ -85,7 +147,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
         });
       }
     }
-  }, [dispatchToWeb, openScanner, pendingScanId, trustedOrigin]);
+  }, [dispatchToWeb, openScanner, pendingScanId, syncDeviceInbox, trustedOrigin]);
 
   const handleBarcode = useCallback(({ data }: { data: string }) => {
     if (scanLock.current || !pendingScanId) return;

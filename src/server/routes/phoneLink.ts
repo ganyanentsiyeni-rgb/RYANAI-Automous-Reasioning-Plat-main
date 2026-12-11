@@ -90,11 +90,11 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
         'SELECT (notifications_enabled = TRUE AND push_opted_in_at IS NOT NULL AND push_token_ciphertext IS NOT NULL) AS enabled, push_opted_in_at AS opted_in_at FROM phonelink_devices WHERE id = $1 AND status = $2',
         device.id, 'paired',
       );
-      return { capable, enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
+      return { capable, consented: device.notifications_enabled === true, enabled: rows[0]?.enabled === true, optedInAt: rows[0]?.opted_in_at?.toISOString() ?? null };
     } catch {
       // Older databases without the reviewed FCM migration report push as disabled;
       // this keeps the existing PhoneLink inbox available before migration rollout.
-      return { capable, enabled: false, optedInAt: null };
+      return { capable, consented: device.notifications_enabled === true, enabled: false, optedInAt: null };
     }
   });
 
@@ -290,7 +290,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const name = safeDeviceName(request.body?.deviceName);
     const capabilities = safeCapabilities(request.body?.capabilities);
     const updated = await fastify.prisma.$executeRawUnsafe(
-      `UPDATE phonelink_devices SET device_name = $1, capabilities = $2::jsonb, notifications_enabled = CASE WHEN $2::jsonb @> '[\"notifications.receive\"]'::jsonb THEN notifications_enabled ELSE FALSE END, notifications_opted_out_at = CASE WHEN $2::jsonb @> '[\"notifications.receive\"]'::jsonb THEN notifications_opted_out_at ELSE COALESCE(notifications_opted_out_at, NOW()) END, updated_at = NOW() WHERE id = $3 AND user_id = $4 AND status = $5`,
+      `UPDATE phonelink_devices SET device_name = $1, capabilities = $2::jsonb, notifications_enabled = CASE WHEN $2::jsonb @> '["notifications.receive"]'::jsonb THEN notifications_enabled ELSE FALSE END, notifications_opted_out_at = CASE WHEN $2::jsonb @> '["notifications.receive"]'::jsonb THEN notifications_opted_out_at ELSE COALESCE(notifications_opted_out_at, NOW()) END, updated_at = NOW() WHERE id = $3 AND user_id = $4 AND status = $5`,
       name, JSON.stringify(capabilities), request.params.id, userId, 'paired',
     );
     if (!updated) return reply.code(404).send({ error: 'Trusted device not found.' });

@@ -15,9 +15,6 @@
       ],
       "react/*": [
         "./node_modules/@types/react/*"
-      ],
-      "react-native": [
-        "./node_modules/react-native/types_generated/index.d.ts"
       ]
     }
   },
