@@ -2,7 +2,7 @@
 
 # Targets: api (production API), web (nginx frontend), migrate (one-shot Prisma deploy).
 # Keep Node 24 and the root lockfile consistent across build and runtime stages.
-FROM node:25-alpine AS api-deps
+FROM node:24-alpine AS api-deps
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 RUN apk add --no-cache libc6-compat \
@@ -32,7 +32,7 @@ RUN npm run db:generate \
 # One-shot migration image is isolated from the application's development toolchain.
 # Compile the migration runner in api-builder, then install only production packages
 # plus the exact Prisma CLI required by the explicitly approved migration workflow.
-FROM node:25-alpine AS migrate
+FROM node:24-alpine AS migrate
 WORKDIR /app
 ENV NODE_ENV=production \
     NODE_USE_SYSTEM_CA=1 \
@@ -83,7 +83,7 @@ CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/migrate/db/migrate
 # Keep the API runtime contract aligned with Dockerfile.api.
 # pg_dump is required by the optional, non-blocking startup backup.
 # The npm CLI is deliberately absent; runtime startup uses this image's default CMD.
-FROM node:25-alpine AS api
+FROM node:24-alpine AS api
 LABEL org.opencontainers.image.description="RyanAI API runtime image"
 WORKDIR /app
 ENV NODE_ENV=production \
@@ -138,7 +138,7 @@ HEALTHCHECK NONE
 CMD ["node", "dist/server/server/engineering/studioWorker.js"]
 
 # Build-time Vite configuration contains public browser values only.
-FROM node:25-alpine AS web-builder
+FROM node:24-alpine AS web-builder
 WORKDIR /app
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./

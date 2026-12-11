@@ -25,7 +25,7 @@ test('new release-control writes are restricted to Netlify while historical audi
   const readiness = read('scripts/audit-deployment-readiness.mjs');
   assert.match(migration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]\) NOT VALID/);
   assert.match(migration, /provider IN \('control-plane', 'netlify'\)\) NOT VALID/);
-  assert.equal((migration.match(/NOT VALID/g) ?? []).length, 3,
+  assert.equal((migration.match(/\) NOT VALID;/g) ?? []).length, 3,
     'manifest, approval and evidence provider constraints must reject future legacy-provider writes');
   assert.doesNotMatch(readiness, /Vercel|Render|Railway/i,
     'active deployment readiness must not define removed hosting providers');
