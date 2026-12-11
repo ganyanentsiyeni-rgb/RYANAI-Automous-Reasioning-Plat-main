@@ -44,19 +44,16 @@ async function completeOAuthCallback(url: string) {
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(supabase));
 
   useEffect(() => {
-    if (!supabase) {
-      setSession(null);
-      setLoading(false);
-      return;
-    }
+    const client = supabase;
+    if (!client) return;
 
     let active = true;
     let authChanged = false;
     let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, next) => {
       if (!active) return;
       authChanged = true;
       if (restoreTimer) clearTimeout(restoreTimer);
@@ -73,7 +70,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }, SESSION_RESTORE_TIMEOUT_MS);
       });
       try {
-        const result = await Promise.race([supabase.auth.getSession(), timeout]);
+        const result = await Promise.race([client.auth.getSession(), timeout]);
         if (!active || authChanged) return;
         if (restoreTimer) clearTimeout(restoreTimer);
         setSession(result.error || result.data.session?.user.is_anonymous ? null : result.data.session);
