@@ -86,7 +86,7 @@ export function assessSchema({ columns, tables, indexes, extensions, memoryColum
   const missingOperationalIndexes = requiredOperationalIndexes.filter((name) => !indexes.has(name));
   const requiredOperationalConstraints = ['pa_delegations_comms_run_id_fkey'];
   const commsRunForeignKey = operationalConstraints.get('pa_delegations_comms_run_id_fkey') ?? '';
-  const commsRunForeignKeyMatches = /foreign key \\(comms_run_id\\) references (?:public\\.)?agent_runs\\(id\\)/i.test(commsRunForeignKey)
+  const commsRunForeignKeyMatches = /foreign key \(comms_run_id\) references (?:public\.)?agent_runs\(id\)/i.test(commsRunForeignKey)
     && /on delete set null/i.test(commsRunForeignKey)
     && /on update cascade/i.test(commsRunForeignKey);
   const missingOperationalConstraints = requiredOperationalConstraints.filter((name) =>
