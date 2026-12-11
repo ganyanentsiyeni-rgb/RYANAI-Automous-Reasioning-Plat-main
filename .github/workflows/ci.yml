@@ -11,11 +11,12 @@ permissions:
   contents: read
 
 concurrency:
-  # Preserve every candidate run: GitHub keeps only one pending run per
-  # concurrency group, so grouping by branch silently cancels older SHAs.
-  # A unique run ID prevents pending exact-SHA validation from being replaced.
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Coalesce superseded work by PR/ref so stale runs cannot accumulate.
+  # PR updates cancel obsolete in-progress validation; main/ref pushes finish
+  # the active run and retain only the newest pending candidate for exact-SHA
+  # release checks. The release gate still validates the SHA of its own run.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_OPTIONS: --max-old-space-size=6144
