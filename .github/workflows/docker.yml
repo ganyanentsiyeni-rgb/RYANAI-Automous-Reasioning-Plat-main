@@ -13,8 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-ci-${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Coalesce obsolete pending builds by branch while preserving active main work.
+  group: docker-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   compose-config:

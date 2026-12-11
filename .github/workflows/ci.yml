@@ -11,11 +11,11 @@ permissions:
   contents: read
 
 concurrency:
-  # Preserve every candidate run: GitHub keeps only one pending run per
-  # concurrency group, so grouping by branch silently cancels older SHAs.
-  # A unique run ID prevents pending exact-SHA validation from being replaced.
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Keep one active run and the newest pending run per PR or branch.
+  # Main-push validation is never cancelled in progress; newer pushes replace
+  # only obsolete pending work. Superseded PR-head validation is cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_OPTIONS: --max-old-space-size=6144
@@ -131,6 +131,9 @@ jobs:
 
       - name: Validate GitHub workflows
         run: npm run workflow:validate
+
+      - name: Test CI queue and stale-run concurrency contract
+        run: node --test scripts/ci/workflow-queue-contract.node-test.mjs
 
       - name: Test exact-SHA release gate and deployment readiness audits
         run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/ci/fetch-check-provenance.test.mjs scripts/ci/validate-release-check-producers.node-test.mjs scripts/audit-deployment-readiness.test.mjs scripts/ci/deployment-workflow-contract.node-test.mjs scripts/ci/fetch-check-runs.node-test.mjs
