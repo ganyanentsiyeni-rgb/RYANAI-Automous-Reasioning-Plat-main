@@ -13,6 +13,10 @@
 # Read-only inventory contract test referenced by package.json (test:repository-inventory).
 !scripts/
 !scripts/repository-inventory.test.mjs
+!.github/
+!.github/workflows/
+!.github/workflows/database-sync.yml
+!scripts/database-sync-workflow-contract.node-test.mjs
 
 # Ignore every real/local environment file at the repository root and in subdirectories.
 # This includes .env, .env.local, .env.development, .env.u2eb, .env.production,

@@ -56,11 +56,13 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx
-COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY mcp-server/index.js mcp-server/http.js mcp-server/http-lifecycle.js mcp-server/http-request-signal.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
 COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
 COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
 RUN node --check index.js \
     && node --check http.js \
+    && node --check http-lifecycle.js \
+    && node --check http-request-signal.js \
     && node --check provider-router.js \
     && node --check stdio.js \
     && node --check health-url.js \
@@ -96,6 +98,8 @@ COPY --from=mcp-builder /app/mcp-server/package.json /bundle/mcp/mcp-server/pack
 COPY --from=mcp-builder /app/mcp-server/package-lock.json /bundle/mcp/mcp-server/package-lock.json
 COPY --from=mcp-builder /app/mcp-server/index.js /bundle/mcp/mcp-server/index.js
 COPY --from=mcp-builder /app/mcp-server/http.js /bundle/mcp/mcp-server/http.js
+COPY --from=mcp-builder /app/mcp-server/http-lifecycle.js /bundle/mcp/mcp-server/http-lifecycle.js
+COPY --from=mcp-builder /app/mcp-server/http-request-signal.js /bundle/mcp/mcp-server/http-request-signal.js
 COPY --from=mcp-builder /app/mcp-server/http-guard.js /bundle/mcp/mcp-server/http-guard.js
 COPY --from=mcp-builder /app/mcp-server/provider-router.js /bundle/mcp/mcp-server/provider-router.js
 COPY --from=mcp-builder /app/mcp-server/stdio.js /bundle/mcp/mcp-server/stdio.js

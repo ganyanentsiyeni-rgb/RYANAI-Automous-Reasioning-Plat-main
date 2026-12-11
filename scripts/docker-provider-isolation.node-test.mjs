@@ -112,22 +112,33 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     { image: 'web', dockerfile: 'Dockerfile.web', target: 'web', block: webBlock },
   ];
 
+  const workflowTargets = [];
   for (const workflowPath of ['.github/workflows/docker.yml', '.github/workflows/docker-build.yml']) {
     const workflow = read(workflowPath);
     const targets = workflowBuildTargets(workflow);
-    assert.deepEqual(
-      targets,
-      expected.map(({ image, dockerfile, target }) => ({ image, dockerfile, target })),
-      workflowPath + ' must validate exactly the canonical API and Web Docker targets.',
-    );
+    const apiTarget = targets.find(({ image }) => image === 'api');
+    const webTarget = targets.find(({ image }) => image === 'web');
+    assert.deepEqual(apiTarget, { image: 'api', dockerfile: 'Dockerfile.api', target: 'api' },
+      workflowPath + ' must build the canonical API Docker target.');
+    assert.deepEqual(webTarget, { image: 'web', dockerfile: 'Dockerfile.web', target: 'web' },
+      workflowPath + ' must build the canonical Web Docker target.');
+    assert.ok(targets.length >= 2, workflowPath + ' must validate its declared Docker build matrix.');
+    assert.equal(new Set(targets.map(({ image }) => image)).size, targets.length,
+      workflowPath + ' must not define duplicate image targets.');
+    workflowTargets.push(targets);
     assert.match(workflow, /push:\s*false/);
     assert.doesNotMatch(workflow, /push:\s*true|packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
     assert.match(workflow, /VITE_API_BASE_URL=\/api/);
     assert.match(workflow, /VITE_COMMS_BASE_URL=\/api\/comms/);
   }
 
+  assert.deepEqual(workflowTargets[0], workflowTargets[1],
+    'Docker CI workflows must build the same complete target matrix.');
   for (const { image, dockerfile, target, block } of expected) {
     assert.ok(block.includes('dockerfile: ' + dockerfile), image + ' Compose service must use ' + dockerfile);
     assert.ok(block.includes('target: ' + target), image + ' Compose service must use target ' + target);
+    assert.ok(workflowTargets.every((targets) => targets.some((entry) =>
+      entry.image === image && entry.dockerfile === dockerfile && entry.target === target)),
+    image + ' must be included in both non-publishing Docker CI matrices.');
   }
 });

@@ -5,7 +5,7 @@ import { compareMigrationState, assessMissingMigrationLedger, assessMigrationLed
 
 const memoryColumns = new Set(['session_id', 'role', 'content', 'timestamp']);
 const cacheColumns = new Set(['id', 'prompt', 'response', 'embedding', 'created_at']);
-const vectorIndexes = new Set(['idx_reasoning_embedding', 'idx_agent_session', 'coding_tasks_status_next_attempt_idx', 'coding_tasks_status_lease_expiry_idx', 'coding_tasks_user_created_idx', 'coding_tasks_workbench_run_idx', 'agent_runs_user_id_created_at_idx', 'agent_runs_status_created_at_idx', 'agent_runs_status_locked_at_idx', 'agent_runs_status_next_attempt_at_idx', 'agent_runs_queue_type_status_created_idx', 'agent_runs_status_next_attempt_lease_idx', 'agent_runs_worker_lease_idx', 'agent_runs_approval_status_created_idx']);
+const vectorIndexes = new Set(['idx_reasoning_embedding', 'idx_agent_session', 'coding_tasks_status_next_attempt_idx', 'coding_tasks_status_lease_expiry_idx', 'coding_tasks_user_created_idx', 'coding_tasks_workbench_run_idx', 'agent_runs_user_id_created_at_idx', 'agent_runs_status_created_at_idx', 'agent_runs_status_locked_at_idx', 'agent_runs_status_next_attempt_at_idx', 'agent_runs_queue_type_status_created_idx', 'agent_runs_status_next_attempt_lease_idx', 'agent_runs_worker_lease_idx', 'agent_runs_approval_status_created_idx', 'pending_actions_thread_lookup_idx', 'studio_artifacts_idempotency_key_key', 'pa_delegations_comms_run_id_key']);
 
 test('reports source migrations absent from the applied ledger without mutating either input', () => {
   const names = ['20261102150000_agent_run_execution_scope', '20261102210000_internal_jarvis_audit'];
@@ -105,7 +105,17 @@ test('accepts a complete schema and vector-memory installation', () => {
   const columns = ["id","user_id","objective","requested_model","trace_context","execution_scope","approval_status","plan_snapshot","plan_hash","base_commit_sha","proposed_diff_hash","approved_plan_hash","approved_commit_sha","approved_diff_hash","approved_by","approved_at","steering_notes","cancel_requested_at","status","result","error","attempts","max_attempts","worker_id","locked_at","lease_expires_at","heartbeat_at","next_attempt_at","created_at","updated_at","completed_at","queue_type"];
   const result = assessSchema({
     columns: new Set(columns),
-    tables: new Set(['agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence', 'jarvis_audit_events', 'coding_tasks', 'reasoning_cache', 'agent_memory', 'profiles', 'conversations', 'messages', 'memory_entries', 'rooms', 'room_members', 'room_messages']),
+    tables: new Set(['agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence', 'jarvis_audit_events', 'coding_tasks', 'reasoning_cache', 'agent_memory', 'profiles', 'conversations', 'messages', 'memory_entries', 'rooms', 'room_members', 'room_messages', 'pa_delegations', 'pending_actions', 'studio_artifacts', 'release_manifests', 'release_evidence', 'release_approvals']),
+    tableColumns: new Set(['pa_delegations.comms_run_id', 'pending_actions.thread_id', 'studio_artifacts.idempotency_key']),
+    agentRunApprovalDefault: "'pending'::text",
+    agentRunRlsEnabled: true,
+    agentRunPolicyCount: 0,
+    operationalConstraints: new Map([['pa_delegations_comms_run_id_fkey', 'FOREIGN KEY (comms_run_id) REFERENCES public.agent_runs(id) ON DELETE SET NULL ON UPDATE CASCADE']]),
+    operationalColumnRows: [
+      { table_name: 'pa_delegations', column_name: 'comms_run_id', data_type: 'text', is_nullable: 'YES', character_maximum_length: null },
+      { table_name: 'pending_actions', column_name: 'thread_id', data_type: 'text', is_nullable: 'NO', character_maximum_length: null },
+      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 240 },
+    ],
     sharedColumns: new Set(['profiles.id', 'profiles.email', 'profiles.full_name', 'profiles.avatar_url', 'profiles.created_at', 'profiles.updated_at', 'conversations.id', 'conversations.user_id', 'conversations.title', 'conversations.model', 'conversations.created_at', 'conversations.updated_at', 'messages.id', 'messages.conversation_id', 'messages.role', 'messages.content', 'messages.model', 'messages.steps', 'messages.created_at', 'messages.metadata', 'memory_entries.id', 'memory_entries.user_id', 'memory_entries.key', 'memory_entries.value', 'memory_entries.category', 'memory_entries.created_at', 'rooms.id', 'rooms.name', 'rooms.created_by', 'rooms.created_at', 'room_members.room_id', 'room_members.user_id', 'room_members.joined_at', 'room_messages.id', 'room_messages.room_id', 'room_messages.sender_id', 'room_messages.body', 'room_messages.created_at']),
     indexes: vectorIndexes,
     extensions: new Set(['vector']),
@@ -122,6 +132,47 @@ test('accepts a complete schema and vector-memory installation', () => {
   assert.deepEqual(result.vector.missingCacheColumns, []);
   assert.deepEqual(result.vector.missingIndexes, []);
   assert.equal(result.vector.indexPresent, true);
+  assert.deepEqual(result.missingOperationalColumns, []);
+  assert.deepEqual(result.mismatchedOperationalColumns, []);
+  assert.equal(result.commsRunForeignKeyMatches, true);
+  assert.deepEqual(result.missingOperationalIndexes, []);
+  assert.deepEqual(result.missingOperationalConstraints, []);
+  assert.deepEqual(result.missingTables, []);
+  assert.equal(result.agentRun.approvalDefaultMatches, true);
+  assert.equal(result.agentRun.rlsEnabled, true);
+});
+
+test('fails closed on an unsafe AgentRun approval default and missing operational schema effects', () => {
+  const result = assessSchema({
+    columns: new Set(['id', 'approval_status', 'queue_type', 'requested_model']),
+    tables: new Set(['agent_runs', 'pa_delegations', 'pending_actions', 'studio_artifacts']),
+    indexes: new Set(), extensions: new Set(), memoryColumns: new Set(), cacheColumns: new Set(),
+    tableColumns: new Set(),
+    agentRunApprovalDefault: "'approved'::text",
+    agentRunRlsEnabled: true,
+    agentRunPolicyCount: 0,
+    operationalConstraints: new Map([['pa_delegations_comms_run_id_fkey', 'FOREIGN KEY (comms_run_id) REFERENCES public.agent_runs(id) ON DELETE CASCADE ON UPDATE CASCADE']]),
+    operationalColumnRows: [
+      { table_name: 'pa_delegations', column_name: 'comms_run_id', data_type: 'text', is_nullable: 'NO', character_maximum_length: null },
+      { table_name: 'pending_actions', column_name: 'thread_id', data_type: 'text', is_nullable: 'YES', character_maximum_length: null },
+      { table_name: 'studio_artifacts', column_name: 'idempotency_key', data_type: 'character varying', is_nullable: 'YES', character_maximum_length: 240 },
+    ],
+  });
+  assert.equal(result.agentRun.approvalDefaultMatches, false);
+  assert.equal(result.agentRun.rlsEnabled, true);
+  assert.equal(result.agentRun.policyCount, 0);
+  assert.deepEqual(result.missingOperationalColumns, [
+    'pa_delegations.comms_run_id',
+    'pending_actions.thread_id',
+    'studio_artifacts.idempotency_key',
+  ]);
+  assert.equal(result.mismatchedOperationalColumns.length, 3);
+  assert.equal(result.commsRunForeignKeyMatches, false);
+  assert.deepEqual(result.missingOperationalIndexes, ['pending_actions_thread_lookup_idx', 'studio_artifacts_idempotency_key_key', 'pa_delegations_comms_run_id_key']);
+  assert.deepEqual(result.missingOperationalConstraints, ['pa_delegations_comms_run_id_fkey']);
+  assert.ok(result.missingTables.includes('release_manifests'));
+  assert.ok(result.missingTables.includes('release_evidence'));
+  assert.ok(result.missingTables.includes('release_approvals'));
 });
 
 const validAttemptColumns = [
