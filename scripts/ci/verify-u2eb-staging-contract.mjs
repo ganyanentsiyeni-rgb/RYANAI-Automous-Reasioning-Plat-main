@@ -121,7 +121,19 @@ try {
     "finish_ryanai_orphan_attachment_cleanup_v1",
     "claim_ryanai_quarantine_purge_v1",
     "finish_ryanai_quarantine_purge_v1",
+    "finalize_ryanai_attachment_scan_exhausted_v1",
   ];
+  const expectedServiceRole = new Map([
+    ["claim_ryanai_attachment_scan", false],
+    ["finish_ryanai_attachment_scan", false],
+    ["claim_ryanai_attachment_scan_v2", true],
+    ["finish_ryanai_attachment_scan_v2", true],
+    ["claim_ryanai_orphan_attachment_cleanup", true],
+    ["finish_ryanai_orphan_attachment_cleanup_v1", true],
+    ["claim_ryanai_quarantine_purge_v1", true],
+    ["finish_ryanai_quarantine_purge_v1", true],
+    ["finalize_ryanai_attachment_scan_exhausted_v1", true],
+  ]);
   const grants = await pool.query(`
     SELECT p.proname,
       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_execute,
@@ -135,7 +147,8 @@ try {
   for (const row of grants.rows) {
     assert.equal(row.anon_execute, false, `${row.proname} must not be executable by anon.`);
     assert.equal(row.authenticated_execute, false, `${row.proname} must not be executable by authenticated.`);
-    assert.equal(row.service_role_execute, true, `${row.proname} must remain executable by service_role.`);
+    assert.equal(row.service_role_execute, expectedServiceRole.get(row.proname),
+      `${row.proname} has an unexpected service_role grant.`);
   }
 
   const pushPolicy = await pool.query(`
