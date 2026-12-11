@@ -16,6 +16,10 @@ name: PhoneLink Android companion
 permissions:
   contents: read
 
+concurrency:
+  group: phonelink-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   android-build:
     name: Android PhoneLink debug build
