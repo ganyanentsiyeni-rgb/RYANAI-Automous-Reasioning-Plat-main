@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-ci-${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Bound Docker contract/build validation to one active and newest pending
+  # run per branch/PR. Main validation is never cancelled.
+  group: docker-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   compose-config:
