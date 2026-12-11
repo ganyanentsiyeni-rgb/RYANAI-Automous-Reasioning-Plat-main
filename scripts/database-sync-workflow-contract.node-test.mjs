@@ -14,7 +14,7 @@ const lastStepIndex = (job, pattern) => {
   return matches.at(-1) ?? -1;
 };
 
-test('no pull_request trigger; push to main only for the audiobook path and this workflow', () => {
+test('no pull_request trigger; push to main includes the audiobook and database sync paths', () => {
   assert.equal(workflow.on.pull_request, undefined);
   assert.deepEqual(workflow.on.push.branches, ['main']);
   assert.ok(workflow.on.push.paths.includes('prisma/audiobook/**'));
@@ -27,6 +27,10 @@ test('production migration jobs require a manual production dispatch and never r
   }
   assert.match(runText('mongo-production'), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s);
   assert.match(runText('mongo-production'), /require-latest-exact-sha-checks\.mjs/);
+  const mongoAuthorize = stepIndex('mongo-production', /Authorize MongoDB production migration/);
+  const mongoChecks = stepIndex('mongo-production', /require-latest-exact-sha-checks\.mjs/);
+  const mongoApply = stepIndex('mongo-production', /mongodb-index-migrations\.mjs --apply/);
+  assert.ok(mongoAuthorize >= 0 && mongoChecks > mongoAuthorize && mongoApply > mongoChecks);
 });
 
 test('all database syncs share one queue so staging and production never migrate at the same time', () => {
@@ -102,7 +106,7 @@ test('no step interpolates a secret into a shell or script body', () => {
   }
 });
 
-test('the workflow is read-only and every job has a timeout', () => {
+test('the workflow uses read-only GitHub permissions and every job has a timeout', () => {
   assert.deepEqual(workflow.permissions, { contents: 'read', checks: 'read' });
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
   for (const job of Object.keys(jobs)) {
