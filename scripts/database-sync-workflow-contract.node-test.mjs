@@ -21,11 +21,11 @@ test('no pull_request trigger; push to main only for the audiobook path and this
 });
 
 test('production audiobook migrations require an explicit manual production dispatch; Mongo production remains read-only ping', () => {
-  assert.match(jobs['audiobook-production'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/);
-  assert.doesNotMatch(jobs['audiobook-production'].if, /github\\.event_name == 'push'/);
-  assert.match(jobs['mongo-production'].if, /github\\.event_name == 'push'/);
-  assert.match(jobs['mongo-production'].if, /github\\.event_name == 'workflow_dispatch' && inputs\\.target == 'production'/);
-  assert.match(runText('mongo-production'), /command\\(\\{ ping: 1 \\}\\)/);
+  assert.match(jobs['audiobook-production'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/);
+  assert.doesNotMatch(jobs['audiobook-production'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\.event_name == 'push'/);
+  assert.match(jobs['mongo-production'].if, /github\.event_name == 'workflow_dispatch' && inputs\.target == 'production'/);
+  assert.match(runText('mongo-production'), /command\(\{ ping: 1 \}\)/);
   assert.doesNotMatch(runText('mongo-production'), /insert|update|delete|drop|createIndex|replaceOne|bulkWrite/i);
 });
 
