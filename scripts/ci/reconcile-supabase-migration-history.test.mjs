@@ -4,6 +4,7 @@ import { buildMigrationHistoryPlan } from "./reconcile-supabase-migration-histor
 
 const local = [
   "20260908093451_create_profile_and_conversations.sql",
+  "202611080001_phonelink_device_registry.sql",
   "20261122000000_prisma_runtime_schema_bootstrap.sql",
   "20261210190000_phonelink_fcm_push_registration.sql",
 ];
@@ -57,4 +58,23 @@ test("does not add a duplicate local timestamp when a partial repair already ins
     { version: "20260908093451", name: null },
   ]);
   assert.equal(plan[0].addLocalVersion, false);
+});
+
+test("accepts the repository's legacy 12-digit PhoneLink migration timestamp", () => {
+  const plan = buildMigrationHistoryPlan(local, [
+    { version: "20261118220743", name: "202611080001_phonelink_device_registry" },
+  ]);
+  assert.deepEqual(plan, [{
+    name: "202611080001_phonelink_device_registry",
+    oldVersion: "20261118220743",
+    newVersion: "202611080001",
+    addLocalVersion: true,
+  }]);
+});
+
+test("rejects duplicate local migration timestamps", () => {
+  assert.throws(() => buildMigrationHistoryPlan([
+    "202611080001_first.sql",
+    "202611080001_second.sql",
+  ], []), /Duplicate local migration timestamp/);
 });
