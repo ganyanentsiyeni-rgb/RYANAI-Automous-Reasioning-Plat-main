@@ -9,6 +9,7 @@ const securityMigration = await readFile(new URL("../prisma/migrations/202611060
 const ownerMigration = await readFile(new URL("../prisma/migrations/20261205130000_ryanai_single_owner_release_authorization/migration.sql", import.meta.url), "utf8");
 const netlifyMigration = await readFile(new URL("../prisma/migrations/20261208120000_netlify_release_provider_contract/migration.sql", import.meta.url), "utf8");
 const netlifyOnlyMigration = await readFile(new URL("../prisma/migrations/20261211150000_netlify_release_data_normalization/migration.sql", import.meta.url), "utf8");
+const netlifyPurgeMigration = await readFile(new URL("../prisma/migrations/20261211110000_netlify_only_hosting_purge/migration.sql", import.meta.url), "utf8");
 const approvalVerifier = await readFile(new URL("./verify-release-approval.mjs", import.meta.url), "utf8");
 
 test("legacy provider approval records remain auditable but are not required by operator dispatch", () => {
@@ -45,12 +46,12 @@ test("legacy release approval rows remain server-only and retained for audit", (
   assert.match(migration, /GRANT ALL ON TABLE public\.release_approvals TO service_role/);
 });
 
-test("Netlify-only release migration normalizes release records without deleting evidence", () => {
-  assert.match(netlifyOnlyMigration, /SET provider_order = ARRAY\['netlify'\]::TEXT\[\]/);
-  assert.match(netlifyOnlyMigration, /SET provider = 'retired-hosting'/);
-  assert.match(netlifyOnlyMigration, /provider IN \('control-plane', 'retired-hosting', 'netlify'\)/);
-  assert.match(netlifyOnlyMigration, /SET provider = 'retired-hosting'/);
-  assert.match(netlifyOnlyMigration, /provider IN \('control-plane', 'retired-hosting', 'netlify'\)/);
+test("Netlify-only release migrations preserve immutable history and constrain new records", () => {
+  for (const migrationText of [netlifyPurgeMigration, netlifyOnlyMigration]) {
+    assert.doesNotMatch(migrationText, /\\bUPDATE\\s+public\\.(release_manifests|release_approvals|release_evidence)\\b/i);
+    assert.match(migrationText, /CHECK \\(provider_order = ARRAY\\['netlify'\\]::TEXT\\[\\]\\) NOT VALID/);
+    assert.match(migrationText, /CHECK \\(provider IN \\('control-plane', 'netlify'\\)\\) NOT VALID/);
+  }
   assert.match(approvalVerifier, /"netlify"/);
-  assert.match(approvalVerifier, /\["netlify"\]/);
+  assert.match(approvalVerifier, /\\["netlify"\\]/);
 });
