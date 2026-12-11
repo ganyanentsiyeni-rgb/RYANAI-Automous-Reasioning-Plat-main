@@ -105,7 +105,11 @@ test('accepts a complete schema and vector-memory installation', () => {
   const columns = ["id","user_id","objective","requested_model","trace_context","execution_scope","approval_status","plan_snapshot","plan_hash","base_commit_sha","proposed_diff_hash","approved_plan_hash","approved_commit_sha","approved_diff_hash","approved_by","approved_at","steering_notes","cancel_requested_at","status","result","error","attempts","max_attempts","worker_id","locked_at","lease_expires_at","heartbeat_at","next_attempt_at","created_at","updated_at","completed_at","queue_type"];
   const result = assessSchema({
     columns: new Set(columns),
-    tables: new Set(['agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence', 'jarvis_audit_events', 'coding_tasks', 'reasoning_cache', 'agent_memory', 'profiles', 'conversations', 'messages', 'memory_entries', 'rooms', 'room_members', 'room_messages']),
+    tables: new Set(['agent_runs', 'agent_handoffs', 'agent_brain_health', 'agent_run_evidence', 'jarvis_audit_events', 'coding_tasks', 'reasoning_cache', 'agent_memory', 'profiles', 'conversations', 'messages', 'memory_entries', 'rooms', 'room_members', 'room_messages', 'pa_delegations', 'pending_actions', 'studio_artifacts', 'release_manifests', 'release_evidence', 'release_approvals']),
+    tableColumns: new Set(['pa_delegations.comms_run_id', 'pending_actions.thread_id', 'studio_artifacts.idempotency_key']),
+    agentRunApprovalDefault: "'pending'::text",
+    agentRunRlsEnabled: true,
+    agentRunPolicyCount: 0,
     sharedColumns: new Set(['profiles.id', 'profiles.email', 'profiles.full_name', 'profiles.avatar_url', 'profiles.created_at', 'profiles.updated_at', 'conversations.id', 'conversations.user_id', 'conversations.title', 'conversations.model', 'conversations.created_at', 'conversations.updated_at', 'messages.id', 'messages.conversation_id', 'messages.role', 'messages.content', 'messages.model', 'messages.steps', 'messages.created_at', 'messages.metadata', 'memory_entries.id', 'memory_entries.user_id', 'memory_entries.key', 'memory_entries.value', 'memory_entries.category', 'memory_entries.created_at', 'rooms.id', 'rooms.name', 'rooms.created_by', 'rooms.created_at', 'room_members.room_id', 'room_members.user_id', 'room_members.joined_at', 'room_messages.id', 'room_messages.room_id', 'room_messages.sender_id', 'room_messages.body', 'room_messages.created_at']),
     indexes: vectorIndexes,
     extensions: new Set(['vector']),
@@ -122,6 +126,33 @@ test('accepts a complete schema and vector-memory installation', () => {
   assert.deepEqual(result.vector.missingCacheColumns, []);
   assert.deepEqual(result.vector.missingIndexes, []);
   assert.equal(result.vector.indexPresent, true);
+  assert.deepEqual(result.missingOperationalColumns, []);
+  assert.deepEqual(result.missingTables, []);
+  assert.equal(result.agentRun.approvalDefaultMatches, true);
+  assert.equal(result.agentRun.rlsEnabled, true);
+});
+
+test('fails closed on an unsafe AgentRun approval default and missing operational schema effects', () => {
+  const result = assessSchema({
+    columns: new Set(['id', 'approval_status', 'queue_type', 'requested_model']),
+    tables: new Set(['agent_runs', 'pa_delegations', 'pending_actions', 'studio_artifacts']),
+    indexes: new Set(), extensions: new Set(), memoryColumns: new Set(), cacheColumns: new Set(),
+    tableColumns: new Set(),
+    agentRunApprovalDefault: "'approved'::text",
+    agentRunRlsEnabled: true,
+    agentRunPolicyCount: 0,
+  });
+  assert.equal(result.agentRun.approvalDefaultMatches, false);
+  assert.equal(result.agentRun.rlsEnabled, true);
+  assert.equal(result.agentRun.policyCount, 0);
+  assert.deepEqual(result.missingOperationalColumns, [
+    'pa_delegations.comms_run_id',
+    'pending_actions.thread_id',
+    'studio_artifacts.idempotency_key',
+  ]);
+  assert.ok(result.missingTables.includes('release_manifests'));
+  assert.ok(result.missingTables.includes('release_evidence'));
+  assert.ok(result.missingTables.includes('release_approvals'));
 });
 
 const validAttemptColumns = [
