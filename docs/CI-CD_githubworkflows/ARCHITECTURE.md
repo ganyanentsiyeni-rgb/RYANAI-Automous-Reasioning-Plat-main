@@ -1,5 +1,3 @@
-<!-- Consolidated copy from `architecture.md`; source remains authoritative. -->
-
 # RyanAI Architecture — Shared PA, Darkside Copilot, Comms and Release Control Plane
 
 **Status:** architecture addendum. Source code, workflow definitions, schema, provider records, and exact-head CI evidence remain authoritative.
@@ -26,24 +24,23 @@ It cannot be treated as proof of outbound delivery.
 
 ## 3. Release orchestration
 
-The governed deployment sequence is:
+The only application deployment path is Netlify.
 
-1. PA or an authorized operator requests PUSH DEPLOY.
-2. The release request identifies the exact 40-character candidate SHA.
-3. The workflow confirms that SHA is the current main commit.
-4. All required CI/CD and security checks for that exact SHA must complete successfully.
-5. Only then do all three provider jobs start independently: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
-6. The three provider jobs are independent.
-7. Each provider records deployment identity/status, source SHA, and runtime health.
-8. The durable internal Comms task reports the separate outcomes.
+1. An authorized human requests PUSH DEPLOY.
+2. The request identifies the exact 40-character candidate SHA.
+3. The release workflow confirms that SHA is the current main commit.
+4. Required CI, security, Docker build, database validation, SBOM and provenance checks must pass for that exact SHA.
+5. The release manifest records Netlify as the sole application deployment target.
+6. Netlify builds and deploys the web application and API Functions from the gated SHA.
+7. Health and readiness endpoints are verified before the release is recorded as successful.
 
-One provider's result never substitutes for another provider's result.
+A workflow-dispatch receipt is not proof of a successful build, deployment, or runtime verification.
 
-## 4. Provider independence
+## 4. Hosting and build boundary
 
-The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is mandatory after the gate; the legacy `deploy_vercel` input is deprecated and ignored. A provider failure or quota block is reported against that provider and must not suppress attempts to either of the other providers.
+Netlify is the only approved application hosting and deployment provider. The API and web Dockerfiles remain provider-independent build and local Compose validation artifacts; they are not separate deployment destinations. The three database systems remain data services and are not application hosting fallbacks.
 
-The overall release is successful only when Render, Railway, and Vercel each complete their own deployment and runtime health checks.
+NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID, NETLIFY_HEALTH_URL, and NETLIFY_READINESS_URL are supplied through protected GitHub configuration. No hosted secret values belong in the repository.
 
 ## 5. Comms message routing
 
@@ -216,10 +213,6 @@ The manual staging/production release workflow now has a fail-closed exact-SHA p
 
 The governed release, AWS ECS staging, and Azure AKS staging workflows share one required-check catalogue and validator. For each required check name on the exact candidate commit, the validator selects the newest check run by `started_at` (using the monotonically increasing check-run ID as a tie-breaker). It evaluates only that latest attempt: completed success passes; missing, pending, cancelled, failed, skipped, or SHA-mismatched latest attempts block. A prior failed attempt is superseded only by a newer successful attempt. Automated unit tests cover these semantics. This workflow-level control does not replace GitHub branch protection or establish that CI has passed.
 
-## Merge enforcement requirement
-
-The `CI execution completeness` workflow is an evidence gate, not branch protection. The `main-protection` ruleset must require the GitHub Actions check named `CI execution completeness` for pull requests targeting `main`, otherwise GitHub may merge a pull request while its exact-SHA checks are still queued. Keep the single-owner review model; do not require a second independent reviewer. The current ruleset configuration is an external repository setting and is not changed by this workflow.
-
 ## CI execution evidence boundary
 
 Release checks are an execution contract. The canonical `scripts/ci/required-release-checks.json` catalogue names the contexts that must actually execute for a candidate SHA. The `CI execution completeness` workflow polls GitHub check runs for that exact SHA and requires the newest attempt for every catalogue context to complete successfully on the same SHA. This prevents a green-looking release gate caused by stale, missing, pending, or differently-SHA check evidence.
@@ -380,8 +373,6 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test fi
 
 
 ## 2026-11-29 — Neon audiobook production migration
-
-The only committed migration under `prisma/audiobook/migrations/20261105093000_initial_audiobook_store` was applied to the explicitly approved Neon audiobook project `ancient-frost-85604914`, production `main` branch, after validation on a temporary child branch. Read-only verification confirmed the four expected public tables: `supabase_identities`, `audiobook_projects`, `audiobook_chapters`, and `audiobook_render_jobs`. The Prisma `_prisma_migrations` ledger contains the matching migration name and SHA-256 checksum, with a finished timestamp and one applied migration step. The temporary branch was deleted after apply. No existing audiobook rows were copied, modified or deleted. Supabase remains the identity authority; Neon stores only the opaque Supabase UUID subject. This database change is separate from deployment.
 
 ## 2026-11-29 — MongoDB Atlas runtime integration proposal
 
