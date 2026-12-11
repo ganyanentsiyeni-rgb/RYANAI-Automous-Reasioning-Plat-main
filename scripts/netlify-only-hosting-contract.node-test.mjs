@@ -72,7 +72,13 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   const dockerTargets = docker.split('\n')
     .filter((line) => line.trim().startsWith('- image:'))
     .map((line) => line.trim().slice('- image:'.length).trim());
-  assert.deepEqual(dockerTargets, ['api', 'web']);
+  assert.ok(dockerTargets.includes('api'), 'Docker CI must validate the API image.');
+  assert.ok(dockerTargets.includes('web'), 'Docker CI must validate the Web image.');
+  assert.ok(dockerTargets.includes('postgres') && dockerTargets.includes('audiobook')
+    && dockerTargets.includes('documents'),
+  'Docker CI must validate all three database image targets.');
+  assert.equal(new Set(dockerTargets).size, dockerTargets.length,
+    'Docker CI image matrix must not contain duplicate targets.');
   assert.doesNotMatch(docker, /packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
   assert.match(docker, /Scan image for high and critical vulnerabilities/);
 });
