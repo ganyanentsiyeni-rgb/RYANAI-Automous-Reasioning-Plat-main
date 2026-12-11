@@ -1,7 +1,7 @@
 # Database stage sync for the Neon audiobook database and versioned MongoDB index migrations.
 #
-# Staging (Neon audiobook): applies pending migrations automatically on push to main
-#   when prisma/audiobook changes, inside the database-staging environment.
+# Staging (Neon audiobook): manual staging dispatch only; held until the staging
+#   migration ledger baseline is explicitly resolved and verified.
 # Production (Neon audiobook): manual workflow_dispatch only, after staging validation,
 #   exact-SHA required checks, migration review, APPLY confirmation, and protected
 #   production-migrations environment approval. A push to main never writes production.
