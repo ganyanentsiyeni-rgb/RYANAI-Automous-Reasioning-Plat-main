@@ -1,7 +1,7 @@
-# Database stage sync for the Neon audiobook database and a read-only MongoDB check.
+# Database stage sync for the Neon audiobook database and versioned MongoDB index migrations.
 #
-# Staging (Neon audiobook): applies pending migrations automatically on push to main
-#   when prisma/audiobook changes, inside the database-staging environment.
+# Staging (Neon audiobook): manual staging dispatch only; held until the staging
+#   migration ledger baseline is explicitly resolved and verified.
 # Production (Neon audiobook): manual workflow_dispatch only, after staging validation,
 #   exact-SHA required checks, migration review, APPLY confirmation, and protected
 #   production-migrations environment approval. A push to main never writes production.
@@ -9,8 +9,8 @@
 #   It is not yet wired as a dedicated database-staging migration target in this workflow.
 #   Production migrations remain in migrate-production.yml (allowlisted, one migration at a time).
 #   Do not infer staging migration readiness from the existence of the U2EB project mapping.
-# MongoDB: required by database.yml for runtime readiness, but both clusters receive read-only pings only.
-#   No collection migration/upsert or cross-environment data synchronization is implemented.
+# MongoDB: staging applies versioned allowlisted index migrations; production is manual-only after exact-SHA CI and APPLY.
+#   No document replication, cross-environment data synchronization, or ryanai_test access is permitted.
 
 name: Database stage sync
 
@@ -18,8 +18,11 @@ on:
   push:
     branches: [main]
     paths:
-      - "prisma/audiobook/**"
       - ".github/workflows/database-sync.yml"
+      - "scripts/mongodb-index-migrations.mjs"
+      - "scripts/mongodb-index-migrations.node-test.mjs"
+      - "package.json"
+      - "package-lock.json"
   workflow_dispatch:
     inputs:
       target:
@@ -51,7 +54,7 @@ concurrency:
 jobs:
   audiobook-staging:
     name: Neon audiobook staging - apply pending migrations
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'staging' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: database-staging
@@ -219,103 +222,99 @@ jobs:
           echo "Neon audiobook production is up to date for $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
   mongo-staging:
-    name: MongoDB staging - read-only ping
+    name: MongoDB staging - apply versioned indexes
     if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'staging') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: database-staging
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-
+      MONGODB_ALLOWED_HOSTS: ryanaistagem0.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-00.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-01.wtztnax.mongodb.net,ac-6zv4rg4-shard-00-02.wtztnax.mongodb.net
+      RYANAI_DATABASE_ENVIRONMENT: staging
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
+      - name: Wait for and require canonical exact-SHA CI and security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then
+              cat checks.log
+              exit 0
+            fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then
+              echo "Required checks still running (attempt ${attempt}/40); waiting 30 seconds."
+              sleep 30
+              continue
+            fi
+            cat checks.log
+            exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
-
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
-
-      - name: Ping staging MongoDB (read-only)
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import { MongoClient } from 'mongodb';
-          const uri = process.env.MONGODB_URI;
-          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
-            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
-            process.exit(1);
-          }
-          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
-          try {
-            await client.connect();
-            const result = await client.db('admin').command({ ping: 1 });
-            if (result.ok !== 1) {
-              console.error('MongoDB ping did not return ok=1.');
-              process.exit(1);
-            }
-            console.log('Staging MongoDB ping ok; connection details redacted.');
-          } catch (error) {
-            console.error(`Staging MongoDB ping failed: ${error.name}; connection details redacted.`);
-            process.exit(1);
-          } finally {
-            await client.close();
-          }
-          NODE
+      - name: Apply versioned MongoDB index migration to staging
+        run: node scripts/mongodb-index-migrations.mjs --apply
 
   mongo-production:
-    name: MongoDB production - read-only ping
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.target == 'production') }}
+    name: MongoDB production - reviewed index migration
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'production' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     environment: production-migrations
     env:
       MONGODB_URI: ${{ secrets.MONGODB_URI }}
-
+      MONGODB_ALLOWED_HOSTS: cluster0.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-00.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-01.oa1y4ob.mongodb.net,ac-zjcy7fx-shard-00-02.oa1y4ob.mongodb.net
+      RYANAI_DATABASE_ENVIRONMENT: production
     steps:
-      - name: Checkout
+      - name: Checkout exact main commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
+      - name: Authorize MongoDB production migration on the current main commit
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == "refs/heads/main" ]] || { echo "::error::MongoDB production migration runs only from main."; exit 1; }
+          [[ "$CONFIRMATION" == "APPLY" ]] || { echo "::error::Select APPLY to authorize the MongoDB production migration."; exit 1; }
+          MAIN_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+          [[ "$GITHUB_SHA" == "$MAIN_SHA" ]] || { echo "::error::This run is not for the current main commit."; exit 1; }
+      - name: Wait for and require canonical exact-SHA CI and security checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Target SHA must be a full commit SHA"; exit 1; }
+          for attempt in $(seq 1 40); do
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/commits/${TARGET_SHA}/check-runs?per_page=100" --jq '.check_runs[]' > check-runs.ndjson
+            if node scripts/ci/require-latest-exact-sha-checks.mjs check-runs.ndjson "$TARGET_SHA" > checks.log 2>&1; then cat checks.log; exit 0; fi
+            if grep -Eq 'status=(queued|in_progress|waiting|requested|pending)|: missing' checks.log; then sleep 30; continue; fi
+            cat checks.log; exit 1
+          done
+          echo "::error::Required checks did not finish within 20 minutes."
+          exit 1
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: 24
           cache: npm
-
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
-
-      - name: Ping production MongoDB (read-only)
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          import { MongoClient } from 'mongodb';
-          const uri = process.env.MONGODB_URI;
-          if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) {
-            console.error('MONGODB_URI is missing or not a MongoDB connection string.');
-            process.exit(1);
-          }
-          const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, connectTimeoutMS: 10000 });
-          try {
-            await client.connect();
-            const result = await client.db('admin').command({ ping: 1 });
-            if (result.ok !== 1) {
-              console.error('MongoDB ping did not return ok=1.');
-              process.exit(1);
-            }
-            console.log('Production MongoDB ping ok; connection details redacted.');
-          } catch (error) {
-            console.error(`Production MongoDB ping failed: ${error.name}; connection details redacted.`);
-            process.exit(1);
-          } finally {
-            await client.close();
-          }
-          NODE
+      - name: Apply reviewed MongoDB production index migration
+        run: node scripts/mongodb-index-migrations.mjs --apply
