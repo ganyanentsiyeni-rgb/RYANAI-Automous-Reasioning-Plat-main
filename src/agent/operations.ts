@@ -39,6 +39,9 @@ import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 import { resolveAgentTaskWorkerConfig } from './agentTaskWorkerConfig.js';
 import { probeAgentRunDatabaseStores, type AgentRunDatabaseStores } from './agentRunDatabaseStores.js';
+import { getAudiobookPrismaClient } from '../server/audiobookPrisma.js';
+import { createMongoRuntimeClient } from '../server/mongoRuntime.js';
+import { resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
@@ -1242,24 +1245,40 @@ export async function processOneAgentRunForNetlify(runId?: string): Promise<{
     throw new Error('Netlify AgentRun processing is available only in the Netlify serverless runtime.');
   }
 
+  const environment = resolveDatabaseEnvironment(process.env.NODE_ENV, process.env.RYANAI_DATABASE_ENVIRONMENT);
+  const audiobook = getAudiobookPrismaClient(environment);
+  const documents = createMongoRuntimeClient(environment);
+  if (!audiobook || !documents) {
+    throw new Error('Netlify AgentRun worker requires the configured Neon audiobook and MongoDB documents stores.');
+  }
+
   const workerId = `netlify-${randomUUID()}`;
-  const run = await claimNextAgentRun(workerId, 30_000, runId);
-  if (!run) return { claimed: false, runId: runId ?? null, status: null };
+  try {
+    await documents.connect();
+    const run = await claimNextAgentRun(workerId, 30_000, runId);
+    if (!run) return { claimed: false, runId: runId ?? null, status: null };
 
-  await runWithQueueTraceContext(
-    run.trace_context,
-    () => withTelemetrySpan(
-      'agent.queue.process',
-      { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
-      async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores),
-    ),
-  );
+    await runWithQueueTraceContext(
+      run.trace_context,
+      () => withTelemetrySpan(
+        'agent.queue.process',
+        { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
+        async () => processAgentRun(run, undefined, {
+          primary: prisma,
+          audiobook,
+          documents,
+        }),
+      ),
+    );
 
-  const persisted = await prisma.agentRun.findUnique({
-    where: { id: run.id },
-    select: { status: true },
-  });
-  return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
+    const persisted = await prisma.agentRun.findUnique({
+      where: { id: run.id },
+      select: { status: true },
+    });
+    return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
+  } finally {
+    await documents.close();
+  }
 }
 
 export function startAgentTaskWorker(options: {
