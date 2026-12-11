@@ -169,3 +169,24 @@ test('this workflow never touches the Supabase production URL; that gate stays i
   assert.match(migrateProduction, /environment: production-migrations/);
   assert.match(migrateProduction, /confirmation/);
 });
+
+test('U2EB staging keeps the separately gated Netlify runtime-state migration pending', async () => {
+  const supabaseWorkflow = await readFile(new URL('../.github/workflows/supabase-agent-run-staging.yml', import.meta.url), 'utf8');
+  const parsedSupabaseWorkflow = parse(supabaseWorkflow);
+  const stepsText = parsedSupabaseWorkflow.jobs['migrate-staging'].steps.map((step) => step.run ?? '').join('\\n');
+  assert.match(stepsText, /20261209100000_netlify_runtime_state_store/);
+  assert.match(stepsText, /mv "\\$gated" "\\$hold\\//);
+  assert.match(stepsText, /trap restore_gated_migration EXIT/);
+  assert.match(stepsText, /npm run db:migrate/);
+  assert.match(stepsText, /node scripts\\/ci\\/verify-u2eb-staging-contract\\.mjs/);
+  assert.doesNotMatch(stepsText, /npx prisma migrate status/);
+  assert.match(stepsText, /separate approval/);
+});
+
+test('Supabase staging uses a pinned supported CLI v3 release and waits for exact-SHA checks', async () => {
+  const supabaseWorkflow = await readFile(new URL('../.github/workflows/supabase-agent-run-staging.yml', import.meta.url), 'utf8');
+  assert.match(supabaseWorkflow, /supabase@3\\.6\\.0/);
+  assert.match(supabaseWorkflow, /for attempt in \\$\\(seq 1 40\\)/);
+  assert.match(supabaseWorkflow, /require-latest-exact-sha-checks\\.mjs/);
+  assert.match(supabaseWorkflow, /supabase db push --db-url "\\$DATABASE_URL" --include-all --yes/);
+});
