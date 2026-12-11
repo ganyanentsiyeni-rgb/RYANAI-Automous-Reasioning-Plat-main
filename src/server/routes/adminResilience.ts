@@ -53,7 +53,7 @@ export const adminResilienceRoutes: FastifyPluginAsync = async (fastify) => {
     return {
       reportId: randomUUID(),
       generatedAt: new Date().toISOString(),
-      sourceCommit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || null,
+      sourceCommit: process.env.GITHUB_SHA || null,
       sourceDatabaseLabel: process.env.RYANAI_SOURCE_DATABASE_LABEL?.trim() || 'unknown',
       recoveryTargetLabel: recovery.targetLabel,
       mode: 'read_only',

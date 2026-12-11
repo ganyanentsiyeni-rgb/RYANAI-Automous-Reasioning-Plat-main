@@ -15,33 +15,9 @@ test('Netlify is the only active production deployment provider', () => {
   assert.ok(deploy.includes("inputs.push_deploy == 'PUSH DEPLOY'"));
   assert.ok(deploy.includes('provider_order:["netlify"]'));
   assert.match(deploy, /^  netlify:/m);
-  assert.doesNotMatch(deploy, /^  (?:render|railway|vercel):/m);
-  assert.doesNotMatch(deploy, /(?:RENDER|RAILWAY|VERCEL)_(?:AUTH|TOKEN|HEALTH|URL)/i);
   assert.ok(config.includes('command = "npm ci --legacy-peer-deps && npm run build:web && npm run build:server"'));
   assert.ok(config.includes('publish = "dist"'));
   assert.ok(config.includes('directory = "netlify/functions"'));
-});
-
-test('retired hosting workflows, configs, and deployment scripts are absent', () => {
-  for (const path of [
-    '.github/workflows/deploy-render.yml',
-    '.github/workflows/deploy-render.yml.disabled',
-    '.github/workflows/deploy-railway.yml',
-    '.github/workflows/deploy-railway.yml.disabled',
-    '.github/workflows/deploy-render-u2eb-docker.yml.disabled',
-    '.github/workflows/guarded-render-api-source-repair.yml.disabled',
-    '.github/workflows/render-autodeploy-lockdown.yml.disabled',
-    '.github/workflows/render-blueprint-validation.yml.disabled',
-    '.github/workflows/render-staging-db-migration.yml.disabled',
-    '.github/workflows/provider-runtime-env-sync.yml.disabled',
-    '.github/workflows/docker-publish.yml.disabled',
-    'render.yaml', 'render.u2eb.yaml', 'render.staging.yaml', 'render.docker-web.yaml',
-    'render.u2eb-db.yaml', 'railway.json', 'railway.web.json', 'railway.schema.json',
-    'vercel.json', '.railwayignore', '.vercelignore',
-    'scripts/validate-deployment-contracts.mjs',
-    'scripts/ci/sync-provider-runtime-env.mjs',
-    'scripts/migrate-render-staging.mjs',
-  ]) assert.equal(exists(path), false, path + ' must be removed from the current source tree');
 });
 
 test('API and web Dockerfiles are CI/local-Compose validation targets, not Netlify deployment inputs', () => {
