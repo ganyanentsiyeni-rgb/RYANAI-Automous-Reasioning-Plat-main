@@ -95,6 +95,8 @@ describe('PA task-to-module routing', () => {
     expect(() => assertPersistedPATaskRoutes({ taskRoutes: routes }, routes)).not.toThrow();
     expect(() => assertPersistedPATaskRoutes({ taskRoutes: [{ ...routes[0], module: 'comms' }] }, routes)).toThrow(/does not match/);
     expect(() => assertPersistedPATaskRoutes({ taskRoutes: [] }, routes)).toThrow(/does not match/);
+    const reorderedKeys = [{ sideEffects: 'read_only', handler: 'inspectConnectedGitHubRepository', task: 'inspect_repository', module: 'github', capability: 'repository.inspect' }];
+    expect(() => assertPersistedPATaskRoutes({ taskRoutes: reorderedKeys }, routes)).not.toThrow();
     // Legacy approved rows without taskRoutes are resolved through the same fixed server registry.
     expect(() => assertPersistedPATaskRoutes({}, routes)).not.toThrow();
   });
