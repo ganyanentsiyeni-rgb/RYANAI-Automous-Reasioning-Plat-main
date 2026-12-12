@@ -196,8 +196,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      device.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 ORDER BY created_at DESC LIMIT 100',
+      device.id,
     );
     const granted = new Set(device.capabilities ?? []);
     return { notificationsEnabled: device.notifications_enabled === true, events: events.filter(event => {
@@ -214,7 +214,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const updated = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_events SET status = $1, acknowledged_at = NOW() WHERE id = $2 AND device_id = $3 AND status = $4',
+      'UPDATE phonelink_events SET status = $1, acknowledged_at = COALESCE(acknowledged_at, NOW()) WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)',
       'acknowledged', request.params.eventId, device.id, 'queued',
     );
     if (!updated) return reply.code(404).send({ error: 'Queued event not found.' });
@@ -390,8 +390,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/phonelink/events', async (request) => {
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE user_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      request.authUser!.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      request.authUser!.id,
     );
     return { events };
   });
@@ -399,8 +399,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Params: { id: string } }>('/api/phonelink/devices/:id/events', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 AND status = $3 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      request.params.id, request.authUser!.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 100',
+      request.params.id, request.authUser!.id,
     );
     return { events };
   });
@@ -408,7 +408,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string; eventId: string } }>('/api/phonelink/devices/:id/events/:eventId/ack', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id) || !DEVICE_ID.test(request.params.eventId)) return reply.code(400).send({ error: 'Invalid event reference.' });
     const updated = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_events SET status = $1, acknowledged_at = NOW() WHERE id = $2 AND device_id = $3 AND user_id = $4 AND status = $5',
+      'UPDATE phonelink_events SET status = $1, acknowledged_at = COALESCE(acknowledged_at, NOW()) WHERE id = $2 AND device_id = $3 AND user_id = $4 AND status IN ($5, $1)',
       'acknowledged', request.params.eventId, request.params.id, request.authUser!.id, 'queued',
     );
     if (!updated) return reply.code(404).send({ error: 'Queued event not found.' });
