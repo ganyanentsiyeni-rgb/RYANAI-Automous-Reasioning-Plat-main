@@ -196,7 +196,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = 'queued' AND expires_at <= NOW() THEN 'expired' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 ORDER BY created_at DESC LIMIT 100',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = \'queued\' AND expires_at <= NOW() THEN \'expired\' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 ORDER BY created_at DESC LIMIT 100',
       device.id,
     );
     const granted = new Set(device.capabilities ?? []);
@@ -390,7 +390,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/phonelink/events', async (request) => {
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = 'queued' AND expires_at <= NOW() THEN 'expired' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = \'queued\' AND expires_at <= NOW() THEN \'expired\' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
       request.authUser!.id,
     );
     return { events };
@@ -409,7 +409,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{ Params: { id: string } }>('/api/phonelink/devices/:id/events', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = 'queued' AND expires_at <= NOW() THEN 'expired' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 100',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, CASE WHEN status = \'queued\' AND expires_at <= NOW() THEN \'expired\' ELSE status END AS status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 100',
       request.params.id, request.authUser!.id,
     );
     return { events };
