@@ -55,3 +55,7 @@ Give Darkside Copilot and PA Agent a common, live understanding of the active Ry
 - Agent collaboration appears only when backed by an actual event and evidence reference where applicable.
 - Observer can report missing/stale events and independently verify completion.
 - Web, Desktop and Android differences are tested on their actual runtimes.
+
+## Current runtime boundary
+
+The authenticated Command Center streaming path now attaches the bounded UI snapshot to the three-brain reasoning request. The server validates the route/platform/control contract and passes it into the durable reasoning objective as untrusted descriptive metadata. The PA delegation task planner has not yet been wired to consume this snapshot; the shared UI panel and observation feed do not by themselves make that planner context-aware.
