@@ -12,7 +12,7 @@ import {
 
 // Let Android display the configured native launch surface until the first
 // React screen is ready, then fade into the branded startup/sign-in route.
-SplashScreen.setOptions({ duration: 350, fade: true });
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
   useEffect(() => {
