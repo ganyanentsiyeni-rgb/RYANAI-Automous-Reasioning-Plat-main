@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { createPhoneLinkQr } from './phoneLinkQr';
 
 // Golden digest of the module matrix for a canonical pairing URL. The matrix
-// was independently decoded (OpenCV QRCodeDetector) back to this exact URL, so
-// any encoder change that alters the symbol must be re-verified with a decoder.
+// was independently decoded (OpenCV QRCodeDetector, re-verified 2026-12-12) back
+// to this exact URL. The digest was re-derived after the fixture URL changed from
+// the retired Vercel origin in #2001; the encoder itself is unchanged. Any encoder
+// change that alters the symbol must be re-verified with a decoder.
 const CANONICAL_PAIRING_URL = 'https://ryanai.example.test/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx';
-const CANONICAL_MATRIX_SHA256 = 'c101472886dbe183895e729e1942858e9d9c1fb6ec265cdba83c6e2fa89c6b98';
+const CANONICAL_MATRIX_SHA256 = 'bc070664c2ce8c90e949368ab9b32429fa76861229d2f52a9748c4c97f70d125';
 
 describe('PhoneLink QR encoder', () => {
   it('locks the independently decodable symbol for a canonical pairing URL', () => {
