@@ -64,7 +64,7 @@ The API provisions `communication_conversations` and `communication_messages` in
 Before production activation:
 1. Confirm the API deployment is reachable and PostgreSQL and Redis readiness checks pass.
 2. Verify Resend inbound independently using a signed `email.received` event; confirm the message is retrieved, owner-sender validation succeeds, and the inbound event and reply outcome are persisted.
-3. Verify SMTP independently with an explicitly authorised test recipient; confirm provider acceptance and persisted outbound history. A successful SMTP submission is not proof of final inbox delivery.
+3. Verify Resend independently with an explicitly authorised test recipient; confirm provider acceptance and persisted outbound history. A successful Resend submission is not proof of final inbox delivery.
 4. Verify Twilio inbound callbacks and delivery-status callbacks independently, including signature validation and persisted status updates.
 5. Only after those checks pass, run one owner-authorised WhatsApp, SMS, and voice test within an explicitly agreed destination and test window. Verify provider callbacks and database history for each test.
 6. Verify retry/deduplication behavior and provider failure reporting.
