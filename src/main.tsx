@@ -7,6 +7,7 @@ import '@fontsource-variable/jetbrains-mono/wght.css';
 import { API_BASE_URL } from './lib/apiBaseUrl';
 import { getPlatformHealth } from './lib/platformHealth';
 import ErrorBoundary from './components/ErrorBoundary';
+import { StartupSplashGate } from './components/StartupSplashGate';
 
 const APP_VERSION = '4.5.0-matrix';
 const APP_ENV = import.meta.env.MODE;
@@ -143,7 +144,9 @@ const initializeApp = async () => {
     root.render(
       <React.StrictMode>
         <ErrorBoundary>
-          <App />
+          <StartupSplashGate>
+            <App />
+          </StartupSplashGate>
         </ErrorBoundary>
       </React.StrictMode>,
     );
