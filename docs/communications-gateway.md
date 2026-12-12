@@ -13,7 +13,7 @@ The API communications plugin uses real provider APIs. It never fabricates a del
 
 - WhatsApp and SMS: Twilio Messaging API.
 - Voice: Twilio Programmable Voice with speech Gather callbacks. Inbound calls and outbound calls both enter the RyanAI conversation agent.
-- Email: SMTP via Nodemailer for outbound messages. Resend Receiving handles inbound `email.received` webhooks; the handler verifies the webhook signature, retrieves the received email, validates the configured owner sender, persists the inbound message and attempts an SMTP reply.
+- Email: Resend API for outbound messages with provider idempotency keys and signed delivery webhooks. Resend Receiving handles inbound `email.received` events; the handler verifies the webhook signature, retrieves the received email, validates the configured owner sender, persists the inbound message and prepares a Resend reply only when the explicit owner test-authorization gate is enabled.
 
 These are implemented code paths, not proof that deployment configuration, provider connectivity, callback registration or end-to-end delivery has been verified.
 
@@ -29,8 +29,7 @@ Configure these as deployment secrets/environment variables, never commit creden
 - `TWILIO_SMS_WEBHOOK_URL`
 - `TWILIO_VOICE_WEBHOOK_URL`, `TWILIO_VOICE_ACTION_URL`
 - `TWILIO_STATUS_WEBHOOK_URL`, optionally `TWILIO_STATUS_CALLBACK_URL`
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`
-- `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`
+- `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_WEBHOOK_SECRET` (the same signed webhook endpoint handles inbound and outbound email events)
 - `RYANAI_OWNER_PHONE`, `RYANAI_OWNER_EMAIL` (deployment-only owner identity; never commit personal values)
 - `RYANAI_OWNER_TITLE` (defaults to `Sir`) and optional `RYANAI_TWILIO_VOICE` (must be a voice supported by your Twilio account)
 
@@ -60,7 +59,7 @@ The browser's selected voice and Twilio's telephony voice are separate provider/
 - Obtain WhatsApp opt-in and use approved templates where required by WhatsApp policy.
 - Outbound calling/SMS must follow consent, local telecommunications rules, quiet hours and opt-out requests.
 - Voice conversation uses the configured LangGraph checkpointer/thread persistence; do not describe it as live until provider credentials and webhook URLs are configured and tested.
-- Resend inbound and SMTP outbound code paths exist, but provider connectivity, signature validation against live events, successful delivery and durable production history remain unverified until the production checklist passes.
+- Resend inbound and outbound code paths exist, but provider connectivity, webhook subscription, signature validation against live events, successful delivery and durable production history remain unverified until the production checklist passes.
 
 ## Multilingual identity and speech
 
@@ -80,7 +79,7 @@ The owner-only workspace uses the same API and durable PostgreSQL communication 
 
 - `GET /api/comms/status` returns configuration presence only.
 - `GET /api/comms/conversations?limit=50` returns the most recently updated conversations and their latest 30 messages, in chronological order. The limit is clamped to 1–100.
-- `POST /api/comms/send` sends through the existing Twilio/SMTP adapters and persists provider acceptance; delivery callbacks reconcile later status.
+- `POST /api/comms/send` sends through the existing Twilio/Resend adapters and persists provider acceptance; signed Twilio/Resend callbacks reconcile later status.
 - Inbound Twilio and Resend webhooks continue to verify provider signatures and persist inbound events before/while processing them.
 
 All `/api/comms/*` browser requests require a verified Supabase session. History and outbound send additionally require the server-verified owner identity; no owner phone/email is sent to the browser. A provider acceptance response is not a delivery receipt. No live provider calls or messages are part of CI.
@@ -92,7 +91,7 @@ The authenticated frontend route is `/#/comms`. It uses the Supabase session acc
 
 1. `GET /api/comms/status` — channel configuration plus central OpenAI configuration state. This is presence-only and never returns provider credentials.
 2. `GET /api/comms/conversations` — owner-scoped history from the shared Prisma/PostgreSQL communication tables.
-3. `POST /api/comms/send` — owner-authenticated request into the existing Twilio or SMTP adapter.
+3. `POST /api/comms/send` — owner-authenticated request into the existing Twilio or Resend adapter.
 4. Provider webhooks — Twilio WhatsApp/SMS/voice/status and Resend inbound email verify signatures, process inbound events, and reconcile provider status into the same history.
 5. The Comms screen refreshes the timeline periodically and after a send. It displays provider acceptance separately from confirmed delivery.
 
