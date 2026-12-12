@@ -1737,8 +1737,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         });
         return { received: true, replied: true, providerAccepted: true, providerMessageId: sent.data.id };
       } catch (sendError) {
-        await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'smtp_send_outcome_unknown').catch((persistError) => {
-          request.log.error({ err: persistError, outboundDispatchId: dispatch.id }, 'Unable to persist ambiguous SMTP dispatch state');
+        await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'resend_send_outcome_unknown').catch((persistError) => {
+          request.log.error({ err: persistError, outboundDispatchId: dispatch.id }, 'Unable to persist ambiguous Resend dispatch state');
         });
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
