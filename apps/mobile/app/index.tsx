@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "../src/useAuth";
@@ -9,6 +9,7 @@ import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "..
 import ryanAiLogo from "../../ryanai_logo.jpg";
 
 const trustedWebShell = resolveTrustedWebShell();
+const STARTUP_SPLASH_DURATION_MS = 30_000;
 
 function StartupScreen() {
   return (
@@ -23,6 +24,12 @@ function StartupScreen() {
 
 export default function SignInRoute() {
   const { session, loading, signIn, signInWithOAuth } = useAuth();
+  const [startupComplete, setStartupComplete] = useState(false);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setStartupComplete(true), STARTUP_SPLASH_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -33,7 +40,7 @@ export default function SignInRoute() {
     return <RyanAIWebShell trustedShell={trustedWebShell} />;
   }
 
-  if (loading) return <StartupScreen />;
+  if (loading || !startupComplete) return <StartupScreen />;
   if (session && !session.user.is_anonymous) return <Redirect href="/reasoning" />;
 
   async function submit() {
