@@ -100,6 +100,25 @@ describe('PhoneLink account-scoped requests', () => {
     delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
   });
 
+  it('keeps expired inbox history visible without offering an invalid acknowledgement', async () => {
+    apiFetch.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: [] });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [{
+        id: 'expired-event-1', deviceId: 'device-1', eventType: 'comms.delivery.updated',
+        title: 'Older delivery update', body: 'This notification has expired.',
+        createdAt: '2026-11-28T03:00:00.000Z', status: 'expired',
+      }] });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('Older delivery update'));
+    expect(container.textContent).toContain('Expired · retained in inbox history');
+    expect(container.querySelector('button[aria-label="Acknowledge event"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Delete inbox event"]')).not.toBeNull();
+  });
+
   it('shows inbox refresh failures without clearing the last known events or claiming the inbox is empty', async () => {
     apiFetch.mockImplementation(async (input) => {
       const path = String(input);

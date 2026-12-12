@@ -64,6 +64,49 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.query.mock.calls[1]?.[0]).toContain('device_token_hash');
   });
 
+  it('blocks a sixth active PhoneLink device under the per-owner transaction lock without consuming the QR code', async () => {
+    store.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ count: 5 }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/phonelink/pairings/claim',
+      headers: { 'x-test-user': 'user-a' },
+      payload: { pairingCode: 'A'.repeat(24), deviceName: 'New Android phone', platform: 'android', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toContain('five active PhoneLink devices');
+    expect(store.query).toHaveBeenCalledTimes(2);
+    expect(store.query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock');
+    expect(store.query.mock.calls[0]?.[1]).toBe('user-a');
+    expect(store.query.mock.calls[1]?.[0]).toContain("status = $2");
+    expect(store.query.mock.calls[1]?.[1]).toBe('user-a');
+    expect(store.query.mock.calls[1]?.[2]).toBe('paired');
+    expect(store.execute).not.toHaveBeenCalled();
+  });
+
+  it('allows a new device after an earlier device is revoked and consumes the pairing code once', async () => {
+    store.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ count: 4 }])
+      .mockResolvedValueOnce([{ user_id: 'user-a' }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/phonelink/pairings/claim',
+      headers: { 'x-test-user': 'user-a' },
+      payload: { pairingCode: 'B'.repeat(24), deviceName: 'Replacement phone', platform: 'android', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().device).toMatchObject({ deviceName: 'Replacement phone', platform: 'android', status: 'paired' });
+    expect(response.json().exchangeExpiresInSeconds).toBe(120);
+    expect(store.query).toHaveBeenCalledTimes(3);
+    expect(store.query.mock.calls[2]?.[0]).toContain('consumed_at = NOW()');
+    expect(store.query.mock.calls[2]?.[0]).toContain('expires_at > NOW()');
+    expect(store.execute).toHaveBeenCalledTimes(2);
+    expect(store.execute.mock.calls[0]?.[0]).toContain('INSERT INTO phonelink_devices');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('INSERT INTO phonelink_device_exchanges');
+  });
+
   it('advertises the implemented Comms inbox capability as grantable', async () => {
     const app = await createApp();
     const response = await app.inject({

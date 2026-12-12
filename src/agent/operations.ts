@@ -537,7 +537,7 @@ async function processAgentRun(
           verifiedCapabilityContext,
           'PA RUNTIME DIAGNOSTICS (read-only, SHA-256 evidence digest):',
           JSON.stringify({ collectedAt: diagnostics.collectedAt, checks: diagnostics.checks, digest: diagnostics.digest }),
-        ].filter((part): part is string => Boolean(part)).join('\\n\\n');
+        ].filter((part): part is string => Boolean(part)).join('\n\n');
       }
       // Every approved capability must have a concrete worker-boundary handler.
       assertPAExecutionHandlersAvailable(paScope, PA_WORKER_IMPLEMENTED_CAPABILITIES);
@@ -558,7 +558,7 @@ async function processAgentRun(
         await assertExecutionLeaseActive();
         const snapshot = await inspectConnectedGitHubRepository({ prisma }, run.user_id);
         await assertExecutionLeaseActive();
-        verifiedCapabilityContext = [verifiedCapabilityContext, buildPARepositoryInspectionContext(snapshot)].filter((part): part is string => Boolean(part)).join('\\n\\n');
+        verifiedCapabilityContext = [verifiedCapabilityContext, buildPARepositoryInspectionContext(snapshot)].filter((part): part is string => Boolean(part)).join('\n\n');
         const evidence = await recordRunEvidence({
           runId: run.id,
           eventType: 'pa.capability.executed',

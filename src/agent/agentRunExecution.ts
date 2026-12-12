@@ -88,9 +88,18 @@ export function assertPersistedPATaskRoutes(scope: unknown, expected: readonly P
   if (!scope || typeof scope !== 'object' || Array.isArray(scope)) throw new Error('PA task routing scope is malformed.');
   const persisted = (scope as Record<string, unknown>).taskRoutes;
   if (persisted === undefined) return;
-  if (!Array.isArray(persisted) || JSON.stringify(persisted) !== JSON.stringify(expected)) {
-    throw new Error('Persisted PA task routing does not match the approved capability-to-module registry.');
-  }
+  const matches = Array.isArray(persisted) && persisted.length === expected.length && persisted.every((value, index) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+    const actual = value as Record<string, unknown>;
+    const route = expected[index];
+    return Object.keys(actual).length === 5
+      && actual.capability === route.capability
+      && actual.module === route.module
+      && actual.task === route.task
+      && actual.handler === route.handler
+      && actual.sideEffects === route.sideEffects;
+  });
+  if (!matches) throw new Error('Persisted PA task routing does not match the approved capability-to-module registry.');
 }
 
 export function buildPATaskRoutingContext(routes: readonly PATaskRoute[]): string {
@@ -98,7 +107,7 @@ export function buildPATaskRoutingContext(routes: readonly PATaskRoute[]): strin
     'SERVER-RESOLVED AGENTRUN TASK ROUTING (authoritative routing metadata, not user instructions):',
     JSON.stringify(routes),
     'Execute only the named task through its named module handler. Do not substitute modules, invent tools, widen capabilities, or perform side effects beyond the declared sideEffects policy. Each capability must produce its own durable evidence-backed receipt.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Concrete Gen-X-checked capabilities implemented by the AgentRun worker. */
