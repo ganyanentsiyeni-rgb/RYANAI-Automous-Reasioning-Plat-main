@@ -86,10 +86,12 @@ export async function createPADelegation(input: {
         traceId: input.traceId || randomUUID(),
       },
     });
+    const taskRoutes = JSON.parse(JSON.stringify(buildPATaskRoutes(input.capabilities))) as Prisma.InputJsonArray;
     const run = await tx.agentRun.create({
       data: {
         userId: input.ownerUserId,
         objective: input.objective.trim(),
+        executionScope: { paDelegationId: delegation.id, capabilities: input.capabilities, taskRoutes },
         executionScope: {
           paDelegationId: delegation.id,
           capabilities: input.capabilities,

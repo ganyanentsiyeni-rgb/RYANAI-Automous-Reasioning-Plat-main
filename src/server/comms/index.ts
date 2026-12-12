@@ -1,7 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import twilio from 'twilio';
-import nodemailer from 'nodemailer';
 import formbody from '@fastify/formbody';
 import rawBody from 'fastify-raw-body';
 import { Resend } from 'resend';
@@ -9,7 +8,7 @@ import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueue
 import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
 import { addressOwnerMessage, getOwnerGreeting } from './personalization.js';
 import { waitForAutonomousTask } from '../../agent/operations.js';
-import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
+import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadCleanCommsAttachments, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
@@ -52,6 +51,20 @@ function emailAddress(value: string): string {
   const match = value.match(/<([^<>]+)>/);
   return (match?.[1] ?? value).trim().toLowerCase();
 }
+function resendDeliveryState(eventType: string): 'accepted_by_provider' | 'delivered' | 'failed' | 'queued' | null {
+  switch (eventType) {
+    case 'email.sent': return 'accepted_by_provider';
+    case 'email.delivered':
+    case 'email.opened':
+    case 'email.clicked': return 'delivered';
+    case 'email.bounced':
+    case 'email.complained':
+    case 'email.failed':
+    case 'email.suppressed': return 'failed';
+    case 'email.delivery_delayed': return 'queued';
+    default: return null;
+  }
+}
 function twilioClient() {
   const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const token = process.env.TWILIO_AUTH_TOKEN?.trim();
@@ -92,22 +105,6 @@ function parseTwilioMedia(body: Record<string, string | undefined>) {
     if (!url || !mimeType) throw new Error('Twilio media payload is incomplete.');
     return { url, mimeType, index };
   });
-}
-
-function smtpTransport() {
-  const host = process.env.SMTP_HOST?.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.SMTP_FROM?.trim();
-  if (!host || !user || !pass || !from) return null;
-  return {
-    from,
-    transporter: nodemailer.createTransport({
-      host, port: Number(process.env.SMTP_PORT || 587),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: { user, pass },
-    }),
-  };
 }
 
 /** Real provider-backed channels. Twilio and Resend webhooks are signature verified. */
@@ -387,34 +384,41 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
     if (attachmentIds.length && !areCommunicationAttachmentsEnabled()) return reply.code(503).send({ success: false, error: 'Communication attachments are disabled.' });
     if (!channel || !['whatsapp', 'sms', 'voice', 'email'].includes(channel)) return reply.code(400).send({ success: false, error: 'Unsupported communication channel.' });
-    if (channel === 'email') return reply.code(503).send({ success: false, error: 'Outbound email dispatch is not implemented on this route. No provider request was sent.' });
     if (!Array.isArray(attachmentIds) || attachmentIds.length > 8 || new Set(attachmentIds).size !== attachmentIds.length) return reply.code(400).send({ success: false, error: 'At most 8 unique attachment IDs are supported.' });
     if (attachmentIds.length && (channel === 'voice' || (channel === 'whatsapp' && Boolean(contentSid || process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim())))) return reply.code(400).send({ success: false, error: 'Voice and approved WhatsApp template sends cannot include attachments.' });
-    const targetValue = recipient || process.env.RYANAI_OWNER_PHONE;
-    const target = typeof targetValue === 'string' ? targetValue.trim() : '';
+    const targetValue = recipient || (channel === 'email' ? process.env.RYANAI_OWNER_EMAIL : process.env.RYANAI_OWNER_PHONE);
+    const target = typeof targetValue === 'string' ? (channel === 'email' ? emailAddress(targetValue) : targetValue.trim()) : '';
     const messageBody = typeof message === 'string' ? message.trim() : '';
     const key = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
-    const isOwnerRecipient = Boolean(target && process.env.RYANAI_OWNER_PHONE && normalizePhone(target) === normalizePhone(process.env.RYANAI_OWNER_PHONE));
+    const isOwnerRecipient = channel === 'email'
+      ? Boolean(target && process.env.RYANAI_OWNER_EMAIL && target === emailAddress(process.env.RYANAI_OWNER_EMAIL))
+      : Boolean(target && process.env.RYANAI_OWNER_PHONE && normalizePhone(target) === normalizePhone(process.env.RYANAI_OWNER_PHONE));
     const deliveryBody = isOwnerRecipient ? addressOwnerMessage(messageBody) : messageBody;
     const emailSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : 'RyanAI notification';
     const approvedTemplateSid = typeof contentSid === 'string' ? contentSid.trim() || process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim() : process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
     if (!key || key.length < 16 || key.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(key)) return reply.code(400).send({ success: false, error: 'A valid 16–128 character idempotency key is required.' });
     if (!target || ((!messageBody) && !(channel === 'whatsapp' && approvedTemplateSid)) || messageBody.length > MAX_MESSAGE_LENGTH) return reply.code(400).send({ success: false, error: 'channel, recipient and a message of at most 4,000 characters are required.' });
-    if (!E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient must be a valid E.164 phone number.' });
+    if (channel === 'email'
+      ? !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(target)
+      : !E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient address is invalid.' });
     const smsProvider = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
     const smsAdapter: SmsProvider | null = channel === 'sms'
       ? smsProvider === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider()
       : null;
     const httpSms = smsAdapter instanceof HttpSmsProvider ? smsAdapter : null;
-    const client = twilioClient();
-    if (channel === 'sms') {
+    const client = channel === 'email' ? null : twilioClient();
+    if (channel === 'email') {
+      if (!process.env.RESEND_API_KEY?.trim() || !process.env.RESEND_FROM_EMAIL?.trim() || !process.env.RESEND_WEBHOOK_SECRET?.trim()) {
+        return reply.code(503).send({ success: false, error: 'Resend outbound email requires an API key, verified sender address and signed delivery webhook secret. No provider request was sent.' });
+      }
+    } else if (channel === 'sms') {
       if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
     } else if (!client) {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
-    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+    if (channel !== 'email' && (channel !== 'sms' || smsProvider !== 'httpsms')) {
       let callbackIsSecure: boolean;
       try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
       if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
@@ -422,10 +426,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
     }
     let from = '';
-    if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
+    if (channel === 'email') from = process.env.RESEND_FROM_EMAIL?.trim() || '';
+    else if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
     else if (channel === 'sms') from = smsProvider === 'httpsms' ? (process.env.HTTPSMS_PHONE_NUMBER?.trim() || '') : (process.env.TWILIO_PHONE_NUMBER?.trim() || '');
     else if (channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
-    if (!from) return reply.code(503).send({ success: false, error: `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
+    if (!from) return reply.code(503).send({ success: false, error: channel === 'email' ? 'Resend email sender is not configured.' : `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
     if (channel === 'voice' && !process.env.TWILIO_VOICE_ACTION_URL?.trim()) return reply.code(503).send({ success: false, error: 'Twilio voice action URL is not configured.' });
     const outboundBody = deliveryBody || '[WhatsApp approved template]';
     const approvalId = typeof request.body?.approvalId === 'string' ? request.body.approvalId.trim() : '';
@@ -447,11 +452,16 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'A current owner approval is required.' });
     }
     let attachmentUrls: string[] = [];
+    let emailAttachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
     if (attachmentIds.length) {
       try {
         const states = await getCommsAttachmentStatuses(fastify.prisma, ownerUserId, attachmentIds);
         if (states.length !== attachmentIds.length || states.some(item => item.status !== 'clean')) return reply.code(409).send({ success: false, error: 'Attachments are not ready. All malware scans must be clean before sending.' });
-        attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, ownerUserId, attachmentIds, 900)).values()];
+        if (channel === 'email') {
+          emailAttachments = await downloadCleanCommsAttachments(fastify.prisma, ownerUserId, attachmentIds);
+        } else {
+          attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, ownerUserId, attachmentIds, 900)).values()];
+        }
       } catch (error) {
         request.log.warn({ err: error }, 'Attachment validation blocked outbound send');
         return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'Attachments are not ready.' });
@@ -479,7 +489,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           channel,
           recipient: target,
           idempotencyKey: key,
-          provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
+          provider: channel === 'email' ? 'resend' : channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
         });
 
         // A previously completed/in-flight/uncertain dispatch is a replay, not
@@ -578,6 +588,25 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
     }
     try {
+      if (channel === 'email') {
+        const resend = new Resend(process.env.RESEND_API_KEY!.trim());
+        const sent = await resend.emails.send({
+          from,
+          to: [target],
+          subject: emailSubject,
+          text: deliveryBody,
+          ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
+          tags: [
+            { name: 'ryanai_dispatch_id', value: dispatch.id },
+            { name: 'ryanai_message_id', value: reservation.id },
+          ],
+        }, { idempotencyKey: key });
+        if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
+        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.data.id, status: 'sent' });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.data.id });
+        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.data.id, providerStatus: 'sent' });
+        return reply.code(202).send({ success: true, channel, provider: 'resend', providerId: sent.data.id, status: 'accepted_by_provider', dispatchId: dispatch.id, replayed: false });
+      }
       if (channel === 'sms' && smsProvider === 'httpsms') {
         const sent = await httpSms!.send({
           from,
@@ -786,8 +815,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         ? Boolean(process.env.HTTPSMS_API_KEY && process.env.HTTPSMS_WEBHOOK_SIGNING_KEY && process.env.HTTPSMS_PHONE_NUMBER && process.env.HTTPSMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE)
         : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
       voice: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_VOICE_WEBHOOK_URL && process.env.TWILIO_VOICE_ACTION_URL),
-      email: false,
-      inboundEmail: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_WEBHOOK_SECRET),
+      email: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM_EMAIL?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim()),
+      inboundEmail: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim() && process.env.RYANAI_OWNER_EMAIL?.trim() && getOwnerInboundUserId()),
       attachments: areCommunicationAttachmentsEnabled() && Boolean(process.env.SUPABASE_URL && getSupabaseAdminKey()),
     },
     ai: {
@@ -1432,8 +1461,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
     const ownerEmail = process.env.RYANAI_OWNER_EMAIL?.trim().toLowerCase();
-    if (!apiKey || !secret || !ownerEmail) {
-      return reply.code(503).send({ error: 'Inbound email is not configured.' });
+    if (!apiKey || !secret) {
+      return reply.code(503).send({ error: 'Resend webhook verification is not configured.' });
     }
     const resend = new Resend(apiKey);
     let claimedEmailId: string | undefined;
@@ -1447,10 +1476,102 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           signature: String(request.headers['svix-signature'] ?? ''),
         },
         webhookSecret: secret,
-      }) as { type?: string; data?: { email_id?: string; from?: string } };
-      if (event.type !== 'email.received' || !event.data?.email_id) {
+      }) as {
+        type?: string;
+        data?: {
+          email_id?: string;
+          id?: string;
+          from?: string;
+          created_at?: string;
+          tags?: Array<{ name?: string; value?: string }>;
+        };
+      };
+      const eventType = event.type || '';
+      if (eventType.startsWith('email.') && eventType !== 'email.received') {
+        const emailId = event.data?.email_id || event.data?.id || '';
+        const deliveryState = resendDeliveryState(eventType);
+        if (!emailId || !deliveryState) return { received: true, ignored: true };
+        const dispatchIdTag = event.data?.tags?.find((tag) => tag.name === 'ryanai_dispatch_id')?.value;
+        let dispatch = dispatchIdTag
+          ? await fastify.prisma.outboundCommsDispatch.findUnique({
+              where: { id: dispatchIdTag },
+              select: { id: true, communicationMessageId: true, approvalId: true, channel: true, provider: true, providerMessageId: true, state: true },
+            })
+          : null;
+        if (!dispatch) {
+          dispatch = await fastify.prisma.outboundCommsDispatch.findFirst({
+            where: { provider: 'resend', channel: 'email', providerMessageId: emailId },
+            select: { id: true, communicationMessageId: true, approvalId: true, channel: true, provider: true, providerMessageId: true, state: true },
+          });
+        }
+        if (!dispatch || dispatch.provider !== 'resend' || dispatch.channel !== 'email') {
+          return { received: true, ignored: true, reason: 'no_matching_outbound_email_dispatch' };
+        }
+        if (dispatch.providerMessageId && dispatch.providerMessageId !== emailId) {
+          return reply.code(409).send({ received: false, error: 'Resend email ID does not match the reserved dispatch.' });
+        }
+        if (!dispatch.providerMessageId) {
+          await fastify.prisma.outboundCommsDispatch.updateMany({
+            where: { id: dispatch.id, providerMessageId: null },
+            data: { providerMessageId: emailId },
+          });
+        }
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: emailId });
+        const occurredAt = typeof event.data?.created_at === 'string' && Number.isFinite(Date.parse(event.data.created_at))
+          ? new Date(event.data.created_at)
+          : undefined;
+        const receipt = await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
+          dispatchId: dispatch.id,
+          communicationMessageId: dispatch.communicationMessageId,
+          providerMessageId: emailId,
+          providerStatus: eventType,
+          deliveryState,
+          metadata: { provider: 'resend', eventType, webhookEventId: String(request.headers['svix-id'] ?? '') },
+          ...(occurredAt ? { occurredAt } : {}),
+        });
+        await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, { dispatchId: dispatch.id, deliveryState });
+        if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
+          await finishCommsAction(fastify.prisma, dispatch.approvalId, {
+            status: deliveryState === 'failed' ? 'failed' : 'accepted',
+            providerMessageId: emailId,
+            providerStatus: eventType,
+          });
+        }
+        try {
+          const message = await fastify.prisma.communicationMessage.findUnique({
+            where: { id: dispatch.communicationMessageId },
+            select: { conversation: { select: { ownerUserId: true } } },
+          });
+          const ownerUserId = message?.conversation?.ownerUserId;
+          if (ownerUserId) {
+            await fastify.prisma.$executeRawUnsafe(
+              `INSERT INTO public.phonelink_events
+                 (id, user_id, device_id, event_type, title, body, metadata, status, expires_at)
+               SELECT md5($1::text || ':' || d.id::text)::uuid, d.user_id, d.id, $2, $3, $4,
+                      jsonb_build_object('channel', 'email', 'state', $5::text, 'receiptId', $1::text),
+                      'queued', NOW() + INTERVAL '7 days'
+                 FROM public.phonelink_devices d
+                WHERE d.user_id = $6::uuid
+                  AND d.status = 'paired'
+                  AND d.capabilities @> '["comms.receive"]'::jsonb
+               ON CONFLICT (id) DO NOTHING`,
+              receipt.receiptId,
+              'comms.delivery.updated',
+              'RyanAI email delivery update',
+              `EMAIL delivery status: ${deliveryState}`,
+              deliveryState,
+              ownerUserId,
+            );
+          }
+        } catch (inboxError) {
+          request.log.warn({ err: inboxError, dispatchId: dispatch.id }, 'Resend delivery receipt persisted but PhoneLink inbox mirroring failed');
+        }
+        return { received: true, updated: true, deliveryState, replayed: receipt.replayed };
+      }
+      if (eventType !== 'email.received' || !event.data?.email_id) {
         return { received: true, ignored: true };
       }
+      if (!ownerEmail) return reply.code(503).send({ error: 'Inbound email owner identity is not configured.' });
       const received = await resend.emails.receiving.get(event.data.email_id);
       if (received.error || !received.data) {
         request.log.error({ error: received.error }, 'Could not retrieve inbound email content');
@@ -1527,13 +1648,20 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         where: { providerMessageId: email.id },
         data: { status: 'reply_prepared', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId } },
       });
-      const smtp = smtpTransport();
-      if (!smtp) {
+      if (!isCommunicationsTestAuthorized()) {
+        await fastify.prisma.communicationMessage.update({
+          where: { providerMessageId: email.id },
+          data: { status: 'reply_suppressed', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, dispatchSuppressed: 'owner_test_authorization_required' } },
+        });
+        return { received: true, replied: false, replyPrepared: true, dispatchSuppressed: true };
+      }
+      const resendFrom = process.env.RESEND_FROM_EMAIL?.trim();
+      if (!resendFrom) {
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
           data: { status: 'reply_not_sent', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId } },
         });
-        return reply.code(503).send({ error: 'SMTP reply channel is not configured; inbound message and agent run were saved.' });
+        return reply.code(503).send({ error: 'Resend sender is not configured; inbound message and agent run were saved.' });
       }
       const outbound = await beginOutboundCommunication(fastify.prisma, {
         channel: 'email',
@@ -1549,7 +1677,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         channel: 'email',
         recipient: sender,
         idempotencyKey: `resend-inbound-reply:${email.id}`,
-        provider: 'smtp',
+        provider: 'resend',
         metadata: { inReplyTo: email.id, subject: `Re: ${email.subject || 'Message to RyanAI'}` },
       });
       if (dispatch.state === 'uncertain') {
@@ -1574,8 +1702,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(dispatch.state) && Boolean(dispatch.providerMessageId);
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
-          data: { status: alreadyAccepted ? 'replied' : 'reply_dispatch_pending',
-            metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id } },
+          data: { status: alreadyAccepted ? 'reply_accepted' : 'reply_dispatch_pending',
+            metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id, providerMessageId: dispatch.providerMessageId } },
         });
         return { received: true, replied: alreadyAccepted, dispatchPending: !alreadyAccepted };
       }
@@ -1585,34 +1713,29 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
       if (dispatchClaim.replayed && dispatchClaim.state !== 'dispatching') {
         const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(dispatchClaim.state) && Boolean(dispatch.providerMessageId);
-        return { received: true, replied: alreadyAccepted, dispatchPending: !alreadyAccepted };
+        return { received: true, replied: alreadyAccepted, providerAccepted: alreadyAccepted, dispatchPending: !alreadyAccepted };
       }
       try {
-        const sent = await smtp.transporter.sendMail({
-          from: smtp.from, to: sender,
-          subject: `Re: ${email.subject || 'Message to RyanAI'}`, text: answer,
-        });
+        const sent = await resend.emails.send({
+          from: resendFrom,
+          to: [sender],
+          subject: `Re: ${email.subject || 'Message to RyanAI'}`,
+          text: answer,
+          tags: [
+            { name: 'ryanai_dispatch_id', value: dispatch.id },
+            { name: 'ryanai_message_id', value: outbound.id },
+          ],
+        }, { idempotencyKey: `resend-inbound-reply:${email.id}` });
+        if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
         await completeOutboundCommunication(fastify.prisma, {
-          id: outbound.id, providerMessageId: sent.messageId, status: 'accepted',
+          id: outbound.id, providerMessageId: sent.data.id, status: 'sent',
         });
-        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.messageId });
-        await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
-          dispatchId: dispatch.id,
-          communicationMessageId: outbound.id,
-          providerMessageId: sent.messageId,
-          providerStatus: 'accepted',
-          deliveryState: 'accepted_by_provider',
-          metadata: { provider: 'smtp' },
-        });
-        await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, {
-          dispatchId: dispatch.id,
-          deliveryState: 'accepted_by_provider',
-        });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.data.id });
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
-          data: { status: 'replied', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id } },
+          data: { status: 'reply_accepted', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id, providerMessageId: sent.data.id } },
         });
-        return { received: true, replied: true, providerAccepted: true };
+        return { received: true, replied: true, providerAccepted: true, providerMessageId: sent.data.id };
       } catch (sendError) {
         await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'smtp_send_outcome_unknown').catch((persistError) => {
           request.log.error({ err: persistError, outboundDispatchId: dispatch.id }, 'Unable to persist ambiguous SMTP dispatch state');
