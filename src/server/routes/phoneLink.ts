@@ -261,7 +261,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const result = await fastify.prisma.$transaction(async (tx) => {
         // Serialize approvals per account so concurrent QR scans cannot exceed the five-device cap.
-        await tx.$executeRawUnsafe(
+        await tx.$queryRawUnsafe(
           'SELECT pg_advisory_xact_lock(hashtext($1), 1213486163)',
           userId,
         );
