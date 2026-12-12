@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { captureQueueTraceContextForStorage } from '../telemetry/queueContext.js';
 import { appendRunEvidence } from './engineeringEvidence.js';
@@ -85,11 +86,12 @@ export async function createPADelegation(input: {
         traceId: input.traceId || randomUUID(),
       },
     });
+    const taskRoutes = JSON.parse(JSON.stringify(buildPATaskRoutes(input.capabilities))) as Prisma.InputJsonArray;
     const run = await tx.agentRun.create({
       data: {
         userId: input.ownerUserId,
         objective: input.objective.trim(),
-        executionScope: { paDelegationId: delegation.id, capabilities: input.capabilities, taskRoutes: buildPATaskRoutes(input.capabilities) },
+        executionScope: { paDelegationId: delegation.id, capabilities: input.capabilities, taskRoutes },
         traceContext: captureQueueTraceContextForStorage(),
         status: 'queued',
         approvalStatus: 'pending',
