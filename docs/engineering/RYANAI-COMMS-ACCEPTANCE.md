@@ -11,8 +11,8 @@ This document defines the evidence required before the RyanAI Self-Patch subsyst
 - The Twilio status webhook updates the durable communication history and the approval's provider status. A successful API response or provider acceptance is not proof of final delivery.
 - The Comms authorization module now uses a RyanAI-owned, deny-by-default policy contract. New requests remain pending until an authenticated owner explicitly approves or rejects them; dispatch additionally requires a verified destination, exact payload digest, unexpired approval, and an atomic one-time database claim. The Comms authorization module does not import or invoke Gen-X or Jarvis.
 - The RyanAI event receiver validates HMAC-authenticated, versioned event envelopes and publishes sanitized metadata through the RyanAI-only PA event bridge. The launcher observer only emits/logs those events; this is observation, not a tool capability or execution path. The launcher's separate Gen-X use for reasoning-provider authorization is outside the Comms authorization module and remains unchanged.
-- The email approval endpoint currently returns HTTP 503 because a delivery-callback-capable email provider is not integrated. SMTP transport configuration alone is not delivery evidence.
-- Resend webhook code currently includes inbound processing; inbound webhook support does not establish outbound delivery receipt support.
+- Outbound email now uses the Resend API with a provider idempotency key and a server-reserved dispatch record. The same signed Resend webhook endpoint handles inbound email and outbound delivery events.
+- Resend delivery events are appended as immutable Comms receipts; API acceptance alone remains `accepted_by_provider`, never `delivered`. The code path is not production-verified until a signed live callback is reconciled against the exact deployment SHA.
 
 ## Acceptance matrix
 
@@ -21,7 +21,7 @@ This document defines the evidence required before the RyanAI Self-Patch subsyst
 | WhatsApp | Twilio dispatch path; HTTPS status callback required | Verified owner destination; separately authorized test; signed callback; provider message ID; final delivered/read or terminal failure status recorded |
 | SMS | Twilio dispatch path; HTTPS status callback required | Verified owner destination; separately authorized test; signed callback; provider message ID; final delivered or terminal failure status recorded |
 | Voice | Twilio call path; callback and voice action URL configuration required | Verified owner phone; separately authorized test call; signed status callback; call lifecycle and terminal status recorded |
-| Email | Approval route explicitly disabled pending callback-capable provider | Integrate a provider with authenticated delivery webhooks; test bounce/delivered/failure outcomes; do not infer delivery from SMTP/API acceptance |
+| Email | Resend API dispatch with idempotency key; signed `email.sent`, `email.delivered`, `email.bounced`, `email.failed` and related webhook events map to durable receipts | Verify sender domain and owner destination; separately authorize one test; prove signed callbacks, provider ID binding, delivery/bounce/failure state and persistent history; do not infer delivery from API acceptance |
 
 ## RyanAI-only PA bridge and authorization requirements
 
