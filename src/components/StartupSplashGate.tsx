@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import ryanAiLogo from '../../ryanai_logo.jpg';
 
 export const RYANAI_STARTUP_DURATION_MS = 30_000;
 
-export function StartupSplashGate({ children }: { children: React.ReactNode }) {
+export function StartupSplashGate({ children }: { children: ReactNode }) {
   const [complete, setComplete] = useState(false);
 
   useEffect(() => {
