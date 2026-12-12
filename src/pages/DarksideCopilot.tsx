@@ -5,6 +5,7 @@ import type { CopilotSettings, RyanVoiceSettings } from '@/lib/settingsPreferenc
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import CommandCenter from '@/pages/CommandCenter.tsx';
 import PADelegationPanel from '@/components/PADelegationPanel';
+import UiAwarenessPanel from '@/components/UiAwarenessPanel';
 
 interface DarksideCopilotProps {
   onSignOut: () => void;
@@ -152,6 +153,7 @@ export default function DarksideCopilot(props: DarksideCopilotProps) {
       </div>
 
       <div className="mx-auto max-w-[1600px] p-2 sm:p-4 lg:p-6">
+        <div className="mb-4"><UiAwarenessPanel compact /></div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
           <div><h2 className="text-sm font-semibold text-white">Copilot command workspace</h2><p className="mt-1 text-[11px] text-slate-500">Text conversation, reasoning selection, and authenticated live voice are provided by the existing Command Center.</p></div>
           <span className="rounded-full border border-violet-300/15 bg-violet-300/5 px-3 py-1.5 text-[10px] uppercase tracking-wider text-violet-200">Voice: user initiated</span>
