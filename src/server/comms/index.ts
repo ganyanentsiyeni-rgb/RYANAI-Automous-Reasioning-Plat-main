@@ -1531,11 +1531,30 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         });
         await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, { dispatchId: dispatch.id, deliveryState });
         if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
-          await finishCommsAction(fastify.prisma, dispatch.approvalId, {
-            status: deliveryState === 'failed' ? 'failed' : 'accepted',
-            providerMessageId: emailId,
-            providerStatus: eventType,
-          });
+          await fastify.prisma.$executeRawUnsafe(
+            `UPDATE public.comms_send_approvals
+               SET status = CASE
+                     WHEN (
+                       SELECT delivery_state FROM public.comms_delivery_receipts
+                        WHERE provider_message_id = $2
+                        ORDER BY occurred_at DESC, created_at DESC
+                        LIMIT 1
+                     ) = 'failed' THEN 'failed'
+                     ELSE 'accepted'
+                   END,
+                   provider_message_id = $2,
+                   provider_status = COALESCE((
+                     SELECT provider_status FROM public.comms_delivery_receipts
+                      WHERE provider_message_id = $2
+                      ORDER BY occurred_at DESC, created_at DESC
+                      LIMIT 1
+                   ), $3, provider_status),
+                   updated_at = NOW()
+             WHERE id = $1::uuid AND status IN ('dispatching', 'accepted', 'unknown')`,
+            dispatch.approvalId,
+            emailId,
+            eventType,
+          );
         }
         try {
           const message = await fastify.prisma.communicationMessage.findUnique({
