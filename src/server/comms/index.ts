@@ -1,7 +1,6 @@
 import type { FastifyPluginAsync, FastifyRequest, FastifyReply } from 'fastify';
 import { randomUUID } from 'node:crypto';
 import twilio from 'twilio';
-import nodemailer from 'nodemailer';
 import formbody from '@fastify/formbody';
 import rawBody from 'fastify-raw-body';
 import { Resend } from 'resend';
@@ -9,7 +8,7 @@ import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueue
 import { beginOutboundCommunication, claimInboundCommunication, claimInboundCommunicationReply, completeOutboundCommunication, markOutboundCommunicationUnknown, OutboundIdempotencyConflictError, prepareOutboundCommunication, recordCommunication } from './history.js';
 import { addressOwnerMessage, getOwnerGreeting } from './personalization.js';
 import { waitForAutonomousTask } from '../../agent/operations.js';
-import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
+import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadCleanCommsAttachments, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
 import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
@@ -52,6 +51,20 @@ function emailAddress(value: string): string {
   const match = value.match(/<([^<>]+)>/);
   return (match?.[1] ?? value).trim().toLowerCase();
 }
+function resendDeliveryState(eventType: string): 'accepted_by_provider' | 'delivered' | 'failed' | 'queued' | null {
+  switch (eventType) {
+    case 'email.sent': return 'accepted_by_provider';
+    case 'email.delivered':
+    case 'email.opened':
+    case 'email.clicked': return 'delivered';
+    case 'email.bounced':
+    case 'email.complained':
+    case 'email.failed':
+    case 'email.suppressed': return 'failed';
+    case 'email.delivery_delayed': return 'queued';
+    default: return null;
+  }
+}
 function twilioClient() {
   const sid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const token = process.env.TWILIO_AUTH_TOKEN?.trim();
@@ -92,22 +105,6 @@ function parseTwilioMedia(body: Record<string, string | undefined>) {
     if (!url || !mimeType) throw new Error('Twilio media payload is incomplete.');
     return { url, mimeType, index };
   });
-}
-
-function smtpTransport() {
-  const host = process.env.SMTP_HOST?.trim();
-  const user = process.env.SMTP_USER?.trim();
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.SMTP_FROM?.trim();
-  if (!host || !user || !pass || !from) return null;
-  return {
-    from,
-    transporter: nodemailer.createTransport({
-      host, port: Number(process.env.SMTP_PORT || 587),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: { user, pass },
-    }),
-  };
 }
 
 /** Real provider-backed channels. Twilio and Resend webhooks are signature verified. */
@@ -387,34 +384,41 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     }
     if (attachmentIds.length && !areCommunicationAttachmentsEnabled()) return reply.code(503).send({ success: false, error: 'Communication attachments are disabled.' });
     if (!channel || !['whatsapp', 'sms', 'voice', 'email'].includes(channel)) return reply.code(400).send({ success: false, error: 'Unsupported communication channel.' });
-    if (channel === 'email') return reply.code(503).send({ success: false, error: 'Outbound email dispatch is not implemented on this route. No provider request was sent.' });
     if (!Array.isArray(attachmentIds) || attachmentIds.length > 8 || new Set(attachmentIds).size !== attachmentIds.length) return reply.code(400).send({ success: false, error: 'At most 8 unique attachment IDs are supported.' });
     if (attachmentIds.length && (channel === 'voice' || (channel === 'whatsapp' && Boolean(contentSid || process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim())))) return reply.code(400).send({ success: false, error: 'Voice and approved WhatsApp template sends cannot include attachments.' });
-    const targetValue = recipient || process.env.RYANAI_OWNER_PHONE;
-    const target = typeof targetValue === 'string' ? targetValue.trim() : '';
+    const targetValue = recipient || (channel === 'email' ? process.env.RYANAI_OWNER_EMAIL : process.env.RYANAI_OWNER_PHONE);
+    const target = typeof targetValue === 'string' ? (channel === 'email' ? emailAddress(targetValue) : targetValue.trim()) : '';
     const messageBody = typeof message === 'string' ? message.trim() : '';
     const key = typeof idempotencyKey === 'string' ? idempotencyKey.trim() : '';
-    const isOwnerRecipient = Boolean(target && process.env.RYANAI_OWNER_PHONE && normalizePhone(target) === normalizePhone(process.env.RYANAI_OWNER_PHONE));
+    const isOwnerRecipient = channel === 'email'
+      ? Boolean(target && process.env.RYANAI_OWNER_EMAIL && target === emailAddress(process.env.RYANAI_OWNER_EMAIL))
+      : Boolean(target && process.env.RYANAI_OWNER_PHONE && normalizePhone(target) === normalizePhone(process.env.RYANAI_OWNER_PHONE));
     const deliveryBody = isOwnerRecipient ? addressOwnerMessage(messageBody) : messageBody;
     const emailSubject = typeof subject === 'string' && subject.trim() ? subject.trim() : 'RyanAI notification';
     const approvedTemplateSid = typeof contentSid === 'string' ? contentSid.trim() || process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim() : process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim();
     if (!key || key.length < 16 || key.length > 128 || !/^[a-zA-Z0-9._:-]+$/.test(key)) return reply.code(400).send({ success: false, error: 'A valid 16–128 character idempotency key is required.' });
     if (!target || ((!messageBody) && !(channel === 'whatsapp' && approvedTemplateSid)) || messageBody.length > MAX_MESSAGE_LENGTH) return reply.code(400).send({ success: false, error: 'channel, recipient and a message of at most 4,000 characters are required.' });
-    if (!E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient must be a valid E.164 phone number.' });
+    if (channel === 'email'
+      ? !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(target)
+      : !E164.test(target)) return reply.code(400).send({ success: false, error: 'Recipient address is invalid.' });
     const smsProvider = process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() || 'twilio';
     const smsAdapter: SmsProvider | null = channel === 'sms'
       ? smsProvider === 'httpsms' ? new HttpSmsProvider() : new TwilioSmsProvider()
       : null;
     const httpSms = smsAdapter instanceof HttpSmsProvider ? smsAdapter : null;
-    const client = twilioClient();
-    if (channel === 'sms') {
+    const client = channel === 'email' ? null : twilioClient();
+    if (channel === 'email') {
+      if (!process.env.RESEND_API_KEY?.trim() || !process.env.RESEND_FROM_EMAIL?.trim() || !process.env.RESEND_WEBHOOK_SECRET?.trim()) {
+        return reply.code(503).send({ success: false, error: 'Resend outbound email requires an API key, verified sender address and signed delivery webhook secret. No provider request was sent.' });
+      }
+    } else if (channel === 'sms') {
       if (!smsAdapter?.isConfigured()) return reply.code(503).send({ success: false, error: `${smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} is not configured.` });
     } else if (!client) {
       return reply.code(503).send({ success: false, error: 'Twilio is not configured.' });
     }
     const statusCallbackUrl = process.env.TWILIO_STATUS_CALLBACK_URL?.trim();
     const statusWebhookUrl = process.env.TWILIO_STATUS_WEBHOOK_URL?.trim();
-    if (channel !== 'sms' || smsProvider !== 'httpsms') {
+    if (channel !== 'email' && (channel !== 'sms' || smsProvider !== 'httpsms')) {
       let callbackIsSecure: boolean;
       try { callbackIsSecure = Boolean(statusCallbackUrl && new URL(statusCallbackUrl).protocol === 'https:'); } catch { callbackIsSecure = false; }
       if (!callbackIsSecure || statusCallbackUrl !== statusWebhookUrl) {
@@ -422,10 +426,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
     }
     let from = '';
-    if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
+    if (channel === 'email') from = process.env.RESEND_FROM_EMAIL?.trim() || '';
+    else if (channel === 'whatsapp') from = process.env.TWILIO_WHATSAPP_NUMBER?.trim() || '';
     else if (channel === 'sms') from = smsProvider === 'httpsms' ? (process.env.HTTPSMS_PHONE_NUMBER?.trim() || '') : (process.env.TWILIO_PHONE_NUMBER?.trim() || '');
     else if (channel === 'voice') from = process.env.TWILIO_PHONE_NUMBER?.trim() || '';
-    if (!from) return reply.code(503).send({ success: false, error: `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
+    if (!from) return reply.code(503).send({ success: false, error: channel === 'email' ? 'Resend email sender is not configured.' : `${channel === 'sms' && smsProvider === 'httpsms' ? 'httpSMS' : 'Twilio'} ${channel} sender is not configured.` });
     if (channel === 'voice' && !process.env.TWILIO_VOICE_ACTION_URL?.trim()) return reply.code(503).send({ success: false, error: 'Twilio voice action URL is not configured.' });
     const outboundBody = deliveryBody || '[WhatsApp approved template]';
     const approvalId = typeof request.body?.approvalId === 'string' ? request.body.approvalId.trim() : '';
@@ -447,11 +452,16 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'A current owner approval is required.' });
     }
     let attachmentUrls: string[] = [];
+    let emailAttachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
     if (attachmentIds.length) {
       try {
         const states = await getCommsAttachmentStatuses(fastify.prisma, ownerUserId, attachmentIds);
         if (states.length !== attachmentIds.length || states.some(item => item.status !== 'clean')) return reply.code(409).send({ success: false, error: 'Attachments are not ready. All malware scans must be clean before sending.' });
-        attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, ownerUserId, attachmentIds, 900)).values()];
+        if (channel === 'email') {
+          emailAttachments = await downloadCleanCommsAttachments(fastify.prisma, ownerUserId, attachmentIds);
+        } else {
+          attachmentUrls = [...(await cleanCommsAttachmentUrls(fastify.prisma, ownerUserId, attachmentIds, 900)).values()];
+        }
       } catch (error) {
         request.log.warn({ err: error }, 'Attachment validation blocked outbound send');
         return reply.code(409).send({ success: false, error: error instanceof Error ? error.message : 'Attachments are not ready.' });
@@ -479,7 +489,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           channel,
           recipient: target,
           idempotencyKey: key,
-          provider: channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
+          provider: channel === 'email' ? 'resend' : channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
         });
 
         // A previously completed/in-flight/uncertain dispatch is a replay, not
@@ -578,6 +588,25 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       });
     }
     try {
+      if (channel === 'email') {
+        const resend = new Resend(process.env.RESEND_API_KEY!.trim());
+        const sent = await resend.emails.send({
+          from,
+          to: [target],
+          subject: emailSubject,
+          text: deliveryBody,
+          ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
+          tags: [
+            { name: 'ryanai_dispatch_id', value: dispatch.id },
+            { name: 'ryanai_message_id', value: reservation.id },
+          ],
+        }, { idempotencyKey: key });
+        if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
+        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.data.id, status: 'sent' });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.data.id });
+        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.data.id, providerStatus: 'sent' });
+        return reply.code(202).send({ success: true, channel, provider: 'resend', providerId: sent.data.id, status: 'accepted_by_provider', dispatchId: dispatch.id, replayed: false });
+      }
       if (channel === 'sms' && smsProvider === 'httpsms') {
         const sent = await httpSms!.send({
           from,
@@ -786,8 +815,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         ? Boolean(process.env.HTTPSMS_API_KEY && process.env.HTTPSMS_WEBHOOK_SIGNING_KEY && process.env.HTTPSMS_PHONE_NUMBER && process.env.HTTPSMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE)
         : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
       voice: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_VOICE_WEBHOOK_URL && process.env.TWILIO_VOICE_ACTION_URL),
-      email: false,
-      inboundEmail: Boolean(process.env.RESEND_API_KEY && process.env.RESEND_WEBHOOK_SECRET),
+      email: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM_EMAIL?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim()),
+      inboundEmail: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim()),
       attachments: areCommunicationAttachmentsEnabled() && Boolean(process.env.SUPABASE_URL && getSupabaseAdminKey()),
     },
     ai: {
