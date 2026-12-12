@@ -816,7 +816,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         : Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_SMS_WEBHOOK_URL && process.env.RYANAI_OWNER_PHONE),
       voice: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER && process.env.TWILIO_VOICE_WEBHOOK_URL && process.env.TWILIO_VOICE_ACTION_URL),
       email: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_FROM_EMAIL?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim()),
-      inboundEmail: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim()),
+      inboundEmail: Boolean(process.env.RESEND_API_KEY?.trim() && process.env.RESEND_WEBHOOK_SECRET?.trim() && process.env.RYANAI_OWNER_EMAIL?.trim() && getOwnerInboundUserId()),
       attachments: areCommunicationAttachmentsEnabled() && Boolean(process.env.SUPABASE_URL && getSupabaseAdminKey()),
     },
     ai: {
@@ -1461,8 +1461,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     const apiKey = process.env.RESEND_API_KEY?.trim();
     const secret = process.env.RESEND_WEBHOOK_SECRET?.trim();
     const ownerEmail = process.env.RYANAI_OWNER_EMAIL?.trim().toLowerCase();
-    if (!apiKey || !secret || !ownerEmail) {
-      return reply.code(503).send({ error: 'Inbound email is not configured.' });
+    if (!apiKey || !secret) {
+      return reply.code(503).send({ error: 'Resend webhook verification is not configured.' });
     }
     const resend = new Resend(apiKey);
     let claimedEmailId: string | undefined;
@@ -1571,6 +1571,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       if (eventType !== 'email.received' || !event.data?.email_id) {
         return { received: true, ignored: true };
       }
+      if (!ownerEmail) return reply.code(503).send({ error: 'Inbound email owner identity is not configured.' });
       const received = await resend.emails.receiving.get(event.data.email_id);
       if (received.error || !received.data) {
         request.log.error({ error: received.error }, 'Could not retrieve inbound email content');
