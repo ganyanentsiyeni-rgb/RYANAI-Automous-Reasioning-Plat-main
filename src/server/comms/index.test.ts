@@ -41,6 +41,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({}),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
   },
 }));
@@ -1328,6 +1329,78 @@ describe('outbound Comms request validation', () => {
 
     expect(response.statusCode).toBe(400);
     expect(prismaMock.communicationConversation.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('Resend outbound email dispatch', () => {
+  it('uses an owner-approved idempotent Resend dispatch and records provider acceptance', async () => {
+    const approvalId = '00000000-0000-4000-8000-000000000011';
+    const messageId = 'email-message-1';
+    const dispatchId = 'dispatch-email-send-1';
+    vi.stubEnv('COMMUNICATIONS_ENABLED', 'true');
+    vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'true');
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    vi.stubEnv('RESEND_FROM_EMAIL', 'RyanAI <noreply@ryanai.example>');
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test_secret');
+    vi.stubEnv('RYANAI_OWNER_EMAIL', 'owner@ryanai.example');
+    resendSend.mockResolvedValue({ data: { id: 're_email_send_1' }, error: null });
+    prismaMock.$transaction.mockImplementation(async (callback: (tx: unknown) => Promise<unknown>) => callback(prismaMock));
+    prismaMock.$queryRawUnsafe.mockImplementation(async (query: string) => {
+      if (query.includes('comms_verified_destinations')) return [{ id: 'destination-1' }];
+      if (query.includes('SELECT id, status')) return [{ id: approvalId, status: 'approved', unexpired: true }];
+      if (query.includes('UPDATE public.comms_send_approvals')) return [{ id: approvalId }];
+      return [];
+    });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: messageId, conversationId: 'conversation-1', direction: 'outbound',
+      body: 'A verified email message', status: 'dispatching', providerMessageId: null,
+    });
+    prismaMock.outboundCommsDispatch.findUnique
+      .mockResolvedValueOnce({
+        id: dispatchId, state: 'reserved', providerMessageId: null,
+        communicationMessageId: messageId, agentRunId: null, approvalId,
+        channel: 'email', recipient: 'verified@example.test', provider: 'resend',
+      })
+      .mockResolvedValueOnce({ id: dispatchId, state: 'reserved', updatedAt: new Date() });
+
+    const app = Fastify();
+    apps.push(app);
+    app.decorateRequest('authUser', null);
+    app.addHook('preHandler', async (request) => {
+      request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true, pluginPreferences: {} };
+    });
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/comms/send',
+      payload: {
+        channel: 'email',
+        recipient: 'verified@example.test',
+        message: 'A verified email message',
+        subject: 'RyanAI delivery test',
+        idempotencyKey: 'resend-email-idempotency-0001',
+        approvalId,
+      },
+    });
+
+    expect(response.statusCode).toBe(202);
+    expect(response.json()).toMatchObject({ success: true, channel: 'email', provider: 'resend', providerId: 're_email_send_1', status: 'accepted_by_provider', dispatchId });
+    expect(resendSend).toHaveBeenCalledWith(expect.objectContaining({
+      from: 'RyanAI <noreply@ryanai.example>',
+      to: ['verified@example.test'],
+      subject: 'RyanAI delivery test',
+      text: 'A verified email message',
+      tags: [
+        { name: 'ryanai_dispatch_id', value: dispatchId },
+        { name: 'ryanai_message_id', value: messageId },
+      ],
+    }), { idempotencyKey: 'resend-email-idempotency-0001' });
+    expect(prismaMock.outboundCommsDispatch.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ provider: 'resend', channel: 'email', approvalId })],
+      skipDuplicates: true,
+    }));
+    expect(twilioSend).not.toHaveBeenCalled();
   });
 });
 
