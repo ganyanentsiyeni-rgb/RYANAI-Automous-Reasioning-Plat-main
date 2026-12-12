@@ -69,6 +69,7 @@ import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { DEFAULT_LANGUAGE, OWNER_DEFAULT_LANGUAGE, isRyanLanguage } from '@/shared/languages';
 import { DEFAULT_MODEL, MODEL_LIST } from '@/lib/models';
 import type { ModelId } from '@/lib/types';
+import { getRyanAiUiPlatform, installRyanAiUiObserver, publishRyanAiUiContext } from '@/lib/uiAwareness';
 import { normalizeAudiobookSettings, normalizeCopilotSettings, normalizeDashboardUiPreferences, normalizeInferenceSettings, normalizeMusicSettings, normalizePhoneLinkSettings, normalizeRyanVoiceSettings, type DashboardUiId } from '@/lib/settingsPreferences';
 
 type Route = (typeof appManifest.routes)[number]['id'];
@@ -221,6 +222,14 @@ export default function App() {
     }
   }, [session, isAuthRoute, route, verifiedIdentity, signOut]);
 
+  useEffect(() => installRyanAiUiObserver(), []);
+
+  const uiPlatform = getRyanAiUiPlatform(undefined, isTauri());
+  useEffect(() => {
+    const descriptor = appManifest.routes.find((candidate) => candidate.id === route);
+    if (descriptor) publishRyanAiUiContext(descriptor, uiPlatform);
+  }, [route, uiPlatform]);
+
   useEffect(() => {
     const syncRoute = () => {
       setRoute(routeFromHash());
@@ -282,7 +291,7 @@ export default function App() {
           </nav>
         </header>
         <Suspense fallback={<p role="status" className="p-8 text-slate-300">Loading RyanAI workspace…</p>}>
-          <main id="main-content" key={user?.id ?? 'signed-out'} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
+          <main id="main-content" key={user?.id ?? 'signed-out'} tabIndex={-1} data-ryanai-route={route} data-ryanai-platform={uiPlatform} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
             {user && verifiedIdentity?.userId === user.id && <Greeting userId={user.id} displayName={verifiedIdentity.displayName || displayName} isOwner={isOwner} preferredLanguage={typeof user.user_metadata?.ryanai_language === 'string' ? user.user_metadata.ryanai_language : undefined} preferredVoiceEnabled={typeof user.user_metadata?.ryanai_voice_enabled === 'boolean' ? user.user_metadata?.ryanai_voice_enabled : undefined} />}
             {error && <p role="alert" className="p-4 text-rose-300">{error}</p>}
             {isOAuthConsentRoute ? loading ? <p role="status" className="p-8 text-slate-300">Restoring your session before authorization…</p> : user ? <OAuthConsentPage key={user.id} userId={user.id} /> : <AuthPage key="oauth-signin" mode="signin" />

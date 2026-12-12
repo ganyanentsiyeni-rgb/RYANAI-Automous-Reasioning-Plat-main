@@ -113,6 +113,7 @@ export default function PAAgentPage() {
           if (!isCurrentRequest()) return;
           if (!response.ok || !payload.pa) throw new Error(payload.error || 'PA observer is not available.');
           setStatus(payload.pa);
+          publishRyanAiCollaborationEvent({ collaborator: 'pa-agent', phase: 'observation', summary: `PA Agent observed its runtime state: ${payload.pa.workState}; active=${payload.pa.active}.` });
           setStatusState('ready');
         } catch (error) {
           if (!isCurrentRequest()) return;

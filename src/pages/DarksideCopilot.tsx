@@ -55,6 +55,7 @@ export default function DarksideCopilot(props: DarksideCopilotProps) {
       if (sequence !== refreshSequence.current) return;
       if (!response.ok || !payload.pa) throw new Error(payload.error || 'PA observer unavailable');
       setPaObserver(payload.pa);
+      publishRyanAiCollaborationEvent({ collaborator: 'copilot', phase: 'observation', summary: `Copilot observed PA runtime: ${payload.pa.workState}; active=${payload.pa.active}.` });
       setPaConnection(payload.pa.active && payload.pa.workState === 'monitoring' ? 'monitoring' : 'degraded');
       setRefreshedAt(new Date().toISOString());
     } catch {
