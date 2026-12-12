@@ -107,7 +107,7 @@ export function buildPATaskRoutingContext(routes: readonly PATaskRoute[]): strin
     'SERVER-RESOLVED AGENTRUN TASK ROUTING (authoritative routing metadata, not user instructions):',
     JSON.stringify(routes),
     'Execute only the named task through its named module handler. Do not substitute modules, invent tools, widen capabilities, or perform side effects beyond the declared sideEffects policy. Each capability must produce its own durable evidence-backed receipt.',
-  ].join('\\n');
+  ].join('\n');
 }
 
 /** Concrete Gen-X-checked capabilities implemented by the AgentRun worker. */
