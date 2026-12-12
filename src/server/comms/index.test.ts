@@ -1419,7 +1419,7 @@ describe('Resend delivery webhook', () => {
     prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
       id: 'dispatch-email-1',
       communicationMessageId: 'email-message-1',
-      approvalId: null,
+      approvalId: '00000000-0000-4000-8000-000000000012',
       channel: 'email',
       provider: 'resend',
       providerMessageId: 're_email_test',
@@ -1457,6 +1457,12 @@ describe('Resend delivery webhook', () => {
       skipDuplicates: true,
     }));
     expect(prismaMock.outboundCommsDispatch.updateMany).toHaveBeenCalled();
+    expect(prismaMock.$executeRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('UPDATE public.comms_send_approvals'),
+      '00000000-0000-4000-8000-000000000012',
+      're_email_test',
+      'email.delivered',
+    );
     expect(prismaMock.$executeRawUnsafe).toHaveBeenCalledWith(
       expect.stringContaining('INSERT INTO public.phonelink_events'),
       'receipt-email-1',
