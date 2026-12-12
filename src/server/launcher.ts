@@ -34,6 +34,7 @@ import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
 import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
 
 import { invokeReasoningAgent } from '../agent/invoke.js';
+import type { RyanAiReasoningUiContext } from '../lib/uiAwareness.js';
 import { startScheduler } from '../scheduler/runner.js';
 import { startAlerts } from '../alerts/runner.js';
 import { registerWebSocketRoutes } from '../api/websocket.js';
@@ -689,9 +690,10 @@ function registerCoreRoutes() {
     user?: FastifyRequest['authUser'],
     language?: string,
     responsePreferences?: unknown,
+    uiContext?: unknown,
     onProgress?: (event: AgentRunProgressEvent) => void,
   ) {
-    const result = await invokeReasoningAgent({ prompt, model, user, language, responsePreferences, onProgress });
+    const result = await invokeReasoningAgent({ prompt, model, user, language, responsePreferences, ...(uiContext ? { uiContext: uiContext as RyanAiReasoningUiContext } : {}), onProgress });
     const reasoningTrace = result.messages.map(
       (message: { content: unknown }) => contentToText(message.content),
     );
@@ -720,6 +722,43 @@ function registerCoreRoutes() {
         model: { type: 'string', maxLength: 100 },
         sessionId: { type: 'string', maxLength: 200 },
         language: { type: 'string', maxLength: 16 },
+        uiContext: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['routeId', 'routeLabel', 'routePath', 'platform', 'viewport', 'controls'],
+          properties: {
+            routeId: { type: 'string', maxLength: 64 },
+            routeLabel: { type: 'string', maxLength: 100 },
+            routePath: { type: 'string', maxLength: 180 },
+            platform: { type: 'string', enum: ['web', 'desktop', 'android'] },
+            viewport: { type: 'string', enum: ['compact', 'regular', 'wide'] },
+            controls: {
+              type: 'array',
+              maxItems: 40,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'label', 'disabled'],
+                properties: {
+                  kind: { type: 'string', enum: ['button', 'link', 'tab', 'input', 'select', 'textarea', 'form'] },
+                  label: { type: 'string', maxLength: 80 },
+                  disabled: { type: 'boolean' },
+                  destination: { type: 'string', maxLength: 180 },
+                },
+              },
+            },
+            lastInteraction: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'controlKind', 'label'],
+              properties: {
+                kind: { type: 'string', enum: ['activate', 'change', 'submit'] },
+                controlKind: { type: 'string', enum: ['button', 'link', 'tab', 'input', 'select', 'textarea', 'form'] },
+                label: { type: 'string', maxLength: 80 },
+              },
+            },
+          },
+        },
         responsePreferences: {
           type: 'object',
           additionalProperties: false,
@@ -735,7 +774,7 @@ function registerCoreRoutes() {
   };
 
   const handleReasoningRequest = async (
-    request: FastifyRequest<{ Body: { prompt?: string; model?: string; language?: string; responsePreferences?: unknown } }>,
+    request: FastifyRequest<{ Body: { prompt?: string; model?: string; language?: string; responsePreferences?: unknown; uiContext?: unknown } }>,
     reply: FastifyReply,
   ) => {
     const authUser = request.authUser;
@@ -765,6 +804,7 @@ function registerCoreRoutes() {
         authUser,
         request.body?.language,
         responsePreferences,
+        request.body?.uiContext,
       );
     } catch (err) {
       fastify.log.error({ err }, 'Reasoning request failed');
@@ -791,7 +831,7 @@ function registerCoreRoutes() {
 
   // Reasoning stream endpoint
   fastify.post<{
-    Body: { prompt?: string; sessionId?: string; model?: string; language?: string; responsePreferences?: unknown };
+    Body: { prompt?: string; sessionId?: string; model?: string; language?: string; responsePreferences?: unknown; uiContext?: unknown };
   }>(API_ROUTES.streamPath, { schema: reasoningBodySchema }, async (request, reply) => {
     const authUser = request.authUser;
     if (!authUser?.id) {
@@ -844,6 +884,7 @@ function registerCoreRoutes() {
         authUser,
         request.body?.language,
         normalizeResponsePreferences(request.body?.responsePreferences ?? authUser.responsePreferences),
+        request.body?.uiContext,
         (progress: AgentRunProgressEvent) => sendEvent({
           status: 'processing',
           message: 'Persisted brain handoff state changed.',

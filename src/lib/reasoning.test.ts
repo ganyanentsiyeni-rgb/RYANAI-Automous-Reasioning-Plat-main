@@ -191,3 +191,21 @@ describe('authenticated reasoning requests', () => {
     expect(callbacks.onDone).not.toHaveBeenCalled();
   });
 });
+
+describe('reasoning UI context', () => {
+  it('forwards bounded screen metadata without any form values', async () => {
+    const bytes = new TextEncoder().encode('data: {"status":"complete","result":"Answer"}\n\n');
+    authenticatedFetch.mockResolvedValue(new Response(new ReadableStream({
+      start(controller) { controller.enqueue(bytes); controller.close(); },
+    })));
+    const uiContext = {
+      routeId: 'comms', routeLabel: 'Communications', routePath: '/comms',
+      platform: 'android' as const, viewport: 'compact' as const,
+      controls: [{ kind: 'button' as const, label: 'Send message', disabled: false }],
+    };
+    await streamReasoning('Help me here', DEFAULT_MODEL, { onToken: vi.fn() }, undefined, undefined, undefined, undefined, uiContext);
+    const body = JSON.parse(String((authenticatedFetch.mock.calls[0][1] as RequestInit).body));
+    expect(body.uiContext).toEqual(uiContext);
+    expect(JSON.stringify(body)).not.toContain('private message body');
+  });
+});
