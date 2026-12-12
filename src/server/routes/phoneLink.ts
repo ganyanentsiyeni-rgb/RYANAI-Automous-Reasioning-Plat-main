@@ -260,11 +260,21 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const capabilities = safeCapabilities(request.body?.capabilities);
     try {
       const result = await fastify.prisma.$transaction(async (tx) => {
+        // Serialize approvals per account so concurrent QR scans cannot exceed the five-device cap.
+        await tx.$executeRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1), 1213486163)',
+          userId,
+        );
+        const activeDevices = await tx.$queryRawUnsafe<Array<{ count: number }>>(
+          'SELECT COUNT(*)::int AS count FROM phonelink_devices WHERE user_id = $1 AND status = $2',
+          userId, 'paired',
+        );
+        if ((activeDevices[0]?.count ?? 0) >= 5) return 'limit' as const;
         const claimed = await tx.$queryRawUnsafe<Array<{ user_id: string }>>(
           'UPDATE phonelink_pairings SET consumed_at = NOW() WHERE code_hash = $1 AND user_id = $2 AND consumed_at IS NULL AND expires_at > NOW() RETURNING user_id',
           digest(code), userId,
         );
-        if (!claimed.length) return false;
+        if (!claimed.length) return 'invalid' as const;
         await tx.$executeRawUnsafe(
           'INSERT INTO phonelink_devices (id, user_id, device_name, platform, capabilities, status, last_seen_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW())',
           deviceId, userId, deviceName, platform, JSON.stringify(capabilities), 'paired',
@@ -273,9 +283,10 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
           "INSERT INTO phonelink_device_exchanges (id, device_id, exchange_hash, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '2 minutes')",
           randomUUID(), deviceId, digest(exchangeCode),
         );
-        return true;
+        return 'ok' as const;
       });
-      if (!result) return reply.code(404).send({ error: 'Pairing code is expired, already used or belongs to another account.' });
+      if (result === 'limit') return reply.code(409).send({ error: 'This account already has five active PhoneLink devices. Unlink a device before pairing another.' });
+      if (result === 'invalid') return reply.code(404).send({ error: 'Pairing code is expired, already used or belongs to another account.' });
       reply.code(201);
       return { device: { id: deviceId, deviceName, platform, capabilities, status: 'paired' }, exchangeCode, exchangeExpiresInSeconds: 120 };
     } catch (error) {
