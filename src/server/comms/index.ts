@@ -1476,8 +1476,99 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           signature: String(request.headers['svix-signature'] ?? ''),
         },
         webhookSecret: secret,
-      }) as { type?: string; data?: { email_id?: string; from?: string } };
-      if (event.type !== 'email.received' || !event.data?.email_id) {
+      }) as {
+        type?: string;
+        data?: {
+          email_id?: string;
+          id?: string;
+          from?: string;
+          created_at?: string;
+          tags?: Array<{ name?: string; value?: string }>;
+        };
+      };
+      const eventType = event.type || '';
+      if (eventType.startsWith('email.') && eventType !== 'email.received') {
+        const emailId = event.data?.email_id || event.data?.id || '';
+        const deliveryState = resendDeliveryState(eventType);
+        if (!emailId || !deliveryState) return { received: true, ignored: true };
+        const dispatchIdTag = event.data?.tags?.find((tag) => tag.name === 'ryanai_dispatch_id')?.value;
+        let dispatch = dispatchIdTag
+          ? await fastify.prisma.outboundCommsDispatch.findUnique({
+              where: { id: dispatchIdTag },
+              select: { id: true, communicationMessageId: true, approvalId: true, channel: true, provider: true, providerMessageId: true, state: true },
+            })
+          : null;
+        if (!dispatch) {
+          dispatch = await fastify.prisma.outboundCommsDispatch.findFirst({
+            where: { provider: 'resend', channel: 'email', providerMessageId: emailId },
+            select: { id: true, communicationMessageId: true, approvalId: true, channel: true, provider: true, providerMessageId: true, state: true },
+          });
+        }
+        if (!dispatch || dispatch.provider !== 'resend' || dispatch.channel !== 'email') {
+          return { received: true, ignored: true, reason: 'no_matching_outbound_email_dispatch' };
+        }
+        if (dispatch.providerMessageId && dispatch.providerMessageId !== emailId) {
+          return reply.code(409).send({ received: false, error: 'Resend email ID does not match the reserved dispatch.' });
+        }
+        if (!dispatch.providerMessageId) {
+          await fastify.prisma.outboundCommsDispatch.updateMany({
+            where: { id: dispatch.id, providerMessageId: null },
+            data: { providerMessageId: emailId },
+          });
+        }
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: emailId });
+        const occurredAt = typeof event.data?.created_at === 'string' && Number.isFinite(Date.parse(event.data.created_at))
+          ? new Date(event.data.created_at)
+          : undefined;
+        const receipt = await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
+          dispatchId: dispatch.id,
+          communicationMessageId: dispatch.communicationMessageId,
+          providerMessageId: emailId,
+          providerStatus: eventType,
+          deliveryState,
+          metadata: { provider: 'resend', eventType, webhookEventId: String(request.headers['svix-id'] ?? '') },
+          ...(occurredAt ? { occurredAt } : {}),
+        });
+        await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, { dispatchId: dispatch.id, deliveryState });
+        if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
+          await finishCommsAction(fastify.prisma, dispatch.approvalId, {
+            status: deliveryState === 'failed' ? 'failed' : 'accepted',
+            providerMessageId: emailId,
+            providerStatus: eventType,
+          });
+        }
+        try {
+          const message = await fastify.prisma.communicationMessage.findUnique({
+            where: { id: dispatch.communicationMessageId },
+            select: { conversation: { select: { ownerUserId: true } } },
+          });
+          const ownerUserId = message?.conversation?.ownerUserId;
+          if (ownerUserId) {
+            await fastify.prisma.$executeRawUnsafe(
+              `INSERT INTO public.phonelink_events
+                 (id, user_id, device_id, event_type, title, body, metadata, status, expires_at)
+               SELECT md5($1::text || ':' || d.id::text)::uuid, d.user_id, d.id, $2, $3, $4,
+                      jsonb_build_object('channel', 'email', 'state', $5::text, 'receiptId', $1::text),
+                      'queued', NOW() + INTERVAL '7 days'
+                 FROM public.phonelink_devices d
+                WHERE d.user_id = $6::uuid
+                  AND d.status = 'paired'
+                  AND d.capabilities @> '["comms.receive"]'::jsonb
+               ON CONFLICT (id) DO NOTHING`,
+              receipt.receiptId,
+              'comms.delivery.updated',
+              'RyanAI email delivery update',
+              `EMAIL delivery status: ${deliveryState}`,
+              deliveryState,
+              ownerUserId,
+            );
+          }
+        } catch (inboxError) {
+          request.log.warn({ err: inboxError, dispatchId: dispatch.id }, 'Resend delivery receipt persisted but PhoneLink inbox mirroring failed');
+        }
+        return { received: true, updated: true, deliveryState, replayed: receipt.replayed };
+      }
+      if (eventType !== 'email.received' || !event.data?.email_id) {
         return { received: true, ignored: true };
       }
       const received = await resend.emails.receiving.get(event.data.email_id);
