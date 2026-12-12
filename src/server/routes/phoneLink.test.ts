@@ -233,7 +233,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.json()).toEqual({ success: true, status: 'acknowledged' });
     // Device authentication updates last_seen_at before the scoped inbox ACK.
     const acknowledgement = store.execute.mock.calls[1];
-    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
+    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)');
     expect(acknowledgement?.[1]).toBe('acknowledged');
     expect(acknowledgement?.[3]).toBe(deviceId);
   });
