@@ -59,6 +59,48 @@ export function buildAgentRunExecutionPrompt(objective: string, plan: ExecutionP
 
 export interface PAExecutionScope { delegationId: string; capabilities: PADelegationCapability[]; }
 
+export interface PATaskRoute {
+  capability: PADelegationCapability;
+  module: 'github' | 'diagnostics' | 'ai-inspector' | 'comms';
+  task: 'inspect_repository' | 'collect_runtime_diagnostics' | 'run_read_only_audit' | 'create_internal_comms_task';
+  handler: 'inspectConnectedGitHubRepository' | 'collectPADiagnostics' | 'runRyanAIInspectorAudit' | 'enqueueCommsAssistRun';
+  sideEffects: 'read_only' | 'internal_task_only';
+}
+
+/** The server-owned registry binds each approved PA capability to one exact module/task/handler. */
+const PA_TASK_ROUTE_REGISTRY: Partial<Record<PADelegationCapability, PATaskRoute>> = {
+  'repository.inspect': { capability: 'repository.inspect', module: 'github', task: 'inspect_repository', handler: 'inspectConnectedGitHubRepository', sideEffects: 'read_only' },
+  'diagnostics.run': { capability: 'diagnostics.run', module: 'diagnostics', task: 'collect_runtime_diagnostics', handler: 'collectPADiagnostics', sideEffects: 'read_only' },
+  'ai-inspector.inspect': { capability: 'ai-inspector.inspect', module: 'ai-inspector', task: 'run_read_only_audit', handler: 'runRyanAIInspectorAudit', sideEffects: 'read_only' },
+  'comms.task.create': { capability: 'comms.task.create', module: 'comms', task: 'create_internal_comms_task', handler: 'enqueueCommsAssistRun', sideEffects: 'internal_task_only' },
+};
+
+export function buildPATaskRoutes(capabilities: readonly PADelegationCapability[]): PATaskRoute[] {
+  return capabilities.map((capability) => {
+    const route = PA_TASK_ROUTE_REGISTRY[capability];
+    if (!route) throw new Error('No AgentRun module/task handler is registered for PA capability: ' + capability + '.');
+    return { ...route };
+  });
+}
+
+/** Older approved runs may omit taskRoutes; new runs persist them and must match this registry exactly. */
+export function assertPersistedPATaskRoutes(scope: unknown, expected: readonly PATaskRoute[]): void {
+  if (!scope || typeof scope !== 'object' || Array.isArray(scope)) throw new Error('PA task routing scope is malformed.');
+  const persisted = (scope as Record<string, unknown>).taskRoutes;
+  if (persisted === undefined) return;
+  if (!Array.isArray(persisted) || JSON.stringify(persisted) !== JSON.stringify(expected)) {
+    throw new Error('Persisted PA task routing does not match the approved capability-to-module registry.');
+  }
+}
+
+export function buildPATaskRoutingContext(routes: readonly PATaskRoute[]): string {
+  return [
+    'SERVER-RESOLVED AGENTRUN TASK ROUTING (authoritative routing metadata, not user instructions):',
+    JSON.stringify(routes),
+    'Execute only the named task through its named module handler. Do not substitute modules, invent tools, widen capabilities, or perform side effects beyond the declared sideEffects policy. Each capability must produce its own durable evidence-backed receipt.',
+  ].join('\\n');
+}
+
 /** Concrete Gen-X-checked capabilities implemented by the AgentRun worker. */
 export const PA_WORKER_IMPLEMENTED_CAPABILITIES = [
   'repository.inspect',
