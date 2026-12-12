@@ -396,6 +396,16 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     return { events };
   });
 
+  fastify.delete<{ Params: { eventId: string } }>('/api/phonelink/events/:eventId', async (request, reply) => {
+    if (!DEVICE_ID.test(request.params.eventId)) return reply.code(400).send({ error: 'Invalid event reference.' });
+    const deleted = await fastify.prisma.$executeRawUnsafe(
+      'DELETE FROM phonelink_events WHERE id = $1 AND user_id = $2',
+      request.params.eventId, request.authUser!.id,
+    );
+    if (!deleted) return reply.code(404).send({ error: 'PhoneLink inbox event not found.' });
+    return { success: true, deleted: true };
+  });
+
   fastify.get<{ Params: { id: string } }>('/api/phonelink/devices/:id/events', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
