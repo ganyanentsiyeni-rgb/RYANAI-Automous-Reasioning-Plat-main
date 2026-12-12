@@ -164,6 +164,18 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.execute).toHaveBeenCalled();
   });
 
+  it('deletes a retained inbox event only when it belongs to the signed-in owner', async () => {
+    store.execute.mockResolvedValueOnce(1);
+    const app = await createApp();
+    const eventId = '8b0f1c1e-3c0a-4d3e-9a52-0b5f3b6a1c22';
+    const response = await app.inject({ method: 'DELETE', url: `/api/phonelink/events/${eventId}`, headers: { 'x-test-user': 'user-a' } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ success: true, deleted: true });
+    expect(store.execute.mock.calls[0]?.[0]).toContain('DELETE FROM phonelink_events WHERE id = $1 AND user_id = $2');
+    expect(store.execute.mock.calls[0]?.[1]).toBe(eventId);
+    expect(store.execute.mock.calls[0]?.[2]).toBe('user-a');
+  });
+
   it('requires the separately granted voice.live device capability before issuing a voice ticket', async () => {
     store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }]);
     const app = await createApp();
@@ -233,7 +245,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.json()).toEqual({ success: true, status: 'acknowledged' });
     // Device authentication updates last_seen_at before the scoped inbox ACK.
     const acknowledgement = store.execute.mock.calls[1];
-    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
+    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)');
     expect(acknowledgement?.[1]).toBe('acknowledged');
     expect(acknowledgement?.[3]).toBe(deviceId);
   });

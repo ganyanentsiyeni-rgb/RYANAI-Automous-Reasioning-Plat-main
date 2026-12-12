@@ -19,7 +19,7 @@ import { publishRealtimeEvent } from '../api/websocket.js';
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
-import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, assertPersistedPATaskRoutes, buildPATaskRoutes, buildPATaskRoutingContext, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
 import { linkPACommsRun } from './paDelegationService.js';
 import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
@@ -457,7 +457,10 @@ async function processAgentRun(
       if (persistedCapabilities.length !== runCapabilities.length || persistedCapabilities.some((item, index) => item !== runCapabilities[index])) {
         throw new Error('PA delegation capability scope changed after approval.');
       }
-      await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities } });
+      const taskRoutes = buildPATaskRoutes(paScope.capabilities);
+      assertPersistedPATaskRoutes(run.execution_scope, taskRoutes);
+      verifiedCapabilityContext = buildPATaskRoutingContext(taskRoutes);
+      await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities, taskRoutes } });
       if (paScope.capabilities.includes('diagnostics.run')) {
         // Establish the live, owner-bound AgentRun before presenting trusted context to Gen-X.
         await assertExecutionLeaseActive();
@@ -555,7 +558,7 @@ async function processAgentRun(
         await assertExecutionLeaseActive();
         const snapshot = await inspectConnectedGitHubRepository({ prisma }, run.user_id);
         await assertExecutionLeaseActive();
-        verifiedCapabilityContext = buildPARepositoryInspectionContext(snapshot);
+        verifiedCapabilityContext = [verifiedCapabilityContext, buildPARepositoryInspectionContext(snapshot)].filter((part): part is string => Boolean(part)).join('\\n\\n');
         const evidence = await recordRunEvidence({
           runId: run.id,
           eventType: 'pa.capability.executed',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, parseAgentRunExecutionChange, parsePAExecutionScope, planQueuedAgentRun } from './agentRunExecution.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, assertPersistedPATaskRoutes, buildPATaskRoutes, buildPATaskRoutingContext, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, parseAgentRunExecutionChange, parsePAExecutionScope, planQueuedAgentRun } from './agentRunExecution.js';
 
 describe('durable agent-run execution planning', () => {
   it('defaults missing, malformed and unknown persisted scope to full reconciliation', () => {
@@ -72,6 +72,33 @@ describe('PA execution scope validation', () => {
   });
 });
 
+
+describe('PA task-to-module routing', () => {
+  it('resolves each implemented capability to one deterministic module, task and handler', () => {
+    const routes = buildPATaskRoutes(['repository.inspect', 'diagnostics.run', 'ai-inspector.inspect', 'comms.task.create']);
+    expect(routes).toEqual([
+      expect.objectContaining({ capability: 'repository.inspect', module: 'github', task: 'inspect_repository', handler: 'inspectConnectedGitHubRepository', sideEffects: 'read_only' }),
+      expect.objectContaining({ capability: 'diagnostics.run', module: 'diagnostics', task: 'collect_runtime_diagnostics', handler: 'collectPADiagnostics', sideEffects: 'read_only' }),
+      expect.objectContaining({ capability: 'ai-inspector.inspect', module: 'ai-inspector', task: 'run_read_only_audit', handler: 'runRyanAIInspectorAudit', sideEffects: 'read_only' }),
+      expect.objectContaining({ capability: 'comms.task.create', module: 'comms', task: 'create_internal_comms_task', handler: 'enqueueCommsAssistRun', sideEffects: 'internal_task_only' }),
+    ]);
+    expect(buildPATaskRoutingContext(routes)).toContain('SERVER-RESOLVED AGENTRUN TASK ROUTING');
+  });
+
+  it('rejects allowlisted capabilities without a real module/task handler', () => {
+    expect(() => buildPATaskRoutes(['tests.run'])).toThrow(/No AgentRun module\/task handler/);
+    expect(() => buildPATaskRoutes(['patch.propose'])).toThrow(/No AgentRun module\/task handler/);
+  });
+
+  it('rejects persisted routing metadata that differs from the server registry', () => {
+    const routes = buildPATaskRoutes(['repository.inspect']);
+    expect(() => assertPersistedPATaskRoutes({ taskRoutes: routes }, routes)).not.toThrow();
+    expect(() => assertPersistedPATaskRoutes({ taskRoutes: [{ ...routes[0], module: 'comms' }] }, routes)).toThrow(/does not match/);
+    expect(() => assertPersistedPATaskRoutes({ taskRoutes: [] }, routes)).toThrow(/does not match/);
+    // Legacy approved rows without taskRoutes are resolved through the same fixed server registry.
+    expect(() => assertPersistedPATaskRoutes({}, routes)).not.toThrow();
+  });
+});
 
 describe('PA capability handler availability', () => {
   const scope = { delegationId: '123e4567-e89b-42d3-a456-426614174000', capabilities: ['tests.run', 'evidence.record'] as const };

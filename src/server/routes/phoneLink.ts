@@ -196,8 +196,8 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      device.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 ORDER BY created_at DESC LIMIT 100',
+      device.id,
     );
     const granted = new Set(device.capabilities ?? []);
     return { notificationsEnabled: device.notifications_enabled === true, events: events.filter(event => {
@@ -214,7 +214,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const device = await authenticateDevice(request, reply);
     if (!device) return;
     const updated = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_events SET status = $1, acknowledged_at = NOW() WHERE id = $2 AND device_id = $3 AND status = $4',
+      'UPDATE phonelink_events SET status = $1, acknowledged_at = COALESCE(acknowledged_at, NOW()) WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)',
       'acknowledged', request.params.eventId, device.id, 'queued',
     );
     if (!updated) return reply.code(404).send({ error: 'Queued event not found.' });
@@ -260,11 +260,21 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
     const capabilities = safeCapabilities(request.body?.capabilities);
     try {
       const result = await fastify.prisma.$transaction(async (tx) => {
+        // Serialize approvals per account so concurrent QR scans cannot exceed the five-device cap.
+        await tx.$queryRawUnsafe(
+          'SELECT pg_advisory_xact_lock(hashtext($1), 1213486163)',
+          userId,
+        );
+        const activeDevices = await tx.$queryRawUnsafe<Array<{ count: number }>>(
+          'SELECT COUNT(*)::int AS count FROM phonelink_devices WHERE user_id = $1 AND status = $2',
+          userId, 'paired',
+        );
+        if ((activeDevices[0]?.count ?? 0) >= 5) return 'limit' as const;
         const claimed = await tx.$queryRawUnsafe<Array<{ user_id: string }>>(
           'UPDATE phonelink_pairings SET consumed_at = NOW() WHERE code_hash = $1 AND user_id = $2 AND consumed_at IS NULL AND expires_at > NOW() RETURNING user_id',
           digest(code), userId,
         );
-        if (!claimed.length) return false;
+        if (!claimed.length) return 'invalid' as const;
         await tx.$executeRawUnsafe(
           'INSERT INTO phonelink_devices (id, user_id, device_name, platform, capabilities, status, last_seen_at) VALUES ($1, $2, $3, $4, $5::jsonb, $6, NOW())',
           deviceId, userId, deviceName, platform, JSON.stringify(capabilities), 'paired',
@@ -273,9 +283,10 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
           "INSERT INTO phonelink_device_exchanges (id, device_id, exchange_hash, expires_at) VALUES ($1, $2, $3, NOW() + INTERVAL '2 minutes')",
           randomUUID(), deviceId, digest(exchangeCode),
         );
-        return true;
+        return 'ok' as const;
       });
-      if (!result) return reply.code(404).send({ error: 'Pairing code is expired, already used or belongs to another account.' });
+      if (result === 'limit') return reply.code(409).send({ error: 'This account already has five active PhoneLink devices. Unlink a device before pairing another.' });
+      if (result === 'invalid') return reply.code(404).send({ error: 'Pairing code is expired, already used or belongs to another account.' });
       reply.code(201);
       return { device: { id: deviceId, deviceName, platform, capabilities, status: 'paired' }, exchangeCode, exchangeExpiresInSeconds: 120 };
     } catch (error) {
@@ -379,17 +390,27 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
 
   fastify.get('/api/phonelink/events', async (request) => {
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE user_id = $1 AND status = $2 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      request.authUser!.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100',
+      request.authUser!.id,
     );
     return { events };
+  });
+
+  fastify.delete<{ Params: { eventId: string } }>('/api/phonelink/events/:eventId', async (request, reply) => {
+    if (!DEVICE_ID.test(request.params.eventId)) return reply.code(400).send({ error: 'Invalid event reference.' });
+    const deleted = await fastify.prisma.$executeRawUnsafe(
+      'DELETE FROM phonelink_events WHERE id = $1 AND user_id = $2',
+      request.params.eventId, request.authUser!.id,
+    );
+    if (!deleted) return reply.code(404).send({ error: 'PhoneLink inbox event not found.' });
+    return { success: true, deleted: true };
   });
 
   fastify.get<{ Params: { id: string } }>('/api/phonelink/devices/:id/events', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid device id.' });
     const events = await fastify.prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      'SELECT id, event_type AS "eventType", title, body, metadata, created_at AS "createdAt", expires_at AS "expiresAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 AND status = $3 AND expires_at > NOW() ORDER BY created_at ASC LIMIT 50',
-      request.params.id, request.authUser!.id, 'queued',
+      'SELECT id, device_id AS "deviceId", event_type AS "eventType", title, body, metadata, status, created_at AS "createdAt", expires_at AS "expiresAt", acknowledged_at AS "acknowledgedAt" FROM phonelink_events WHERE device_id = $1 AND user_id = $2 ORDER BY created_at DESC LIMIT 100',
+      request.params.id, request.authUser!.id,
     );
     return { events };
   });
@@ -397,7 +418,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string; eventId: string } }>('/api/phonelink/devices/:id/events/:eventId/ack', async (request, reply) => {
     if (!DEVICE_ID.test(request.params.id) || !DEVICE_ID.test(request.params.eventId)) return reply.code(400).send({ error: 'Invalid event reference.' });
     const updated = await fastify.prisma.$executeRawUnsafe(
-      'UPDATE phonelink_events SET status = $1, acknowledged_at = NOW() WHERE id = $2 AND device_id = $3 AND user_id = $4 AND status = $5',
+      'UPDATE phonelink_events SET status = $1, acknowledged_at = COALESCE(acknowledged_at, NOW()) WHERE id = $2 AND device_id = $3 AND user_id = $4 AND status IN ($5, $1)',
       'acknowledged', request.params.eventId, request.params.id, request.authUser!.id, 'queued',
     );
     if (!updated) return reply.code(404).send({ error: 'Queued event not found.' });
