@@ -93,8 +93,8 @@ export async function createPADelegation(input: {
         executionScope: {
           paDelegationId: delegation.id,
           capabilities: input.capabilities,
-          taskRoutes: buildPATaskRoutes(input.capabilities),
-        } as Prisma.InputJsonObject,
+          taskRoutes: buildPATaskRoutes(input.capabilities).map((route) => ({ ...route })),
+        } as unknown as Prisma.InputJsonObject,
         traceContext: captureQueueTraceContextForStorage(),
         status: 'queued',
         approvalStatus: 'pending',

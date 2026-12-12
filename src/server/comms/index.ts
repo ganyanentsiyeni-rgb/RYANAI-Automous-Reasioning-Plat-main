@@ -1530,7 +1530,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           ...(occurredAt ? { occurredAt } : {}),
         });
         await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, { dispatchId: dispatch.id, deliveryState });
-        if (dispatch.approvalId && deliveryState !== 'queued' && deliveryState !== 'unknown') {
+        if (dispatch.approvalId && deliveryState !== 'queued') {
           await finishCommsAction(fastify.prisma, dispatch.approvalId, {
             status: deliveryState === 'failed' ? 'failed' : 'accepted',
             providerMessageId: emailId,
