@@ -43,7 +43,7 @@ Every callback URL must exactly match its configured environment value because T
 
 ## API
 
-Owner-authenticated `POST /api/comms/send` accepts `{ "channel": "whatsapp|sms|voice|email", "recipient": "...", "message": "...", "subject": "...", "idempotencyKey": "client-generated-uuid" }`. The server requires a verified Supabase session and the configured owner identity; administrator role alone is not sufficient for outbound sends. A 202 response means the provider accepted the request, not that the recipient received it. Use the provider ID and status callbacks to reconcile delivery. Each outbound request also requires a client-generated idempotency key. RyanAI persists a `dispatching` record before contacting Twilio or SMTP; a repeated key returns the existing result and never sends again. A transport timeout or persistence failure after dispatch is recorded as `dispatch_unknown` and remains reserved for manual reconciliation rather than risking a duplicate message or call.
+Owner-authenticated `POST /api/comms/send` accepts `{ "channel": "whatsapp|sms|voice|email", "recipient": "...", "message": "...", "subject": "...", "idempotencyKey": "client-generated-uuid" }`. The server requires a verified Supabase session and the configured owner identity; administrator role alone is not sufficient for outbound sends. A 202 response means the provider accepted the request, not that the recipient received it. Use the provider ID and status callbacks to reconcile delivery. Each outbound request also requires a client-generated idempotency key. RyanAI persists a `dispatching` record before contacting Twilio or Resend; a repeated key returns the existing result and never sends again. A transport timeout or persistence failure after dispatch is recorded as `dispatch_unknown` and remains reserved for manual reconciliation rather than risking a duplicate message or call.
 
 `GET /api/comms/status` is available to a verified owner or administrator and reports configuration presence only, not live connectivity. `GET /api/comms/conversations` is owner-only and returns bounded durable history.
 
@@ -55,7 +55,7 @@ The browser's selected voice and Twilio's telephony voice are separate provider/
 
 ## Operational safeguards
 
-- Keep Twilio credentials, Resend credentials and SMTP credentials in deployment secrets.
+- Keep Twilio credentials, Resend credentials and Resend credentials in deployment secrets.
 - Obtain WhatsApp opt-in and use approved templates where required by WhatsApp policy.
 - Outbound calling/SMS must follow consent, local telecommunications rules, quiet hours and opt-out requests.
 - Voice conversation uses the configured LangGraph checkpointer/thread persistence; do not describe it as live until provider credentials and webhook URLs are configured and tested.
@@ -95,7 +95,7 @@ The authenticated frontend route is `/#/comms`. It uses the Supabase session acc
 4. Provider webhooks — Twilio WhatsApp/SMS/voice/status and Resend inbound email verify signatures, process inbound events, and reconcile provider status into the same history.
 5. The Comms screen refreshes the timeline periodically and after a send. It displays provider acceptance separately from confirmed delivery.
 
-The browser never receives `OPENAI_API_KEY`, Twilio credentials, SMTP credentials, Resend credentials, or owner contact configuration. The Comms agent runs server-side through the shared `createChatModel()` configuration; MCP and other server agents use the same API-owned OpenAI key via their authenticated gateway path.
+The browser never receives `OPENAI_API_KEY`, Twilio credentials, Resend credentials, Resend credentials, or owner contact configuration. The Comms agent runs server-side through the shared `createChatModel()` configuration; MCP and other server agents use the same API-owned OpenAI key via their authenticated gateway path.
 
 
 ## Intelligent Comms memory and tool boundary
@@ -107,7 +107,7 @@ The legacy communications agent and communications sub-agent expose only:
 - bounded, read-only owner conversation context;
 - message draft preparation.
 
-They do not have Twilio/SMTP credentials or provider dispatch tools. The main reasoning engine's separate `gatedCommsTools` queue outbound actions into the existing pending-action approval store; queueing is not sending, and an administrator must approve before provider execution.
+They do not have Twilio/Resend credentials or provider dispatch tools. The main reasoning engine's separate `gatedCommsTools` queue outbound actions into the existing pending-action approval store; queueing is not sending, and an administrator must approve before provider execution.
 
 Cross-channel context is restricted to the configured owner phone/email addresses and reads only bounded recent rows from PostgreSQL communication history. Contact addresses and provider identifiers are omitted from the model context. Because conversation bodies are sensitive, this context tool returns no message content unless both conditions are true:
 
@@ -123,7 +123,7 @@ If the endpoint is remote, malformed, or local-only memory is not explicitly ena
 
 Comms has a separate private bucket, `ryanai-comms-attachments`, and explicit `communication_attachments` metadata. Each object path is bound to the verified owner UUID, Comms conversation and Comms message. A Storage insert trigger verifies these records, enforces 20 MiB/file, 8 files/40 MiB/message, 500 MiB/owner and 100 uploads/hour, and enqueues the existing ClamAV scan. No browser Storage policies are created for this bucket: the owner-authenticated API issues one-use signed upload tokens and only issues short-lived signed read URLs after the scan state is `clean`. The Comms workspace supports multiple file selection and displays scan states; it enables downloads and outbound dispatch only after every file is clean. Attachment reservation, scan transitions, quarantine purges and orphan cleanup are recorded in `communication_attachment_audit`, with metadata and audit tables protected by RLS and no grants for browser roles.
 
-Twilio WhatsApp/SMS media and Resend inbound email attachments are downloaded server-side after signature and owner-sender verification, validated for size/type, and stored in the private bucket. Provider media IDs make partial ingestion retries idempotent; failed Resend media ingestion is marked retryable rather than permanently consuming the webhook claim. Original provider URLs and unscanned bytes are never sent to the reasoning model. Outbound media is added to Twilio messages as short-lived signed URLs and to SMTP as bytes downloaded only after a clean scan. Voice call attachments and arbitrary media with approved WhatsApp templates are not supported.
+Twilio WhatsApp/SMS media and Resend inbound email attachments are downloaded server-side after signature and owner-sender verification, validated for size/type, and stored in the private bucket. Provider media IDs make partial ingestion retries idempotent; failed Resend media ingestion is marked retryable rather than permanently consuming the webhook claim. Original provider URLs and unscanned bytes are never sent to the reasoning model. Outbound media is added to Twilio messages as short-lived signed URLs and to Resend as bytes downloaded only after a clean scan. Voice call attachments and arbitrary media with approved WhatsApp templates are not supported.
 
 Inbound attachments require `RYANAI_OWNER_AUTH_USER_ID`, the UUID of the verified Supabase owner account. Webhooks have no user session and will not guess this ID. `SUPABASE_URL` and either `SUPABASE_SECRET_KEY` (preferred) or the legacy `SUPABASE_SERVICE_ROLE_KEY` are server-only requirements; never expose either privileged key in Vite/browser configuration.
 
