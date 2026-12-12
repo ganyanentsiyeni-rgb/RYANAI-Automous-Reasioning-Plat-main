@@ -90,7 +90,8 @@ describe('PhoneLink account-scoped requests', () => {
       throw new Error('Unexpected PhoneLink request: ' + path);
     });
     await click(container.querySelector('button[aria-label="Acknowledge event"]'));
-    await vi.waitFor(() => expect(container.textContent).not.toContain('Native inbox update'));
+    await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update'));
+    expect(container.textContent).toContain('Acknowledged · retained in inbox history');
     expect(apiFetch).toHaveBeenCalledWith(
       '/api/phonelink/devices/123e4567-e89b-42d3-a456-426614174000/events/native-event-1/ack',
       { method: 'POST' },
