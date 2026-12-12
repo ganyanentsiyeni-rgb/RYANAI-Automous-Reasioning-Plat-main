@@ -122,7 +122,7 @@ test('Android native splash uses the canonical RyanAI logo through a verified PN
   const splash = app.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1];
   assert.equal(splash.image, './assets/ryanai_logo.png');
   assert.equal(splash.imageWidth, 280);
-  assert.equal(splash.backgroundColor, '#FFFFFF');
+  assert.equal(splash.backgroundColor, '#0D0E15');
   assert.ok(splash.image.endsWith('.png'));
 
   const converter = read('scripts/prepare-mobile-splash.py');
