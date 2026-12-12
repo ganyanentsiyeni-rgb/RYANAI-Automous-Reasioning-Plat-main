@@ -1556,13 +1556,20 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         where: { providerMessageId: email.id },
         data: { status: 'reply_prepared', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId } },
       });
-      const smtp = smtpTransport();
-      if (!smtp) {
+      if (!isCommunicationsTestAuthorized()) {
+        await fastify.prisma.communicationMessage.update({
+          where: { providerMessageId: email.id },
+          data: { status: 'reply_suppressed', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, dispatchSuppressed: 'owner_test_authorization_required' } },
+        });
+        return { received: true, replied: false, replyPrepared: true, dispatchSuppressed: true };
+      }
+      const resendFrom = process.env.RESEND_FROM_EMAIL?.trim();
+      if (!resendFrom) {
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
           data: { status: 'reply_not_sent', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId } },
         });
-        return reply.code(503).send({ error: 'SMTP reply channel is not configured; inbound message and agent run were saved.' });
+        return reply.code(503).send({ error: 'Resend sender is not configured; inbound message and agent run were saved.' });
       }
       const outbound = await beginOutboundCommunication(fastify.prisma, {
         channel: 'email',
@@ -1578,7 +1585,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         channel: 'email',
         recipient: sender,
         idempotencyKey: `resend-inbound-reply:${email.id}`,
-        provider: 'smtp',
+        provider: 'resend',
         metadata: { inReplyTo: email.id, subject: `Re: ${email.subject || 'Message to RyanAI'}` },
       });
       if (dispatch.state === 'uncertain') {
@@ -1603,8 +1610,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(dispatch.state) && Boolean(dispatch.providerMessageId);
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
-          data: { status: alreadyAccepted ? 'replied' : 'reply_dispatch_pending',
-            metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id } },
+          data: { status: alreadyAccepted ? 'reply_accepted' : 'reply_dispatch_pending',
+            metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id, providerMessageId: dispatch.providerMessageId } },
         });
         return { received: true, replied: alreadyAccepted, dispatchPending: !alreadyAccepted };
       }
@@ -1614,34 +1621,29 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
       if (dispatchClaim.replayed && dispatchClaim.state !== 'dispatching') {
         const alreadyAccepted = ['accepted', 'delivered', 'reconciled'].includes(dispatchClaim.state) && Boolean(dispatch.providerMessageId);
-        return { received: true, replied: alreadyAccepted, dispatchPending: !alreadyAccepted };
+        return { received: true, replied: alreadyAccepted, providerAccepted: alreadyAccepted, dispatchPending: !alreadyAccepted };
       }
       try {
-        const sent = await smtp.transporter.sendMail({
-          from: smtp.from, to: sender,
-          subject: `Re: ${email.subject || 'Message to RyanAI'}`, text: answer,
-        });
+        const sent = await resend.emails.send({
+          from: resendFrom,
+          to: [sender],
+          subject: `Re: ${email.subject || 'Message to RyanAI'}`,
+          text: answer,
+          tags: [
+            { name: 'ryanai_dispatch_id', value: dispatch.id },
+            { name: 'ryanai_message_id', value: outbound.id },
+          ],
+        }, { idempotencyKey: `resend-inbound-reply:${email.id}` });
+        if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
         await completeOutboundCommunication(fastify.prisma, {
-          id: outbound.id, providerMessageId: sent.messageId, status: 'accepted',
+          id: outbound.id, providerMessageId: sent.data.id, status: 'sent',
         });
-        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.messageId });
-        await appendCommsDeliveryReceiptIdempotent(fastify.prisma, {
-          dispatchId: dispatch.id,
-          communicationMessageId: outbound.id,
-          providerMessageId: sent.messageId,
-          providerStatus: 'accepted',
-          deliveryState: 'accepted_by_provider',
-          metadata: { provider: 'smtp' },
-        });
-        await advanceOutboundCommsDispatchFromReceipt(fastify.prisma, {
-          dispatchId: dispatch.id,
-          deliveryState: 'accepted_by_provider',
-        });
+        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.data.id });
         await fastify.prisma.communicationMessage.update({
           where: { providerMessageId: email.id },
-          data: { status: 'replied', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id } },
+          data: { status: 'reply_accepted', metadata: { subject: email.subject || '', reply: answer, agentRunId: queued.runId, outboundMessageId: outbound.id, providerMessageId: sent.data.id } },
         });
-        return { received: true, replied: true, providerAccepted: true };
+        return { received: true, replied: true, providerAccepted: true, providerMessageId: sent.data.id };
       } catch (sendError) {
         await markOutboundCommsDispatchUncertain(fastify.prisma, dispatch.id, 'smtp_send_outcome_unknown').catch((persistError) => {
           request.log.error({ err: persistError, outboundDispatchId: dispatch.id }, 'Unable to persist ambiguous SMTP dispatch state');
