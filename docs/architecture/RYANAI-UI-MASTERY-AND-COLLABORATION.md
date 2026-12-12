@@ -40,7 +40,7 @@ Give Darkside Copilot and PA Agent a common, live understanding of the active Ry
 
 ## Remaining integration gates
 
-1. Feed this context into the authenticated reasoning request and PA task-planning context, with per-user/session isolation and bounded payloads.
+1. Feed this context into PA task-planning and persisted AgentRun context with per-user/session isolation and bounded payloads. The normal three-brain streaming reasoning request now receives the bounded, untrusted UI snapshot.
 2. Emit collaboration events from real model handoffs, PA task lifecycle transitions and independent Observer checks. Never synthesize a reasoning event from a UI render or heartbeat.
 3. Add an authenticated server event stream for cross-route, cross-tab and cross-device collaboration; this browser event bus is same-document only.
 4. Instrument native Tauri and Android shell controls through narrow, typed bridges.

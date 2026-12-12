@@ -69,9 +69,9 @@ export function getRyanAiUiContext(): RyanAiUiContext { return currentContext; }
 function controlKind(element: HTMLElement): RyanAiUiControlKind | null {
   const tag = element.tagName.toLowerCase();
   const role = element.getAttribute('role');
+  if (role === 'tab') return 'tab';
   if (tag === 'button' || role === 'button') return 'button';
   if (tag === 'a') return 'link';
-  if (role === 'tab') return 'tab';
   if (tag === 'select') return 'select';
   if (tag === 'textarea') return 'textarea';
   if (tag === 'input') return 'input';
@@ -200,4 +200,39 @@ export function subscribeRyanAiCollaborationEvents(listener: (events: RyanAiColl
   const handler = () => listener(getRyanAiCollaborationEvents());
   window.addEventListener(UI_COLLABORATION_EVENT, handler);
   return () => window.removeEventListener(UI_COLLABORATION_EVENT, handler);
+}
+
+export interface RyanAiReasoningUiContext {
+  routeId: string;
+  routeLabel: string;
+  routePath: string;
+  platform: RyanAiUiPlatform;
+  viewport: RyanAiUiContext['viewport'];
+  controls: RyanAiUiControl[];
+  lastInteraction?: Pick<RyanAiUiInteraction, 'kind' | 'controlKind' | 'label'>;
+}
+
+/** Bounded, value-free UI metadata for an authenticated reasoning request. */
+export function getRyanAiReasoningUiContext(): RyanAiReasoningUiContext {
+  const context = currentContext;
+  return {
+    routeId: context.routeId.slice(0, 64),
+    routeLabel: context.routeLabel.slice(0, 100),
+    routePath: context.routePath.slice(0, 180),
+    platform: context.platform,
+    viewport: context.viewport,
+    controls: context.controls.slice(0, 40).map((control) => ({
+      kind: control.kind,
+      label: control.label.slice(0, 80),
+      disabled: control.disabled,
+      ...(control.destination ? { destination: control.destination.slice(0, 180) } : {}),
+    })),
+    ...(context.lastInteraction ? {
+      lastInteraction: {
+        kind: context.lastInteraction.kind,
+        controlKind: context.lastInteraction.controlKind,
+        label: context.lastInteraction.label.slice(0, 80),
+      },
+    } : {}),
+  };
 }
