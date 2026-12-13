@@ -136,6 +136,7 @@ beforeEach(() => {
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
   prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([]);
   prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
+  prismaMock.outboundCommsDispatch.createMany.mockResolvedValue({ count: 1 });
   prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
   prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue(null);
   prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
@@ -538,27 +539,19 @@ describe('Twilio inbound SMS retry handling', () => {
       updatedAt: new Date(),
     };
     prismaMock.outboundCommsDispatch.findUnique
-      // Reservation lookup validates the full immutable dispatch identity first.
+      // Reservation validates immutable identity; the next read claims the lease.
       .mockResolvedValue(acceptedDispatch)
-      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
       .mockResolvedValueOnce({
         ...acceptedDispatch,
         state: 'reserved',
         providerMessageId: null,
       })
-      // Claim lookup then needs only the current state and lease timestamp.
-      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
-      // Error reconciliation after provider acceptance observes the accepted state.
-      .mockResolvedValue(acceptedDispatch);
+      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
+    expect(first.json()).toMatchObject({ retryable: true });
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
-      });
-    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
-    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(first.statusCode).toBe(503);
-    expect(twilioSend).toHaveBeenCalledTimes(1);
 
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
