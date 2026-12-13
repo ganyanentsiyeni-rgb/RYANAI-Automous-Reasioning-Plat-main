@@ -553,12 +553,8 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
+    expect(first.json()).toMatchObject({ retryable: true });
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
-      });
-    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
-    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(first.statusCode).toBe(503);
-    expect(twilioSend).toHaveBeenCalledTimes(1);
 
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
