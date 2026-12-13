@@ -80,6 +80,7 @@ vi.mock('./twilioSmsProvider.js', () => ({
 
 
 const apps: FastifyInstance[] = [];
+const capturedWebhookLogs: string[] = [];
 const token = 'synthetic-voice-auth-token';
 const voiceUrl = 'https://ryanai.example.test/api/webhooks/twilio/voice';
 const actionUrl = 'https://ryanai.example.test/api/webhooks/twilio/voice/respond';
@@ -87,7 +88,7 @@ const smsUrl = 'https://ryanai.example.test/api/webhooks/twilio/sms';
 const statusUrl = 'https://ryanai.example.test/api/webhooks/twilio/status';
 
 async function send(path: string, url: string, payload: Record<string, string>, valid = true) {
-  const app = Fastify();
+  const app = Fastify({ logger: { level: 'error', stream: { write: (line: string) => { capturedWebhookLogs.push(line); } } } });
   apps.push(app);
   installAuthentication(app);
   app.addHook('onRequest', async (request) => {
@@ -508,6 +509,7 @@ describe('Twilio inbound SMS retry handling', () => {
 
 
   it('keeps an interrupted reply finalization fenced instead of sending again', async () => {
+    capturedWebhookLogs.length = 0;
     // Exercise the dispatch/finalization path rather than the missing-sender guard.
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
@@ -549,6 +551,13 @@ describe('Twilio inbound SMS retry handling', () => {
       .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    const diagnosticLogs = capturedWebhookLogs.flatMap((line) => {
+      try {
+        const entry = JSON.parse(line) as { err?: { type?: string; message?: string; stack?: string }; msg?: string };
+        return entry.err ? [{ name: entry.err.type ?? null, message: entry.err.message ?? null, stack: entry.err.stack ?? null, logMessage: entry.msg ?? null }] : [];
+      } catch { return []; }
+    });
+    console.error('[COMMS_WEBHOOK_DIAGNOSTIC]', JSON.stringify({ httpStatus: first.statusCode, responseBody: first.body, errors: diagnosticLogs }));
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
     expect(first.json()).toMatchObject({ retryable: true });
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
