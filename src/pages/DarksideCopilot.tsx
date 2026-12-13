@@ -6,7 +6,6 @@ import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import CommandCenter from '@/pages/CommandCenter.tsx';
 import PADelegationPanel from '@/components/PADelegationPanel';
 import UiAwarenessPanel from '@/components/UiAwarenessPanel';
-import { publishRyanAiCollaborationEvent } from '@/lib/uiAwareness';
 
 interface DarksideCopilotProps {
   onSignOut: () => void;
