@@ -1,10 +1,13 @@
 import type {
   RyanAiCollaborationEvent,
+  RyanAiCollaborationPhase,
+  RyanAiCollaborator,
   RyanAiReasoningUiContext,
   RyanAiUiContext,
   RyanAiUiControl,
   RyanAiUiControlKind,
   RyanAiUiInteraction,
+  RyanAiUiInteractionKind,
   RyanAiUiPlatform,
   RyanAiUiRouteDescriptor,
 } from './uiAwarenessTypes';
