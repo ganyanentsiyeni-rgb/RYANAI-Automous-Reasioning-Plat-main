@@ -34,7 +34,7 @@ import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
 import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
 
 import { invokeReasoningAgent } from '../agent/invoke.js';
-import type { RyanAiReasoningUiContext } from '../lib/uiAwareness.js';
+import type { RyanAiReasoningUiContext } from '../lib/uiAwarenessTypes.js';
 import { startScheduler } from '../scheduler/runner.js';
 import { startAlerts } from '../alerts/runner.js';
 import { registerWebSocketRoutes } from '../api/websocket.js';
