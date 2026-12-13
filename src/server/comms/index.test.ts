@@ -510,6 +510,9 @@ describe('Twilio inbound SMS retry handling', () => {
     // Exercise the dispatch/finalization path rather than the missing-sender guard.
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
+    // claimInboundCommunication() persists the inbound row with create() and
+    // requires its returned ID before the reply-finalization lease can be claimed.
+    prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'sms-inbound-finalize-failure' });
     prismaMock.communicationMessage.createMany.mockResolvedValueOnce({ count: 1 });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'outbound-reply-message',
@@ -535,12 +538,22 @@ describe('Twilio inbound SMS retry handling', () => {
       updatedAt: new Date(),
     };
     prismaMock.outboundCommsDispatch.findUnique
+      // Reservation lookup validates the full immutable dispatch identity first.
       .mockResolvedValue(acceptedDispatch)
       .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
       .mockResolvedValueOnce({
         ...acceptedDispatch,
         state: 'reserved',
         providerMessageId: null,
+      })
+      // Claim lookup then needs only the current state and lease timestamp.
+      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
+      // Error reconciliation after provider acceptance observes the accepted state.
+      .mockResolvedValue(acceptedDispatch);
+    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
+    expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
       });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
