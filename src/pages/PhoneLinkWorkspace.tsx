@@ -173,7 +173,12 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
         return typeof item.id === 'string' && typeof item.deviceId === 'string'
           && typeof item.eventType === 'string' && typeof item.title === 'string'
           && typeof item.body === 'string' && typeof item.createdAt === 'string';
-      });
+      }).map(item => ({
+        ...item,
+        status: item.status === 'queued' || item.status === 'acknowledged' || item.status === 'expired'
+          ? item.status
+          : 'queued',
+      }));
       if (!incoming.length) return;
       setEvents(current => {
         const merged = new Map(current.map(item => [item.id, item]));
