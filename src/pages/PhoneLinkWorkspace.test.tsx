@@ -81,6 +81,8 @@ describe('PhoneLink account-scoped requests', () => {
       }] },
     })));
     await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update'));
+    await vi.waitFor(() => expect(container.querySelector('button[aria-label="Acknowledge event"]')).not.toBeNull());
+    expect(container.textContent).toContain('New update');
     apiFetch.mockImplementation(async (input, init) => {
       const path = String(input);
       if (path === '/api/phonelink/devices') return response({ devices: [] });
