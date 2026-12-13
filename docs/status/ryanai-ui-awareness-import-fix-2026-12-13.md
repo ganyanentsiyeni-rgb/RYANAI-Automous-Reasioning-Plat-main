@@ -48,7 +48,15 @@ Call-shape check by reading source: the pages pass `collaborator` (`'copilot'` /
 ## Not run (and why)
 
 - `tsc -p tsconfig.app.json --noEmit`, `vitest`, `eslint`, `vite build`, Docker builds: not run. There is no `node_modules` in this workspace, and package installs are disabled for this session. The typecheck result for this change is therefore inferred from the CI log and the call-shape check, not observed.
-- No CI run exists yet for the PR branch. The gate's result on the PR is the first real evidence.
+- CI ran on the pushed head after the push. See "CI observed after push" below.
+
+## CI observed after push (head `a8b62b4`, draft PR #2087; read-only GitHub API queries)
+
+- `RyanAI Frontend Verification Gate` (run `49068101006`): the typecheck no longer reports TS2304 for the two pages. The gate still fails in `Frontend environment and health contract tests`: `src/pages/PhoneLinkWorkspace.test.tsx` ("PhoneLink account-scoped requests") fails with `Expected control was not found.` That test has no import path to the changed files. At base the tests step was skipped because typecheck failed first, so this failure was not observable there.
+- `CI - Build, Test, and Integrate` (run `49068100999`): 49 TypeScript errors, all in `src/lib/uiAwareness.ts` (`window`, `HTMLElement` and related DOM types), reported by the API typecheck. Base run `48949419354` shows the same 49 errors, so this predates this PR. Cause: `tsconfig.server.json` sets `"lib": ["ES2022"]` (no DOM), while `src/server/launcher.ts` and `src/agent/invoke.ts` import types from `lib/uiAwareness`.
+- Not fixed by this PR. Decision needed for the API typecheck: (a) add the DOM lib to `tsconfig.server.json`, or (b) move the server-used types out of `uiAwareness.ts` into a DOM-free module.
+- Other failing runs on the head, not investigated in this PR: Agent API Regression Tests (`49068100966`), Database Schema Validation (`49068101004`), Docker CI - Build and Scan Only (`49068101041`), Android - Build RyanAI APK (completed failure; also failed at base).
+- Overall: this PR is not green. It removes one failure and exposes the next two.
 
 ## Live CI state at the base commit (read-only GitHub API query, 2026-12-13)
 
