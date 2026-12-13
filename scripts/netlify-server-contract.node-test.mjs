@@ -95,7 +95,7 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /'DATABASE_URL', 'SUPABASE_URL', 'SUPABASE_SESSION_POOLER_HOST', 'AUDIOBOOK_DATABASE_URL', 'MONGODB_URI'/);
   assert.match(deployWorkflow, /values were not printed/);
   assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN/);
-  assert.match(deployWorkflow, /netlify env:set RYANAI_REQUIRE_THREE_DATABASES true/);
+  assert.match(deployWorkflow, /netlify env:set "\$key" "\$\{!key\}" --context production --scope functions --secret/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_SERVICE_ROLE api/);
   assert.match(deployWorkflow, /RYANAI_SERVICE_ROLE=api in production Functions scope/);
   assert.match(deployWorkflow, /PHONE_LINK_ROUTE_STATUS.*== "401"/);
@@ -213,7 +213,7 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(agentOperations, /createAudiobookPrismaClient\(audiobookUrl\)/, 'each Netlify invocation must own its Neon Prisma client');
   assert.match(agentOperations, /audiobook\.\$connect\(\)/, 'Neon must connect before claiming work');
   assert.match(agentOperations, /audiobook\.\$disconnect\(\)/, 'the invocation-owned Neon client must be closed on every exit path');
-  assert.match(agentOperations, /createMongoRuntimeClient\(environment\)/, 'Netlify AgentRun must resolve the MongoDB documents client');
+  assert.match(agentOperations, /await Promise\.all\(\[audiobook\.\$connect\(\), documents\.connect\(\)\]\);[\s\S]*?const run = await claimNextAgentRun\(/, 'Neon and MongoDB must both connect before claiming work');
   assert.match(agentOperations, /await documents\.connect\(\)/, 'MongoDB must be connected before claiming work');
   assert.match(agentOperations, /processAgentRun\(run, undefined, \{[\s\S]*?primary: prisma,[\s\S]*?audiobook,[\s\S]*?documents,/,
     'the background processor must receive Supabase, Neon, and MongoDB clients');
