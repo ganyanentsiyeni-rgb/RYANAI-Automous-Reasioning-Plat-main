@@ -79,7 +79,6 @@ vi.mock('./twilioSmsProvider.js', () => ({
 }));
 
 
-const capturedWebhookErrors: unknown[][] = [];
 const apps: FastifyInstance[] = [];
 const token = 'synthetic-voice-auth-token';
 const voiceUrl = 'https://ryanai.example.test/api/webhooks/twilio/voice';
@@ -92,14 +91,6 @@ async function send(path: string, url: string, payload: Record<string, string>, 
   apps.push(app);
   installAuthentication(app);
   app.addHook('onRequest', async (request) => {
-    const originalError = request.log.error.bind(request.log);
-    Object.defineProperty(request.log, 'error', {
-      configurable: true,
-      value: (...args: unknown[]) => {
-        capturedWebhookErrors.push(args);
-        return originalError(...args);
-      },
-    });
     request.authUser = { id: '11111111-1111-4111-8111-111111111111', role: 'user', isOwner: true, pluginPreferences: {} };
   });
   app.decorate('prisma', prismaMock as never);
@@ -528,7 +519,7 @@ describe('Twilio inbound SMS retry handling', () => {
       id: 'outbound-reply-message',
       conversationId: 'conversation-1',
       direction: 'outbound',
-      body: 'RyanAI says hello & welcome',
+      body: 'Certainly, Sir G. RyanAI says hello & welcome',
       status: 'dispatching',
       providerMessageId: null,
     });
@@ -558,22 +549,6 @@ describe('Twilio inbound SMS retry handling', () => {
       .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    console.error('[COMMS_WEBHOOK_DIAGNOSTIC]', JSON.stringify({
-      errors: capturedWebhookErrors,
-      calls: {
-        conversationUpsert: prismaMock.communicationConversation.upsert.mock.calls,
-        conversationUpdateMany: prismaMock.communicationConversation.updateMany.mock.calls,
-        messageCreate: prismaMock.communicationMessage.create.mock.calls,
-        messageCreateMany: prismaMock.communicationMessage.createMany.mock.calls,
-        messageFindUnique: prismaMock.communicationMessage.findUnique.mock.calls,
-        messageUpdate: prismaMock.communicationMessage.update.mock.calls,
-        messageUpdateMany: prismaMock.communicationMessage.updateMany.mock.calls,
-        dispatchCreateMany: prismaMock.outboundCommsDispatch.createMany.mock.calls,
-        dispatchFindUnique: prismaMock.outboundCommsDispatch.findUnique.mock.calls,
-        dispatchUpdateMany: prismaMock.outboundCommsDispatch.updateMany.mock.calls,
-        twilioSend: twilioSend.mock.calls,
-      },
-    }));
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
     expect(first.json()).toMatchObject({ retryable: true });
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
