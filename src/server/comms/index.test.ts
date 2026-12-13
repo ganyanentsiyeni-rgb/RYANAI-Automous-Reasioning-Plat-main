@@ -41,6 +41,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({}),
+      createMany: vi.fn(),
     },
   },
 }));
@@ -509,6 +510,15 @@ describe('Twilio inbound SMS retry handling', () => {
     // Exercise the dispatch/finalization path rather than the missing-sender guard.
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
+    prismaMock.communicationMessage.createMany.mockResolvedValueOnce({ count: 1 });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'outbound-reply-message',
+      conversationId: 'conversation-1',
+      direction: 'outbound',
+      body: 'RyanAI says hello & welcome',
+      status: 'dispatching',
+      providerMessageId: null,
+    });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode).toBe(503);
