@@ -519,9 +519,33 @@ describe('Twilio inbound SMS retry handling', () => {
       status: 'dispatching',
       providerMessageId: null,
     });
+    // Model the dispatch lookup sequence as it changes from a fresh reservation
+    // to provider acceptance. The first two reads validate the reservation and
+    // claim it; later reads prove acceptance during error handling and replay.
+    const acceptedDispatch = {
+      id: 'dispatch-inbound-reply',
+      state: 'accepted',
+      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
+      communicationMessageId: 'outbound-reply-message',
+      agentRunId: 'voice-run-1',
+      approvalId: null,
+      channel: 'sms',
+      recipient: '+15555550123',
+      provider: 'twilio',
+      updatedAt: new Date(),
+    };
+    prismaMock.outboundCommsDispatch.findUnique
+      .mockResolvedValue(acceptedDispatch)
+      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
+      .mockResolvedValueOnce({
+        ...acceptedDispatch,
+        state: 'reserved',
+        providerMessageId: null,
+      });
     prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode).toBe(503);
+    expect(twilioSend).toHaveBeenCalledTimes(1);
 
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
@@ -536,13 +560,6 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
     // The outbound dispatch is already durable when final reply-history persistence fails.
     // Recovery must reconcile that dispatch and never send the same reply again.
-    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
-      id: 'dispatch-inbound-reply',
-      state: 'accepted',
-      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
-      communicationMessageId: 'outbound-reply-message',
-      updatedAt: new Date(),
-    });
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
