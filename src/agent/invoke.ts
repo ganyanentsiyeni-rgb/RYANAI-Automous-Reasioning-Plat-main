@@ -4,7 +4,7 @@ import { dispatchAutonomousTask, waitForAutonomousTask, type AgentRunProgressEve
 import { withTelemetrySpan } from '../telemetry/core.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
 import { responsePreferenceInstruction } from '../shared/responsePreferences.js';
-import type { RyanAiReasoningUiContext } from '../lib/uiAwareness.js';
+import type { RyanAiReasoningUiContext } from '../lib/uiAwarenessTypes.js';
 
 export interface AgentUser {
   id: string;
