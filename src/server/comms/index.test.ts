@@ -510,6 +510,9 @@ describe('Twilio inbound SMS retry handling', () => {
     // Exercise the dispatch/finalization path rather than the missing-sender guard.
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
+    // claimInboundCommunication() persists the inbound row with create() and
+    // requires its returned ID before the reply-finalization lease can be claimed.
+    prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'sms-inbound-finalize-failure' });
     prismaMock.communicationMessage.createMany.mockResolvedValueOnce({ count: 1 });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
       id: 'outbound-reply-message',
