@@ -549,7 +549,10 @@ describe('Twilio inbound SMS retry handling', () => {
         providerMessageId: null,
       })
       .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
-    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    prismaMock.communicationMessage.update.mockImplementationOnce((...args: unknown[]) => {
+      console.error('[COMMS_WEBHOOK_UPDATE_REJECT]', JSON.stringify({ args }));
+      throw new Error('database write interrupted');
+    });
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     const diagnosticLogs = capturedWebhookLogs.flatMap((line) => {
       try {
@@ -557,7 +560,7 @@ describe('Twilio inbound SMS retry handling', () => {
         return entry.err ? [{ name: entry.err.type ?? null, message: entry.err.message ?? null, stack: entry.err.stack ?? null, logMessage: entry.msg ?? null }] : [];
       } catch { return []; }
     });
-    console.error('[COMMS_WEBHOOK_DIAGNOSTIC]', JSON.stringify({ httpStatus: first.statusCode, responseBody: first.body, errors: diagnosticLogs }));
+    console.error('[COMMS_WEBHOOK_DIAGNOSTIC]', JSON.stringify({ httpStatus: first.statusCode, responseBody: first.body, errors: diagnosticLogs, twilioSendCalls: twilioSend.mock.calls.length, outboundDispatchUpdateManyCalls: prismaMock.outboundCommsDispatch.updateMany.mock.calls }));
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
     expect(first.json()).toMatchObject({ retryable: true });
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
