@@ -539,6 +539,8 @@ describe('Twilio inbound SMS retry handling', () => {
     };
     prismaMock.outboundCommsDispatch.findUnique
       // Reservation lookup validates the full immutable dispatch identity first.
+      .mockResolvedValue(acceptedDispatch)
+      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() })
       .mockResolvedValueOnce({
         ...acceptedDispatch,
         state: 'reserved',
@@ -552,6 +554,11 @@ describe('Twilio inbound SMS retry handling', () => {
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
     expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
+      });
+    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
+    expect(first.statusCode).toBe(503);
+    expect(twilioSend).toHaveBeenCalledTimes(1);
 
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
