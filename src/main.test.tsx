@@ -7,6 +7,10 @@ import ErrorBoundary from './components/ErrorBoundary';
 vi.mock('./App', () => ({
   default: () => <nav aria-label="Main navigation">RyanAI workspace</nav>,
 }));
+vi.mock('./components/StartupSplashGate', () => ({
+  StartupSplashGate: ({ children }: { children: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
+}));
 vi.mock('./lib/platformHealth', () => ({
   getPlatformHealth: () => new Promise(() => {}),
 }));
