@@ -136,6 +136,7 @@ beforeEach(() => {
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
   prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([]);
   prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
+  prismaMock.outboundCommsDispatch.createMany.mockResolvedValue({ count: 1 });
   prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
   prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue(null);
   prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
