@@ -18,6 +18,7 @@ import {
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import PADelegationPanel from '@/components/PADelegationPanel';
 import UiAwarenessPanel from '@/components/UiAwarenessPanel';
+import { publishRyanAiCollaborationEvent } from '@/lib/uiAwareness';
 
 type PAStatus = {
   active: boolean;
