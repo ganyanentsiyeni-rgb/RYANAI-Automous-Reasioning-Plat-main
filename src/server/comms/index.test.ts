@@ -87,7 +87,7 @@ const smsUrl = 'https://ryanai.example.test/api/webhooks/twilio/sms';
 const statusUrl = 'https://ryanai.example.test/api/webhooks/twilio/status';
 
 async function send(path: string, url: string, payload: Record<string, string>, valid = true) {
-  const app = Fastify();
+  const app = Fastify({ logger: false });
   apps.push(app);
   installAuthentication(app);
   app.addHook('onRequest', async (request) => {
@@ -519,7 +519,7 @@ describe('Twilio inbound SMS retry handling', () => {
       id: 'outbound-reply-message',
       conversationId: 'conversation-1',
       direction: 'outbound',
-      body: 'RyanAI says hello & welcome',
+      body: 'Certainly, Sir G. RyanAI says hello & welcome',
       status: 'dispatching',
       providerMessageId: null,
     });
@@ -547,7 +547,9 @@ describe('Twilio inbound SMS retry handling', () => {
         providerMessageId: null,
       })
       .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
-    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    prismaMock.communicationMessage.update.mockImplementationOnce(() => {
+      throw new Error('database write interrupted');
+    });
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
     expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
     expect(first.json()).toMatchObject({ retryable: true });
@@ -580,7 +582,7 @@ describe('Twilio inbound SMS retry handling', () => {
     }));
     expect(twilioSend).toHaveBeenCalledTimes(1);
     expect(waitForInboundCommunicationRun).toHaveBeenCalledTimes(1);
-    expect(prismaMock.outboundCommsDispatch.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.outboundCommsDispatch.createMany).toHaveBeenCalledTimes(1);
   });
 
   it('recovers a replying SMS from its existing delivered receipt without creating or sending another SMS', async () => {
