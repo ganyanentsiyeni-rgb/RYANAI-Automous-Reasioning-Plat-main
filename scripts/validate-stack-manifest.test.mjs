@@ -107,6 +107,16 @@ test('requires a non-published topology artifact bundle with package-only migrat
   assert.match(unsafe.stderr, /Stack manifest does not conform to schema/);
 });
 
+test('Docker web build contexts include the root logo imported by StartupSplashGate', () => {
+  for (const dockerfileName of ['Dockerfile.web', 'Dockerfile.ryanai_artifact']) {
+    const dockerfile = readFileSync(path.join(repoRoot, dockerfileName), 'utf8');
+    assert.ok(
+      dockerfile.includes('COPY ryanai_logo.jpg ./ryanai_logo.jpg'),
+      dockerfileName + ' must copy the root RyanAI logo into its web build context',
+    );
+  }
+});
+
 test('rejects an artifact export that does not materialize the canonical bundle path', (t) => {
   const f = fixture(t);
   const invalidDockerfile = [

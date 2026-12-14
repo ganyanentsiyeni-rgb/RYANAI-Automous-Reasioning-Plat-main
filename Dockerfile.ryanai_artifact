@@ -14,6 +14,7 @@ FROM root-deps AS api-builder
 COPY database.yml ./database.yml
 COPY tsconfig*.json ./
 COPY src ./src
+COPY ryanai_logo.jpg ./ryanai_logo.jpg
 COPY scripts ./scripts
 COPY models/catalog.json ./models/catalog.json
 COPY app/routes.json ./app/routes.json
