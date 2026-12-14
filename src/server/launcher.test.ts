@@ -214,6 +214,11 @@ describe('audiobook readiness propagation', () => {
       schemaReady: true,
       missingTables: [],
     });
+    expect(recovered.json().services).toMatchObject({
+      runtimeStateStore: true,
+      runtimeStateStoreBackend: 'redis',
+      redis: true,
+    });
   });
 });
 
