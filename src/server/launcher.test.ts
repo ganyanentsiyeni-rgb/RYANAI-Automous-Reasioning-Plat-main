@@ -54,7 +54,10 @@ vi.mock('./audiobookPrisma.js', () => ({
 vi.mock('./connectRedis.js', () => ({
   connectRedis: vi.fn().mockImplementation(async () => {
     state.events.push('redis');
-    return {};
+    return {
+      status: 'ready',
+      ping: vi.fn().mockResolvedValue('PONG'),
+    } as never;
   }),
 }));
 
