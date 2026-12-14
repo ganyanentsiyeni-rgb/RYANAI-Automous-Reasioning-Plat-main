@@ -26,6 +26,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('RYANAI_DATABASE_ENVIRONMENT', 'u2eb');
     vi.stubEnv('DATABASE_URL', 'postgresql://health-test.invalid/ryanai');
     vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
+    vi.stubEnv('MONGODB_URI', '');
     createMongoRuntimeClient.mockReturnValue(null);
     pingMongoRuntime.mockResolvedValue(false);
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
