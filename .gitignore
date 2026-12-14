@@ -21,6 +21,8 @@
 !docs/
 !docs/status/
 !docs/status/ryanai-ui-awareness-import-fix-2026-12-13.md
+# Dated evidence note for the CI verification and launcher test repair (docs/status convention).
+!docs/status/ryanai-ci-verification-2026-12-14.md
 # Server boundary test for the UI-awareness module (package.json: test:server-ui-awareness-boundary).
 !scripts/server-ui-awareness-boundary.node-test.mjs
 # DOM-free shared UI-awareness types, imported by server code. Re-including src/ and src/lib/
