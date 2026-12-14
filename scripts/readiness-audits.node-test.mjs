@@ -146,9 +146,15 @@ test('provider verification supports one brain or all three isolated brains in p
   assert.ok(workflow.includes('fail-fast: false'));
   assert.ok(workflow.includes("inputs.provider == 'all'"));
   assert.ok(workflow.includes('RYANAI_PROBE_BRAIN: ${{ matrix.provider }}'));
-  assert.ok(workflow.includes("matrix.provider == 'primary' && secrets.NVIDIA_API_KEY"));
-  assert.ok(workflow.includes("matrix.provider == 'secondary' && secrets.QWEN_API_KEY"));
-  assert.ok(workflow.includes("matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY)"));
+  // Keep each cloud credential scoped to its selected brain while allowing
+  // the shared LM Studio key only when that brain has no explicit cloud endpoint.
+  assert.ok(workflow.includes("matrix.provider == 'primary' && (secrets.NVIDIA_API_KEY ||"));
+  assert.ok(workflow.includes("matrix.provider == 'secondary' && (secrets.QWEN_API_KEY ||"));
+  assert.ok(workflow.includes("matrix.provider == 'logic' && (secrets.LOGIC_API_KEY || secrets.OPENAI_API_KEY ||"));
+  assert.ok(workflow.includes("secrets.LM_STUDIO_API_KEY"));
+  assert.ok(workflow.includes("!(vars.NVIDIA_API_ENDPOINT || secrets.NVIDIA_API_ENDPOINT)"));
+  assert.ok(workflow.includes("vars.QWEN_API_ENDPOINT || secrets.QWEN_API_ENDPOINT"));
+  assert.ok(workflow.includes("vars.LOGIC_API_ENDPOINT || secrets.LOGIC_API_ENDPOINT"));
 });
 
 
