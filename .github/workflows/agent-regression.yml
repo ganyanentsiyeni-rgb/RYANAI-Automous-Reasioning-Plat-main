@@ -140,8 +140,8 @@ jobs:
 
           node scripts/wait-for-regression-services.mjs
 
-      - name: Run unit and agent API regression tests
-        run: |
+          # Keep API, web and MCP alive for every test that probes their
+          # endpoints. The EXIT trap above cleans them up after this block.
           npm test
           npm run test:integration
           npm run test:e2e
