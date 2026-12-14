@@ -33,7 +33,9 @@ try {
     const readiness = await response.json();
     if (readiness.status !== 'online') throw new Error('API readiness status is not online');
     if (readiness.services?.database !== true) throw new Error('PostgreSQL is unhealthy');
-    if (readiness.services?.redis !== true) throw new Error('Redis is unhealthy');
+    if (readiness.services?.runtimeStateStore !== true) throw new Error('Runtime state store is unhealthy');
+    if (readiness.services?.runtimeStateStoreBackend !== 'postgres'
+      && readiness.services?.redis !== true) throw new Error('Redis is unhealthy');
   });
   await checkEndpoint('Web frontend', `${webUrl}/health`);
   if (mcpHealthUrl) await checkEndpoint('MCP service', mcpHealthUrl);
