@@ -63,6 +63,12 @@ vi.mock('./connectRedis.js', () => ({
 vi.mock('../agent/operations.js', () => ({
   startBrainHealthMonitor: vi.fn(() => vi.fn()),
   startAgentTaskWorker: vi.fn(() => vi.fn()),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 vi.mock('@fastify/redis', async () => {
   const { default: fp } = await import('fastify-plugin');
@@ -115,6 +121,12 @@ vi.mock('./databaseSchema.js', () => ({
 vi.mock('../agent/operations.js', () => ({
   startAgentTaskWorker: vi.fn(() => () => {}),
   startBrainHealthMonitor: vi.fn(() => () => {}),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 
 vi.mock('../security/genxPolicy.js', () => ({
@@ -180,6 +192,7 @@ describe('audiobook readiness propagation', () => {
       schemaCheckFailed: false,
     };
     const degraded = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(degraded.statusCode, degraded.body).toBe(503);
     expect(degraded.json().databases.audiobook).toMatchObject({
       configured: true,
       connected: true,
