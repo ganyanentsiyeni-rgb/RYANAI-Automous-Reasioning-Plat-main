@@ -54,7 +54,10 @@ vi.mock('./audiobookPrisma.js', () => ({
 vi.mock('./connectRedis.js', () => ({
   connectRedis: vi.fn().mockImplementation(async () => {
     state.events.push('redis');
-    return {};
+    return {
+      status: 'ready',
+      ping: vi.fn().mockResolvedValue('PONG'),
+    } as never;
   }),
 }));
 
@@ -213,6 +216,11 @@ describe('audiobook readiness propagation', () => {
       connected: true,
       schemaReady: true,
       missingTables: [],
+    });
+    expect(recovered.json().services).toMatchObject({
+      runtimeStateStore: true,
+      runtimeStateStoreBackend: 'redis',
+      redis: true,
     });
   });
 });

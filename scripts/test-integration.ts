@@ -103,7 +103,7 @@ await check('API readiness and required dependencies', async () => {
   const requiredServices = [
     'api',
     'database',
-    'redis',
+    'runtimeStateStore',
     'agentCheckpointer',
     'agentQueueListener',
   ];
@@ -119,7 +119,10 @@ await check('API readiness and required dependencies', async () => {
       });
       const body = await response.json().catch(() => null);
       const services = body?.services ?? {};
-      const missingServices = requiredServices.filter(
+      const modeAwareRequiredServices = services.runtimeStateStoreBackend === 'postgres'
+        ? requiredServices
+        : [...requiredServices, 'redis'];
+      const missingServices = modeAwareRequiredServices.filter(
         (service) => services[service] !== true,
       );
 
