@@ -16,7 +16,7 @@ import fastifyRedis from '@fastify/redis';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import pg from 'pg';
-import { getAudiobookPrismaClient, inspectAudiobookStore } from './audiobookPrisma.js';
+import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookStoreReadiness } from './audiobookPrisma.js';
 import { connectRedis, isRedisReady } from './connectRedis.js';
 import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
@@ -262,19 +262,27 @@ let mongoClient: MongoRuntimeClient | null = null;
 let mongoReady = false;
 let audiobookReady = false;
 
-async function pingAudiobookRuntime(timeoutMs = 1500): Promise<boolean> {
-  if (!audiobookPrisma) return false;
+async function inspectAudiobookRuntime(timeoutMs = 5000): Promise<AudiobookStoreReadiness> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  const failedStatus: AudiobookStoreReadiness = {
+    configured: Boolean(audiobookPrisma),
+    connected: false,
+    schemaReady: false,
+    missingTables: [],
+    schemaCheckFailed: false,
+  };
   try {
-    await Promise.race([
-      audiobookPrisma.$queryRawUnsafe('SELECT 1'),
-      new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('Audiobook database ping timed out')), timeoutMs);
+    const audiobookStatus = await Promise.race([
+      inspectAudiobookStore(audiobookPrisma, databaseEnvironment),
+      new Promise<AudiobookStoreReadiness>((resolve) => {
+        timeout = setTimeout(() => resolve(failedStatus), timeoutMs);
       }),
     ]);
-    return true;
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
+    return audiobookStatus;
   } catch {
-    return false;
+    audiobookReady = failedStatus.connected && failedStatus.schemaReady;
+    return failedStatus;
   } finally {
     if (timeout) clearTimeout(timeout);
   }
@@ -331,7 +339,7 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
-    const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
+    const audiobookStatus = await inspectAudiobookRuntime();
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
       primaryConnected: readiness.services.database,
@@ -1038,14 +1046,13 @@ async function initializeMongo() {
 }
 
 async function initializeAudiobook() {
-  if (!audiobookPrisma) {
-    audiobookReady = false;
-    fastify.log.warn('Required Neon audiobook database is not configured; audiobook routes remain disabled and readiness will fail closed.');
-    return false;
-  }
-  audiobookReady = await pingAudiobookRuntime(5000);
-  if (audiobookReady) fastify.log.info('Neon audiobook database connected (read-only ping verified).');
-  else fastify.log.warn('Required Neon audiobook database is configured but unavailable; readiness remains degraded and audiobook operations remain unavailable.');
+  const audiobookStatus = await inspectAudiobookRuntime(5000);
+  if (audiobookReady) fastify.log.info('Neon audiobook database connection and schema verified (read-only probe).');
+  else fastify.log.warn(
+    audiobookStatus.configured
+      ? 'Required Neon audiobook database is unavailable or its schema is incomplete; worker admission remains disabled.'
+      : 'Required Neon audiobook database is not configured; audiobook routes remain disabled and readiness will fail closed.',
+  );
   return audiobookReady;
 }
 
@@ -1338,8 +1345,11 @@ async function start() {
           }
         };
         const probeNeon = async (): Promise<boolean | null> => {
-          if (!audiobookPrisma) return null;
-          audiobookReady = await pingAudiobookRuntime();
+          if (!audiobookPrisma) {
+            audiobookReady = false;
+            return null;
+          }
+          await inspectAudiobookRuntime();
           return audiobookReady;
         };
         const [database, runtimeState, mcp, neon] = await Promise.allSettled([
