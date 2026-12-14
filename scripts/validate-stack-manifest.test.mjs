@@ -33,7 +33,7 @@ function fixture(t) {
   put('Dockerfile.web');
   put('Dockerfile.studio-worker');
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
-  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\n');
+  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\nCOPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
   put('k8s/kustomization.yaml');
@@ -145,7 +145,7 @@ test('rejects dependencies that do not resolve to declared stack services', (t) 
 
   const result = validate(f.dir);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Unknown dependency missing-worker declared by stack service api/);
+  assert.match(result.stderr, /Unknown dependency missing-worker declared by stack component api/);
 });
 
 test('rejects a service path that traverses outside the repository', (t) => {
@@ -247,7 +247,7 @@ test('Compose exposes the compiled Studio worker only through an explicit opt-in
   const dockerfile = readFileSync(path.join(repoRoot, workerDockerfile), 'utf8');
   assert.match(dockerfile, /FROM node:24-alpine AS studio-worker/);
   assert.ok(dockerfile.includes('HEALTHCHECK NONE'));
-  assert.ok(dockerfile.includes('CMD ["node", "dist/server/server/engineering/studioWorker.js"]'));
+  assert.ok(dockerfile.includes('CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/server/engineering/studioWorker.js"]'));
 });
 
 test('Compose exposes the dedicated Comms service only through its opt-in profile', () => {
