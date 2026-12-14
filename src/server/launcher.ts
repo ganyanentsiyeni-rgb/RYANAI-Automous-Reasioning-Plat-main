@@ -27,7 +27,7 @@ import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
 import { startupSummary } from './startupDiagnostics.js';
-import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady, withRuntimeStateStoreBackend } from './readiness.js';
 
 import { API_ROUTES } from '../config/core.js';
 import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
@@ -383,9 +383,7 @@ function registerCoreRoutes() {
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
       services: {
-        ...readiness.services,
-        runtimeStateStoreBackend: isNetlifyServerRuntime ? 'postgres' : 'redis',
-        ...(isNetlifyServerRuntime ? {} : { redis: readiness.services.runtimeStateStore }),
+        ...withRuntimeStateStoreBackend(readiness.services, isNetlifyServerRuntime ? 'postgres' : 'redis'),
         agentQueueContract: serviceStatus.agentQueueContract,
         paRuntime: serviceStatus.paRuntime,
         approvalThreadBinding: serviceStatus.approvalThreadBinding,
