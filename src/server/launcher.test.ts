@@ -7,6 +7,13 @@ const state = vi.hoisted(() => ({
   listen: vi.fn().mockResolvedValue('http://localhost:3000'),
   events: [] as string[],
   genxDecision: 'ALLOW' as 'ALLOW' | 'DENY',
+  audiobookStatus: {
+    configured: false,
+    connected: false,
+    schemaReady: false,
+    missingTables: [] as string[],
+    schemaCheckFailed: false,
+  },
 }));
 
 // Exercise the real launcher's routes without external services or a TCP listener.
@@ -38,6 +45,7 @@ vi.mock('pg', () => {
 });
 vi.mock('./audiobookPrisma.js', () => ({
   getAudiobookPrismaClient: vi.fn(() => null),
+  inspectAudiobookStore: vi.fn(async () => state.audiobookStatus),
 }));
 vi.mock('./connectRedis.js', () => ({
   connectRedis: vi.fn().mockImplementation(async () => {
@@ -153,6 +161,40 @@ describe('Render liveness endpoint', () => {
       status: 'alive',
       service: 'ryanai-api-gateway',
       services: { api: true },
+    });
+  });
+});
+
+describe('audiobook readiness propagation', () => {
+  it('revokes readiness for an incomplete schema and restores it only after the authoritative probe recovers', async () => {
+    state.audiobookStatus = {
+      configured: true,
+      connected: true,
+      schemaReady: false,
+      missingTables: ['audiobook_chapters'],
+      schemaCheckFailed: false,
+    };
+    const degraded = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(degraded.json().databases.audiobook).toMatchObject({
+      configured: true,
+      connected: true,
+      schemaReady: false,
+      missingTables: ['audiobook_chapters'],
+    });
+
+    state.audiobookStatus = {
+      configured: true,
+      connected: true,
+      schemaReady: true,
+      missingTables: [],
+      schemaCheckFailed: false,
+    };
+    const recovered = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(recovered.json().databases.audiobook).toMatchObject({
+      configured: true,
+      connected: true,
+      schemaReady: true,
+      missingTables: [],
     });
   });
 });
