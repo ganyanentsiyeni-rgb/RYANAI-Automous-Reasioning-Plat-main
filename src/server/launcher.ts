@@ -384,6 +384,8 @@ function registerCoreRoutes() {
       timestamp: new Date().toISOString(),
       services: {
         ...readiness.services,
+        runtimeStateStoreBackend: isNetlifyServerRuntime ? 'postgres' : 'redis',
+        ...(isNetlifyServerRuntime ? {} : { redis: readiness.services.runtimeStateStore }),
         agentQueueContract: serviceStatus.agentQueueContract,
         paRuntime: serviceStatus.paRuntime,
         approvalThreadBinding: serviceStatus.approvalThreadBinding,
