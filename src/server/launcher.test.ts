@@ -127,6 +127,9 @@ const originalListeners = new Map(
 );
 
 beforeAll(async () => {
+// This suite exercises the API readiness payload, not the reduced Comms payload.
+  // Set the role before importing launcher.ts, which resolves it at module load.
+  vi.stubEnv('RYANAI_SERVICE_ROLE', 'api');
   vi.stubEnv(
     'CORS_ORIGINS',
     'https://web.ryanai.invalid,https://authfix.ryanai.invalid,https://web.ryanai.invalid',
