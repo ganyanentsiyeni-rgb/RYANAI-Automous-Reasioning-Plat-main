@@ -20,6 +20,10 @@ const state = vi.hoisted(() => ({
 vi.mock('../loadEnv.js', () => ({}));
 vi.mock('../instrument.js', () => ({}));
 vi.mock('../telemetry.js', () => ({}));
+// This suite exercises the API route contract; isolate it from process-level role configuration.
+vi.mock('./runtimeRole.js', () => ({
+  resolveRyanAIRuntimeRole: () => 'api',
+}));
 vi.mock('fastify', async (importOriginal) => {
   const { default: Fastify } = await importOriginal<typeof import('fastify')>();
   return {
@@ -59,6 +63,12 @@ vi.mock('./connectRedis.js', () => ({
 vi.mock('../agent/operations.js', () => ({
   startBrainHealthMonitor: vi.fn(() => vi.fn()),
   startAgentTaskWorker: vi.fn(() => vi.fn()),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 vi.mock('@fastify/redis', async () => {
   const { default: fp } = await import('fastify-plugin');
@@ -111,6 +121,12 @@ vi.mock('./databaseSchema.js', () => ({
 vi.mock('../agent/operations.js', () => ({
   startAgentTaskWorker: vi.fn(() => () => {}),
   startBrainHealthMonitor: vi.fn(() => () => {}),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 
 vi.mock('../security/genxPolicy.js', () => ({
@@ -127,9 +143,7 @@ const originalListeners = new Map(
 );
 
 beforeAll(async () => {
-  // This suite exercises the API readiness payload, not the reduced Comms payload.
-  // Set the role before importing launcher.ts, which resolves it at module load.
-  vi.stubEnv('RYANAI_SERVICE_ROLE', 'api');
+  // Runtime role is pinned by the module mock above; this suite verifies the API route contract.
   vi.stubEnv(
     'CORS_ORIGINS',
     'https://web.ryanai.invalid,https://authfix.ryanai.invalid,https://web.ryanai.invalid',
@@ -178,6 +192,7 @@ describe('audiobook readiness propagation', () => {
       schemaCheckFailed: false,
     };
     const degraded = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(degraded.statusCode, degraded.body).toBe(503);
     expect(degraded.json().databases.audiobook).toMatchObject({
       configured: true,
       connected: true,
