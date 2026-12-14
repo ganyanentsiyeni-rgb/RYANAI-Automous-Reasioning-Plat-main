@@ -51,15 +51,23 @@ vi.mock('./audiobookPrisma.js', () => ({
   getAudiobookPrismaClient: vi.fn(() => null),
   inspectAudiobookStore: vi.fn(async () => state.audiobookStatus),
 }));
-vi.mock('./connectRedis.js', () => ({
-  connectRedis: vi.fn().mockImplementation(async () => {
-    state.events.push('redis');
-    return {
-      status: 'ready',
-      ping: vi.fn().mockResolvedValue('PONG'),
-    } as never;
-  }),
-}));
+// Keep the real connectRedis.ts exports (the launcher also calls isRedisReady to choose
+// its Redis startup path) and stub only the network connector. A factory that returns
+// just connectRedis makes the isRedisReady access throw inside registerPlugins, which
+// leaves runtimeStateStore and redis undecorated and fails readiness.
+vi.mock('./connectRedis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./connectRedis.js')>();
+  return {
+    ...actual,
+    connectRedis: vi.fn().mockImplementation(async () => {
+      state.events.push('redis');
+      return {
+        status: 'ready',
+        ping: vi.fn().mockResolvedValue('PONG'),
+      } as never;
+    }),
+  };
+});
 
 // Launcher route tests must not start real provider probes or a PostgreSQL worker.
 // Those background services have their own integration tests and can outlive this suite.
