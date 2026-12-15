@@ -51,10 +51,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
           export MONGODB_ROOT_USERNAME=ci-only-mongodb
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_SERVICE_TOKEN RYANAI_MCP_DELEGATION_SECRET MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
             value="$(openssl rand -hex 32)"
-            echo "::add-mask::$value"
+            mask_github_secret "$value"
             export "$name=$value"
           done
           docker compose --file docker-compose.yml config --quiet
@@ -480,14 +486,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
           npm run start > api.log 2>&1 &
           api_pid=$!
           # The MCP health check is part of startup verification, so start the
           # standalone HTTP manager explicitly in CI before running that check.
           RYANAI_MCP_DELEGATION_SECRET="$(openssl rand -hex 32)"
           RYANAI_MCP_SERVICE_TOKEN="$(openssl rand -hex 32)"
-          echo "::add-mask::$RYANAI_MCP_DELEGATION_SECRET"
-          echo "::add-mask::$RYANAI_MCP_SERVICE_TOKEN"
+          mask_github_secret "$RYANAI_MCP_DELEGATION_SECRET"
+          mask_github_secret "$RYANAI_MCP_SERVICE_TOKEN"
           export RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN
           RYANAI_PROJECT_ROOT="$GITHUB_WORKSPACE" RYANAI_API_BASE_URL=http://127.0.0.1:3000 MCP_HOST=127.0.0.1 MCP_PORT=8765 npm --prefix mcp-server run start:http > mcp.log 2>&1 &
           mcp_pid=$!
@@ -596,7 +608,13 @@ jobs:
           POSTGRES_PASSWORD: ci_password
         run: |
           set -euo pipefail
-          echo "::add-mask::$POSTGRES_PASSWORD"
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
+          mask_github_secret "$POSTGRES_PASSWORD"
           node --input-type=module <<'NODE' >> "$GITHUB_ENV"
           const makeUrl = (database, schema) => {
             const url = new URL(`postgresql://127.0.0.1:5432/${database}`);
@@ -613,8 +631,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
           value="$(openssl rand -hex 32)"
-          echo "::add-mask::$value"
+          mask_github_secret "$value"
           printf 'JWT_SECRET=%s\n' "$value" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
