@@ -32,7 +32,7 @@ function dateLabel(value: string) {
   return Number.isNaN(date.getTime()) ? 'Unknown time' : date.toLocaleString();
 }
 
-function messageStatusLabel(status: string) {
+function messageStatusLabel(status: string, providerStatus?: string | null) {
   const labels: Record<string, string> = {
     reserved: 'Pending send · reserved, not dispatched',
     pending_send: 'Pending send · not yet dispatched',
@@ -42,14 +42,14 @@ function messageStatusLabel(status: string) {
     uncertain: 'Uncertain · reconcile before retrying',
     accepted: 'Accepted by provider · delivery unconfirmed',
     accepted_by_provider: 'Accepted by provider · delivery unconfirmed',
-    queued: 'Queued by provider · dispatch outcome pending',
+    queued: 'Queued by provider · delivery not confirmed',
     unknown: 'Provider status unknown · delivery unconfirmed',
     sent: 'Sent · delivery not yet confirmed',
     delivered: 'Delivered · provider receipt confirmed',
     read: 'Read · recipient read receipt confirmed',
     answered: 'Answered · response recorded',
     suppressed: 'Suppressed · duplicate or policy prevented dispatch',
-    failed: 'Failed · dispatch or processing failed',
+    failed: providerStatus ? 'Failed · provider receipt confirms delivery failure' : 'Failed · dispatch or processing failed',
     reply_accepted: 'Email reply accepted by Resend · delivery unconfirmed',
     reply_suppressed: 'Email reply prepared · provider dispatch suppressed by owner policy',
     reply_not_sent: 'Email reply prepared · Resend sender not configured',
@@ -628,7 +628,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
                       {attachment.status === 'clean' && <button type="button" onClick={() => void downloadAttachment(attachment)} className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/30 px-2 py-1 text-[10px] text-cyan-200 hover:bg-cyan-400/10"><Download className="h-3 w-3" />Download</button>}
                     </div>
                   ))}
-                  <p className="mt-2 flex items-center gap-2 text-[10px] text-slate-400"><Activity className="h-3 w-3" />{item.direction} · {messageStatusLabel(item.deliveryStatus ?? item.status)}{item.deliveryProviderStatus ? ` · provider: ${item.deliveryProviderStatus}` : ''} · {dateLabel(item.createdAt)}{item.deliveryOccurredAt ? ` · receipt: ${dateLabel(item.deliveryOccurredAt)}` : ''}</p>
+                  <p className="mt-2 flex items-center gap-2 text-[10px] text-slate-400"><Activity className="h-3 w-3" />{item.direction} · {messageStatusLabel(item.deliveryStatus ?? item.status, item.deliveryProviderStatus)}{item.deliveryProviderStatus ? ` · provider: ${item.deliveryProviderStatus}` : ''} · {dateLabel(item.createdAt)}{item.deliveryOccurredAt ? ` · receipt: ${dateLabel(item.deliveryOccurredAt)}` : ''}</p>
                 </article>
               </div>
             ))}
