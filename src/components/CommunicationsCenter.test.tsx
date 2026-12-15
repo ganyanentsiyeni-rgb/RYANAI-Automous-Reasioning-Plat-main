@@ -201,6 +201,28 @@ describe('RyanAI Comms inbox controls', () => {
     expect(container.textContent).toContain('receipt:');
   });
 
+
+  it('announces delivery updates and distinguishes provider delivery failure from dispatch failure', async () => {
+    const base = conversations[0];
+    comms.getCommsConversations.mockResolvedValueOnce([{
+      ...base,
+      messages: [
+        { ...base.messages[0], id: 'queued-message', direction: 'outbound', status: 'accepted', deliveryStatus: 'queued', deliveryProviderStatus: 'queued', body: 'Queued with provider.' },
+        { ...base.messages[0], id: 'provider-failed-message', direction: 'outbound', status: 'accepted', deliveryStatus: 'failed', deliveryProviderStatus: 'undelivered', body: 'Provider reported failure.' },
+        { ...base.messages[0], id: 'unknown-message', direction: 'outbound', status: 'accepted', deliveryStatus: 'unknown', deliveryProviderStatus: 'mystery', body: 'Unknown provider state.' },
+        { ...base.messages[0], id: 'dispatch-failed-message', direction: 'outbound', status: 'failed', body: 'Dispatch failed before provider receipt.' },
+      ],
+    }]);
+    await act(async () => root.render(<CommunicationsCenter userId="synthetic-user-a" />));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('+27110000001')));
+
+    expect(container.textContent).toContain('Queued by provider · delivery not confirmed');
+    expect(container.textContent).toContain('Failed · provider receipt confirms delivery failure');
+    expect(container.textContent).toContain('Provider status unknown · delivery unconfirmed');
+    expect(container.textContent).toContain('Failed · dispatch or processing failed');
+    expect(container.querySelector('[aria-live="polite"]')).not.toBeNull();
+  });
+
   it('filters the conversation list by channel', async () => {
     await render();
     const channelFilter = container.querySelector('aside select') as HTMLSelectElement;
