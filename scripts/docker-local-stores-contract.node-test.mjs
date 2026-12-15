@@ -148,3 +148,33 @@ test('Docker CI cleanup and failure logs select the optional-store profiles the 
   assert.match(cleanup.run, /set \+e/);
   assert.match(cleanup.run, /rm -f \.env/);
 });
+
+test('local Prisma runner records the baseline marker only for bootstrap-only non-production databases', () => {
+  const runner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
+  const marker = '20261014000000_supabase_platform_baseline';
+  // The guard is the verified bootstrap-only state: Supabase auth exists, no Prisma ledger, no public tables.
+  assert.match(runner, /to_regclass\('auth\.users'\) is not null/);
+  assert.match(runner, /to_regclass\('public\._prisma_migrations'\) is null/);
+  assert.match(runner, /not exists \(select 1 from pg_tables where schemaname = 'public'\)/);
+  assert.match(runner, new RegExp(`SUPABASE_BASELINE_MIGRATION = '${marker}'`));
+  assert.match(runner, /\['migrate', 'resolve', '--applied', SUPABASE_BASELINE_MIGRATION\]/);
+
+  // Ordering: the guarded resolve must run before deploy, and only inside the non-production branch.
+  const branchStart = runner.indexOf("if (process.env.NODE_ENV !== 'production') {");
+  const branchEnd = runner.indexOf('return;', branchStart);
+  assert.ok(branchStart >= 0 && branchEnd > branchStart, 'Non-production branch must exist.');
+  const branch = runner.slice(branchStart, branchEnd);
+  const resolveIndex = branch.indexOf('recordSupabaseBaselineIfBootstrapOnly(originalDatabaseUrl)');
+  const deployIndex = branch.indexOf('runPrismaMigration(undefined)');
+  assert.ok(resolveIndex >= 0, 'Non-production branch must record the baseline before deploying.');
+  assert.ok(deployIndex > resolveIndex, 'Baseline recording must precede migrate deploy.');
+  assert.equal(runner.includes('recordSupabaseBaselineIfBootstrapOnly(resolution'), false, 'Production path must never record the baseline.');
+
+  // The marker must stay DDL-free, otherwise recording it could hide schema changes.
+  const markerSql = readFileSync(new URL(`prisma/migrations/${marker}/migration.sql`, root), 'utf8');
+  assert.doesNotMatch(markerSql, /\b(CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|GRANT|REVOKE)\b/i);
+});
+
+test('compose migrate service keeps the image CMD so the CA-verification wrapper still runs', () => {
+  assert.equal(base.services.migrate.command, undefined, 'Overriding command would bypass scripts/verify-node-ca.sh.');
+});

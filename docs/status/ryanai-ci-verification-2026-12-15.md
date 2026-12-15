@@ -120,8 +120,19 @@ The synthetic bundle was assembled in a scratch directory from repository source
 
 ## 5. Decisions required before further implementation
 
-### D1 — Prisma P3005 on the local disposable PostgreSQL (not implemented)
+### D1 — Prisma P3005 on the local disposable PostgreSQL (implemented for the local stack only; needs owner confirmation)
 
+- **What was implemented:** option 2 below, scoped to the non-production branch of `src/db/migrate.ts` (`NODE_ENV !== 'production'`, which the compose `migrate` service uses). Before `prisma migrate deploy`, the runner checks for the exact bootstrap-only state: `auth.users` exists, `public._prisma_migrations` does not, and `public` has no tables. Only in that state it runs `prisma migrate resolve --applied 20261014000000_supabase_platform_baseline`. The marker is no-op SQL (`SELECT 1;`, no DDL, enforced by a contract test). The production branch is unchanged and never records the marker.
+- **Why this option and not option 1:** my earlier recommendation was option 1 (narrow the datasource schemas). The reply "Yes please" did not choose between the options, so I proceeded with the repo's own disposable-job procedure (`prisma-pgvector-upgrade.yml` runs the same `migrate resolve` before `migrate deploy`). Option 1 remains the better long-term fix if the owner prefers it, and it still needs a fresh-database prototype.
+- **Why not a compose `command:` override:** the image CMD runs `scripts/verify-node-ca.sh` before the runner. Overriding `command:` would bypass that wrapper, so the guard lives in the runner.
+- **Evidence actually observed:**
+  - Strict guard verified on local PostgreSQL 16.15: `t` on a database built from `scripts/docker-init/01-supabase-auth-compat.sql` with no ledger; `f` after a `_prisma_migrations` table exists; `f` on an empty database.
+  - `node --test` passes 11/11 in `scripts/docker-local-stores-contract.node-test.mjs`, including the new ordering test. A mutation that moved the baseline call after `migrate deploy` made that test fail, then the file was restored byte-for-byte.
+  - `scripts/artifact-manifest-inventory.node-test.mjs` 2/2 and `scripts/docker-up-contract.node-test.mjs` 9/9 pass.
+  - Type-check of `src/db/migrate.ts` reports no errors on the new code. The sandbox lacks `@types/pg`, so five errors on pre-existing lines are environmental.
+- **Not run here:** the Prisma CLI, Docker daemon and `pg` are not installed in this sandbox. The runner has not been executed end to end. The proof is the Docker CI and the disposable Prisma job on this branch.
+- **Risk:** the non-production path runs against any database the runner is pointed at. On a non-empty database that matches the bootstrap shape, the marker is recorded. That is the state the baseline header describes, and it contains no DDL.
+- **Original analysis (before implementation):**
 - **Observed (CI run 49360391943):** `Datasource "db": PostgreSQL database "ryanai_db", schemas "auth, public"`, then `75 migrations found in prisma/migrations`, then `Error: P3005 The database schema is not empty`.
 - **Likely cause:** `prisma/schema.prisma` declares `schemas = ["public", "auth"]`. The Compose bootstrap (`scripts/docker-init/01-supabase-auth-compat.sql`) creates `auth.users` and `auth.uid()` before migrations run. Prisma therefore sees a non-empty schema with no `_prisma_migrations` history. This is consistent with the log, but was not confirmed by running Prisma against a database here.
 - **Why not fixed here:** the repair changes either the migration-history contract or the datasource schema contract. `AGENTS.md` requires explicit approval for that, and forbids `db push`, reset or edited historical migrations to conceal drift.
