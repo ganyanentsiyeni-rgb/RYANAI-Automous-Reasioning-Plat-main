@@ -154,6 +154,7 @@ jobs:
           severity: CRITICAL,HIGH
 
   artifact-bundle:
+    if: github.event_name == 'push'
     name: Export and verify exact-SHA RyanAI topology bundle
     needs: [compose-config]
     runs-on: ubuntu-latest
