@@ -28,7 +28,8 @@ test("the shared exact-SHA gate precedes the manifest and Netlify deployment", (
   assert.ok(deploy.includes("gate:\n    name: Exact-SHA CI and security release gate\n    needs: ci_cd"));
   assert.ok(!deploy.slice(0, deploy.indexOf("\njobs:")).includes("packages: write"));
   const manifest = jobBlock("manifest");
-  assert.ok(manifest.includes("packages: write"));
+  assert.ok(manifest.includes("contents: read"));
+  assert.ok(!manifest.includes("packages: write"), "manifest storage does not publish packages; keep permissions least-privilege");
   assert.ok(manifest.includes("needs: gate"));
   assert.ok(manifest.includes("needs.gate.result == 'success'"));
   assert.ok(manifest.includes("needs.gate.outputs.sha"));
@@ -53,10 +54,11 @@ test("CI runs the deployment workflow contract regression test", () => {
   assert.ok(ci.includes("deployment-workflow-contract.node-test.mjs"));
 });
 
-test("manual CI/CD image publishing uses the exact commit validated by the first job", () => {
-  const publish = ciCd.slice(ciCd.indexOf("\n  publish:"));
-  assert.ok(publish.includes("ref: \${{ inputs.commit_sha || github.sha }}"));
-  assert.ok(publish.includes("git rev-parse HEAD"));
-  assert.ok(publish.includes("type=raw,value=sha-\${{ inputs.commit_sha || github.sha }}"));
-  assert.ok(publish.includes("org.opencontainers.image.revision=\${{ inputs.commit_sha || github.sha }}"));
+test("reusable CI/CD workflow validates the exact requested commit", () => {
+  assert.ok(ciCd.includes("workflow_call:"));
+  assert.ok(ciCd.includes("commit_sha:"));
+  assert.ok(ciCd.includes("ref: ${{ inputs.commit_sha || github.sha }}"));
+  assert.ok(ciCd.includes("SOURCE_SHA: ${{ inputs.commit_sha || github.sha }}"));
+  assert.ok(ciCd.includes("git rev-parse HEAD"));
+  assert.ok(ciCd.includes("npm run validate"));
 });
