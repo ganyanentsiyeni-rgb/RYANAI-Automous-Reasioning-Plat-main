@@ -72,7 +72,7 @@ async function recordSupabaseBaselineIfBootstrapOnly(databaseUrl: string): Promi
     idleTimeoutMillis: 10000,
   });
 
-  let needsBaseline = false;
+  let needsBaseline: boolean;
   try {
     const result = await pool.query<{ needs_baseline: boolean }>(
       `select (
