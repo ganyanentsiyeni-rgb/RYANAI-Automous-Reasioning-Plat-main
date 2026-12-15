@@ -27,6 +27,8 @@
 !scripts/server-ui-awareness-boundary.node-test.mjs
 # Artifact manifest inventory contract (package.json: test:docker:local-stores).
 !scripts/artifact-manifest-inventory.node-test.mjs
+# Syntax regression: every scripts/*.mjs and scripts/*.js must parse (fix/contract-test-syntax-line99).
+!scripts/script-syntax.node-test.mjs
 # Dated evidence note for the 15 December release-blocker repair (docs/status convention).
 !docs/status/ryanai-ci-verification-2026-12-15.md
 # DOM-free shared UI-awareness types, imported by server code. Re-including src/ and src/lib/

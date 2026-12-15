@@ -96,7 +96,8 @@ test('explicit three-store startup migrates local audiobook storage before API r
 test('Dockerfile.database defines all three expected engine targets and the Supabase auth bootstrap', () => {
   assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
   assert.match(dockerfile, /COPY scripts\/docker-init\/01-supabase-auth-compat\.sql \/docker-entrypoint-initdb\.d\/01-supabase-auth-compat\.sql/);
-  assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);\n  assert.doesNotMatch(dockerfile, /FROM (?:supabase-postgres|postgres) AS neon-postgres/, 'Neon must not inherit the Supabase Auth bootstrap.');
+  assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);
+  assert.doesNotMatch(dockerfile, /FROM (?:supabase-postgres|postgres) AS neon-postgres/, 'Neon must not inherit the Supabase Auth bootstrap.');
   assert.match(dockerfile, /FROM mongo:9 AS mongodb/);
 });
 
