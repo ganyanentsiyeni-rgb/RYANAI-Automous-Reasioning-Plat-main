@@ -120,8 +120,9 @@ The synthetic bundle was assembled in a scratch directory from repository source
 
 ## 5. Decisions required before further implementation
 
-### D1 — Prisma P3005 on the local disposable PostgreSQL (implemented for the local stack only; needs owner confirmation)
+### D1 — Prisma P3005 on the local disposable PostgreSQL (implemented for the local stack only; owner-approved 15 December 2026)
 
+- **Decision status (15 December 2026):** the repository owner approved the implementation as it stands on `main`, for the non-production path only. Option 1 below remains the recommended long-term fix and is not approved for implementation. No independent reviewer sign-off is recorded for this change.
 - **What was implemented:** option 2 below, scoped to the non-production branch of `src/db/migrate.ts` (`NODE_ENV !== 'production'`, which the compose `migrate` service uses). Before `prisma migrate deploy`, the runner checks for the exact bootstrap-only state: `auth.users` exists, `public._prisma_migrations` does not, and `public` has no tables. Only in that state it runs `prisma migrate resolve --applied 20261014000000_supabase_platform_baseline`. The marker is no-op SQL (`SELECT 1;`, no DDL, enforced by a contract test). The production branch is unchanged and never records the marker.
 - **Why this option and not option 1:** my earlier recommendation was option 1 (narrow the datasource schemas). The reply "Yes please" did not choose between the options, so I proceeded with the repo's own disposable-job procedure (`prisma-pgvector-upgrade.yml` runs the same `migrate resolve` before `migrate deploy`). Option 1 remains the better long-term fix if the owner prefers it, and it still needs a fresh-database prototype.
 - **Why not a compose `command:` override:** the image CMD runs `scripts/verify-node-ca.sh` before the runner. Overriding `command:` would bypass that wrapper, so the guard lives in the runner.
@@ -141,12 +142,12 @@ The synthetic bundle was assembled in a scratch directory from repository source
   2. An explicit, approved baseline recorded in migration history. This should be reserved for databases that already contain the schema, not for the disposable CI database.
 - **Recommendation:** option 1, prototyped on a disposable CI database only, with all 75 migrations applied to a fresh database and the two `auth.*` migrations succeeding. Requires the owner's approval first.
 
-### D2 — Retire the artifact requirement for `docker-publish.yml` (implemented in this change; needs reviewer sign-off)
+### D2 — Retire the artifact requirement for `docker-publish.yml` (implemented; owner-approved 15 December 2026; reviewer sign-off not recorded)
 
 - **Why this is a governance change:** the requirement that was removed belonged to ART-202 ("Signed manifest and immutable API digest … GHCR digest attestation"). The publishing workflow it required is deliberately absent under the Netlify-only policy, and the existing `netlify-only-hosting-contract` test enforces that absence.
 - **What remains required for supply-chain evidence:** the SBOM workflow and the supply-chain provenance workflow are still required, and still present.
-- **What is not changed here:** `docs/compliance/RYANAI_ARTIFACT_REGISTER.md` and `docs/CI-CD_githubworkflows/RYANAI_ARTIFACT_REGISTER.md` still describe ART-202's publish step as pending. They should be updated by the owner to say the GHCR publish step is retired, or the policy should be reversed deliberately. This change does not decide between those two.
-- **Reviewer question:** do you agree that ART-202's GHCR publish and digest-attestation portion is retired under the Netlify-only policy?
+- **Decision status (15 December 2026):** the repository owner approved the retirement of ART-202's GHCR publish and digest-attestation portion under the Netlify-only policy. Independent reviewer sign-off is still required and is not recorded.
+- **Register update:** both ART-202 rows in `docs/compliance/RYANAI_ARTIFACT_REGISTER.md` and `docs/CI-CD_githubworkflows/RYANAI_ARTIFACT_REGISTER.md` now state that the GHCR publish step is retired under D2 (15 December 2026). The retirement is not reversed.
 
 ---
 
