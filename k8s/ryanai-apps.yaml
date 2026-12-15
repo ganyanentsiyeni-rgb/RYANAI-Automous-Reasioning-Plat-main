@@ -35,6 +35,9 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -45,7 +48,10 @@ spec:
             capabilities:
               drop:
                 - ALL
+            readOnlyRootFilesystem: true
             runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
           ports:
             - name: http
               containerPort: 3000
@@ -109,6 +115,16 @@ spec:
             timeoutSeconds: 5
             periodSeconds: 10
             failureThreshold: 3
+          volumeMounts:
+            - name: api-tmp
+              mountPath: /tmp
+            - name: api-logs
+              mountPath: /app/logs
+      volumes:
+        - name: api-tmp
+          emptyDir: {}
+        - name: api-logs
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
