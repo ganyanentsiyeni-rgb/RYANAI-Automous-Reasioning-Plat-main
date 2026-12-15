@@ -30,6 +30,7 @@ async function mount(options: { isOwner?: boolean; isAdmin?: boolean; userId?: s
       initialLanguage="ve-ZA"
       initialVoiceEnabled={options.useStoredVoicePreference ? undefined : options.initialVoiceEnabled ?? false}
       initialDashboardUiPreferences={{}}
+      initialPluginPreferences={{ github: { enabled: true, scopes: ['PA Agent'] } }}
       isOwner={options.isOwner}
       isAdmin={options.isAdmin}
     />,
@@ -83,6 +84,9 @@ describe('RyanAI Settings', () => {
     expect(container.textContent).toContain('Profile management & access control');
     expect(container.textContent).toContain('Account security');
     expect(container.textContent).toContain('Provider and integration security');
+    expect(container.textContent).toContain('Plugin & integrations centre');
+    expect(container.querySelector('#plugin-integrations')).not.toBeNull();
+    expect(container.querySelector('[data-plugin-id="github"] input[type="checkbox"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="programming-enabled-toggle"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="voice-enabled-toggle"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="audiobook-default-voice"]')).not.toBeNull();
