@@ -296,6 +296,7 @@ export default function ProfileSettings({
       <section className="rounded-xl border border-cyan-300/15 bg-cyan-300/[0.04] p-4"><h2 className="text-sm font-semibold text-cyan-100">Credential and permission safety</h2><p className="mt-1 text-xs leading-5 text-slate-400">Provider API keys, GitHub client secrets, access tokens and encryption keys are never displayed or edited here. Roles and privileged access cannot be changed through account preferences.</p></section>
       <div className="flex justify-end"><button type="submit" disabled={saving || !isRyanLanguage(language) || !Object.hasOwn(MODELS, inferenceSettings.preferredModel)} className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-50"><Save className="h-4 w-4" />{saving ? 'Saving Settings…' : 'Save all Settings'}</button></div>
     </form>
+    <PluginIntegrationsSettings userId={userId} initialPreferences={initialPluginPreferences} isAdmin={isAdmin} isOwner={isOwner} />
     <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 sm:p-6" aria-labelledby="account-security-title">
       <div className="mb-4 flex items-center gap-3"><ShieldCheck className="h-5 w-5 text-cyan-300" /><div><h2 id="account-security-title" className="font-semibold text-white">Account security</h2><p className="mt-1 text-xs text-slate-400">Email and password changes are verified by Supabase Auth.</p></div></div>
       <form onSubmit={requestEmailChange} className="grid gap-3 sm:grid-cols-[1fr_auto]">
