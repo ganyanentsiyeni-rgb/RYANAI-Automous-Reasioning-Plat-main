@@ -70,6 +70,8 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Bound hosted-runner fanout; keep the full image matrix and all security gates.
+      max-parallel: 3
       matrix:
         include:
           - image: migrate
