@@ -62,6 +62,7 @@ const ConferenceWorkspace = lazy(() => import('@/pages/ConferenceWorkspace'));
 const TenderWorkspace = lazy(() => import('@/pages/TenderWorkspace'));
 const BusinessManagementWorkspace = lazy(() => import('@/pages/BusinessManagementWorkspace'));
 import { useAuth } from '@/hooks/useAuth';
+import { readOAuthCallbackError, storeOAuthCallbackError } from '@/lib/oauthCallbackError';
 import Greeting from '@/components/Greeting';
 import NeuralIcon from '@/components/brand/NeuralIcon';
 import AccountControlCentre from '@/components/AccountControlCentre';
@@ -221,6 +222,16 @@ export default function App() {
       window.location.hash = '/dashboard';
     }
   }, [session, isAuthRoute, route, verifiedIdentity, signOut]);
+
+  useEffect(() => {
+    // A failed provider sign-in returns to the site origin with the reason in the URL.
+    // Keep the reason for the sign-in page and remove it from the address bar.
+    const callbackError = readOAuthCallbackError(window.location);
+    if (!callbackError) return;
+    storeOAuthCallbackError(callbackError);
+    window.history.replaceState(null, '', `${window.location.pathname}#/signin`);
+    setRoute(routeFromHash());
+  }, []);
 
   useEffect(() => installRyanAiUiObserver(), []);
 
