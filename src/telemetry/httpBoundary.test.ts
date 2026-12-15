@@ -1,3 +1,4 @@
+import type { Span } from '@opentelemetry/api';
 import { describe, expect, it, vi } from 'vitest';
 import { buildHttpBoundaryAttributes, finishHttpBoundarySpan } from './httpBoundary.js';
 
@@ -25,7 +26,7 @@ describe('HTTP telemetry boundary privacy contract', () => {
       setStatus: vi.fn(),
       end: vi.fn(),
     };
-    const boundary = { span: span as any, startedAt: 1000 };
+    const boundary = { span: span as unknown as Span, startedAt: 1000 };
     finishHttpBoundarySpan(boundary, { statusCode: 503 }, 1125);
     expect(span.setAttribute).toHaveBeenCalledWith('http.status_code', 503);
     expect(span.setAttribute).toHaveBeenCalledWith('http.duration_ms', 125);
