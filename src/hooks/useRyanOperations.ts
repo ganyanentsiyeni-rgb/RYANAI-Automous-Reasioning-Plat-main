@@ -184,7 +184,11 @@ export function useRyanOperations() {
         setApprovalAccess('denied');
         setApprovalError(null);
       } else {
-        setApprovalAccess('unknown');
+        // Never retain an unverified queue snapshot. If this session was already
+        // confirmed as an administrator, keep the panel visible so its failure
+        // state is explained instead of making the approval UI disappear.
+        setPendingApprovals([]);
+        setApprovalAccess((current) => current === 'admin' ? 'admin' : 'unknown');
         setApprovalError(approvalResult.status === 'rejected'
           ? approvalResult.reason instanceof Error
             ? approvalResult.reason.message
