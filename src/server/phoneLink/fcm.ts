@@ -11,7 +11,7 @@ type FirebaseServiceAccount = {
   private_key: string;
 };
 
-let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+let cachedAccessToken: { value: string; expiresAt: number; accountFingerprint: string } | null = null;
 
 function serviceAccount(): FirebaseServiceAccount | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
