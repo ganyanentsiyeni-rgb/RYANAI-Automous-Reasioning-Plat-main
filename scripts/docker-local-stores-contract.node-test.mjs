@@ -149,10 +149,13 @@ test('Docker CI cleanup and failure logs select the optional-store profiles the 
   assert.match(cleanup.run, /rm -f \.env/);
 });
 
-test('local Prisma runner records the baseline marker only for bootstrap-only non-production databases', () => {
+test('local Prisma runner records the baseline marker only for explicitly disposable local databases', () => {
   const runner = readFileSync(new URL('src/db/migrate.ts', root), 'utf8');
   const marker = '20261014000000_supabase_platform_baseline';
   // The guard is the verified bootstrap-only state: Supabase auth exists, no Prisma ledger, no public tables.
+  assert.match(runner, /RYANAI_DISPOSABLE_DB !== '1'/, 'The baseline requires an explicit disposable-database marker.');
+  assert.match(runner, /127\\.0\\.0\\.1.*localhost.*::1.*postgres/, 'The baseline accepts only loopback or the private Compose Postgres service.');
+  assert.equal(base.services.migrate.environment.RYANAI_DISPOSABLE_DB, '1', 'Compose migration service must explicitly identify its disposable target.');
   assert.match(runner, /to_regclass\('auth\.users'\) is not null/);
   assert.match(runner, /to_regclass\('public\._prisma_migrations'\) is null/);
   assert.match(runner, /not exists \(select 1 from pg_tables where schemaname = 'public'\)/);
