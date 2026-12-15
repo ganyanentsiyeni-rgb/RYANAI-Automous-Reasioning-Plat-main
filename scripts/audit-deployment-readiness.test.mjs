@@ -15,12 +15,12 @@ test("deployment readiness reports only the authorized Netlify target", () => {
   });
 
   assert.equal(result.status, 0, result.stderr);
-  const lines = result.stdout.split(/\\r?\\n/);
+  const lines = result.stdout.split(/\r?\n/);
   assert.equal(
     lines.filter((line) => line.includes(" | Netlify | ")).length,
     1,
     "Netlify must appear exactly once",
   );
-  assert.match(result.stdout, /DISABLED \\| DEFAULT \\| Netlify/);
-  assert.match(result.stdout, /No deployments were triggered\\./);
+  assert.match(result.stdout, /DISABLED \| DEFAULT \| Netlify/);
+  assert.match(result.stdout, /No deployments were triggered\./);
 });
