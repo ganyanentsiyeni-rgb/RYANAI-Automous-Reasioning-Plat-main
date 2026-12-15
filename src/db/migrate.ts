@@ -51,6 +51,20 @@ async function runPrismaMigration(schemaPath?: string): Promise<void> {
 const SUPABASE_BASELINE_MIGRATION = '20261014000000_supabase_platform_baseline';
 
 async function recordSupabaseBaselineIfBootstrapOnly(databaseUrl: string): Promise<void> {
+  // NODE_ENV is not a database-safety boundary: staging is also non-production.
+  // Require an explicit disposable marker and a local-only database hostname.
+  if (process.env.RYANAI_DISPOSABLE_DB !== '1') return;
+
+  let databaseHost: string;
+  try {
+    databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    throw new Error('Disposable Prisma baseline requires a valid local database URL.');
+  }
+  if (!['127.0.0.1', 'localhost', '::1', 'postgres'].includes(databaseHost)) {
+    throw new Error('Disposable Prisma baseline refused a non-local database target.');
+  }
+
   const pool = new Pool({
     connectionString: databaseUrl,
     max: 1,
