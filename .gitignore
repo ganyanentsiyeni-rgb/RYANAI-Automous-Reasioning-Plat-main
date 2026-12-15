@@ -56,3 +56,7 @@ atlas-credentials.env
 
 # Firebase Android client configuration (inject at build time; never commit)
 apps/mobile/google-services.json
+
+# OAuth callback error visibility: the parser and its tests are new tracked files.
+!src/lib/oauthCallbackError.ts
+!src/lib/oauthCallbackError.test.ts

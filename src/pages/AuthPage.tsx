@@ -1,5 +1,6 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { supabase } from '@/lib/supabase';
+import { clearOAuthCallbackError, peekOAuthCallbackError } from '@/lib/oauthCallbackError';
 
 interface AuthPageProps {
   mode?: 'signin' | 'signup';
@@ -73,13 +74,22 @@ export default function AuthPage({ mode = 'signin', loginAs: initialLoginAs = 'u
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [error, setError] = useState('');
+  // A failed Google or GitHub return is shown here instead of silently reloading the sign-in screen.
+  const [error, setError] = useState(() => {
+    const callbackError = peekOAuthCallbackError();
+    return callbackError ? `Sign-in did not complete. ${callbackError}` : '';
+  });
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   // React state updates are asynchronous; use a synchronous lock so rapid
   // clicks cannot start overlapping PKCE flows and overwrite stored OAuth state.
   const authAttemptInFlight = useRef(false);
   const isSignup = mode === 'signup';
+
+  useEffect(() => {
+    // The message is now held in component state; drop the stored copy so it is not shown again.
+    clearOAuthCallbackError();
+  }, []);
 
   const handleOAuthAuth = async (provider: OAuthProvider) => {
     if (!supabase || authAttemptInFlight.current) return;
