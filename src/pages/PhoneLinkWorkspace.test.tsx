@@ -155,6 +155,25 @@ describe('PhoneLink account-scoped requests', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Inbox service unavailable');
   });
 
+  it('blocks another pairing when five devices are already active and explains how to recover', async () => {
+    apiFetch.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: Array.from({ length: 5 }, (_, index) => ({
+        id: `device-${index + 1}`, deviceName: `Phone ${index + 1}`, platform: 'android', capabilities: [], status: 'paired',
+      })) });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [] });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('Device limit reached (5/5).'));
+    expect(container.textContent).toContain('Unlink an active device before pairing another phone.');
+    expect(container.textContent).toContain('5/5 active');
+    expect([...container.querySelectorAll('button')].some(button => button.textContent?.includes('Generate pairing QR'))).toBe(false);
+    expect(apiFetch).not.toHaveBeenCalledWith('/api/phonelink/pairings', expect.anything(), 'phone-owner-a');
+  });
+
   it('offers only backend-verified capabilities during device pairing', async () => {
     apiFetch.mockImplementation(async (input, init) => {
       const path = String(input);
