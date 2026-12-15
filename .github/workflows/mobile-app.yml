@@ -30,7 +30,6 @@ on:
       - "netlify.toml"
       - "package.json"
       - "package-lock.json"
-      - "src/**"
       - "app/**"
   workflow_dispatch:
 
