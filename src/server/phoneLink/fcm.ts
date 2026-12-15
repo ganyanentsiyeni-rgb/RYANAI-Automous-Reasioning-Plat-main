@@ -11,7 +11,7 @@ type FirebaseServiceAccount = {
   private_key: string;
 };
 
-let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+let cachedAccessToken: { value: string; expiresAt: number; accountFingerprint: string } | null = null;
 
 function serviceAccount(): FirebaseServiceAccount | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -72,7 +72,15 @@ function base64Url(value: string | Buffer): string {
 
 async function getAccessToken(account: FirebaseServiceAccount): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedAccessToken && cachedAccessToken.expiresAt - TOKEN_SKEW_SECONDS > now) return cachedAccessToken.value;
+  const accountFingerprint = createHash('sha256')
+    .update(account.project_id)
+    .update('\0')
+    .update(account.client_email)
+    .update('\0')
+    .update(account.private_key)
+    .digest('hex');
+  if (cachedAccessToken && cachedAccessToken.accountFingerprint === accountFingerprint
+    && cachedAccessToken.expiresAt - TOKEN_SKEW_SECONDS > now) return cachedAccessToken.value;
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claim = base64Url(JSON.stringify({
     iss: account.client_email,
@@ -101,6 +109,7 @@ async function getAccessToken(account: FirebaseServiceAccount): Promise<string> 
   cachedAccessToken = {
     value: payload.access_token,
     expiresAt: now + (typeof payload.expires_in === 'number' ? payload.expires_in : 3600),
+    accountFingerprint,
   };
   return payload.access_token;
 }
@@ -110,6 +119,9 @@ export async function sendFcmNotification(input: {
   eventId: string;
   eventType: string;
 }): Promise<{ messageId: string }> {
+  if (!isFcmDeliveryConfigured()) {
+    throw new Error('Firebase Cloud Messaging is disabled or not fully configured on the RyanAI API.');
+  }
   const account = serviceAccount();
   if (!account) throw new Error('Firebase Cloud Messaging is not configured on the RyanAI API.');
   const accessToken = await getAccessToken(account);

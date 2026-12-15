@@ -12,17 +12,19 @@ FROM pgvector/pgvector:pg16 AS supabase-postgres
 LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
 
-# Backward-compatible Compose target name.
+# Backward-compatible Compose target name for the primary local store.
 FROM supabase-postgres AS postgres
 
-# Local PostgreSQL compatibility target for the existing Neon-backed Audiobook store.
-# Neon remains the hosted database endpoint configured by AUDIOBOOK_DATABASE_URL;
+# Local PostgreSQL 16 compatibility target for the hosted Neon audiobook store.
+# Start from a clean PostgreSQL base: do not inherit Supabase's Auth bootstrap,
+# roles, or auth schema into the independent audiobook database.
+# Neon remains the hosted endpoint configured by AUDIOBOOK_DATABASE_URL;
 # this stage is a disposable local development/test counterpart, not a Neon server.
-FROM postgres AS neon-postgres
+FROM postgres:16 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
 FROM neon-postgres AS audiobook
 
-# Local MongoDB documents store; hosted environments continue to use MONGODB_URI.
+# Local MongoDB documents-store target; hosted environments use MONGODB_URI.
 FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
 FROM mongodb AS documents
