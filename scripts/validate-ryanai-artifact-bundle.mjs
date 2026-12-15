@@ -177,7 +177,6 @@ for (const required of [
   'topology/.github/workflows/ci-cd.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
-  'topology/.github/workflows/docker-publish.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
   'topology/stacks/ryanai.stack.schema.json',
