@@ -261,7 +261,7 @@
     "zod": "^4.5.4",
     "zustand": "^5.1.0",
     "@ui-sdk/core": "0.1.0-beta.13",
-    "@ui-sdk/react": "0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.25",
     "mongodb": "^7.10.0"
   },
   "devDependencies": {
