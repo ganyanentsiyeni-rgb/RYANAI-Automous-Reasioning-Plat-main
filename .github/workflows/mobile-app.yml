@@ -5,20 +5,25 @@ on:
     branches: [main]
     paths:
       - "apps/mobile/**"
+      - "src/screens/AgentConsoleScreen.tsx"
       - "src/services/mobileApiClient.ts"
+      - "scripts/prepare-mobile-splash.py"
+      - "ryanai_logo.jpg"
       - ".github/workflows/mobile-app.yml"
       - "Dockerfile.api"
       - "Dockerfile.web"
       - "netlify.toml"
       - "package.json"
       - "package-lock.json"
-      - "src/**"
       - "app/**"
   push:
     branches: [main]
     paths:
       - "apps/mobile/**"
+      - "src/screens/AgentConsoleScreen.tsx"
       - "src/services/mobileApiClient.ts"
+      - "scripts/prepare-mobile-splash.py"
+      - "ryanai_logo.jpg"
       - ".github/workflows/mobile-app.yml"
       - "Dockerfile.api"
       - "Dockerfile.web"
