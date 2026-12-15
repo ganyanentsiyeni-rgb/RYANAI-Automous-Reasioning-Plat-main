@@ -25,6 +25,10 @@
 !docs/status/ryanai-ci-verification-2026-12-14.md
 # Server boundary test for the UI-awareness module (package.json: test:server-ui-awareness-boundary).
 !scripts/server-ui-awareness-boundary.node-test.mjs
+# Artifact manifest inventory contract (package.json: test:docker:local-stores).
+!scripts/artifact-manifest-inventory.node-test.mjs
+# Dated evidence note for the 15 December release-blocker repair (docs/status convention).
+!docs/status/ryanai-ci-verification-2026-12-15.md
 # DOM-free shared UI-awareness types, imported by server code. Re-including src/ and src/lib/
 # is narrow: every other file under them stays ignored by the * rule.
 !src/
