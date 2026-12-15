@@ -149,7 +149,7 @@ export function AgentUiApprovalController({
         });
       }
     };
-  }, [pending?.id, resolvePending]);
+  }, [pending, resolvePending]);
 
   useEffect(() => {
     bridgeStore.publish(createRyanAiAgentUiBridge({ requestApproval }));
