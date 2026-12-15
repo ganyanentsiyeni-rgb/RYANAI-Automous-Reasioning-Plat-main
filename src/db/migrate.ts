@@ -57,7 +57,7 @@ async function recordSupabaseBaselineIfBootstrapOnly(databaseUrl: string): Promi
 
   let databaseHost: string;
   try {
-    databaseHost = new URL(databaseUrl).hostname.replace(/^\\[|\\]$/g, '').toLowerCase();
+    databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
   } catch {
     throw new Error('Disposable Prisma baseline requires a valid local database URL.');
   }
