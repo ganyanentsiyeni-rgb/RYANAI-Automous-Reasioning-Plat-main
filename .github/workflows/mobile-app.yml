@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "src/screens/AgentConsoleScreen.tsx"
+      - "src/**"
       - "src/services/mobileApiClient.ts"
       - "scripts/prepare-mobile-splash.py"
       - "ryanai_logo.jpg"
@@ -21,6 +22,7 @@ on:
     paths:
       - "apps/mobile/**"
       - "src/screens/AgentConsoleScreen.tsx"
+      - "src/**"
       - "src/services/mobileApiClient.ts"
       - "scripts/prepare-mobile-splash.py"
       - "ryanai_logo.jpg"
