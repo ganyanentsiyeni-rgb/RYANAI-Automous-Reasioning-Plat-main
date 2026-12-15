@@ -48,6 +48,9 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const nativeRequestIdRef = useRef('');
   const refreshRequestId = useRef(0);
   const hasLoadedRef = useRef(false);
+  // Bumped whenever native device events merge into the inbox. An inbox snapshot requested before a
+  // merge is older than the merged event, so it must not overwrite that event.
+  const nativeMergeSeqRef = useRef(0);
   const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
 
 
@@ -79,9 +82,11 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       const grantableIds = new Set(nextCapabilities.filter(capability => capability.state === 'available').map(capability => capability.id));
       setSelectedCapabilities(current => current.filter(id => grantableIds.has(id)));
       try {
+        const mergeSeqAtStart = nativeMergeSeqRef.current;
         const inbox = await request<{ events: PhoneEvent[] }>('/api/phonelink/events', undefined, userId);
         if (requestId === refreshRequestId.current) {
-          setEvents(inbox.events ?? []);
+          // A native merge during this request is newer than the snapshot; keep it. The next refresh reconciles.
+          if (mergeSeqAtStart === nativeMergeSeqRef.current) setEvents(inbox.events ?? []);
           setInboxError('');
         }
       } catch (cause) {
@@ -180,6 +185,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
           : 'queued',
       }));
       if (!incoming.length) return;
+      nativeMergeSeqRef.current += 1;
       setEvents(current => {
         const merged = new Map(current.map(item => [item.id, item]));
         for (const item of incoming) merged.set(item.id, { ...merged.get(item.id), ...item });
