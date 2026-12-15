@@ -220,7 +220,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
               style={styles.camera}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={scanLock.current ? undefined : handleBarcode}
+              onBarcodeScanned={handleBarcode}
             />
           ) : (
             <View style={styles.permission}>
