@@ -614,7 +614,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-400"><ShieldCheck className="h-3.5 w-3.5 text-cyan-300" /> Owner-only history</span>
           </div>
-          <div className="flex-1 space-y-3 overflow-y-auto p-4">
+          <div aria-live="polite" aria-relevant="additions text" className="flex-1 space-y-3 overflow-y-auto p-4">
             {active?.messages.map((item) => (
               <div key={item.id} className={`flex ${item.direction === 'outbound' ? 'justify-end' : 'justify-start'}`}>
                 <article className={`max-w-[85%] rounded-xl border p-3 ${item.direction === 'outbound' ? 'border-cyan-400/20 bg-cyan-950/40' : 'border-white/10 bg-slate-800/70'}`}>
