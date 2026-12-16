@@ -27,8 +27,8 @@ test('new release-control writes are restricted to Netlify while historical audi
   assert.match(migration, /provider IN \('control-plane', 'netlify'\)\) NOT VALID/);
   assert.equal((migration.match(/\) NOT VALID;/g) ?? []).length, 3,
     'manifest, approval and evidence provider constraints must reject future legacy-provider writes');
-  assert.doesNotMatch(readiness, /Vercel|Render|Railway/i,
-    'active deployment readiness must not define removed hosting providers');
+  assert.equal((readiness.match(/name:\s*'[^']+'/g) ?? []).length, 1,
+    'active deployment readiness must define exactly one hosting target');
   assert.match(readiness, /name: 'Netlify'/);
   assert.match(readiness, /sole-application-hosting-target/);
 });
