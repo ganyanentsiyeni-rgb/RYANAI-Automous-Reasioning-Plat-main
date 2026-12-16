@@ -27,10 +27,19 @@ const legacyHostContext = new RegExp(
   'i',
 );
 
-test('current tracked source tree contains no retired hosting-provider references', () => {
+test('active source and deployment configuration contain no retired hosting-provider references', () => {
   const files = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' })
     .split('\0')
-    .filter(Boolean);
+    .filter(Boolean)
+    // Immutable migrations and historical documentation preserve audit context.
+    // Test fixtures and test assertions may name retired providers to prove they are blocked.
+    // Active workflows, runtime code, package/config files and deployment scripts remain scanned.
+    .filter((file) => !file.startsWith('prisma/migrations/'))
+    .filter((file) => !file.startsWith('docs/'))
+    .filter((file) => !/\.(?:md|mdx)$/i.test(file))
+    .filter((file) => !/(?:^|\/)tests?\//i.test(file))
+    .filter((file) => !/(?:\.|-)test\.[cm]?[jt]sx?$/i.test(file))
+    .filter((file) => !/(?:\.|-)spec\.[cm]?[jt]sx?$/i.test(file));
   const findings = [];
 
   for (const file of files) {
