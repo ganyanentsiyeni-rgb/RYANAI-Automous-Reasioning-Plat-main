@@ -494,7 +494,7 @@ describe('OperationsCenter', () => {
 
     await fireEvent.click(within(card).getByRole('button', { name: 'Review rejection' }));
 
-    expect(within(card).getByText(/This permanently rejects the pending reasoning run/i)).not.toBeNull();
+    expect(within(card).getByText(/You are recording an independent human rejection/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/reject',
       expect.anything(),
