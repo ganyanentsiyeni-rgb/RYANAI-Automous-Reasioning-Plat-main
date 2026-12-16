@@ -62,6 +62,9 @@ jobs:
           fi
 
           echo "Independent human approval verified for exact head ${PR_HEAD_SHA}."
-      - name: Keep draft pull requests non-releasable
+      - name: Fail closed for draft pull requests
         if: ${{ github.event.pull_request.draft }}
-        run: 'echo "Draft PR: human approval is required after the PR is marked ready for review."'
+        shell: bash
+        run: |
+          echo "::error::Draft pull requests are not eligible for approval or merge. Mark the PR ready and obtain an independent human approval for its exact current head commit."
+          exit 1
