@@ -17,7 +17,7 @@ import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import pg from 'pg';
 import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookStoreReadiness } from './audiobookPrisma.js';
-import { connectRedis, isRedisReady } from './connectRedis.js';
+import { connectRedis, getRedisLastErrorCode, isRedisReady } from './connectRedis.js';
 import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
@@ -1105,8 +1105,9 @@ async function verifyRedis() {
     console.log(`✓ Redis connected: ${pong}`);
     serviceStatus.redis = true;
     return true;
-  } catch {
-    console.error('✗ Redis connection failed:', 'Redis health probe failed after bounded retries. Raw error details are omitted to protect credentials.');
+  } catch (error) {
+    const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
+    console.error('✗ Redis connection failed:', code ? `Redis health probe failed after bounded retries (${code}).` : 'Redis health probe failed after bounded retries; no safe error code was available. Raw error details are omitted.');
     return false;
   }
 }
