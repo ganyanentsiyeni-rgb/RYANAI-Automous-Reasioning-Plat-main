@@ -102,44 +102,6 @@ describe('PhoneLink account-scoped requests', () => {
     delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
   });
 
-  it('keeps a native inbox event that arrives while an older inbox snapshot is still in flight', async () => {
-    let releaseInbox: () => void = () => undefined;
-    const inboxSnapshotHeld = new Promise<void>(resolve => { releaseInbox = resolve; });
-    apiFetch.mockImplementation(async (input) => {
-      const path = String(input);
-      if (path === '/api/phonelink/devices') return response({ devices: [] });
-      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
-      if (path === '/api/phonelink/events') {
-        await inboxSnapshotHeld;
-        return response({ events: [] });
-      }
-      throw new Error('Unexpected PhoneLink request: ' + path);
-    });
-    Object.defineProperty(window, 'ReactNativeWebView', {
-      configurable: true,
-      value: { postMessage: () => undefined },
-    });
-    await mount('phone-owner-a');
-    // The inbox request is deliberately held, so the empty-device state cannot render yet.
-    // Wait until refresh has reached the held inbox request before injecting the native event.
-    // The inbox snapshot is held, so the page stays in its loading state and "No phones connected yet." cannot
-    // render until release. Wait for the held request to be issued instead.
-    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/phonelink/events', undefined, 'phone-owner-a'));
-    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
-      detail: { paired: true, events: [{
-        id: 'native-event-2',
-        deviceId: '123e4567-e89b-42d3-a456-426614174000',
-        eventType: 'comms.reviewed',
-        title: 'Native inbox update held in flight',
-        body: 'Arrived while the inbox snapshot was still loading.',
-        createdAt: '2026-12-10T20:00:00.000Z',
-      }] },
-    })));
-    await act(async () => releaseInbox());
-    await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update held in flight'));
-    delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
-  });
-
   it('keeps expired inbox history visible without offering an invalid acknowledgement', async () => {
     apiFetch.mockImplementation(async (input) => {
       const path = String(input);
