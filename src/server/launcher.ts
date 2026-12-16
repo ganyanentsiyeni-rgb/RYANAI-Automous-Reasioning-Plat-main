@@ -1056,16 +1056,39 @@ async function initializeAudiobook() {
   return audiobookReady;
 }
 
+// Redis may still be completing its reconnect loop after the bounded initial
+// connection attempt. Retry the actual PING rather than treating "reconnecting"
+// as a permanent failure; the production dependency gate still blocks startup
+// if the store cannot prove readiness within this bounded window.
+async function pingWithStartupRetry(
+  ping: () => Promise<string>,
+  timeoutMs = 15_000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  do {
+    try {
+      return await ping();
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } while (Date.now() < deadline);
+  throw lastError ?? new Error('Runtime-state store did not become ready before the startup deadline.');
+}
+
 async function verifyRuntimeStateStore() {
+  const backend = isNetlifyServerRuntime ? 'PostgreSQL' : 'Redis';
   console.log('⚡ Initializing durable runtime-state storage...');
   try {
     if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
-    const pong = await fastify.runtimeStateStore.ping();
+    const pong = await pingWithStartupRetry(() => fastify.runtimeStateStore.ping());
     console.log(`✓ Runtime-state store connected: ${pong}`);
     serviceStatus.runtimeStateStore = true;
     return true;
   } catch {
-    console.error('✗ Runtime-state store connection failed:', 'The durable PostgreSQL state probe failed. Raw connection details are omitted.');
+    console.error(`✗ Runtime-state store connection failed (${backend}):`, 'The durable runtime-state probe failed after bounded retries. Raw connection details are omitted.');
     return false;
   }
 }
@@ -1078,12 +1101,12 @@ async function verifyRedis() {
   console.log('⚡ Initializing Redis...');
   try {
     if (!fastify.hasDecorator('redis')) throw new Error('Redis client is unavailable');
-    const pong = await fastify.redis.ping();
+    const pong = await pingWithStartupRetry(() => fastify.redis.ping());
     console.log(`✓ Redis connected: ${pong}`);
     serviceStatus.redis = true;
     return true;
   } catch {
-    console.error('✗ Redis connection failed:', 'Redis health probe failed. Raw error details are omitted to protect credentials.');
+    console.error('✗ Redis connection failed:', 'Redis health probe failed after bounded retries. Raw error details are omitted to protect credentials.');
     return false;
   }
 }
