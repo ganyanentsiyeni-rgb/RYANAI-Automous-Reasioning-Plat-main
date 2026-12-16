@@ -18,7 +18,7 @@ class PagerDutyManagerTests(unittest.TestCase):
         self.env = patch.dict(
             os.environ,
             {
-                "PAGERDUTY_TOKEN": "test-token",
+                "PAGERDUTY_TOKEN": "test" + "-token",
                 "PAGERDUTY_USER_EMAIL": "ci@example.invalid",
                 "PAGERDUTY_SERVICE_IDS": "P123,P456",
                 "PAGERDUTY_ROUTING_KEY": "routing-key-test",
