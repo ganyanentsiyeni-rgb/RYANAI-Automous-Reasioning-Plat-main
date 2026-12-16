@@ -1087,8 +1087,9 @@ async function verifyRuntimeStateStore() {
     console.log(`✓ Runtime-state store connected: ${pong}`);
     serviceStatus.runtimeStateStore = true;
     return true;
-  } catch {
-    console.error(`✗ Runtime-state store connection failed (${backend}):`, 'The durable runtime-state probe failed after bounded retries. Raw connection details are omitted.');
+  } catch (error) {
+    const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
+    console.error(`✗ Runtime-state store connection failed (${backend}):`, code ? `The durable runtime-state probe failed after bounded retries (${code}).` : 'The durable runtime-state probe failed after bounded retries; no safe error code was available. Raw connection details are omitted.');
     return false;
   }
 }
