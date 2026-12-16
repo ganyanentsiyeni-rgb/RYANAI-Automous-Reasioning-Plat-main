@@ -1090,8 +1090,6 @@ async function verifyRuntimeStateStore() {
   } catch (error) {
     const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
     console.error(`✗ Runtime-state store connection failed (${backend}):`, code ? `The durable runtime-state probe failed after bounded retries (${code}).` : 'The durable runtime-state probe failed after bounded retries; no safe error code was available. Raw connection details are omitted.');
-  } catch {
-    console.error(`✗ Runtime-state store connection failed (${backend}):`, 'The durable runtime-state probe failed after bounded retries. Raw connection details are omitted.');
     return false;
   }
 }
@@ -1111,8 +1109,6 @@ async function verifyRedis() {
   } catch (error) {
     const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
     console.error('✗ Redis connection failed:', code ? `Redis health probe failed after bounded retries (${code}).` : 'Redis health probe failed after bounded retries; no safe error code was available. Raw error details are omitted.');
-  } catch {
-    console.error('✗ Redis connection failed:', 'Redis health probe failed after bounded retries. Raw error details are omitted to protect credentials.');
     return false;
   }
 }
