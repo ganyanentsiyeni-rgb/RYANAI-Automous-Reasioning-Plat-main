@@ -266,7 +266,7 @@ try {
       DATABASE_URL: combinedUnavailableDatabase.toString(),
       REDIS_URL: unreachableRedis.toString(),
     },
-    ['PostgreSQL', 'Redis', 'agent checkpointer'],
+    ['PostgreSQL', 'durable runtime-state store', 'agent checkpointer'],
   );
 
   await expectHealthyRecovery();
