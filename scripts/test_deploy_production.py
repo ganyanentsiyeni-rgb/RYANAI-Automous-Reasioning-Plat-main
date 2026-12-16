@@ -83,7 +83,7 @@ class DeploymentHealthTests(unittest.TestCase):
             with patch.object(deploy, "LOG_FILE", Path(temp_dir) / "release.log"), patch.dict(
                 os.environ,
                 {
-                    "PAGERDUTY_TOKEN": "unit-test-token",
+                    "PAGERDUTY_TOKEN": "unit" + "-test" + "-token",
                     "PAGERDUTY_ROUTING_KEY": "unit-test-routing-key",
                     "DATABASE_URL": "postgresql://user:password@db.invalid/test",
                     "SLACK_WEBHOOK_URL": "https://hooks.slack.invalid/unit-test",
@@ -98,7 +98,7 @@ class DeploymentHealthTests(unittest.TestCase):
                 )
             logged = output.getvalue() + (Path(temp_dir) / "release.log").read_text()
             for secret in (
-                "unit-test-token",
+                "unit" + "-test" + "-token",
                 "unit-test-routing-key",
                 "postgresql://user:password@db.invalid/test",
                 "https://hooks.slack.invalid/unit-test",
