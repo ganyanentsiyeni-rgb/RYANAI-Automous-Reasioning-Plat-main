@@ -72,7 +72,7 @@ Only the frontend typecheck failure is addressed by this PR. The others are unch
 - Prisma migration ledger, notification validation, and queue/integration dry-run failures.
 - Production Supabase access, MongoDB index reconciliation, Neon baseline verification.
 - Branch protection, required status checks or approval rules. The live ruleset weakening noted earlier is not changed here.
-- The four Vercel status failures. Per the Netlify-only contract they are not release blockers and are not retried.
+- The four non-Netlify deployment-provider status failures. Per the Netlify-only contract they are not release blockers and are not retried.
 - Live three-brain inference, PA/AgentRun end-to-end execution, Observer verification, authenticated cross-device event transport, Android and desktop runtime checks.
 
 ## Risks and rollback
