@@ -120,7 +120,9 @@ describe('PhoneLink account-scoped requests', () => {
       value: { postMessage: () => undefined },
     });
     await mount('phone-owner-a');
-    await vi.waitFor(() => expect(container.textContent).toContain('No phones connected yet.'));
+    // The inbox request is deliberately held, so the empty-device state cannot render yet.
+    // Wait until refresh has reached the held inbox request before injecting the native event.
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/phonelink/events', undefined, 'phone-owner-a'));
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
       detail: { paired: true, events: [{
         id: 'native-event-2',
