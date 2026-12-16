@@ -36,10 +36,10 @@ test('active source and deployment configuration contain no retired hosting-prov
     // Active workflows, runtime code, package/config files and deployment scripts remain scanned.
     .filter((file) => !file.startsWith('prisma/migrations/'))
     .filter((file) => !file.startsWith('docs/'))
-    .filter((file) => !/\\.(?:md|mdx)$/i.test(file))
-    .filter((file) => !/(?:^|\\/)tests?\\//i.test(file))
-    .filter((file) => !/(?:\\.|-)test\\.[cm]?[jt]sx?$/i.test(file))
-    .filter((file) => !/(?:\\.|-)spec\\.[cm]?[jt]sx?$/i.test(file));
+    .filter((file) => !/\.(?:md|mdx)$/i.test(file))
+    .filter((file) => !/(?:^|\/)tests?\//i.test(file))
+    .filter((file) => !/(?:\.|-)test\.[cm]?[jt]sx?$/i.test(file))
+    .filter((file) => !/(?:\.|-)spec\.[cm]?[jt]sx?$/i.test(file));
   const findings = [];
 
   for (const file of files) {
