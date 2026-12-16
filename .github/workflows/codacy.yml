@@ -150,6 +150,7 @@ jobs:
           retention-days: 14
 
       - name: Split Codacy SARIF into uniquely categorized runs
+        if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -185,18 +186,19 @@ jobs:
           NODE
 
       - name: Upload Codacy SARIF batch 1
+        if: ${{ !cancelled() && hashFiles('sarif-output/batch-1/*.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sarif-output/batch-1/
 
       - name: Upload Codacy SARIF batch 2
-        if: hashFiles('sarif-output/batch-2/*.sarif') != ''
+        if: ${{ !cancelled() && hashFiles('sarif-output/batch-2/*.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sarif-output/batch-2/
 
       - name: Upload Codacy SARIF batch 3
-        if: hashFiles('sarif-output/batch-3/*.sarif') != ''
+        if: ${{ !cancelled() && hashFiles('sarif-output/batch-3/*.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sarif-output/batch-3/
