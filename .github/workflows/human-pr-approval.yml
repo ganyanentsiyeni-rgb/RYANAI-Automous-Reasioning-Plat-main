@@ -64,4 +64,4 @@ jobs:
           echo "Independent human approval verified for exact head ${PR_HEAD_SHA}."
       - name: Keep draft pull requests non-releasable
         if: ${{ github.event.pull_request.draft }}
-        run: echo "Draft PR: human approval is required after the PR is marked ready for review."
+        run: 'echo "Draft PR: human approval is required after the PR is marked ready for review."'
