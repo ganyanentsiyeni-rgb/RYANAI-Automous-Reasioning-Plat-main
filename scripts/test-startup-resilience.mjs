@@ -253,7 +253,7 @@ try {
   await expectFailClosedStartup(
     'Redis unavailable',
     { DATABASE_URL: databaseUrl, REDIS_URL: unreachableRedis.toString() },
-    ['Redis'],
+    ['durable runtime-state store'],
   );
 
   // Combined outage: startup aggregates every unavailable dependency in
