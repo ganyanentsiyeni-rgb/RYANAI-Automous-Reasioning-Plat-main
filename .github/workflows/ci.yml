@@ -243,37 +243,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      audiobook-postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: audiobook
-          POSTGRES_DB: audiobook
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U audiobook -d audiobook"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      mongodb:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     env:
       NODE_ENV: production
       HOST: 127.0.0.1
       PORT: '3000'
       REDIS_URL: redis://127.0.0.1:6379
-      AUDIOBOOK_DATABASE_URL: postgresql://audiobook@127.0.0.1:5433/audiobook
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook@127.0.0.1:5433/audiobook
-      MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_integration?directConnection=true
+      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public
+      MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_ci?directConnection=true
       RYANAI_REQUIRE_THREE_DATABASES: 'true'
       OPENAI_API_KEY: ''
       API_BASE_URL: http://127.0.0.1:3000
@@ -355,10 +333,6 @@ jobs:
           audiobook_url='postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public'
           printf 'AUDIOBOOK_DATABASE_URL=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
           printf 'AUDIOBOOK_DATABASE_URL_UNPOOLED=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
-
-      - name: Apply audiobook migrations to disposable PostgreSQL
-        # The audiobook store has its own Prisma history; it is migrated only on this disposable service.
-        run: npm run db:audiobook:migrate
 
       - name: Prepare database
         # supabase db reset has already applied the combined migration chain.
