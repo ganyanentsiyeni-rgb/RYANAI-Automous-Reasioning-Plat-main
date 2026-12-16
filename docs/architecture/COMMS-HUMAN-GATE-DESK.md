@@ -30,7 +30,7 @@ The database must enforce owner scoping, one-time consumption, idempotency, and 
 - Before execution, re-fetch the PR/head SHA and required checks. Every required check must be successful on the same SHA. Pending, cancelled, skipped, missing, or unknown checks are not green.
 - Gen-X policy must independently authorize the exact action and environment at execution time. An earlier policy result is evidence, not a reusable authorization token.
 - Environment/action policy determines TTL. Suggested starting ceilings: review 24 hours; approval 1 hour for merge, Netlify deploy, or production DB operations. High-risk production DB actions may require a shorter TTL and stronger policy.
-- Netlify is the only deployment target. Vercel, Render, and Railway must never be valid `target_env` values.
+- Netlify is the only deployment target. No other hosting provider may be selected as a valid `target_env` value.
 
 ### Outbound Comms
 
