@@ -407,8 +407,9 @@ describe('OperationsCenter', () => {
 
     expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
     expect(await screen.findByText('Send status summary to external endpoint')).not.toBeNull();
-    expect(screen.getByRole('heading', { name: 'Reasoning run approvals' })).not.toBeNull();
+    expect(screen.getByRole('heading', { name: 'Human review & approval queue' })).not.toBeNull();
     expect(await screen.findByText('Analyse the reasoning provider architecture')).not.toBeNull();
+    expect(screen.getByText('synthetic-user-b')).not.toBeNull();
     expect(screen.getByText('nvidia/nemotron-3-ultra-550b-a55b')).not.toBeNull();
     expect(screen.getByText('plan-hash-123')).not.toBeNull();
     expect(screen.getByText('commit-abc')).not.toBeNull();
@@ -435,7 +436,7 @@ describe('OperationsCenter', () => {
     await render(<OperationsCenter userId="standard-user-1" isAdmin={false} />);
 
     expect(await screen.findByText('Audit local inference latency across RTX nodes')).not.toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Reasoning run approvals' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Human review & approval queue' })).toBeNull();
     expect(screen.queryByText('Analyse the reasoning provider architecture')).toBeNull();
 
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
@@ -459,7 +460,7 @@ describe('OperationsCenter', () => {
 
     await fireEvent.click(within(card).getByRole('button', { name: 'Review approval' }));
 
-    expect(within(card).getByText(/This authorises the queued reasoning run to execute/i)).not.toBeNull();
+    expect(within(card).getByText(/independent human approval/i)).not.toBeNull();
     expect(mockedAuthenticatedFetch).not.toHaveBeenCalledWith(
       '/api/agent/ops/tasks/run-approval-1/approve',
       expect.anything(),

@@ -666,6 +666,28 @@ describe('agent operations routes', () => {
   });
 
 
+  it('prevents a task requester from approving or rejecting their own reasoning AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-self-review', userId: 'admin-1', queueType: 'reasoning',
+      status: 'queued', approvalStatus: 'pending', planSnapshot: null,
+      planHash: 'plan-hash', baseCommitSha: null, proposedDiffHash: null,
+    });
+    const headers = { 'x-test-user': 'admin-1', 'x-test-role': 'admin' };
+    const approve = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-self-review/approve', headers, payload: {},
+    });
+    expect(approve.statusCode).toBe(403);
+    expect(approve.json().error).toContain('Independent human review');
+
+    const reject = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-self-review/reject', headers, payload: {},
+    });
+    expect(reject.statusCode).toBe(403);
+    expect(reject.json().error).toContain('Independent human review');
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
+
   it('requires authentication and administrator role for evaluation approval', async () => {
     const anonymous = await app.inject({ method: 'POST', url: '/api/agent/ops/evaluations/run-1/approve', payload: {} });
     const member = await app.inject({
