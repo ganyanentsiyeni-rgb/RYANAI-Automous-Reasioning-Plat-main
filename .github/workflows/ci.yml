@@ -335,6 +335,11 @@ jobs:
           NODE_ENV: test
         run: npm run db:setup
 
+      - name: Prepare isolated audiobook store schema
+        run: |
+          npm run db:audiobook:generate
+          npm run db:audiobook:migrate
+
       - name: Verify complete Supabase and Prisma migration contract
         run: |
           set -euo pipefail
