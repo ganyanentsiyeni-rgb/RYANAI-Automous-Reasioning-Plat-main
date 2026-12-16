@@ -11,6 +11,10 @@ ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 FROM pgvector/pgvector:pg16 AS supabase-postgres
 LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
+# Apply Debian security and bug-fix updates (glibc). Base-image tags are not changed here.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # Backward-compatible Compose target name for the primary local store.
 FROM supabase-postgres AS postgres
@@ -22,11 +26,17 @@ FROM supabase-postgres AS postgres
 # this stage is a disposable local development/test counterpart, not a Neon server.
 FROM postgres:16 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 FROM neon-postgres AS audiobook
 
 # Local MongoDB documents-store target; hosted environments use MONGODB_URI.
 FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 FROM mongodb AS documents
 
 # Optional MCPJungle gateway, private Caddy auth proxy and gateway metadata DB.
@@ -35,7 +45,9 @@ FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle
 
 FROM caddy:2-alpine AS mcp-proxy
 COPY Caddyfile /etc/caddy/Caddyfile
+RUN apk upgrade --no-cache
 
 FROM postgres:19-alpine AS mcpjungle-db
+RUN apk upgrade --no-cache
 
 # API, MCP and Comms targets are defined in Dockerfile.api; the dedicated Studio Worker image is Dockerfile.studio-worker.
