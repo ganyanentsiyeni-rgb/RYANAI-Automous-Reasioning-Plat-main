@@ -89,6 +89,12 @@ describe('RyanAI Settings', () => {
     expect(container.textContent).toContain('Provider and integration security');
     expect(container.textContent).toContain('Plugin & integrations centre');
     expect(container.querySelector('#plugin-integrations')).not.toBeNull();
+    expect(container.querySelectorAll('#plugin-integrations')).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/plugins/registry')).toHaveLength(1);
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/plugins/connections')).toHaveLength(1);
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/github/status')).toHaveLength(1);
+    });
     expect(container.querySelector('[aria-label="Request GitHub for eligible workers"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="programming-enabled-toggle"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="voice-enabled-toggle"]')).not.toBeNull();
