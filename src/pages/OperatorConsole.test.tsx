@@ -454,7 +454,7 @@ describe('OperationsCenter', () => {
   it('requires confirmation and posts approval for a reasoning run', async () => {
     await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
-    const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
+    const reasoningSection = screen.getByRole('region', { name: 'Human review & approval queue' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
@@ -488,7 +488,7 @@ describe('OperationsCenter', () => {
   it('requires confirmation and posts rejection for a reasoning run', async () => {
     await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
-    const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
+    const reasoningSection = screen.getByRole('region', { name: 'Human review & approval queue' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
@@ -543,7 +543,7 @@ describe('OperationsCenter', () => {
 
     await render(<OperationsCenter userId="admin-user-1" isAdmin />);
 
-    const reasoningSection = screen.getByRole('region', { name: 'Reasoning run approvals' });
+    const reasoningSection = screen.getByRole('region', { name: 'Human review & approval queue' });
     const runItem = await within(reasoningSection).findByText('Analyse the reasoning provider architecture');
     const card = runItem.closest('article')!;
 
