@@ -46,6 +46,13 @@ export function inspectRedisConnectionUrl(url: string): RedisConnectionTarget {
   };
 }
 
+const redisErrorCodes = new WeakMap<object, string>();
+
+/** Return only a sanitized network/auth error code; never expose the raw error or URL. */
+export function getRedisLastErrorCode(client: object | null | undefined): string | undefined {
+  return client ? redisErrorCodes.get(client) : undefined;
+}
+
 function safeRedisErrorCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const code = (error as { code?: unknown }).code;
@@ -120,6 +127,7 @@ export async function connectRedis(
   let lastErrorCode: string | undefined;
   client.on('error', (error: unknown) => {
     lastErrorCode ??= safeRedisErrorCode(error);
+    if (lastErrorCode) redisErrorCodes.set(client, lastErrorCode);
   });
   let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
