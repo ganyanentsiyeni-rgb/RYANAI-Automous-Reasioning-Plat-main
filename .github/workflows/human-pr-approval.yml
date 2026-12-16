@@ -1,21 +1,67 @@
-name: Single-owner release gate
+name: Human approval gate
 
 on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
+  pull_request_review:
+    branches: [main]
+    types: [submitted, dismissed]
 
 permissions:
   contents: read
   pull-requests: read
 
+concurrency:
+  group: human-approval-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
 jobs:
-  single-owner-release-gate:
-    name: Single-owner release gate
+  human-approval-gate:
+    name: Human approval gate
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Confirm owner-controlled review policy
+      - name: Require a current-head approval from another human
+        if: ${{ !github.event.pull_request.draft }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
         run: |
-          echo "Single-owner governance: no independent or second-person approval is required."
-          echo "Exact-head CI and security checks remain mandatory for release."
-          echo "Draft PRs remain non-releasable until explicitly authorized through the release workflow."
+          set -euo pipefail
+
+          reviews="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PR_NUMBER}/reviews" | jq -s 'add')"
+          approved="$(jq -r \
+            --arg author "${PR_AUTHOR}" \
+            --arg head "${PR_HEAD_SHA}" '
+              [
+                .[]
+                | select(
+                    .submitted_at != null
+                    and .user.login != null
+                    and ((.user.login | endswith("[bot]")) | not)
+                  )
+              ]
+              | group_by(.user.login)
+              | map(sort_by(.submitted_at) | last)
+              | any(
+                  .[];
+                  .state == "APPROVED"
+                  and .commit_id == $head
+                  and .user.login != $author
+                )
+            ' <<< "$reviews")"
+
+          if [[ "$approved" != "true" ]]; then
+            echo "::error::A non-author human must approve the exact current PR head commit before this gate passes."
+            exit 1
+          fi
+
+          echo "Independent human approval verified for exact head ${PR_HEAD_SHA}."
+      - name: Keep draft pull requests non-releasable
+        if: ${{ github.event.pull_request.draft }}
+        run: echo "Draft PR: human approval is required after the PR is marked ready for review."
