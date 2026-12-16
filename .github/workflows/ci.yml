@@ -243,12 +243,38 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      audiobook-postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: audiobook
+          POSTGRES_DB: audiobook
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U audiobook -d audiobook"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     env:
       NODE_ENV: production
       HOST: 127.0.0.1
       PORT: '3000'
       REDIS_URL: redis://127.0.0.1:6379
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook@127.0.0.1:5433/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook@127.0.0.1:5433/audiobook
+      MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_integration?directConnection=true
+      RYANAI_REQUIRE_THREE_DATABASES: 'true'
       OPENAI_API_KEY: ''
       API_BASE_URL: http://127.0.0.1:3000
       WEB_BASE_URL: http://127.0.0.1:9090
@@ -341,6 +367,11 @@ jobs:
         env:
           NODE_ENV: test
         run: npm run db:setup
+
+      - name: Prepare isolated audiobook store schema
+        run: |
+          npm run db:audiobook:generate
+          npm run db:audiobook:migrate
 
       - name: Verify complete Supabase and Prisma migration contract
         run: |
