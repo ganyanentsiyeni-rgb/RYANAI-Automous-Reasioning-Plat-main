@@ -224,6 +224,25 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      # Disposable MongoDB for the documents store that production readiness requires. Loopback only, no credentials.
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+      # Disposable PostgreSQL for the separate audiobook store. CI-only credentials, loopback only, not Neon.
+      audiobook-postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ryanai
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: ryanai_audiobook
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U ryanai -d ryanai_audiobook"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       NODE_ENV: production
@@ -300,6 +319,20 @@ jobs:
             END IF;
           END $assert$;
           SQL
+
+      - name: Configure disposable MongoDB and audiobook PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Loopback CI services defined above. The password matches the audiobook-postgres service definition.
+          printf 'MONGODB_URI=%s\n' 'mongodb://127.0.0.1:27017/ryanai_ci?directConnection=true' >> "$GITHUB_ENV"
+          audiobook_url='postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public'
+          printf 'AUDIOBOOK_DATABASE_URL=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
+          printf 'AUDIOBOOK_DATABASE_URL_UNPOOLED=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
+
+      - name: Apply audiobook migrations to disposable PostgreSQL
+        # The audiobook store has its own Prisma history; it is migrated only on this disposable service.
+        run: npm run db:audiobook:migrate
 
       - name: Prepare database
         # supabase db reset has already applied the combined migration chain.
