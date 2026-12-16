@@ -120,7 +120,9 @@ describe('PhoneLink account-scoped requests', () => {
       value: { postMessage: () => undefined },
     });
     await mount('phone-owner-a');
-    await vi.waitFor(() => expect(container.textContent).toContain('No phones connected yet.'));
+    // The inbox snapshot is held, so the page stays in its loading state and "No phones connected yet." cannot
+    // render until release. Wait for the held request to be issued instead.
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/phonelink/events', undefined, 'phone-owner-a'));
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
       detail: { paired: true, events: [{
         id: 'native-event-2',
