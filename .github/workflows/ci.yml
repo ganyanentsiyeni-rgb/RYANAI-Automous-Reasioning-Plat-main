@@ -513,6 +513,12 @@ jobs:
 
 
       - name: Verify production startup failure and recovery against disposable services
+        # This step asserts the AgentRun three-store worker stays gated while its stores are absent.
+        # Clear the store settings for this step only; the rest of the job keeps them configured.
+        env:
+          MONGODB_URI: ''
+          AUDIOBOOK_DATABASE_URL: ''
+          AUDIOBOOK_DATABASE_URL_UNPOOLED: ''
         run: node --test scripts/redis-probe.test.mjs && node scripts/test-startup-resilience.mjs && npx vitest run src/server/startupConfig.test.ts
 
       - name: Start services and run integration checks
