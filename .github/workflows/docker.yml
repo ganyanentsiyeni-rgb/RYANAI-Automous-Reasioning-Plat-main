@@ -191,11 +191,52 @@ jobs:
           docker buildx build --load --file Dockerfile.Environment_secrets \
             --build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci \
             --tag ryanai-provider-overlay:ci .
-          docker image inspect ryanai-provider-overlay:ci --format '{{.Config.Env}}' > /tmp/provider-overlay-env.txt
+          docker image inspect ryanai-provider-overlay:ci --format '{{json .Config.Env}}' > /tmp/provider-overlay-env.json
           for name in NVIDIA_API_KEY QWEN_API_KEY TOGETHER_API_KEY OPENROUTER_API_KEY DASHSCOPE_API_KEY LOGIC_API_KEY OPENAI_API_KEY GIGACHAT_AUTH_KEY OLLAMA_AUTH_TOKEN; do
-            grep -Eq "(^|[[:space:]])${name}=$" /tmp/provider-overlay-env.txt
+            jq -e --arg name "$name" 'any(.[]; . == ($name + "="))' /tmp/provider-overlay-env.json >/dev/null
           done
           ! grep -Eiq 'vercel|render|railway' Dockerfile.Environment_secrets Dockerfile.web
+
+  mcpjungle-runtime:
+    name: Boot and health-check every MCPJungle database/proxy target
+    needs: [compose-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create disposable local gateway credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            printf '::add-mask::%s\n' "$value"
+            printf '%s=%s\n' "$name" "$value" >> .env
+          done
+          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' 'CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev' >> .env
+      - name: Boot MCPJungle, its PostgreSQL database and Caddy proxy
+        run: docker compose --profile ci-mcp-gateway up --build --detach --wait mcpjungle-db mcp-proxy mcpjungle
+      - name: Assert all three Dockerfile.database targets are healthy
+        shell: bash
+        run: |
+          set -euo pipefail
+          for service in mcpjungle-db mcp-proxy mcpjungle; do
+            container="$(docker compose ps -q "$service")"
+            test -n "$container"
+            state="$(docker inspect --format '{{.State.Health.Status}}' "$container")"
+            test "$state" = healthy
+          done
+      - name: Show gateway logs on failure
+        if: failure()
+        run: docker compose --profile ci-mcp-gateway logs --no-color mcpjungle-db mcp-server mcp-proxy mcpjungle
+      - name: Remove disposable gateway containers and volumes
+        if: always()
+        run: |
+          docker compose --profile ci-mcp-gateway down --volumes --remove-orphans
+          rm -f .env
 
   artifact-bundle:
     if: github.event_name == 'push'
