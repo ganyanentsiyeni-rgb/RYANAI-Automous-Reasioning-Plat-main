@@ -159,6 +159,43 @@ test("migration image carries Prisma and Supabase migration assets without auto-
   assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
 });
 
+test("API Docker images carry the provider defaults from Dockerfile.Environment_secrets without baking credentials", () => {
+  const providerDefaults = [
+    'PRIMARY_REASONING_PROVIDER="nvidia"',
+    'SECONDARY_REASONING_PROVIDER="qwen"',
+    'LOGIC_REASONING_PROVIDER="openai"',
+    'NVIDIA_API_ENDPOINT="https://integrate.api.nvidia.com/v1"',
+    'NVIDIA_MODEL="nvidia/nemotron-3-ultra-550b-a55b"',
+    'QWEN_API_ENDPOINT="https://api.together.xyz/v1"',
+    'QWEN_MODEL="Qwen/Qwen3-235B-A22B-Instruct-2507-tput"',
+    'LOGIC_API_ENDPOINT="https://api.openai.com/v1"',
+    'LOGIC_REASONING_MODEL="gpt-4o-mini"',
+    'RYANAI_INFERENCE_MODE="cloud"',
+    'OLLAMA_BASE_URL="http://host.docker.internal:11434/v1"',
+    'OLLAMA_URL="http://host.docker.internal:11434/v1"',
+    'OLLAMA_MODEL="qwen2.5:1.5b"',
+    'GIGACHAT_API_ENDPOINT="https://api.giga.chat/v1"',
+    'GIGACHAT_SCOPE="GIGACHAT_API_PERS"',
+    'GIGACHAT_MODEL="GigaChat"',
+    'GIGACHAT_EVAL_APPROVED="false"',
+  ];
+  for (const value of providerDefaults) {
+    assert.ok(providerEnvDocker.includes(value), 'provider overlay must define ' + value);
+    assert.ok(apiDocker.includes(value), 'standalone API image must carry ' + value);
+    assert.ok(migrationDocker.includes(value), 'root API image must carry ' + value);
+  }
+  for (const key of [
+    'NVIDIA_API_KEY', 'QWEN_API_KEY', 'TOGETHER_API_KEY', 'OPENROUTER_API_KEY',
+    'DASHSCOPE_API_KEY', 'LOGIC_API_KEY', 'OPENAI_API_KEY', 'GIGACHAT_AUTH_KEY', 'OLLAMA_AUTH_TOKEN',
+  ]) {
+    assert.match(providerEnvDocker, new RegExp(key + '=""'));
+    assert.match(apiDocker, new RegExp(key + '=""'));
+    assert.match(migrationDocker, new RegExp(key + '=""'));
+  }
+  assert.doesNotMatch(databaseDocker, /(?:NVIDIA|QWEN|OPENAI|GIGACHAT)_API_KEY/,
+    'database-only images must not inherit AI provider credentials');
+});
+
 test("RyanAI artifact Dockerfile retains its canonical bundle inputs and has a dedicated non-publishing export job", () => {
   for (const item of [
     "COPY --from=api-builder /app/dist/server /bundle/api/dist/server",
