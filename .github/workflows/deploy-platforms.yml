@@ -407,6 +407,25 @@ jobs:
           for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_PUBLISHABLE_KEY DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing required GitHub configuration: $key"; exit 1; }
           done
+          # Refuse to deploy to the legacy preview site or any other Netlify site.
+          # Confirm the configured site ID owns the intended RyanAI production hostname.
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID" \
+            --output "$RUNNER_TEMP/netlify-site.json"
+          node - "$RUNNER_TEMP/netlify-site.json" "$NETLIFY_HEALTH_URL" <<'NODE'
+          const fs = require('node:fs');
+          const site = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+          const approvedHost = 'ryanai.netlify.app';
+          const domains = [site.url, site.ssl_url, site.custom_domain, ...(site.domain_aliases ?? [])]
+            .filter(Boolean)
+            .map((value) => new URL(value.includes('://') ? value : 'https://' + value).hostname.toLowerCase());
+          const healthHost = new URL(process.argv[3]).hostname.toLowerCase();
+          if (!domains.includes(approvedHost) || healthHost !== approvedHost) {
+            throw new Error('Configured Netlify site/health URL is not the approved RyanAI.netlify.app production site; refusing deployment.');
+          }
+          console.log('Verified Netlify site identity and production hostname: ryanai.netlify.app.');
+          NODE
           NETLIFY_READINESS_URL="${NETLIFY_READINESS_URL:-$(node -e 'const u = new URL(process.env.NETLIFY_HEALTH_URL); u.pathname = "/readyz"; u.search = ""; u.hash = ""; process.stdout.write(u.toString());')}"
           NETLIFY_CLI_VERSION="${NETLIFY_CLI_VERSION:-27.17.0}"
           export NETLIFY_READINESS_URL NETLIFY_CLI_VERSION
