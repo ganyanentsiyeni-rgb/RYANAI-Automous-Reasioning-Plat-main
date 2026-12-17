@@ -58,6 +58,7 @@ jobs:
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
       RYANAI_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+      FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
       FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
     steps:
       - uses: actions/checkout@v7
@@ -111,7 +112,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "${FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
+          if [[ -n "${FIREBASE_ANDROID_GOOGLE_SERVICES_JSON:-}" ]]; then
+            printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > google-services.json
+          elif [[ -n "${FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
             printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > google-services.json
           elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             cat > google-services.json <<'JSON'

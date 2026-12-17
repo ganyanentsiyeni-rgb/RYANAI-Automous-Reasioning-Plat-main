@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 
 # CI/local Compose validation only; Netlify production builds dist/ through netlify.toml.
 # Dedicated RyanAI web image for the private Compose topology.
