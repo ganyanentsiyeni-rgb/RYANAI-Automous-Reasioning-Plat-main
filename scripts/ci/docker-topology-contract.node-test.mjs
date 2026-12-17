@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml, localStoresCompose] = await Promise.all([
+const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -36,7 +36,7 @@ test("Compose syntax validation is a required canonical Docker workflow job", ()
   assert.ok(dockerWorkflow.includes("name: Validate Compose configuration with CI-only credentials"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
-  assert.doesNotMatch(dockerWorkflow, /docker-compose\\.local-stores\\.yml|optional-stores/);
+  assert.doesNotMatch(dockerWorkflow, /docker-compose\.local-stores\.yml|optional-stores/);
   assert.ok(dockerWorkflow.includes("docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet"));
   assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
 });
@@ -340,10 +340,10 @@ test("Docker and Compose web builds mirror Netlify's same-origin production cont
 });
 
 test("the Netlify production three-store readiness contract has a Compose parity overlay", () => {
-  assert.ok(localStoresCompose.includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
-  assert.ok(localStoresCompose.includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
-  assert.ok(localStoresCompose.includes('MONGODB_URI: mongodb://'));
-  assert.ok(localStoresCompose.includes('audiobook-postgres:5432/audiobook'));
-  assert.ok(localStoresCompose.includes('@mongodb:27017/'));
-  assert.ok(dockerWorkflow.includes('--profile optional-stores config --quiet'));
+  assert.ok(serviceBlock("api").includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
+  assert.ok(serviceBlock("api").includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
+  assert.ok(serviceBlock("api").includes('MONGODB_URI: mongodb://'));
+  assert.ok(serviceBlock("api").includes('audiobook-postgres:5432/audiobook'));
+  assert.ok(serviceBlock("api").includes('@mongodb:27017/'));
+  assert.doesNotMatch(dockerWorkflow, /docker-compose\.local-stores\.yml|optional-stores/);
 });
