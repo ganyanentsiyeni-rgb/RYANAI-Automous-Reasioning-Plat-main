@@ -180,9 +180,11 @@ assertPermissionsWorkflow('docker.yml', (filePath, text, document) => {
   const targets = build?.strategy?.matrix?.include ?? [];
   const targetNames = targets.map((item) => item?.image).sort();
   const expectedTargets = [
-    'api', 'api-mcp', 'api-standalone', 'audiobook', 'comms',
-    'documents', 'mcp-proxy', 'mcp-server', 'mcpjungle', 'mcpjungle-db',
-    'migrate', 'postgres', 'studio-worker', 'studio-worker-standalone', 'web',
+    'api', 'api-mcp', 'api-standalone', 'artifact-packager', 'audiobook',
+    'ci-toolchain', 'comms', 'documents', 'mcp-proxy', 'mcp-server',
+    'mcp-server-compat', 'mcpjungle', 'mcpjungle-db', 'migrate', 'postgres',
+    'studio-worker', 'studio-worker-standalone', 'ui-validation', 'web',
+    'workflows-service',
   ].sort();
   if (JSON.stringify(targetNames) !== JSON.stringify(expectedTargets)) {
     fail(filePath, 'Docker CI must build the complete canonical topology matrix');
