@@ -2,10 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml, localStoresCompose] = await Promise.all([
+const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml, localStoresCompose] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
+  readFile(new URL("../../Dockerfile.UI", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.mcp", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.database", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.studio-worker", import.meta.url), "utf8"),
@@ -104,6 +105,16 @@ test("web image serves static output and routes to the Compose API service", () 
   assert.ok(webDocker.includes("/health"));
 });
 
+test("unified UI Dockerfile validates app components and produces a local runtime image", () => {
+  assert.ok(uiDocker.includes("npm run test:ui-awareness-contract"));
+  assert.ok(uiDocker.includes("npm run test:server-ui-awareness-boundary"));
+  assert.ok(uiDocker.includes("npm run typecheck"));
+  assert.ok(uiDocker.includes("npm run build:web"));
+  assert.ok(uiDocker.includes("COPY --from=ui-validation /app/dist /usr/share/nginx/html"));
+  assert.ok(uiDocker.includes("RyanAI UI validation runtime"));
+  assert.ok(!uiDocker.includes("netlify deploy"));
+});
+
 test("migration image carries Prisma and Supabase migration assets without auto-running Supabase SQL", () => {
   const migrateStage = migrationDocker.slice(migrationDocker.indexOf("FROM node:24-alpine AS migrate"));
   assert.ok(migrateStage.includes("COPY prisma ./prisma"));
@@ -131,7 +142,7 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
   const expectedTopologyImages = [
     "migrate", "api", "api-standalone", "api-mcp", "comms",
-    "studio-worker", "studio-worker-standalone", "web", "postgres",
+    "studio-worker", "studio-worker-standalone", "web", "ui-validation", "postgres",
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
@@ -200,6 +211,7 @@ test("RyanAI artifact Dockerfile retains its canonical bundle inputs and has a d
   for (const item of [
     "COPY --from=api-builder /app/dist/server /bundle/api/dist/server",
     "COPY --from=web-builder /app/dist /bundle/web",
+    "COPY Dockerfile.UI /bundle/topology/Dockerfile.UI",
     "COPY prisma /bundle/database/prisma",
     "COPY supabase/migrations /bundle/database/supabase/migrations",
     "COPY docker-compose.yml /bundle/topology/docker-compose.yml",

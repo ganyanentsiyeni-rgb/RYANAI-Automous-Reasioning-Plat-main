@@ -38,6 +38,7 @@ coverage
 !Dockerfile
 !Dockerfile.api
 !Dockerfile.web
+!Dockerfile.UI
 !Dockerfile.database
 !Dockerfile.mcp
 !Dockerfile.studio-worker

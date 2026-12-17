@@ -123,6 +123,7 @@ COPY Dockerfile /bundle/topology/Dockerfile
 COPY Dockerfile.ryanai_artifact /bundle/topology/Dockerfile.ryanai_artifact
 COPY Dockerfile.api /bundle/topology/Dockerfile.api
 COPY Dockerfile.web /bundle/topology/Dockerfile.web
+COPY Dockerfile.UI /bundle/topology/Dockerfile.UI
 COPY Dockerfile.database /bundle/topology/Dockerfile.database
 COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
