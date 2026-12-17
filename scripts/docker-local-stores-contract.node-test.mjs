@@ -86,6 +86,8 @@ test('Docker CI boots and verifies all three stores and AgentRun in the default 
 });
 
 test('the explicit three-store startup command is a compatibility alias for the default full topology', () => {
+  assert.match(packageJson.scripts['docker:up'], /run --build --rm migrate/);
+  assert.match(packageJson.scripts['docker:up'], /run --build --rm migrate-audiobook/);
   assert.match(packageJson.scripts['docker:up'], /docker compose up --build --detach --wait/);
   assert.equal(packageJson.scripts['docker:up:three-stores'], 'npm run docker:up');
 });
