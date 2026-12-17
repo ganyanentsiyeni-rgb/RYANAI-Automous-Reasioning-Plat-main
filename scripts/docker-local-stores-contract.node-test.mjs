@@ -60,6 +60,7 @@ test('the local audiobook migration job is in the same Compose topology and prof
   assert.equal(migration.build.dockerfile, 'Dockerfile');
   assert.equal(migration.build.target, 'migrate');
   assert.deepEqual(migration.command, [
+    'sh', 'scripts/verify-node-ca.sh',
     'node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy',
     '--schema=prisma/audiobook/schema.prisma',
   ]);
