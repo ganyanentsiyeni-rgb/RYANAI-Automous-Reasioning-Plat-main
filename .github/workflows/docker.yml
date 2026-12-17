@@ -231,7 +231,13 @@ jobs:
           done
       - name: Show gateway logs on failure
         if: failure()
-        run: docker compose --profile ci-mcp-gateway logs --no-color mcpjungle-db mcp-server mcp-proxy mcpjungle
+        run: |
+          docker compose --profile ci-mcp-gateway ps -a
+          api_container="$(docker compose --profile ci-mcp-gateway ps -aq api)"
+          if [ -n "$api_container" ]; then
+            docker inspect --format '{{json .State.Health}}' "$api_container" || true
+          fi
+          docker compose --profile ci-mcp-gateway logs --no-color --tail 300 api postgres audiobook-postgres mongodb redis mcpjungle-db mcp-server mcp-proxy mcpjungle
       - name: Remove disposable gateway containers and volumes
         if: always()
         run: |

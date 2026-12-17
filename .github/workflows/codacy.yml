@@ -126,6 +126,39 @@ jobs:
           --output-format sarif
           --output results.sarif
 
+      # Records every analyzer error or configuration notification in the job summary.
+      # The analysis step exits non-zero on any analyzer error, so this runs with always()
+      # to keep the failing analyzer's own message visible without changing the gate.
+      - name: Summarize Codacy analyzer notifications
+        if: always() && hashFiles('results.sarif') != ''
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('results.sarif', 'utf8'));
+          const rows = [];
+          for (const run of report.runs ?? []) {
+            const tool = run.tool?.driver?.name ?? 'unknown';
+            for (const invocation of run.invocations ?? []) {
+              const notes = [
+                ...(invocation.toolExecutionNotifications ?? []),
+                ...(invocation.toolConfigurationNotifications ?? []),
+              ];
+              for (const note of notes) {
+                const text = String(note.message?.text ?? '')
+                  .replace(/\|/g, '\\|')
+                  .replace(/\s+/g, ' ')
+                  .slice(0, 400);
+                rows.push(`| ${tool} | ${note.level ?? 'note'} | ${text} |`);
+              }
+            }
+          }
+          const body = rows.length > 0
+            ? ['| Analyzer | Level | Message |', '| --- | --- | --- |', ...rows].join('\n')
+            : 'No analyzer execution or configuration notifications were recorded in the SARIF output.';
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Codacy analyzer notifications\n\n${body}\n\n`);
+          NODE
+
       - name: Verify SARIF contains analyzer runs
         shell: bash
         run: |
