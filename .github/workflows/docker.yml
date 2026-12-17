@@ -403,14 +403,14 @@ jobs:
             exec -T api node scripts/agent-run-three-store.integration.mjs
       - name: Show database and API logs on failure
         if: failure()
-        run: docker compose --profile migrations -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb redis api
+        run: docker compose --profile migrations -f docker-compose.yml logs --no-color postgres audiobook-postgres mongodb redis api
       - name: Remove disposable database containers and volumes
         if: always()
         run: |
           # Teardown must select the same profiles as the overlay, or Compose rejects the project.
           # Scratch credentials are removed even when teardown itself fails.
           set +e
-          docker compose --profile migrations -f docker-compose.yml -f docker-compose.local-stores.yml down --volumes --remove-orphans
+          docker compose --profile migrations -f docker-compose.yml down --volumes --remove-orphans
           status=$?
           rm -f .env
           exit "$status"
