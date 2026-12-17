@@ -72,7 +72,7 @@ function validate(dir) {
   });
 }
 
-test('declares the full Compose service topology and an isolated migration job', () => {
+test('declares the full Compose service topology and both isolated migration jobs', () => {
   const names = new Set(sourceManifest.services.map((service) => service.name));
   for (const name of [
     'api', 'web', 'mcp-server', 'comms', 'studio-worker',
@@ -83,6 +83,15 @@ test('declares the full Compose service topology and an isolated migration job',
   assert.equal(sourceManifest.services.find((service) => service.name === 'studio-worker')?.dockerfile, 'Dockerfile.studio-worker');
   assert.equal(sourceManifest.jobs.find((job) => job.name === 'migrate')?.databaseScope, 'local-compose-only');
   assert.equal(sourceManifest.jobs.find((job) => job.name === 'migrate')?.migrationPolicy, 'local-compose-only-explicit-profile');
+  assert.equal(sourceManifest.jobs.find((job) => job.name === 'migrate-audiobook')?.migrationPolicy, 'local-compose-only-explicit-profile');
+  for (const name of ['audiobook-postgres', 'mongodb']) {
+    const service = sourceManifest.services.find((item) => item.name === name);
+    assert.equal(service?.profiles, undefined, name + ' is required by the default three-store API topology');
+  }
+  for (const dependency of ['audiobook-postgres', 'mongodb']) {
+    assert.ok(sourceManifest.services.find((item) => item.name === 'api')?.dependsOn.includes(dependency));
+    assert.ok(sourceManifest.services.find((item) => item.name === 'comms')?.dependsOn.includes(dependency));
+  }
   assert.deepEqual(Object.keys(sourceManifest.deploymentTargets).sort(), ['dockerCompose', 'kubernetes', 'netlify']);
 });
 
