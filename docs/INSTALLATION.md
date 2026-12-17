@@ -188,6 +188,13 @@ Firebase is a managed external identity/push service, not a database container. 
 - `PHONELINK_FCM_ENABLED=true` only after both credentials and Firebase delivery are verified.
 
 The Android build uses a separate client configuration secret: `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON` (valid JSON) or `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64`. It must identify package `co.ryanganyane.ryanai`. Never substitute the server service account for the Android client file, and never bake either credential into a Docker image or public Expo variable.
+The command applies the primary local migration, starts the full topology, and waits for health checks. The audiobook migration runner is available only through the local `migrations` profile:
+
+```powershell
+docker compose --profile migrations run --build --rm migrate-audiobook
+```
+
+These are disposable local containers and local-only migrations. They do not migrate or write to hosted Supabase, Neon, or MongoDB. Use URL-safe random passwords for local MongoDB connection credentials.
 
 ## 8. Mobile app development
 
