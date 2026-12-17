@@ -520,6 +520,40 @@ services:
     restart: unless-stopped
     stop_grace_period: 30s
 
+  # Dedicated all-components UI validation/runtime image. Production hosting remains Netlify.
+  # Opt in locally with: docker compose --profile ui-validation up --build ui
+  ui:
+    profiles: [ui-validation]
+    build:
+      context: .
+      dockerfile: Dockerfile.UI
+      target: ui
+      args:
+        VITE_APP_ENV: ${VITE_APP_ENV:-production}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_COMMS_BASE_URL: ${VITE_COMMS_BASE_URL:-/api/comms}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-https://ryanai-ci.supabase.invalid}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+    environment:
+      PORT: 8080
+      API_HOST: api
+      API_PORT: 3000
+      API_SCHEME: http
+    networks: [ryanai-net]
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${RYANAI_LOCAL_UI_PORT:-9189}:8080"
+    healthcheck:
+      test: [CMD, wget, --quiet, --tries=1, --spider, http://127.0.0.1:8080/health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+    stop_grace_period: 30s
+
 networks:
   ryanai-net:
     driver: bridge
