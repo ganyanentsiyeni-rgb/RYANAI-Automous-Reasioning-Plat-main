@@ -164,6 +164,16 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
   assert.match(dockerWorkflow, /--file Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
   assert.match(dockerWorkflow, /name: Build and inspect secret-free provider overlay/);
+  // mcpjungle waits on api, and api waits on the stores below. Failure diagnostics
+  // must reach the service that is actually unhealthy, not only its dependents.
+  assert.match(dockerWorkflow,
+    /logs --no-color --tail 300 api postgres audiobook-postgres mongodb redis mcpjungle-db mcp-server mcp-proxy mcpjungle/,
+    'MCPJungle failure diagnostics must include the api service and its store dependencies.');
+  assert.match(dockerWorkflow, /\.State\.Health/,
+    'MCPJungle failure diagnostics must print the api container health probe state.');
+  // Codacy must surface per-analyzer error notifications, not only an exit code.
+  assert.match(read('.github/workflows/codacy.yml'), /toolExecutionNotifications/,
+    'Codacy must summarize analyzer error notifications from its SARIF output.');
   for (const { image, dockerfile, target, block } of expected) {
     assert.ok(block.includes('dockerfile: ' + dockerfile), image + ' Compose service must use ' + dockerfile);
     assert.ok(block.includes('target: ' + target), image + ' Compose service must use target ' + target);
