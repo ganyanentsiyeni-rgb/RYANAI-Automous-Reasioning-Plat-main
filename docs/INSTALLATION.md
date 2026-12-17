@@ -179,6 +179,16 @@ The command applies both local PostgreSQL migration chains before starting the f
 
 These are disposable local containers and local-only migrations. They do not migrate or write to hosted Supabase, Neon, or MongoDB. Use URL-safe random passwords for local MongoDB connection credentials.
 
+### Firebase Auth and PhoneLink push runtime
+
+Firebase is a managed external identity/push service, not a database container. Keep the server service account and push-token encryption key in the Netlify production Functions secret scope:
+
+- `FIREBASE_SERVICE_ACCOUNT_JSON`
+- `PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY`
+- `PHONELINK_FCM_ENABLED=true` only after both credentials and Firebase delivery are verified.
+
+The Android build uses a separate client configuration secret: `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON` (valid JSON) or `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64`. It must identify package `co.ryanganyane.ryanai`. Never substitute the server service account for the Android client file, and never bake either credential into a Docker image or public Expo variable.
+
 ## 8. Mobile app development
 
 The Expo application lives in `apps/mobile`. Its public configuration template is `apps/mobile/.env.example`; create `apps/mobile/.env.local` and set:
