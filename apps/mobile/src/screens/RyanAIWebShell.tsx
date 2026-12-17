@@ -196,7 +196,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
         onShouldStartLoadWithRequest={handleNavigation}
         onMessage={handleMessage}
         onError={() => setFailed(true)}
-        onHttpError={(event) => { if (event.nativeEvent.statusCode >= 500) setFailed(true); }}
+        onHttpError={(event: { nativeEvent: { statusCode: number } }) => { if (event.nativeEvent.statusCode >= 500) setFailed(true); }}
         startInLoadingState
         renderLoading={() => loadingView}
         javaScriptEnabled

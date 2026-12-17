@@ -48,6 +48,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   useEffect(() => {
     const client = supabase;
+    if (!client) {
+      setSession(null);
+      setLoading(false);
+      return;
+    }
     // With no configured client, the initial state is already signed out and not loading.
     if (!client) return;
 
