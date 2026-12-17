@@ -7,6 +7,19 @@ ENV NODE_ENV=development PUPPETEER_SKIP_DOWNLOAD=true
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev --legacy-peer-deps
 COPY . .
+# Match the same-origin public browser configuration used by Dockerfile.web and Netlify.
+ARG VITE_APP_ENV="production"
+ARG VITE_SUPABASE_URL=""
+ARG VITE_SUPABASE_PUBLISHABLE_KEY=""
+ARG VITE_SUPABASE_ANON_KEY=""
+ARG VITE_API_BASE_URL="/api"
+ARG VITE_COMMS_BASE_URL="/api/comms"
+ENV VITE_APP_ENV=$VITE_APP_ENV \
+    VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
+    VITE_SUPABASE_PUBLISHABLE_KEY=$VITE_SUPABASE_PUBLISHABLE_KEY \
+    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY \
+    VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_COMMS_BASE_URL=$VITE_COMMS_BASE_URL
 # Generate Prisma clients required by the shared TypeScript app config, then
 # validate UI awareness boundaries, compile every app component, and build Vite.
 RUN npm run db:generate \
