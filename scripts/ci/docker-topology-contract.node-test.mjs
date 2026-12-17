@@ -127,6 +127,10 @@ test("unified UI Dockerfile validates app components and produces a local runtim
   assert.ok(uiDocker.includes("npm run test:server-ui-awareness-boundary"));
   assert.ok(uiDocker.includes("npm run typecheck"));
   assert.ok(uiDocker.includes("npm run build:web"));
+  assert.ok(uiDocker.includes('ARG VITE_API_BASE_URL="/api"'));
+  assert.ok(uiDocker.includes('ARG VITE_COMMS_BASE_URL="/api/comms"'));
+  assert.ok(uiDocker.includes("VITE_API_BASE_URL=$VITE_API_BASE_URL"));
+  assert.ok(uiDocker.includes("VITE_COMMS_BASE_URL=$VITE_COMMS_BASE_URL"));
   assert.ok(uiDocker.includes("COPY --from=ui-validation /app/dist /usr/share/nginx/html"));
   assert.ok(uiDocker.includes("RyanAI UI validation runtime"));
   assert.ok(!uiDocker.includes("netlify deploy"));
