@@ -30,6 +30,7 @@ function workflowBuildTargets(workflow) {
     .map((match) => ({
       image: match[1].trim(),
       dockerfile: match[2].trim(),
+      ...(match[0].match(/\n\s+context: ([^\n]+)/) ? { context: match[0].match(/\n\s+context: ([^\n]+)/)[1].trim() } : {}),
       target: match[3].trim(),
     }));
 }
@@ -139,23 +140,21 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
   assert.deepEqual(workflowTargets[0], workflowTargets[1],
     'Docker CI workflows must build the same complete target matrix.');
   for (const dockerfile of [
-    'Dockerfile',
-    'Dockerfile.api',
-    'Dockerfile.database',
-    'Dockerfile.mcp',
-    'mcp-server/Dockerfile',
-    'Dockerfile.web',
-    'Dockerfile.UI',
-    'Dockerfile.studio-worker',
-    'workflows-ryanai/Dockerfile',
-    'Dockerfile.CI',
-    'Dockerfile.ryanai_artifact',
+    'Dockerfile', 'Dockerfile.api', 'Dockerfile.database', 'Dockerfile.mcp',
+    'mcp-server/Dockerfile', 'Dockerfile.web', 'Dockerfile.UI',
+    'Dockerfile.studio-worker', 'Dockerfile.CI', 'Dockerfile.ryanai_artifact',
   ]) {
     assert.ok(workflowTargets.every((targets) => targets.some((entry) => entry.dockerfile === dockerfile)),
       dockerfile + ' must be represented in both non-publishing Docker CI matrices.');
   }
+  for (const targets of workflowTargets) {
+    assert.ok(targets.some((entry) => entry.image === 'workflows-service'
+      && entry.dockerfile === 'Dockerfile' && entry.context === 'workflows-ryanai'
+      && entry.target === 'runner'),
+    'workflows-ryanai/Dockerfile must be represented through its dedicated build context.');
+  }
   const dockerWorkflow = read('.github/workflows/docker.yml');
-  assert.match(dockerWorkflow, /file: Dockerfile\.Environment_secrets/);
+  assert.match(dockerWorkflow, /--file Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
   assert.match(dockerWorkflow, /name: Build and inspect secret-free provider overlay/);
   for (const { image, dockerfile, target, block } of expected) {

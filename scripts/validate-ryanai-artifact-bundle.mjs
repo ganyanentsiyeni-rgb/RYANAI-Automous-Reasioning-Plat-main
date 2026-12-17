@@ -33,6 +33,17 @@ assert.deepEqual(actualMigrationCounts, {
 }, 'manifest migration inventory must match the actual packaged migration files');
 assert.ok(manifest.file_count > 0);
 assert.equal(manifest.files.length, manifest.file_count);
+const requiredDockerfiles = [
+  "Dockerfile", "Dockerfile.api", "Dockerfile.database", "Dockerfile.mcp",
+  "Dockerfile.web", "Dockerfile.UI", "Dockerfile.studio-worker",
+  "Dockerfile.Environment_secrets", "Dockerfile.CI", "Dockerfile.ryanai_artifact",
+  "mcp-server/Dockerfile", "workflows-ryanai/Dockerfile",
+];
+for (const dockerfile of requiredDockerfiles) {
+  assert.ok(manifest.files.some((file) => file.path === "topology/" + dockerfile),
+    "artifact manifest must contain Dockerfile: " + dockerfile);
+}
+assert.equal(requiredDockerfiles.length, 12, "the unified topology must contain exactly 12 Dockerfiles");
 
 const stackManifestPath = path.join(root, 'topology/stacks/ryanai.stack.json');
 const stackSchemaPath = path.join(root, 'topology/stacks/ryanai.stack.schema.json');

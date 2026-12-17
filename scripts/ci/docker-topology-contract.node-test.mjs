@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml, localStoresCompose] = await Promise.all([
+const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studioWorkerDocker, artifactDocker, providerEnvDocker, migrationDocker, dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow, stackManifest, netlifyToml] = await Promise.all([
   readFile(new URL("../../docker-compose.yml", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.api", import.meta.url), "utf8"),
   readFile(new URL("../../Dockerfile.web", import.meta.url), "utf8"),
@@ -18,7 +18,6 @@ const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studi
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../../stacks/ryanai.stack.json", import.meta.url), "utf8"),
   readFile(new URL("../../netlify.toml", import.meta.url), "utf8"),
-  readFile(new URL("../../docker-compose.local-stores.yml", import.meta.url), "utf8"),
 ]);
 
 function serviceBlock(name) {
@@ -36,7 +35,8 @@ test("Compose syntax validation is a required canonical Docker workflow job", ()
   assert.ok(dockerWorkflow.includes("name: Validate local Compose configuration"));
   assert.ok(dockerWorkflow.includes("name: Validate Compose configuration with CI-only credentials"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
-  assert.ok(dockerWorkflow.includes("docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet"));
+  assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
+  assert.doesNotMatch(dockerWorkflow, /docker-compose\.local-stores\.yml|optional-stores/);
   assert.ok(dockerWorkflow.includes("docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet"));
   assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
 });
@@ -56,6 +56,25 @@ test("API and MCP health/delegation endpoints use Compose service DNS", () => {
   assert.match(mcp, /api:\s*\n\s*condition: service_healthy/);
 });
 
+test("default Compose boots all three databases before API agent readiness", () => {
+  const primary = serviceBlock("postgres");
+  const audiobook = serviceBlock("audiobook-postgres");
+  const documents = serviceBlock("mongodb");
+  const api = serviceBlock("api");
+  for (const [name, block] of [["postgres", primary], ["audiobook-postgres", audiobook], ["mongodb", documents]]) {
+    assert.ok(block.includes("dockerfile: Dockerfile.database"), name + " must use the unified database Dockerfile");
+    assert.doesNotMatch(block, /^\s+profiles:/m, name + " must start in the default topology");
+    assert.ok(block.includes("healthcheck:"), name + " must have a runtime health check");
+  }
+  assert.ok(api.includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
+  assert.ok(api.includes("audiobook-postgres:5432/audiobook"));
+  assert.ok(api.includes("@mongodb:27017/"));
+  for (const dependency of ["postgres", "audiobook-postgres", "mongodb"]) {
+    const block = api.split("    depends_on:")[1]?.split(/\n    [a-z_]+:/)[0] ?? "";
+    assert.match(block, new RegExp(dependency + ":\\n\\s+condition: service_healthy"),
+      "API must wait for healthy " + dependency);
+  }
+});
 test("every Dockerfile.database build target carries or inherits a native healthcheck", () => {
   const targets = [
     ["supabase-postgres", true], ["postgres", false],
@@ -178,6 +197,18 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
   }
   const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
   assert.deepEqual(securityImages, ["api", "web"], "container security scan retains the focused API/web matrix");
+});
+test("unified UI image has a profile-gated runtime wired to the healthy API", () => {
+  const ui = serviceBlock("ui-validation");
+  assert.ok(ui.includes("dockerfile: Dockerfile.UI"));
+  assert.ok(ui.includes("target: ui"));
+  assert.ok(ui.includes("condition: service_healthy"));
+  assert.ok(ui.includes("127.0.0.1:"));
+  assert.ok(uiDocker.includes("RUN npm run db:generate"));
+  assert.ok(uiDocker.includes("npm run typecheck"));
+  assert.ok(uiDocker.includes("npm run build:web"));
+  assert.ok(uiDocker.includes("EXPOSE 8080"));
+  assert.ok(uiDocker.includes("HEALTHCHECK"));
 });
 test("web image serves static output and routes to the private Compose API service", () => {
   const web = serviceBlock("web");
@@ -308,11 +339,11 @@ test("Docker and Compose web builds mirror Netlify's same-origin production cont
   assert.ok(!artifactDocker.includes('https://comms.ryanai.invalid'));
 });
 
-test("the Netlify production three-store readiness contract has a Compose parity overlay", () => {
-  assert.ok(localStoresCompose.includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
-  assert.ok(localStoresCompose.includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
-  assert.ok(localStoresCompose.includes('MONGODB_URI: mongodb://'));
-  assert.ok(localStoresCompose.includes('audiobook-postgres:5432/audiobook'));
-  assert.ok(localStoresCompose.includes('@mongodb:27017/'));
-  assert.ok(dockerWorkflow.includes('--profile optional-stores config --quiet'));
+test("the Netlify production three-store readiness contract is represented by default Compose", () => {
+  assert.ok(serviceBlock("api").includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
+  assert.ok(serviceBlock("api").includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
+  assert.ok(serviceBlock("api").includes('MONGODB_URI: mongodb://'));
+  assert.ok(serviceBlock("api").includes('audiobook-postgres:5432/audiobook'));
+  assert.ok(serviceBlock("api").includes('@mongodb:27017/'));
+  assert.doesNotMatch(dockerWorkflow, /docker-compose\.local-stores\.yml|optional-stores/);
 });

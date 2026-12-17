@@ -13,6 +13,10 @@ on:
       - ".github/workflows/mobile-app.yml"
       - "Dockerfile.api"
       - "Dockerfile.web"
+      - "Dockerfile.UI"
+      - "Dockerfile.database"
+      - "Dockerfile.Environment_secrets"
+      - "docker-compose.yml"
       - "netlify.toml"
       - "package.json"
       - "package-lock.json"
@@ -29,6 +33,10 @@ on:
       - ".github/workflows/mobile-app.yml"
       - "Dockerfile.api"
       - "Dockerfile.web"
+      - "Dockerfile.UI"
+      - "Dockerfile.database"
+      - "Dockerfile.Environment_secrets"
+      - "docker-compose.yml"
       - "netlify.toml"
       - "package.json"
       - "package-lock.json"
@@ -108,39 +116,59 @@ jobs:
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Install mobile dependencies from generated lock
         run: npm ci --legacy-peer-deps --no-audit --no-fund
-      - name: Configure Firebase Android client metadata for native FCM
+      - name: Normalize and validate Firebase Android client metadata for native FCM
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "${FIREBASE_ANDROID_GOOGLE_SERVICES_JSON:-}" ]]; then
-            printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON" > google-services.json
-          elif [[ -n "${FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64:-}" ]]; then
-            printf '%s' "$FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > google-services.json
-          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            cat > google-services.json <<'JSON'
-          {
-            "project_info": {
-              "project_number": "123456789012",
-              "project_id": "ryanai-ci-placeholder",
-              "storage_bucket": "ryanai-ci-placeholder.firebasestorage.app"
-            },
-            "client": [{
-              "client_info": {
-                "mobilesdk_app_id": "1:123456789012:android:0123456789abcdef",
-                "android_client_info": { "package_name": "co.ryanganyane.ryanai" }
-              },
-              "api_key": [{ "current_key": "ci-placeholder-not-a-real-key" }],
-              "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
-            }],
-            "configuration_version": "1"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const raw = process.env.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON || '';
+          const encoded = process.env.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 || '';
+          let config;
+          const parse = (value) => {
+            const parsed = JSON.parse(value);
+            if (parsed.client?.[0]?.client_info?.android_client_info?.package_name !== 'co.ryanganyane.ryanai') {
+              throw new Error('Firebase Android client package must be co.ryanganyane.ryanai.');
+            }
+            return parsed;
+          };
+          if (raw) {
+            try {
+              config = parse(raw);
+            } catch (jsonError) {
+              try {
+                config = parse(Buffer.from(raw, 'base64').toString('utf8'));
+                console.log('Accepted Firebase client metadata after base64 normalization of the raw secret.');
+              } catch {
+                throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is neither valid package-matched JSON nor base64-encoded package-matched JSON.');
+              }
+            }
+          } else if (encoded) {
+            try {
+              config = parse(Buffer.from(encoded, 'base64').toString('utf8'));
+            } catch {
+              throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid or has the wrong Android package.');
+            }
+          } else if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
+            config = {
+              project_info: { project_number: '123456789012', project_id: 'ryanai-ci-placeholder', storage_bucket: 'ryanai-ci-placeholder.firebasestorage.app' },
+              client: [{
+                client_info: {
+                  mobilesdk_app_id: '1:123456789012:android:0123456789abcdef',
+                  android_client_info: { package_name: 'co.ryanganyane.ryanai' }
+                },
+                api_key: [{ current_key: 'ci-placeholder-not-a-real-key' }],
+                services: { appinvite_service: { other_platform_oauth_client: [] } }
+              }],
+              configuration_version: '1'
+            };
+            console.log('Using non-functional Firebase placeholder for pull-request packaging validation only.');
+          } else {
+            throw new Error('Firebase Android client metadata is required for main-branch APK packaging.');
           }
-          JSON
-            echo "::warning::Using a non-functional Firebase placeholder for pull-request build validation."
-          else
-            echo "::error::FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is required for main-branch Android APK builds."
-            exit 1
-          fi
-          node -e "const c=require('./google-services.json'); if(c.client?.[0]?.client_info?.android_client_info?.package_name!=='co.ryanganyane.ryanai') process.exit(1)"
+          fs.writeFileSync('google-services.json', JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+          console.log('Firebase Android client metadata validated for co.ryanganyane.ryanai.');
+          NODE
       - name: Verify React Native dependency resolution
         run: |
           test -s package-lock.json
