@@ -175,11 +175,7 @@ Then run:
 npm run docker:up
 ```
 
-The command applies the primary local migration, starts the full topology, and waits for health checks. The audiobook migration runner is available only through the local `migrations` profile:
-
-```powershell
-docker compose --profile migrations run --build --rm migrate-audiobook
-```
+The command applies both local PostgreSQL migration chains before starting the full topology and waiting for all health checks. Both migration jobs are restricted to the local `migrations` profile.
 
 These are disposable local containers and local-only migrations. They do not migrate or write to hosted Supabase, Neon, or MongoDB. Use URL-safe random passwords for local MongoDB connection credentials.
 
