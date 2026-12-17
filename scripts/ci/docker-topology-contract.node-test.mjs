@@ -67,7 +67,12 @@ test("every Dockerfile.database build target carries or inherits a native health
     const stage = databaseDocker.split(new RegExp("FROM [^\\n]+ AS " + target + "\\n"))[1]?.split("\\nFROM ")[0] ?? "";
     assert.ok(stage.length > 0, "database target must exist: " + target);
     if (declaresHealthcheck) assert.match(stage, /^HEALTHCHECK /m, target + " must declare a native healthcheck");
-    else assert.match(databaseDocker, new RegExp("FROM [^\\n]+ AS " + target + "\\nFROM [^\\n]+ AS " + (target === "postgres" ? "neon-postgres" : target === "audiobook" ? "mongodb" : "documents")), target + " must inherit its parent target healthcheck");
+    else {
+      const parent = target === "postgres" ? "supabase-postgres" : target === "audiobook" ? "neon-postgres" : "mongodb";
+      assert.match(databaseDocker, new RegExp("FROM " + parent + " AS " + target), target + " must inherit its parent target healthcheck");
+      const parentStage = databaseDocker.split(new RegExp("FROM [^\\n]+ AS " + parent + "\\n"))[1]?.split("\\nFROM ")[0] ?? "";
+      assert.match(parentStage, /^HEALTHCHECK /m, target + " parent must define the inherited healthcheck");
+    }
   }
   assert.ok(serviceBlock("mcpjungle").includes("healthcheck:"));
   assert.ok(serviceBlock("mcpjungle").includes("127.0.0.1:8080/health"));
