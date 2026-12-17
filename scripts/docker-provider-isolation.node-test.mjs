@@ -147,12 +147,19 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     assert.ok(workflowTargets.every((targets) => targets.some((entry) => entry.dockerfile === dockerfile)),
       dockerfile + ' must be represented in both non-publishing Docker CI matrices.');
   }
+  // `file` is resolved from the repository root (the Docker CLI working directory),
+  // while `context` selects the build directory. The workflows-service Dockerfile
+  // therefore has to be named by its repo-root path; naming it bare as `Dockerfile`
+  // resolves to the root Dockerfile, which has no `runner` stage.
+  const workflowsServiceDockerfile = 'workflows-ryanai/Dockerfile';
   for (const targets of workflowTargets) {
     assert.ok(targets.some((entry) => entry.image === 'workflows-service'
-      && entry.dockerfile === 'Dockerfile' && entry.context === 'workflows-ryanai'
+      && entry.dockerfile === workflowsServiceDockerfile && entry.context === 'workflows-ryanai'
       && entry.target === 'runner'),
     'workflows-ryanai/Dockerfile must be represented through its dedicated build context.');
   }
+  assert.match(read(workflowsServiceDockerfile), /^FROM\s+\S+\s+AS\s+runner\s*$/m,
+    workflowsServiceDockerfile + ' must declare the runner stage the workflows-service matrix entry requests.');
   const dockerWorkflow = read('.github/workflows/docker.yml');
   assert.match(dockerWorkflow, /--file Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
