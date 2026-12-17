@@ -30,7 +30,7 @@ function workflowBuildTargets(workflow) {
     .map((match) => ({
       image: match[1].trim(),
       dockerfile: match[2].trim(),
-      ...(match[0].match(/\\n\\s+context: ([^\\n]+)/) ? { context: match[0].match(/\\n\\s+context: ([^\\n]+)/)[1].trim() } : {}),
+      ...(match[0].match(/\n\s+context: ([^\n]+)/) ? { context: match[0].match(/\\n\\s+context: ([^\\n]+)/)[1].trim() } : {}),
       target: match[3].trim(),
     }));
 }
