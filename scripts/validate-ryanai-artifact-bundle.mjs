@@ -78,6 +78,10 @@ const expectedTargets = [
   ["mcp-proxy", "Dockerfile.database", "mcp-proxy"],
   ["mcpjungle-db", "Dockerfile.database", "mcpjungle-db"],
   ["mcp-server", "Dockerfile.mcp", "mcp-server"],
+  ["mcp-server-compat", "mcp-server/Dockerfile", "mcp-server-compat"],
+  ["workflows-service", "Dockerfile", "runner"],
+  ["ci-toolchain", "Dockerfile.CI", "ci-toolchain"],
+  ["artifact-packager", "Dockerfile.ryanai_artifact", "artifact-packager"],
   ["artifact-export", "Dockerfile.ryanai_artifact", "artifact-export"],
 ];
 assert.deepEqual(
@@ -105,7 +109,7 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
 assert.ok(!workflow.includes('artifact-bundle:'), 'Docker image validation workflow must not duplicate the canonical artifact export');
 assert.ok(!workflow.includes('file: Dockerfile.ryanai_artifact'));
 const activeBuildMatrix = activeDockerWorkflow.split('  build-pr:')[1]?.split('\n  artifact-bundle:')[0] ?? '';
-const activeBuildTargets = [...activeBuildMatrix.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
+const activeBuildTargets = [...activeBuildMatrix.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n(?:\s+context: [^\n]+\n)?\s+target: ([^\n]+)/g)]
   .map(([, name, dockerfile, target]) => [name.trim(), dockerfile.trim(), target.trim()]);
 assert.deepEqual(
   activeBuildTargets,
@@ -163,6 +167,8 @@ for (const required of [
   'topology/Dockerfile.api',
   'topology/Dockerfile.web',
   'topology/Dockerfile.UI',
+  'topology/mcp-server/Dockerfile',
+  'topology/workflows-ryanai/Dockerfile',
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
