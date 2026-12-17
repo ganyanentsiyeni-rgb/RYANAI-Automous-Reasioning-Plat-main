@@ -102,7 +102,8 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   const block = workflow.split('- image: ' + name)[1]?.split(/\n\s*- image: /)[0] ?? '';
   assert.ok(block.includes('file: ' + dockerfile), 'Docker CI must build ' + name + ' from ' + dockerfile);
   assert.ok(block.includes('target: ' + target), 'Docker CI must build ' + name + ' target ' + target);
-  const dockerfilePath = path.join(root, 'topology', dockerfile);
+  const targetEntry = manifest.docker_build_targets.find((item) => item.name === name);
+  const dockerfilePath = path.join(root, 'topology', targetEntry?.context ?? '', dockerfile);
   const source = await readFile(dockerfilePath, 'utf8');
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
