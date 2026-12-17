@@ -79,7 +79,7 @@ FROM ${NODE_IMAGE} AS artifact-packager
 WORKDIR /bundle
 ARG RYANAI_SOURCE_SHA=local-unverified
 ENV RYANAI_SOURCE_SHA=${RYANAI_SOURCE_SHA}
-RUN mkdir -p api web mcp database/prisma database/supabase/migrations topology governance/config governance/policies
+RUN mkdir -p api web mcp database/prisma database/supabase/migrations topology/mcp-server topology/workflows-ryanai governance/config governance/policies
 COPY --from=api-builder /app/package.json /bundle/api/package.json
 COPY --from=api-builder /app/package-lock.json /bundle/api/package-lock.json
 COPY --from=api-builder /app/database.yml /bundle/api/database.yml
@@ -128,6 +128,8 @@ COPY Dockerfile.mcp /bundle/topology/Dockerfile.mcp
 COPY Dockerfile.studio-worker /bundle/topology/Dockerfile.studio-worker
 COPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets
 COPY Dockerfile.CI /bundle/topology/Dockerfile.CI
+COPY mcp-server/Dockerfile /bundle/topology/mcp-server/Dockerfile
+COPY workflows-ryanai/Dockerfile /bundle/topology/workflows-ryanai/Dockerfile
 COPY Caddyfile /bundle/topology/Caddyfile
 COPY .github/workflows/docker-build.yml /bundle/topology/.github/workflows/docker-build.yml
 COPY .github/workflows/docker.yml /bundle/topology/.github/workflows/docker.yml

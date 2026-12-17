@@ -28,6 +28,9 @@ on:
       - 'scripts/verify-node-ca.sh'
       - 'tsconfig*.json'
       - 'mcp-server/**'
+      - 'workflows-ryanai/**'
+      - '.github/workflows/docker.yml'
+      - '.github/workflows/ci.yml'
       - 'tests/mcpjungle/**'
       - 'scripts/docker-init/**'
       - 'scripts/create-ryanai-artifact-manifest.mjs'
@@ -99,6 +102,23 @@ jobs:
           - image: mcp-server
             file: Dockerfile.mcp
             target: mcp-server
+          # Compatibility image: built from the repository root because it imports
+          # the shared MCP registry and stack files outside its subdirectory.
+          - image: mcp-server-compat
+            file: mcp-server/Dockerfile
+            target: ''
+          # Independent workflow package; its Docker build context is its own directory.
+          - image: workflows-service
+            file: Dockerfile
+            context: workflows-ryanai
+            target: runner
+          # Build-only toolchain and artifact packager; neither is started as a service.
+          - image: ci-toolchain
+            file: Dockerfile.CI
+            target: ''
+          - image: artifact-packager
+            file: Dockerfile.ryanai_artifact
+            target: artifact-packager
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -109,7 +129,7 @@ jobs:
       - name: Build image (no publish)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
-          context: .
+          context: ${{ matrix.context || '.' }}
           file: ${{ matrix.file }}
           target: ${{ matrix.target }}
           push: false
