@@ -339,7 +339,7 @@ test("Docker and Compose web builds mirror Netlify's same-origin production cont
   assert.ok(!artifactDocker.includes('https://comms.ryanai.invalid'));
 });
 
-test("the Netlify production three-store readiness contract has a Compose parity overlay", () => {
+test("the Netlify production three-store readiness contract is represented by default Compose", () => {
   assert.ok(serviceBlock("api").includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
   assert.ok(serviceBlock("api").includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'));
   assert.ok(serviceBlock("api").includes('MONGODB_URI: mongodb://'));
