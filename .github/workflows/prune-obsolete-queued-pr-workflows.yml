@@ -1,0 +1,66 @@
+name: Prune obsolete queued PR workflows
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  pull-requests: read
+
+concurrency:
+  group: prune-obsolete-queued-pr-workflows
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Cancel only stale queued runs for closed PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Cancel obsolete queued pull-request runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          open_prs="$(gh api --paginate "repos/${REPOSITORY}/pulls?state=open&per_page=100" | jq -s 'add')"
+          open_heads="$(jq -c '
+            [
+              .[]
+              | select(.head.repo.full_name != null)
+              | {repo: .head.repo.full_name, branch: .head.ref}
+            ]
+          ' <<< "$open_prs")"
+
+          queued_runs="$(gh api --paginate "repos/${REPOSITORY}/actions/runs?status=queued&per_page=100" | jq -s 'add')"
+          now="$(date -u +%s)"
+
+          stale_ids="$(jq -r \
+            --argjson open "$open_heads" \
+            --argjson now "$now" '
+              .[]
+              | select(.event == "pull_request")
+              | select(.head_repository.full_name != null)
+              | select(
+                  (.head_repository.full_name + ":" + .head_branch) as $key
+                  | ($open | any(.[]; (.repo + ":" + .branch) == $key))
+                  | not
+                )
+              | select((.created_at | fromdateiso8601) <= ($now - 1800))
+              | .id
+            ' <<< "$queued_runs")"
+
+          cancelled=0
+          while IFS= read -r run_id; do
+            [[ -n "$run_id" ]] || continue
+            gh api --method POST "repos/${REPOSITORY}/actions/runs/${run_id}/cancel"
+            cancelled=$((cancelled + 1))
+            echo "Cancelled stale queued PR workflow run ${run_id}."
+          done <<< "$stale_ids"
+
+          echo "Completed stale-run cleanup. Cancelled ${cancelled} queued runs."
+          echo "Policy: queued pull_request runs only; open PR heads are preserved; runs younger than 30 minutes and all in-progress/main-push runs are untouched."

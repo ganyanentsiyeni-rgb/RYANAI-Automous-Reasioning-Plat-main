@@ -354,6 +354,7 @@ jobs:
           NETLIFY_CLI_VERSION: ${{ secrets.NETLIFY_CLI_VERSION || vars.NETLIFY_CLI_VERSION || '27.17.0' }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY || vars.SUPABASE_PUBLISHABLE_KEY || secrets.VITE_SUPABASE_PUBLISHABLE_KEY || vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL }}
           SUPABASE_SESSION_POOLER_HOST: ${{ secrets.SUPABASE_SESSION_POOLER_HOST || vars.SUPABASE_SESSION_POOLER_HOST }}
@@ -382,10 +383,6 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           RYANAI_ADMIN_ACCESS_TOKEN: ${{ secrets.RYANAI_ADMIN_ACCESS_TOKEN }}
           RYANAI_PHONE_LINK_HOST: ${{ secrets.RYANAI_PHONE_LINK_HOST }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_REGION: ${{ secrets.AWS_REGION }}
-          AWS_ENDPOINT_URL_S3: ${{ secrets.AWS_ENDPOINT_URL_S3 }}
           OLLAMA_AUTH_TOKEN: ${{ secrets.OLLAMA_AUTH_TOKEN }}
           OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
           OLLAMA_BASE_URL: ${{ secrets.OLLAMA_BASE_URL || vars.OLLAMA_BASE_URL }}
@@ -396,9 +393,18 @@ jobs:
           PRIMARY_REASONING_PROVIDER: ${{ secrets.PRIMARY_REASONING_PROVIDER || vars.PRIMARY_REASONING_PROVIDER }}
           SECONDARY_REASONING_PROVIDER: ${{ secrets.SECONDARY_REASONING_PROVIDER || vars.SECONDARY_REASONING_PROVIDER }}
           LOGIC_REASONING_PROVIDER: ${{ secrets.LOGIC_REASONING_PROVIDER || vars.LOGIC_REASONING_PROVIDER }}
+          PHONELINK_FCM_ENABLED: ${{ secrets.PHONELINK_FCM_ENABLED || vars.PHONELINK_FCM_ENABLED }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY: ${{ secrets.PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
+          for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_PUBLISHABLE_KEY DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing required GitHub configuration: $key"; exit 1; }
           done
           NETLIFY_READINESS_URL="${NETLIFY_READINESS_URL:-$(node -e 'const u = new URL(process.env.NETLIFY_HEALTH_URL); u.pathname = "/readyz"; u.search = ""; u.hash = ""; process.stdout.write(u.toString());')}"
@@ -410,7 +416,7 @@ jobs:
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
           # The worker token is generated per approved release and stored only in Netlify's secret Functions scope.
           NETLIFY_WORKER_TOKEN="$(openssl rand -hex 32)"
-          echo "::add-mask::$NETLIFY_WORKER_TOKEN"
+          mask_github_secret "$NETLIFY_WORKER_TOKEN"
           {
             printf 'NETLIFY_READINESS_URL=%s\n' "$NETLIFY_READINESS_URL"
             printf 'NETLIFY_CLI_VERSION=%s\n' "$NETLIFY_CLI_VERSION"
@@ -419,10 +425,10 @@ jobs:
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@$NETLIFY_CLI_VERSION"
           # Synchronize only the explicit production runtime allowlist. Values are never echoed.
-          for key in DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
+          for key in DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
             netlify env:set "$key" "${!key}" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           done
-          for key in AUDIOBOOK_DATABASE_URL_UNPOOLED REDIS_URL SUPABASE_SECRET_KEY SUPABASE_SERVICE_ROLE_KEY NVIDIA_API_KEY QWEN_API_KEY TOGETHER_API_KEY OPENROUTER_API_KEY DASHSCOPE_API_KEY LOGIC_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY GOOGLE_API_KEY XAI_API_KEY TINYFISH_API_KEY TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_PHONE_NUMBER TWILIO_WHATSAPP_CONTENT_SID JWT_SECRET RYANAI_ADMIN_ACCESS_TOKEN RYANAI_PHONE_LINK_HOST AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_REGION AWS_ENDPOINT_URL_S3 OLLAMA_AUTH_TOKEN OLLAMA_API_KEY; do
+          for key in AUDIOBOOK_DATABASE_URL_UNPOOLED REDIS_URL SUPABASE_SECRET_KEY SUPABASE_SERVICE_ROLE_KEY NVIDIA_API_KEY QWEN_API_KEY TOGETHER_API_KEY OPENROUTER_API_KEY DASHSCOPE_API_KEY LOGIC_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY DEEPSEEK_API_KEY GOOGLE_API_KEY XAI_API_KEY TINYFISH_API_KEY TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_PHONE_NUMBER TWILIO_WHATSAPP_CONTENT_SID JWT_SECRET RYANAI_ADMIN_ACCESS_TOKEN RYANAI_PHONE_LINK_HOST OLLAMA_AUTH_TOKEN OLLAMA_API_KEY PHONELINK_FCM_ENABLED FIREBASE_SERVICE_ACCOUNT_JSON PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY; do
             value="${!key:-}"
             if [[ -n "$value" ]]; then
               netlify env:set "$key" "$value" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"

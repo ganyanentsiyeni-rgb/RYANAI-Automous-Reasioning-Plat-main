@@ -57,7 +57,7 @@ The approved application deployment path is Netlify only. The required evidence 
 
 A missing, pending, queued, skipped, cancelled, failed, stale-SHA, or provider-blocked check is not a pass. A newer commit invalidates evidence tied only to an earlier SHA.
 
-Render, Railway, and Vercel are not deployment targets. Their historical statuses must not be retried or used as fallback evidence. MCP has its own build/authentication/health contracts and is not a second hosting provider.
+Netlify is the sole deployment target. External hosting status publishers must not be retried or used as fallback evidence. MCP has its own build/authentication/health contracts and is not a second hosting provider.
 
 ## 4. AgentRun and Comms regression matrix
 

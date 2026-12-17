@@ -183,6 +183,8 @@ export default defineConfig(({ mode }) => {
         'scripts/ci/fetch-check-provenance.test.mjs',
         // PostgreSQL URL contracts use node:test and run via `npm run test:ci-postgres-url`.
         'scripts/ci/postgres-url.test.mjs',
+        // Migration-history reconciliation uses node:test and runs via `node --test` in the Supabase agent-run staging workflow.
+        'scripts/ci/reconcile-supabase-migration-history.test.mjs',
       ],
       env: {
         RYAN_PATCH_VERIFIER_IMAGE:

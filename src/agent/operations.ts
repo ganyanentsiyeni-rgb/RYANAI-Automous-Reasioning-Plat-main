@@ -19,7 +19,7 @@ import { publishRealtimeEvent } from '../api/websocket.js';
 import { agentRunLeaseFilter, assertAgentRunLeaseActive, startAgentRunLeaseHeartbeat } from './agentRunLease.js';
 import { summarizeProviderError } from './providerErrors.js';
 import { assertBrainProbeResponse, BRAIN_PROBE_CHALLENGE, BRAIN_PROBE_ORDER } from './brainProbe.js';
-import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
+import { assertPAExecutionHandlersAvailable, PA_WORKER_IMPLEMENTED_CAPABILITIES, assertPersistedPATaskRoutes, buildPATaskRoutes, buildPATaskRoutingContext, buildAgentRunExecutionPrompt, buildPARepositoryInspectionContext, buildSharedReasoningObjective, planQueuedAgentRun } from './agentRunExecution.js';
 import { inspectConnectedGitHubRepository } from '../server/routes/githubIntegration.js';
 import { linkPACommsRun } from './paDelegationService.js';
 import { buildPADelegationCommsObjective, enqueueCommsAssistRun } from '../server/comms/agentRuns.js';
@@ -38,6 +38,10 @@ import { assertObjectiveIntegrity } from './securityControlPlane.js';
 import { collectPADiagnostics } from './diagnostics.js';
 import { runRedisDiagnosticProbe } from './diagnosticsRuntime.js';
 import { resolveAgentTaskWorkerConfig } from './agentTaskWorkerConfig.js';
+import { probeAgentRunDatabaseStores, type AgentRunDatabaseStores } from './agentRunDatabaseStores.js';
+import { createAudiobookPrismaClient } from '../server/audiobookPrisma.js';
+import { createMongoRuntimeClient } from '../server/mongoRuntime.js';
+import { getDatabaseUrl, resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 
 export async function publishAgentRunLifecycleEvent(input: {
   userId: string;
@@ -351,9 +355,8 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000, runI
         "lease_expires_at" = NULL
     WHERE "status" = 'running'
       AND "queue_type" = 'reasoning'
-      AND "approval_status" = 'approved'
       AND "lease_expires_at" <= NOW()
-      AND "attempts" >= "max_attempts"
+      AND ("cancel_requested_at" IS NOT NULL OR "attempts" >= "max_attempts")
     RETURNING "id", "status"
   `;
   for (const expired of exhausted) {
@@ -386,6 +389,7 @@ export async function claimNextAgentRun(workerId: string, leaseMs = 30_000, runI
 async function processAgentRun(
   run: ClaimedAgentRun,
   testBrainInvoker?: (brain: BrainId, prompt: string, signal?: AbortSignal) => Promise<BrainOutput>,
+  databaseStores?: AgentRunDatabaseStores,
 ) {
   const cancellation = new AbortController();
   const runStartedAt = Date.now();
@@ -416,6 +420,20 @@ async function processAgentRun(
     cancellation.signal,
   );
     await assertExecutionLeaseActive();
+    if (databaseStores) {
+      const storeProbes = await probeAgentRunDatabaseStores(databaseStores);
+      await assertExecutionLeaseActive();
+      await recordRunEvidence({
+        runId: run.id,
+        eventType: 'database.stores.worker_access_verified',
+        payload: {
+          stores: storeProbes,
+          execution: 'parallel_read_only_round_trip',
+          verifiedAt: new Date().toISOString(),
+          dataAccess: 'connectivity_only_no_application_data_read_or_write',
+        },
+      });
+    }
     assertObjectiveIntegrity(run.objective, run.plan_hash);
     await recordRunEvidence({ runId: run.id, eventType: run.attempts > 1 ? 'execution.recovered' : 'execution.started', payload: { workerId: run.worker_id, attempt: run.attempts, approvalStatus: run.approval_status, planHash: run.approved_plan_hash, baseCommitSha: run.approved_commit_sha, proposedDiffHash: run.approved_diff_hash } });
     activeRegion = 'execution';
@@ -439,7 +457,10 @@ async function processAgentRun(
       if (persistedCapabilities.length !== runCapabilities.length || persistedCapabilities.some((item, index) => item !== runCapabilities[index])) {
         throw new Error('PA delegation capability scope changed after approval.');
       }
-      await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities } });
+      const taskRoutes = buildPATaskRoutes(paScope.capabilities);
+      assertPersistedPATaskRoutes(run.execution_scope, taskRoutes);
+      verifiedCapabilityContext = buildPATaskRoutingContext(taskRoutes);
+      await recordRunEvidence({ runId: run.id, eventType: 'pa.execution.scope_revalidated', payload: { delegationId: delegation.id, capabilities: runCapabilities, taskRoutes } });
       if (paScope.capabilities.includes('diagnostics.run')) {
         // Establish the live, owner-bound AgentRun before presenting trusted context to Gen-X.
         await assertExecutionLeaseActive();
@@ -516,7 +537,7 @@ async function processAgentRun(
           verifiedCapabilityContext,
           'PA RUNTIME DIAGNOSTICS (read-only, SHA-256 evidence digest):',
           JSON.stringify({ collectedAt: diagnostics.collectedAt, checks: diagnostics.checks, digest: diagnostics.digest }),
-        ].filter((part): part is string => Boolean(part)).join('\\n\\n');
+        ].filter((part): part is string => Boolean(part)).join('\n\n');
       }
       // Every approved capability must have a concrete worker-boundary handler.
       assertPAExecutionHandlersAvailable(paScope, PA_WORKER_IMPLEMENTED_CAPABILITIES);
@@ -537,7 +558,7 @@ async function processAgentRun(
         await assertExecutionLeaseActive();
         const snapshot = await inspectConnectedGitHubRepository({ prisma }, run.user_id);
         await assertExecutionLeaseActive();
-        verifiedCapabilityContext = buildPARepositoryInspectionContext(snapshot);
+        verifiedCapabilityContext = [verifiedCapabilityContext, buildPARepositoryInspectionContext(snapshot)].filter((part): part is string => Boolean(part)).join('\n\n');
         const evidence = await recordRunEvidence({
           runId: run.id,
           eventType: 'pa.capability.executed',
@@ -1227,24 +1248,43 @@ export async function processOneAgentRunForNetlify(runId?: string): Promise<{
     throw new Error('Netlify AgentRun processing is available only in the Netlify serverless runtime.');
   }
 
+  const environment = resolveDatabaseEnvironment(process.env.NODE_ENV, process.env.RYANAI_DATABASE_ENVIRONMENT);
+  const audiobookUrl = getDatabaseUrl(environment, 'audiobook');
+  const documents = createMongoRuntimeClient(environment);
+  if (!audiobookUrl || !documents) {
+    throw new Error('Netlify AgentRun worker requires the configured Neon audiobook and MongoDB documents stores.');
+  }
+
+  // Background Function invocations are independently recycled. Own and close
+  // these clients per invocation rather than leaking one Prisma pool per warm run.
+  const audiobook = createAudiobookPrismaClient(audiobookUrl);
   const workerId = `netlify-${randomUUID()}`;
-  const run = await claimNextAgentRun(workerId, 30_000, runId);
-  if (!run) return { claimed: false, runId: runId ?? null, status: null };
+  try {
+    await Promise.all([audiobook.$connect(), documents.connect()]);
+    const run = await claimNextAgentRun(workerId, 30_000, runId);
+    if (!run) return { claimed: false, runId: runId ?? null, status: null };
 
-  await runWithQueueTraceContext(
-    run.trace_context,
-    () => withTelemetrySpan(
-      'agent.queue.process',
-      { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
-      async () => processAgentRun(run),
-    ),
-  );
+    await runWithQueueTraceContext(
+      run.trace_context,
+      () => withTelemetrySpan(
+        'agent.queue.process',
+        { 'agent.operation': 'queue', 'agent.runtime': 'netlify-background' },
+        async () => processAgentRun(run, undefined, {
+          primary: prisma,
+          audiobook,
+          documents,
+        }),
+      ),
+    );
 
-  const persisted = await prisma.agentRun.findUnique({
-    where: { id: run.id },
-    select: { status: true },
-  });
-  return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
+    const persisted = await prisma.agentRun.findUnique({
+      where: { id: run.id },
+      select: { status: true },
+    });
+    return { claimed: true, runId: run.id, status: persisted?.status ?? 'missing' };
+  } finally {
+    await Promise.allSettled([audiobook.$disconnect(), documents.close()]);
+  }
 }
 
 export function startAgentTaskWorker(options: {
@@ -1254,6 +1294,7 @@ export function startAgentTaskWorker(options: {
   reconnectBaseDelayMs?: number;
   reconnectMaxDelayMs?: number;
   testBrainInvoker?: (brain: BrainId, prompt: string, signal?: AbortSignal) => Promise<BrainOutput>;
+  databaseStores?: AgentRunDatabaseStores;
 } = {}) {
   const databaseUrl = options.connectionString?.trim() || process.env.DATABASE_URL?.trim();
   if (!databaseUrl) {
@@ -1263,6 +1304,11 @@ export function startAgentTaskWorker(options: {
   }
   if (options.testBrainInvoker && process.env.NODE_ENV !== 'test') {
     throw new Error('The deterministic reasoning adapter is available only in NODE_ENV=test.');
+  }
+  if (!options.databaseStores && process.env.NODE_ENV !== 'test') {
+    console.warn('[agent-worker] Disabled: all three database clients must be injected before AgentRun execution.');
+    agentTaskWorkerStatus = { ...agentTaskWorkerStatus, state: 'stopped' };
+    return () => undefined;
   }
   const { concurrency, recoveryIntervalMs } = resolveAgentTaskWorkerConfig(options);
   const workerId = randomUUID();
@@ -1311,7 +1357,7 @@ export function startAgentTaskWorker(options: {
           const claimedAt = new Date().toISOString();
           updateStatus({ lastClaimedTask: { runId: run.id, trigger: taskTrigger, claimedAt } });
           inFlight += 1;
-          void runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker)))
+          void runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores)))
             .then(async () => {
               const persisted = await prisma.agentRun.findUnique({ where: { id: run.id }, select: { status: true } });
               updateStatus({

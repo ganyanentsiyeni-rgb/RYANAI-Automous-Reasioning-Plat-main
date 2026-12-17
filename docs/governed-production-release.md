@@ -39,7 +39,7 @@ The production environment is used to scope production secrets and variables. Do
 
 ## Rollout command boundary
 
-The orchestrator deliberately refuses to invent a provider-specific rollout command. This repository currently spans Render, Vercel, and Railway workloads, so the command must be supplied by an authorized environment configuration rather than hard-coded from an assumption.
+The orchestrator deliberately refuses to invent a provider-specific rollout command. Netlify is the sole application hosting target, and the governed release workflow supplies the deployment command after exact-SHA authorization.
 
 The configured command should be the smallest reviewed provider command required for the selected environment.
 

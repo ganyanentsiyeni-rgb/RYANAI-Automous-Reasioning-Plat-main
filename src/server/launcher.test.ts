@@ -7,12 +7,23 @@ const state = vi.hoisted(() => ({
   listen: vi.fn().mockResolvedValue('http://localhost:3000'),
   events: [] as string[],
   genxDecision: 'ALLOW' as 'ALLOW' | 'DENY',
+  audiobookStatus: {
+    configured: false,
+    connected: false,
+    schemaReady: false,
+    missingTables: [] as string[],
+    schemaCheckFailed: false,
+  },
 }));
 
 // Exercise the real launcher's routes without external services or a TCP listener.
 vi.mock('../loadEnv.js', () => ({}));
 vi.mock('../instrument.js', () => ({}));
 vi.mock('../telemetry.js', () => ({}));
+// This suite exercises the API route contract; isolate it from process-level role configuration.
+vi.mock('./runtimeRole.js', () => ({
+  resolveRyanAIRuntimeRole: () => 'api',
+}));
 vi.mock('fastify', async (importOriginal) => {
   const { default: Fastify } = await importOriginal<typeof import('fastify')>();
   return {
@@ -38,19 +49,37 @@ vi.mock('pg', () => {
 });
 vi.mock('./audiobookPrisma.js', () => ({
   getAudiobookPrismaClient: vi.fn(() => null),
+  inspectAudiobookStore: vi.fn(async () => state.audiobookStatus),
 }));
-vi.mock('./connectRedis.js', () => ({
-  connectRedis: vi.fn().mockImplementation(async () => {
-    state.events.push('redis');
-    return {};
-  }),
-}));
+// Keep the real connectRedis.ts exports (the launcher also calls isRedisReady to choose
+// its Redis startup path) and stub only the network connector. A factory that returns
+// just connectRedis makes the isRedisReady access throw inside registerPlugins, which
+// leaves runtimeStateStore and redis undecorated and fails readiness.
+vi.mock('./connectRedis.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./connectRedis.js')>();
+  return {
+    ...actual,
+    connectRedis: vi.fn().mockImplementation(async () => {
+      state.events.push('redis');
+      return {
+        status: 'ready',
+        ping: vi.fn().mockResolvedValue('PONG'),
+      } as never;
+    }),
+  };
+});
 
 // Launcher route tests must not start real provider probes or a PostgreSQL worker.
 // Those background services have their own integration tests and can outlive this suite.
 vi.mock('../agent/operations.js', () => ({
   startBrainHealthMonitor: vi.fn(() => vi.fn()),
   startAgentTaskWorker: vi.fn(() => vi.fn()),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 vi.mock('@fastify/redis', async () => {
   const { default: fp } = await import('fastify-plugin');
@@ -103,6 +132,12 @@ vi.mock('./databaseSchema.js', () => ({
 vi.mock('../agent/operations.js', () => ({
   startAgentTaskWorker: vi.fn(() => () => {}),
   startBrainHealthMonitor: vi.fn(() => () => {}),
+  getAgentTaskWorkerStatus: vi.fn(() => ({
+    state: 'not_started',
+    queueClaimState: 'unknown',
+    lastSuccessfulClaimAt: null,
+    listener: null,
+  })),
 }));
 
 vi.mock('../security/genxPolicy.js', () => ({
@@ -119,9 +154,10 @@ const originalListeners = new Map(
 );
 
 beforeAll(async () => {
+  // Runtime role is pinned by the module mock above; this suite verifies the API route contract.
   vi.stubEnv(
     'CORS_ORIGINS',
-    'https://ryanai-web-u2eb.onrender.com,https://ryanai-web-authfix.onrender.com,https://ryanai-web.onrender.com',
+    'https://web.ryanai.invalid,https://authfix.ryanai.invalid,https://web.ryanai.invalid',
   );
   state.listen.mockImplementation(async () => {
     state.events.push('listen');
@@ -157,6 +193,46 @@ describe('Render liveness endpoint', () => {
   });
 });
 
+describe('audiobook readiness propagation', () => {
+  it('revokes readiness for an incomplete schema and restores it only after the authoritative probe recovers', async () => {
+    state.audiobookStatus = {
+      configured: true,
+      connected: true,
+      schemaReady: false,
+      missingTables: ['audiobook_chapters'],
+      schemaCheckFailed: false,
+    };
+    const degraded = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(degraded.statusCode, degraded.body).toBe(503);
+    expect(degraded.json().databases.audiobook).toMatchObject({
+      configured: true,
+      connected: true,
+      schemaReady: false,
+      missingTables: ['audiobook_chapters'],
+    });
+
+    state.audiobookStatus = {
+      configured: true,
+      connected: true,
+      schemaReady: true,
+      missingTables: [],
+      schemaCheckFailed: false,
+    };
+    const recovered = await state.app!.inject({ method: 'GET', url: '/readyz' });
+    expect(recovered.json().databases.audiobook).toMatchObject({
+      configured: true,
+      connected: true,
+      schemaReady: true,
+      missingTables: [],
+    });
+    expect(recovered.json().services).toMatchObject({
+      runtimeStateStore: true,
+      runtimeStateStoreBackend: 'redis',
+      redis: true,
+    });
+  });
+});
+
 describe('launcher startup dependency order', () => {
   it('probes PostgreSQL before binding the HTTP listener in fail-closed startup', () => {
     expect(state.events.indexOf('redis')).toBeGreaterThanOrEqual(0);
@@ -172,11 +248,11 @@ describe('launcher reasoning routes', () => {
     const response = await state.app!.inject({
       method: 'POST',
       url: '/api/reasoning/stream',
-      headers: { origin: 'https://ryanai-web.onrender.com', authorization: 'Bearer test-token' },
+      headers: { origin: 'https://web.ryanai.invalid', authorization: 'Bearer test-token' },
       payload: { prompt: 'hello', language: 've-ZA' },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe('https://ryanai-web.onrender.com');
+    expect(response.headers['access-control-allow-origin']).toBe('https://web.ryanai.invalid');
     expect(response.headers['content-type']).toBe('text/event-stream');
     expect(response.body).toContain('"status":"complete","result":"answer"');
     expect(state.invoke).toHaveBeenCalledWith(expect.objectContaining({
@@ -282,7 +358,7 @@ describe('launcher reasoning routes', () => {
       method: 'OPTIONS',
       url: '/api/reasoning/stream',
       headers: {
-        origin: 'https://ryanai-web.onrender.com',
+        origin: 'https://web.ryanai.invalid',
         'access-control-request-method': 'POST',
         'access-control-request-headers': 'content-type',
       },
@@ -300,13 +376,13 @@ describe('launcher reasoning routes', () => {
         method: 'OPTIONS',
         url,
         headers: {
-          origin: 'https://ryanai-web-u2eb.onrender.com',
+          origin: 'https://web.ryanai.invalid',
           'access-control-request-method': 'GET',
           'access-control-request-headers': 'authorization,content-type',
         },
       });
       expect(response.statusCode, url).toBe(204);
-      expect(response.headers['access-control-allow-origin'], url).toBe('https://ryanai-web-u2eb.onrender.com');
+      expect(response.headers['access-control-allow-origin'], url).toBe('https://web.ryanai.invalid');
       expect(response.headers['access-control-allow-methods'], url).toContain('GET');
       expect(response.headers['access-control-allow-headers']?.toLowerCase(), url).toContain('authorization');
     }

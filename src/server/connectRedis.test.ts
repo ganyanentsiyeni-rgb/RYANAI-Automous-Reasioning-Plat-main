@@ -23,7 +23,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('Redis initial readiness', () => {
   it('passes rediss URLs unchanged so ioredis enables TLS and retains ACL credentials', async () => {
-    const url = 'rediss://default:encoded%3Asecret@region-kv.render.com:6379/0';
+    const url = 'rediss://default:encoded%3Asecret@cache.example.test:6379/0';
     await expect(connectRedis(url)).resolves.toBe(redis);
     expect(redis.construct).toHaveBeenCalledWith(url, expect.objectContaining({
       lazyConnect: true,
@@ -164,7 +164,7 @@ describe('Redis startup readiness classification', () => {
 });
 
 describe('Redis connection URL inspection', () => {
-  it('recognizes a Render internal unauthenticated URL', async () => {
+  it('recognizes a hosted unauthenticated Redis URL', async () => {
     const { inspectRedisConnectionUrl } = await import('./connectRedis.js');
     expect(inspectRedisConnectionUrl('redis://red-example:6379')).toEqual({
       protocol: 'redis:', host: 'red-example', port: 6379, database: 0, tls: false, authenticated: false,
@@ -180,8 +180,8 @@ describe('Redis connection URL inspection', () => {
 
   it('recognizes external TLS URLs', async () => {
     const { inspectRedisConnectionUrl } = await import('./connectRedis.js');
-    expect(inspectRedisConnectionUrl('rediss://default:secret-value@region-kv.render.com:6379/0')).toEqual({
-      protocol: 'rediss:', host: 'region-kv.render.com', port: 6379, database: 0, tls: true, authenticated: true,
+    expect(inspectRedisConnectionUrl('rediss://default:secret-value@cache.example.test:6379/0')).toEqual({
+      protocol: 'rediss:', host: 'cache.example.test', port: 6379, database: 0, tls: true, authenticated: true,
     });
   });
 

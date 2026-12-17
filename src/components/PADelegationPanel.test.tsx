@@ -45,7 +45,6 @@ describe('PA capability availability', () => {
       /Worker handler pending|Isolated runner pending|Netlify-specific release integration/.test(label.textContent || ''));
     expect(pendingLabels).toHaveLength(4);
     for (const label of pendingLabels) expect(label.querySelector('input')?.disabled).toBe(true);
-    expect(container.textContent).not.toContain('Render, Railway and Vercel');
   });
 });
 

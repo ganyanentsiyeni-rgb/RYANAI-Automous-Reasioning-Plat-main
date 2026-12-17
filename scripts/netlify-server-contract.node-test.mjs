@@ -116,14 +116,14 @@ test('Netlify production deploy step declares each environment key exactly once'
   assert.match(deployWorkflow, /secrets\\.NETLIFY_SITE_ID \\|\\| vars\\.NETLIFY_SITE_ID/);
   assert.match(deployWorkflow, /secrets\\.VITE_SUPABASE_PUBLISHABLE_KEY \\|\\| vars\\.VITE_SUPABASE_PUBLISHABLE_KEY/);
   assert.ok(deployWorkflow.includes('gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/secrets'));
-  assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\\$\\(openssl rand -hex 32\\)"/);
-  assert.match(deployWorkflow, /netlify env:set "\\$key" "\\$\\{!key\\}" --context production --scope functions --secret/);
+  assert.match(deployWorkflow, /NETLIFY_WORKER_TOKEN="\$\(openssl rand -hex 32\)"/);
+  assert.match(deployWorkflow, /netlify env:set "\$key" "\$\{!key\}" --context production --scope functions --secret/);
 });
 
 test('Netlify AgentRun recovery is bounded and documented as non-resident', () => {
   assert.equal(typeof agentRunBackground, 'function');
   assert.match(agentRunWorker, /config = \{ background: true \}/);
-  assert.match(agentRunRecovery, /schedule: '\\* \\* \\* \\* \\*'/);
+  assert.match(agentRunRecovery, /schedule: '\* \* \* \* \*'/);
   assert.match(netlifyDeploymentDocs, /maximum execution duration of 15 minutes/);
   assert.match(netlifyDeploymentDocs, /not a permanently resident 24\/7 worker/);
   assert.match(netlifyDeploymentDocs, /resumable checkpoints/);
@@ -210,6 +210,15 @@ test('Netlify AgentRun work is event-triggered and recoverable without resident 
   assert.match(queueNotifications, /agent-run-background/);
   assert.match(queueNotifications, /RYANAI_NETLIFY_SERVER/);
   assert.match(agentOperations, /export async function processOneAgentRunForNetlify/);
+  assert.match(agentOperations, /createAudiobookPrismaClient\(audiobookUrl\)/, 'each Netlify invocation must own its Neon Prisma client');
+  assert.match(agentOperations, /audiobook\.\$connect\(\)/, 'Neon must connect before claiming work');
+  assert.match(agentOperations, /audiobook\.\$disconnect\(\)/, 'the invocation-owned Neon client must be closed on every exit path');
+  assert.match(agentOperations, /createMongoRuntimeClient\(environment\)/, 'Netlify AgentRun must resolve the MongoDB documents client');
+  assert.match(agentOperations, /await Promise\.all\(\[audiobook\.\$connect\(\), documents\.connect\(\)\]\);[\s\S]*?const run = await claimNextAgentRun\(/, 'Neon and MongoDB must both connect before claiming work');
+  assert.match(agentOperations, /processAgentRun\(run, undefined, \{[\s\S]*?primary: prisma,[\s\S]*?audiobook,[\s\S]*?documents,/,
+    'the background processor must receive Supabase, Neon, and MongoDB clients');
+  assert.match(agentOperations, /documents\.close\(\)/, 'invocation-scoped MongoDB connections must be closed');
+
   assert.match(agentOperations, /FOR UPDATE SKIP LOCKED/);
   assert.match(agentOperations, /\$3::text IS NULL OR "id" = \$3/);
   assert.match(agentOperationsRoute, /publishAgentTaskNotification\(request\.params\.id/);
@@ -254,6 +263,13 @@ test('Netlify Studio execution uses profile-scoped background workers and durabl
   assert.match(studioApprovals, /dispatchNetlifyStudioTaskWakeup\(result\.workerProfileId\)/);
 });
 
+
+test('Netlify background dispatch endpoints return the accepted status expected by their callers', () => {
+  assert.match(agentRunWorker, /return new Response\(null, \{ status: 202 \}\)/);
+  assert.match(studioTaskWorker, /return new Response\(null, \{ status: 202 \}\)/);
+  assert.match(queueNotifications, /return response\.status === 202/);
+  assert.match(studioDispatch, /return response\.status === 202/);
+});
 
 test('Netlify AgentRun background rejects null and array JSON payloads before processing', async (context) => {
   const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;

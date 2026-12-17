@@ -143,7 +143,7 @@ describe('Twilio delivery status callback', () => {
   });
 
   it('does not update an owner approval for inbound automated replies without an approval binding', async () => {
-    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValue({
       id: 'dispatch-inbound-reply',
       communicationMessageId: 'message-inbound-reply',
       approvalId: null,
@@ -151,6 +151,11 @@ describe('Twilio delivery status callback', () => {
       state: 'accepted',
       agentRunId: 'run-inbound-reply',
       channel: 'sms',
+    }).mockResolvedValueOnce({
+      id: 'dispatch-inbound-reply',
+      communicationMessageId: 'message-inbound-reply',
+      channel: 'sms',
+      providerMessageId: sid,
     });
     const response = await post({
       AccountSid: 'AC' + 'c'.repeat(32),
@@ -164,7 +169,7 @@ describe('Twilio delivery status callback', () => {
   });
 
   it('keeps the authenticated provider callback successful if the PhoneLink inbox is unavailable', async () => {
-    prisma.outboundCommsDispatch.findUnique.mockResolvedValueOnce({
+    prisma.outboundCommsDispatch.findUnique.mockResolvedValue({
       id: 'dispatch-phone-link-outage',
       communicationMessageId: 'message-phone-link-outage',
       approvalId: null,
@@ -172,6 +177,11 @@ describe('Twilio delivery status callback', () => {
       state: 'accepted',
       agentRunId: 'run-phone-link-outage',
       channel: 'sms',
+    }).mockResolvedValueOnce({
+      id: 'dispatch-phone-link-outage',
+      communicationMessageId: 'message-phone-link-outage',
+      channel: 'sms',
+      providerMessageId: sid,
     });
     prisma.$executeRawUnsafe.mockRejectedValueOnce(new Error('PhoneLink inbox table is unavailable'));
     const response = await post({

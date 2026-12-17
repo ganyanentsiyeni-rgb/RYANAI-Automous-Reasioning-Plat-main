@@ -48,7 +48,7 @@ QR decoding runs locally on the phone. Camera frames are not uploaded; arbitrary
 Native FCM registration and server delivery are implemented behind an explicit server-side feature gate. They remain disabled until the reviewed migration and server credentials are configured. In shared-WebView mode, the web PhoneLink inbox refreshes while that workspace is open; push alerts are a separate wake-up signal, not proof of reliable background inbox synchronization.
 
 ## Sync behavior and limits
-- The shared web PhoneLink workspace refreshes its account inbox while the page is open. The legacy native PhoneLink route also polls device events while active, but the shared-WebView device-token consumer is not yet wired to that native polling loop.
+- The shared web PhoneLink workspace refreshes its account inbox while the page is open. The shared Android WebView shell also polls the device-token inbox every 30 seconds while Android is foregrounded and immediately when the app resumes. It forwards validated event records into the shared PhoneLink workspace, where they are merged with the account inbox and acknowledged through the authenticated device registry route.
 - FCM push alerts can notify the user while the app is closed, but do not guarantee instant delivery or background inbox synchronization. The authenticated PhoneLink inbox remains the source of truth; periodic foreground sync and notification tap refresh continue to work independently.
 - Internet access is required for account pairing and cloud sync. The device token is stored in secure storage, not source code or ordinary preferences.
 - A device bearer token is revocable server-side. Device capabilities remain scoped and user-approved.

@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../lib/prisma.js';
 import { captureQueueTraceContextForStorage } from '../telemetry/queueContext.js';
 import { appendRunEvidence } from './engineeringEvidence.js';
 import { publishAgentTaskNotification } from './queueNotifications.js';
 import { resolvePARejectionTransition } from './paDelegationApproval.js';
+import { buildPATaskRoutes } from './agentRunExecution.js';
 import {
   signAgentIdentityProof,
   verifyPAIdentityProof,
@@ -88,7 +90,11 @@ export async function createPADelegation(input: {
       data: {
         userId: input.ownerUserId,
         objective: input.objective.trim(),
-        executionScope: { paDelegationId: delegation.id, capabilities: input.capabilities },
+        executionScope: {
+          paDelegationId: delegation.id,
+          capabilities: input.capabilities,
+          taskRoutes: buildPATaskRoutes(input.capabilities).map((route) => ({ ...route })),
+        } as unknown as Prisma.InputJsonObject,
         traceContext: captureQueueTraceContextForStorage(),
         status: 'queued',
         approvalStatus: 'pending',

@@ -3,6 +3,7 @@ import type { Conversation, ModelId, ToolStep, SystemStatus, Message, MessageAtt
 import { DEFAULT_MODEL, MODELS } from '@/lib/models';
 import { createMessage, saveConversations } from '@/lib/storage';
 import { streamReasoning } from '@/lib/reasoning';
+import { getRyanAiReasoningUiContext } from '@/lib/uiAwareness';
 import { supabase } from '@/lib/supabase';
 import {
   MAX_ATTACHMENT_BYTES,
@@ -256,7 +257,7 @@ export async function streamAssistantResponse({
       onTitle: updateConversationTitle,
       onDone: finishWithAssistantMessage,
       onError: finishWithStreamError,
-    }, language, userId, responsePreferences);
+    }, language, userId, responsePreferences, undefined, getRyanAiReasoningUiContext());
   } catch {
     console.error('Stream failed');
   } finally {

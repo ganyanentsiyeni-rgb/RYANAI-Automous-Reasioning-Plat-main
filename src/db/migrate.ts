@@ -21,21 +21,76 @@ import {
 
 const prismaCli = resolve(process.cwd(), 'node_modules', 'prisma', 'build', 'index.js');
 
-async function runPrismaMigration(schemaPath?: string): Promise<void> {
-  const args = [prismaCli, 'migrate', 'deploy'];
-  if (schemaPath) args.push('--schema', schemaPath);
-
+async function runPrismaCli(args: string[], failureMessage: string): Promise<void> {
   await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(process.execPath, args, {
+    const child = spawn(process.execPath, [prismaCli, ...args], {
       stdio: 'inherit',
       shell: false,
     });
     child.once('error', () => reject(new Error('Failed to start the Prisma migration CLI.')));
     child.once('close', (code) => {
       if (code === 0) resolvePromise();
-      else reject(new Error(`Prisma migration deployment failed with exit code ${code ?? 'unknown'}.`));
+      else reject(new Error(`${failureMessage} with exit code ${code ?? 'unknown'}.`));
     });
   });
+}
+
+async function runPrismaMigration(schemaPath?: string): Promise<void> {
+  const args = ['migrate', 'deploy'];
+  if (schemaPath) args.push('--schema', schemaPath);
+  await runPrismaCli(args, 'Prisma migration deployment failed');
+}
+
+/**
+ * Local and disposable Compose databases are bootstrapped with the Supabase auth
+ * compatibility objects before any Prisma ledger exists. Prisma then refuses to deploy
+ * (P3005) because the configured schemas are non-empty. In exactly that state, record the
+ * committed no-op baseline marker as applied so the remaining migrations can deploy.
+ * The marker contains no DDL. Production never reaches this path.
+ */
+const SUPABASE_BASELINE_MIGRATION = '20261014000000_supabase_platform_baseline';
+
+async function recordSupabaseBaselineIfBootstrapOnly(databaseUrl: string): Promise<void> {
+  // NODE_ENV is not a database-safety boundary: staging is also non-production.
+  // Require an explicit disposable marker and a local-only database hostname.
+  if (process.env.RYANAI_DISPOSABLE_DB !== '1') return;
+
+  let databaseHost: string;
+  try {
+    databaseHost = new URL(databaseUrl).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  } catch {
+    throw new Error('Disposable Prisma baseline requires a valid local database URL.');
+  }
+  if (!['127.0.0.1', 'localhost', '::1', 'postgres'].includes(databaseHost)) {
+    throw new Error('Disposable Prisma baseline refused a non-local database target.');
+  }
+
+  const pool = new Pool({
+    connectionString: databaseUrl,
+    max: 1,
+    connectionTimeoutMillis: 10000,
+    idleTimeoutMillis: 10000,
+  });
+
+  let needsBaseline: boolean;
+  try {
+    const result = await pool.query<{ needs_baseline: boolean }>(
+      `select (
+         to_regclass('auth.users') is not null
+         and to_regclass('public._prisma_migrations') is null
+         and not exists (select 1 from pg_tables where schemaname = 'public')
+       ) as needs_baseline`,
+    );
+    needsBaseline = result.rows[0]?.needs_baseline === true;
+  } finally {
+    await pool.end().catch(() => {});
+  }
+
+  if (!needsBaseline) return;
+  await runPrismaCli(
+    ['migrate', 'resolve', '--applied', SUPABASE_BASELINE_MIGRATION],
+    'Prisma baseline marker recording failed',
+  );
 }
 
 async function readLocalMigrationChecksums(prismaDirectory: string, migrationNames: string[]): Promise<Record<string, string>> {
@@ -130,6 +185,7 @@ async function main() {
   }
 
   if (process.env.NODE_ENV !== 'production') {
+    await recordSupabaseBaselineIfBootstrapOnly(originalDatabaseUrl);
     await runPrismaMigration(undefined);
     return;
   }

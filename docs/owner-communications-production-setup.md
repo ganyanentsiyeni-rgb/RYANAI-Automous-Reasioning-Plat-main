@@ -37,22 +37,21 @@ WhatsApp business-initiated messages outside the 24-hour customer-service window
 
 ## Email configuration
 
-Outbound email uses SMTP:
-- `SMTP_HOST`
-- `SMTP_PORT`
-- `SMTP_SECURE`
-- `SMTP_USER`
-- `SMTP_PASS`
-- `SMTP_FROM`
+Outbound email uses the Resend API:
+- `RESEND_API_KEY`
+- `RESEND_FROM_EMAIL` — a sender address on a verified Resend domain
 
 Inbound email uses Resend Receiving:
-- `RESEND_API_KEY`
 - `RESEND_WEBHOOK_SECRET`
+- `RYANAI_OWNER_EMAIL`
+- `RYANAI_OWNER_AUTH_USER_ID`
 
-Register a Resend webhook for the `email.received` event at:
+Register one Resend webhook at:
 `<API_BASE_URL>/api/webhooks/resend/inbound`
 
-The webhook signature is verified using Resend's SDK and the raw request body. Resend sends metadata first; RyanAI then retrieves the received email body through the Receiving API. Configure a dedicated receiving domain/subdomain or Resend-managed receiving address and route replies there. Do not change the MX records for an existing mail domain/mailbox unless deliberately migrating that mail service. The configured owner email is an authorised sender identity; it is not automatically an inbound Resend mailbox.
+Subscribe it to `email.received`, `email.sent`, `email.delivered`, `email.delivery_delayed`, `email.bounced`, `email.complained`, `email.failed` and `email.suppressed`. The same signed endpoint handles inbound content retrieval and outbound delivery receipts. The webhook signature is verified using Resend's SDK and the raw request body. Resend sends inbound metadata first; RyanAI then retrieves the received email body through the Receiving API. Configure a dedicated receiving domain/subdomain or Resend-managed receiving address and route replies there. Do not change the MX records for an existing mail domain/mailbox unless deliberately migrating that mail service. The configured owner email is an authorised sender identity; it is not automatically an inbound Resend mailbox.
+
+Outbound sends require an owner-verified destination, a current payload-bound approval, `COMMUNICATIONS_ENABLED=true`, and the separate `RYANAI_COMMS_TEST_AUTHORIZED=true` gate. Provider acceptance is not delivery; the signed Resend delivery webhook must update the durable dispatch receipt before the message is reported as delivered.
 
 ## Durable history
 

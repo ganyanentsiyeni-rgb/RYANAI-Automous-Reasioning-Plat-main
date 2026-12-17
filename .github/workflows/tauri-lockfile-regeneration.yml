@@ -1,0 +1,40 @@
+name: Regenerate Tauri Cargo lockfile
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the pull request branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: true
+      - name: Install stable Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (pinned commit)
+      - name: Regenerate Cargo lockfile for declared Tauri versions
+        working-directory: src-tauri
+        run: |
+          cargo update -p tauri --precise 2.13.0
+          cargo update -p tauri-build --precise 2.8.0
+      - name: Commit regenerated lockfile to the pull request branch
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          if ! git diff --quiet -- src-tauri/Cargo.lock; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -f src-tauri/Cargo.lock
+            git commit -m 'chore: regenerate Tauri 2.13 Cargo lockfile'
+            git push origin "HEAD:${BRANCH}"
+          else
+            grep -A2 -E '^name = "(tauri|tauri-build)"$' src-tauri/Cargo.lock
+          fi

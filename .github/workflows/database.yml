@@ -11,10 +11,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Keep each commit's database contract run; branch-scoped groups can discard
-  # pending exact-SHA runs when a newer push arrives.
-  group: ${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Keep the active main database audit and newest pending main SHA. Superseded
+  # PR validation may be cancelled; main-branch validation is never interrupted.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-database:
@@ -58,7 +58,13 @@ jobs:
           POSTGRES_PASSWORD: ci_password
         run: |
           set -euo pipefail
-          echo "::add-mask::$POSTGRES_PASSWORD"
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
+          mask_github_secret "$POSTGRES_PASSWORD"
           node --input-type=module <<'NODE' >> "$GITHUB_ENV"
           const makeUrl = (database, schema) => {
             const url = new URL(`postgresql://127.0.0.1:5432/${database}`);
@@ -684,6 +690,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DROP TABLE
             public.phonelink_device_exchanges,
+            public.phonelink_push_deliveries,
             public.phonelink_events,
             public.phonelink_pairings,
             public.phonelink_devices,
@@ -751,4 +758,20 @@ jobs:
           POSTGRES_TEST_IMAGE: pgvector/pgvector:pg15
         run: npm run test:docker:postgres
 
+  validate-database-dockerfile:
+    name: Build and verify canonical Dockerfile.database
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
+      - name: Verify all three canonical database image targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --pull --file Dockerfile.database --target supabase-postgres --tag "ryanai-database:supabase-${GITHUB_SHA}" .
+          docker build --pull --file Dockerfile.database --target neon-postgres --tag "ryanai-database:neon-${GITHUB_SHA}" .
+          docker build --pull --file Dockerfile.database --target mongodb --tag "ryanai-database:mongodb-${GITHUB_SHA}" .

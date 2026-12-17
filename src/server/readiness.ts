@@ -1,3 +1,17 @@
+export type RuntimeStateStoreBackend = 'redis' | 'postgres';
+
+/** Build the public readiness service contract for the active durable state backend. */
+export function withRuntimeStateStoreBackend<T extends { runtimeStateStore: boolean }>(
+  services: T,
+  backend: RuntimeStateStoreBackend,
+): T & { runtimeStateStoreBackend: RuntimeStateStoreBackend; redis?: boolean } {
+  return {
+    ...services,
+    runtimeStateStoreBackend: backend,
+    ...(backend === 'redis' ? { redis: services.runtimeStateStore } : {}),
+  };
+}
+
 export type ReadinessProbe = () => Promise<unknown>;
 
 export interface ThreeDatabaseStoreReadiness {

@@ -19,7 +19,7 @@ server starts. It is disabled unless `BACKUP_ON_STARTUP=true`.
    existing source Storage buckets whose objects should also be copied.
 
 The backup script does not create buckets, change database schema, rotate
-secrets, or change Render/Supabase configuration. Those setup actions remain
+secrets, or change Netlify/Supabase runtime configuration. Those setup actions remain
 explicit operator steps. Do not use the destination bucket as a source bucket.
 
 ## What is backed up
@@ -28,13 +28,13 @@ Each run writes a timestamped prefix under `ryanai-startup/` in the destination
 bucket containing:
 
 - `database.dump`: PostgreSQL custom-format dump including schema and data.
-- `manifest.json`: timestamp, Render service/commit identifiers, selected
+- `manifest.json`: timestamp, Netlify site/deployment identifiers, selected
   environment-variable presence flags, and source Storage bucket names.
 - `storage/<bucket>/<object-path>`: copies of objects from each configured
   source bucket.
 
 The manifest does not contain environment-variable values or credentials.
-Redis contents, provider secrets, local ephemeral files, and Render's full
+Redis contents, provider secrets, local ephemeral files, and the hosting platform's full
 service configuration are not included. Configuration is represented only by
 safe deployment identifiers and variable-presence flags; recover secrets from
 their original secret manager, not from backups.

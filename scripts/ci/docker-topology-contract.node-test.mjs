@@ -125,14 +125,21 @@ test("Studio worker waits for the local Prisma migration job to complete success
   assert.ok(worker.includes("condition: service_healthy"));
 });
 
-test("Studio worker uses its dedicated Compose runtime image without expanding API/web CI matrices", () => {
+test("Studio worker uses its dedicated Compose runtime image and the full topology build matrix", () => {
   assert.ok(serviceBlock("studio-worker").includes("dockerfile: Dockerfile.studio-worker"));
   assert.ok(studioWorkerDocker.includes("dist/server/server/engineering/studioWorker.js"));
   assert.ok(studioWorkerDocker.includes("HEALTHCHECK NONE"));
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+  const expectedTopologyImages = [
+    "migrate", "api", "api-standalone", "api-mcp", "comms",
+    "studio-worker", "studio-worker-standalone", "web", "postgres",
+    "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
+  ];
+  for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
-    assert.deepEqual(images, ["api", "web"], "CI image matrices are limited to the API and web Dockerfiles");
+    assert.deepEqual(images, expectedTopologyImages, "canonical Docker workflows must build every topology image target");
   }
+  const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+  assert.deepEqual(securityImages, ["api", "web"], "container security scan retains the focused API/web matrix");
 });
 test("web image serves static output and routes to the private Compose API service", () => {
   const web = serviceBlock("web");
@@ -152,7 +159,44 @@ test("migration image carries Prisma and Supabase migration assets without auto-
   assert.ok(migrationDocker.includes("dist/migrate/db/migrate.js"));
 });
 
-test("RyanAI artifact Dockerfile retains its canonical bundle inputs without entering API/web CI builds", () => {
+test("API Docker images carry the provider defaults from Dockerfile.Environment_secrets without baking credentials", () => {
+  const providerDefaults = [
+    'PRIMARY_REASONING_PROVIDER="nvidia"',
+    'SECONDARY_REASONING_PROVIDER="qwen"',
+    'LOGIC_REASONING_PROVIDER="openai"',
+    'NVIDIA_API_ENDPOINT="https://integrate.api.nvidia.com/v1"',
+    'NVIDIA_MODEL="nvidia/nemotron-3-ultra-550b-a55b"',
+    'QWEN_API_ENDPOINT="https://api.together.xyz/v1"',
+    'QWEN_MODEL="Qwen/Qwen3-235B-A22B-Instruct-2507-tput"',
+    'LOGIC_API_ENDPOINT="https://api.openai.com/v1"',
+    'LOGIC_REASONING_MODEL="gpt-4o-mini"',
+    'RYANAI_INFERENCE_MODE="cloud"',
+    'OLLAMA_BASE_URL="http://host.docker.internal:11434/v1"',
+    'OLLAMA_URL="http://host.docker.internal:11434/v1"',
+    'OLLAMA_MODEL="qwen2.5:1.5b"',
+    'GIGACHAT_API_ENDPOINT="https://api.giga.chat/v1"',
+    'GIGACHAT_SCOPE="GIGACHAT_API_PERS"',
+    'GIGACHAT_MODEL="GigaChat"',
+    'GIGACHAT_EVAL_APPROVED="false"',
+  ];
+  for (const value of providerDefaults) {
+    assert.ok(providerEnvDocker.includes(value), 'provider overlay must define ' + value);
+    assert.ok(apiDocker.includes(value), 'standalone API image must carry ' + value);
+    assert.ok(migrationDocker.includes(value), 'root API image must carry ' + value);
+  }
+  for (const key of [
+    'NVIDIA_API_KEY', 'QWEN_API_KEY', 'TOGETHER_API_KEY', 'OPENROUTER_API_KEY',
+    'DASHSCOPE_API_KEY', 'LOGIC_API_KEY', 'OPENAI_API_KEY', 'GIGACHAT_AUTH_KEY', 'OLLAMA_AUTH_TOKEN',
+  ]) {
+    assert.match(providerEnvDocker, new RegExp(key + '=""'));
+    assert.match(apiDocker, new RegExp(key + '=""'));
+    assert.match(migrationDocker, new RegExp(key + '=""'));
+  }
+  assert.doesNotMatch(databaseDocker, /(?:NVIDIA|QWEN|OPENAI|GIGACHAT)_API_KEY/,
+    'database-only images must not inherit AI provider credentials');
+});
+
+test("RyanAI artifact Dockerfile retains its canonical bundle inputs and has a dedicated non-publishing export job", () => {
   for (const item of [
     "COPY --from=api-builder /app/dist/server /bundle/api/dist/server",
     "COPY --from=web-builder /app/dist /bundle/web",
@@ -168,19 +212,30 @@ test("RyanAI artifact Dockerfile retains its canonical bundle inputs without ent
   assert.ok(providerEnvDocker.includes('GIGACHAT_AUTH_KEY=""'));
   assert.ok(providerEnvDocker.includes('OLLAMA_AUTH_TOKEN=""'));
   for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
-    assert.ok(!workflow.includes("file: Dockerfile.ryanai_artifact"), "artifact packaging is not an API/web image build");
     assert.ok(!workflow.includes("push: true"), "Docker CI must never publish images");
   }
+  assert.ok(dockerWorkflow.includes("  artifact-bundle:"), "canonical Docker CI must export the verified topology bundle");
+  assert.ok(dockerWorkflow.includes("file: Dockerfile.ryanai_artifact"));
+  assert.ok(dockerWorkflow.includes("target: artifact-export"));
+  assert.ok(dockerWorkflow.includes("node scripts/validate-ryanai-artifact-bundle.mjs"));
 });
-test("Docker CI build and security workflows validate only the API and web images without publishing", () => {
-  for (const workflow of [dockerWorkflow, containerSecurityWorkflow, dockerBuildWorkflow]) {
+
+test("Docker CI validates the complete topology without publishing images", () => {
+  const expectedTopologyImages = [
+    "migrate", "api", "api-standalone", "api-mcp", "comms",
+    "studio-worker", "studio-worker-standalone", "web", "postgres",
+    "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
+  ];
+  for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
-    assert.deepEqual(images, ["api", "web"]);
-    assert.ok(workflow.includes("Dockerfile.api"));
-    assert.ok(workflow.includes("Dockerfile.web"));
-    assert.ok(workflow.includes("push: false") || workflow.includes("load: true") || workflow.includes("outputs: type=docker"), "CI image builds must export locally for scanning and never publish");
+    assert.deepEqual(images, expectedTopologyImages);
+    assert.ok(workflow.includes("push: false"));
     assert.ok(!workflow.includes("push: true"));
   }
+  const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
+  assert.deepEqual(securityImages, ["api", "web"]);
+  assert.ok(containerSecurityWorkflow.includes("outputs: type=docker,dest=/tmp/ryanai-${{ matrix.image }}.tar"));
+  assert.ok(!containerSecurityWorkflow.includes("push: true"));
 });
 
 test("container security scans pass the complete same-origin web build configuration", () => {

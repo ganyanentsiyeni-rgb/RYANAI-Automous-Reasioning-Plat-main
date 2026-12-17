@@ -101,7 +101,7 @@ See [specialist adapter contract](architecture/SPECIALIST-ADAPTER-CONTRACT.md), 
 - The current Netlify Server scale limit and function execution ceilings are operational constraints. Long-running work needs resumable checkpoints and idempotent side-effect handling.
 - Docker Compose is the local integration topology. `Dockerfile.web` and `Dockerfile.api` are separately validated build contracts; they are not deployed as containers by Netlify.
 
-Render, Railway, and Vercel configuration and prior status records remain historical evidence only. Do not trigger, repair, configure, or use them as deployment targets or fallbacks. See [Netlify deployment](netlify-deployment.md), [Netlify hosting boundary](architecture/netlify-hosting-boundary.md), and [canonical topology](architecture/RYANAI_CANONICAL_TOPOLOGY.md).
+Netlify is the sole application hosting and deployment target. No alternate application-hosting target or fallback is part of the architecture. See [Netlify deployment](netlify-deployment.md), [Netlify hosting boundary](architecture/netlify-hosting-boundary.md), and [canonical topology](architecture/RYANAI_CANONICAL_TOPOLOGY.md).
 
 ## 8. Security and operational invariants
 

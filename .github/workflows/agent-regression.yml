@@ -49,6 +49,28 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      audiobook-postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: audiobook
+          POSTGRES_DB: audiobook
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U audiobook -d audiobook"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     env:
       NODE_ENV: test
@@ -56,6 +78,10 @@ jobs:
       PORT: '3000'
 
       REDIS_URL: redis://127.0.0.1:6379
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook@127.0.0.1:5433/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook@127.0.0.1:5433/audiobook
+      MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_regression?directConnection=true
+      RYANAI_REQUIRE_THREE_DATABASES: 'true'
       OPENAI_API_KEY: ""
       API_BASE_URL: http://127.0.0.1:3000
       WEB_BASE_URL: http://127.0.0.1:9090
@@ -69,9 +95,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
           for name in JWT_SECRET RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN; do
             value="$(openssl rand -hex 32)"
-            echo "::add-mask::$value"
+            mask_github_secret "$value"
             printf '%s=%s\n' "$name" "$value" >> "$GITHUB_ENV"
           done
 
@@ -104,6 +136,11 @@ jobs:
 
       - name: Set up Database Schema
         run: npm run db:setup
+
+      - name: Prepare isolated audiobook store schema
+        run: |
+          npm run db:audiobook:generate
+          npm run db:audiobook:migrate
 
       - name: Build frontend and API in safe output order
         run: |
@@ -140,8 +177,8 @@ jobs:
 
           node scripts/wait-for-regression-services.mjs
 
-      - name: Run unit and agent API regression tests
-        run: |
+          # Keep API, web and MCP alive for every test that probes their
+          # endpoints. The EXIT trap above cleans them up after this block.
           npm test
           npm run test:integration
           npm run test:e2e

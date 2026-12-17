@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Dedicated RyanAI MCP HTTP image. Keep the source revision and tool registry
 # aligned with Dockerfile.api's compatibility MCP target.
 FROM node:24-alpine AS mcp-builder
@@ -16,7 +15,7 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && rm -rf /usr/local/lib/node_modules/npm \
     && rm -f /usr/local/bin/npm /usr/local/bin/npx
 
-COPY mcp-server/index.js mcp-server/http.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
+COPY mcp-server/index.js mcp-server/http.js mcp-server/http-lifecycle.js mcp-server/http-request-signal.js mcp-server/provider-router.js mcp-server/stdio.js mcp-server/health-url.js mcp-server/tool-registry.js mcp-server/delegation.js mcp-server/http-guard.js ./
 COPY src/mcp/canonical-tool-registry.json /app/src/mcp/canonical-tool-registry.json
 COPY stacks/ryanai.stack.json /app/stacks/ryanai.stack.json
 
@@ -28,6 +27,8 @@ RUN node --check index.js \
     && node --check tool-registry.js \
     && node --check delegation.js \
     && node --check http-guard.js \
+    && node --check http-lifecycle.js \
+    && node --check http-request-signal.js \
     && test -s /app/package.json \
     && test -s /app/src/mcp/canonical-tool-registry.json \
     && test -s /app/stacks/ryanai.stack.json \

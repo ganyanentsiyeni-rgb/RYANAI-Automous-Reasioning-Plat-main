@@ -162,6 +162,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const mongoConfigured = Boolean(getDatabaseUrl(databaseEnvironment, 'documents'));
     const primaryConfig = getDatabaseStore(databaseEnvironment, 'primary');
     const audiobookConfig = getDatabaseStore(databaseEnvironment, 'audiobook');
+    const documentsConfig = getDatabaseStore(databaseEnvironment, 'documents');
     const primaryRequiredTables = [...new Set([
       ...(primaryConfig.required_tables ?? []),
       ...(primaryConfig.required_runtime_tables ?? []),
@@ -213,7 +214,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     ]);
     const primaryReachable = primarySchema.reachable;
     const audiobookReachable = audiobookSchema.reachable;
-    // MongoDB is an optional documents store. Probe it with a read-only ping,
+    // MongoDB is a required documents store in database.yml. Probe it with a read-only ping,
     // using the same database.yml environment resolution as the other stores.
     // Always close the short-lived client; never create or mutate collections.
     let mongoReachable = false;
@@ -233,17 +234,24 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         missingTables: primarySchema.missingTables,
       },
       neonAudiobook: {
-        configured: audiobookConfigured, reachable: audiobookReachable,
+        configured: audiobookConfigured, required: audiobookConfig.required === true, reachable: audiobookReachable,
         schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
         missingTables: audiobookSchema.missingTables,
       },
-      mongoAtlas: { configured: mongoConfigured, reachable: mongoReachable, schema: 'not_checked' },
+      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, schema: 'not_checked' },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
-    const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0;
+    const audiobookRequired = audiobookConfig.required === true;
+    const documentsRequired = documentsConfig.required === true;
+    const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0
+      || (audiobookRequired && (!audiobookConfigured || !audiobookReachable || audiobookSchema.missingTables.length > 0))
+      || (documentsRequired && (!mongoConfigured || !mongoReachable));
+    const configuredOptionalStoreFailed = (!audiobookRequired && audiobookConfigured
+      && (!audiobookReachable || audiobookSchema.missingTables.length > 0))
+      || (!documentsRequired && mongoConfigured && !mongoReachable);
     reply.header('cache-control', 'no-store');
     return {
-      status: requiredStoreFailed || (audiobookConfigured && (!audiobookReachable || audiobookSchema.missingTables.length > 0)) || (mongoConfigured && !mongoReachable) ? 'degraded' : 'healthy',
+      status: requiredStoreFailed || configuredOptionalStoreFailed ? 'degraded' : 'healthy',
       environment: databaseEnvironment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
       note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
     };

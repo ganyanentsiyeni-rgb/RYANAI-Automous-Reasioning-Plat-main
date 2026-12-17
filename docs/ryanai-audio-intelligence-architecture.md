@@ -59,7 +59,7 @@ Do not clone or imitate a real person's voice without documented, explicit conse
 3. Split manuscript into chapters and manageable narration segments while preserving paragraph and sentence boundaries.
 4. Let the user assign narrator/character voices, locale, pronunciation lexicon, and delivery notes.
 5. Generate a short preview and require approval before bulk rendering.
-6. Render chapters as durable asynchronous jobs with per-segment retries and idempotency.
+6. Process chapters as durable asynchronous jobs with per-segment retries and idempotency.
 7. Review transcript alignment, pronunciation, pacing, clipping, silence, and voice continuity.
 8. Re-render selected segments; preserve previous revisions.
 9. Assemble chapter audio and metadata; export only after validation.

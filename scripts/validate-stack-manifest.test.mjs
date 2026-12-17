@@ -33,16 +33,12 @@ function fixture(t) {
   put('Dockerfile.web');
   put('Dockerfile.studio-worker');
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
-  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\n');
+  put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\nCOPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
   put('k8s/kustomization.yaml');
   put('k8s/ryanai-apps.yaml');
   put('k8s/ryanai-databases.yaml');
-  put('.github/workflows/deploy-render.yml');
-  put('.github/workflows/deploy-railway.yml');
-  put('railway.json', JSON.stringify({ build: { builder: 'DOCKERFILE', dockerfilePath: 'Dockerfile.api' }, deploy: { healthcheckPath: '/health' } }));
-  put('render.yaml');
   put('docker-compose.yml', [
     'services:',
     '  postgres:',
@@ -111,6 +107,16 @@ test('requires a non-published topology artifact bundle with package-only migrat
   assert.match(unsafe.stderr, /Stack manifest does not conform to schema/);
 });
 
+test('Docker web build contexts include the root logo imported by StartupSplashGate', () => {
+  for (const dockerfileName of ['Dockerfile.web', 'Dockerfile.ryanai_artifact']) {
+    const dockerfile = readFileSync(path.join(repoRoot, dockerfileName), 'utf8');
+    assert.ok(
+      dockerfile.includes('COPY ryanai_logo.jpg ./ryanai_logo.jpg'),
+      dockerfileName + ' must copy the root RyanAI logo into its web build context',
+    );
+  }
+});
+
 test('rejects an artifact export that does not materialize the canonical bundle path', (t) => {
   const f = fixture(t);
   const invalidDockerfile = [
@@ -139,7 +145,7 @@ test('rejects dependencies that do not resolve to declared stack services', (t) 
 
   const result = validate(f.dir);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Unknown dependency missing-worker declared by stack service api/);
+  assert.match(result.stderr, /Unknown dependency missing-worker declared by stack component api/);
 });
 
 test('rejects a service path that traverses outside the repository', (t) => {
@@ -241,7 +247,7 @@ test('Compose exposes the compiled Studio worker only through an explicit opt-in
   const dockerfile = readFileSync(path.join(repoRoot, workerDockerfile), 'utf8');
   assert.match(dockerfile, /FROM node:24-alpine AS studio-worker/);
   assert.ok(dockerfile.includes('HEALTHCHECK NONE'));
-  assert.ok(dockerfile.includes('CMD ["node", "dist/server/server/engineering/studioWorker.js"]'));
+  assert.ok(dockerfile.includes('CMD ["sh", "-c", "exec sh scripts/verify-node-ca.sh node dist/server/server/engineering/studioWorker.js"]'));
 });
 
 test('Compose exposes the dedicated Comms service only through its opt-in profile', () => {
@@ -256,7 +262,7 @@ test('Compose exposes the dedicated Comms service only through its opt-in profil
   assert.equal(comms.getIn(['environment', 'RYANAI_SERVICE_ROLE']), 'comms');
   assert.equal(comms.getIn(['environment', 'COMMUNICATIONS_ENABLED']), 'true');
   assert.equal(comms.getIn(['environment', 'RYANAI_COMMS_TEST_AUTHORIZED']), 'false');
-  assert.equal(comms.getIn(['depends_on', 'api', 'condition']), 'service_healthy');
+  assert.equal(comms.getIn(['depends_on', 'api', 'condition']), 'service_started');
   const dockerfile = readFileSync(path.join(repoRoot, 'Dockerfile.api'), 'utf8');
   assert.match(dockerfile, /FROM api-runtime AS comms/);
 });

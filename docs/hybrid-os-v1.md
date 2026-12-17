@@ -11,7 +11,7 @@ RyanAI Hybrid OS is a security-first operating environment assembled from specia
 
 ## 1. Architecture
 
-- **Ubuntu LTS — Core host target:** hardened baseline for an operator-managed host when RyanAI runs on infrastructure where the OS is under operator control. This host is not currently evidenced in the managed Render/Railway deployment.
+- **Ubuntu LTS — optional operator-managed host baseline:** hardened baseline only for separately authorized infrastructure where RyanAI controls the host OS. The application hosting and deployment target remains Netlify.
 - **Kali Linux — Security:** isolated security workstation/lab for authorized assessment, defensive validation, forensics, and security regression testing. It is not a production dependency.
 - **Raspberry Pi OS 64-bit — Edge:** controlled physical environment for voice/audio, sensors, GPIO, cameras, local status interfaces, automation, and constrained inference.
 - **Security Fabric:** common identity, authentication, authorization, encrypted transport, policy enforcement, audit, and telemetry.
@@ -31,7 +31,7 @@ Default posture is deny unless explicitly required. Every inter-zone path must d
 
 ## 3. Ubuntu Core host target and current PaaS reality
 
-Ubuntu LTS is the proposed hardened host baseline only where RyanAI controls the host OS. The current repository configuration describes managed Render and Railway services; those providers control their underlying host operating systems. The checked-in API Dockerfiles use `node:24-alpine`, so the application container is Alpine-based, not Ubuntu-based. A container image base is not the same thing as the provider's host OS.
+Ubuntu LTS is the proposed hardened host baseline only where RyanAI controls the host OS. The application is deployed through Netlify Functions, while the checked-in API Dockerfile uses `node:24-alpine` for CI/local Compose validation. A container image base is not the same thing as an operator-managed host OS.
 
 For the current managed-hosting model, CORE is a logical security zone spanning provider-managed services, container boundaries, identity, policy, and data access. Do not claim that RyanAI is already running on an Ubuntu LTS host. If a self-managed Ubuntu host is later required, treat it as a separate architecture and infrastructure proposal with cost, operations, patching, monitoring, recovery, and approval gates. Keep application and host lifecycles separate; never mix Kali repositories or packages into a production core host.
 

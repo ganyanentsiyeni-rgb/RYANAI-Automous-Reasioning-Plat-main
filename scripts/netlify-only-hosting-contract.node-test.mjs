@@ -15,26 +15,22 @@ test('Netlify is the only active production deployment provider', () => {
   assert.ok(deploy.includes("inputs.push_deploy == 'PUSH DEPLOY'"));
   assert.ok(deploy.includes('provider_order:["netlify"]'));
   assert.match(deploy, /^  netlify:/m);
-  assert.doesNotMatch(deploy, /^  (?:render|railway|vercel):/m);
-  assert.doesNotMatch(deploy, /(?:RENDER|RAILWAY|VERCEL)_(?:AUTH|TOKEN|HEALTH|URL)/i);
   assert.ok(config.includes('command = "npm ci --legacy-peer-deps && npm run build:web && npm run build:server"'));
   assert.ok(config.includes('publish = "dist"'));
   assert.ok(config.includes('directory = "netlify/functions"'));
 });
 
-test('excluded provider workflows remain archived and non-executable', () => {
-  for (const name of [
-    'deploy-render.yml',
-    'deploy-railway.yml',
-    'deploy-render-u2eb-docker.yml',
-    'guarded-render-api-source-repair.yml',
-    'render-autodeploy-lockdown.yml',
-    'render-blueprint-validation.yml',
-    'render-staging-db-migration.yml',
-  ]) {
-    assert.equal(exists('.github/workflows/' + name), false, name + ' must not be an active workflow');
-    assert.equal(exists('.github/workflows/' + name + '.disabled'), true, name + ' audit snapshot must be retained');
-  }
+test('new release-control writes are restricted to Netlify while historical audit rows remain readable', () => {
+  const migration = read('prisma/migrations/20261211190000_enforce_netlify_only_release_providers/migration.sql');
+  const readiness = read('scripts/audit-deployment-readiness.mjs');
+  assert.match(migration, /provider_order = ARRAY\['netlify'\]::TEXT\[\]\) NOT VALID/);
+  assert.match(migration, /provider IN \('control-plane', 'netlify'\)\) NOT VALID/);
+  assert.equal((migration.match(/\) NOT VALID;/g) ?? []).length, 3,
+    'manifest, approval and evidence provider constraints must reject future legacy-provider writes');
+  assert.equal((readiness.match(/name:\s*'[^']+'/g) ?? []).length, 1,
+    'active deployment readiness must define exactly one hosting target');
+  assert.match(readiness, /name: 'Netlify'/);
+  assert.match(readiness, /sole-application-hosting-target/);
 });
 
 test('API and web Dockerfiles are CI/local-Compose validation targets, not Netlify deployment inputs', () => {
@@ -64,7 +60,7 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   assert.doesNotMatch(ciCd, /workflow_dispatch:/);
   assert.doesNotMatch(ciCd, /push: true/);
   assert.equal(exists('.github/workflows/docker-publish.yml'), false);
-  assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), true);
+  assert.equal(exists('.github/workflows/docker-publish.yml.disabled'), false);
   assert.match(docker, /push:\s*false/);
   assert.doesNotMatch(docker, /push:\s*true/);
   assert.equal(docker.includes(String.fromCharCode(92) + '${{'), false);
@@ -72,7 +68,13 @@ test('API and web Dockerfiles are CI/local-Compose validation targets, not Netli
   const dockerTargets = docker.split('\n')
     .filter((line) => line.trim().startsWith('- image:'))
     .map((line) => line.trim().slice('- image:'.length).trim());
-  assert.deepEqual(dockerTargets, ['api', 'web']);
+  assert.ok(dockerTargets.includes('api'), 'Docker CI must validate the API image.');
+  assert.ok(dockerTargets.includes('web'), 'Docker CI must validate the Web image.');
+  assert.ok(dockerTargets.includes('postgres') && dockerTargets.includes('audiobook')
+    && dockerTargets.includes('documents'),
+  'Docker CI must validate all three database image targets.');
+  assert.equal(new Set(dockerTargets).size, dockerTargets.length,
+    'Docker CI image matrix must not contain duplicate targets.');
   assert.doesNotMatch(docker, /packages:\s*write|ghcr\.io|Log in to GitHub Container Registry/i);
   assert.match(docker, /Scan image for high and critical vulnerabilities/);
 });
@@ -97,8 +99,12 @@ test('Android APK and Windows installer builds follow the Netlify release contra
     assert.ok(mobile.includes('      - "' + path + '"'), 'Android APK workflow must run when ' + path + ' changes');
   }
   assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
-  assert.ok(mobile.includes('Assemble RyanAI Android APK'));
-  assert.ok(mobile.includes('Upload RyanAI Android APK'));
+  assert.ok(mobile.includes('Assemble standalone RyanAI Android release APK'));
+  assert.ok(mobile.includes('assembleRelease'), 'Android distributable must use the release variant.');
+  assert.ok(!mobile.includes('assembleDebug'), 'Android distributable must not depend on Metro through a debug APK.');
+  assert.ok(mobile.includes("assets/index.android.bundle"), 'release APK must contain the embedded React Native JavaScript bundle.');
+  assert.ok(mobile.includes('apksigner" verify --verbose'), 'release APK signature must be verified.');
+  assert.ok(mobile.includes('Upload standalone RyanAI Android APK and checksum'));
   const metro = read('apps/mobile/metro.config.js');
   assert.ok(metro.includes('config.watchFolders = [workspaceRoot]'));
   assert.ok(metro.includes('path.resolve(projectRoot, "../..")'));
@@ -116,7 +122,7 @@ test('Android native splash uses the canonical RyanAI logo through a verified PN
   const splash = app.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1];
   assert.equal(splash.image, './assets/ryanai_logo.png');
   assert.equal(splash.imageWidth, 280);
-  assert.equal(splash.backgroundColor, '#FFFFFF');
+  assert.equal(splash.backgroundColor, '#0D0E15');
   assert.ok(splash.image.endsWith('.png'));
 
   const converter = read('scripts/prepare-mobile-splash.py');

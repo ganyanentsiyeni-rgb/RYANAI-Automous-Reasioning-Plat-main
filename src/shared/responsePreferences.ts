@@ -39,7 +39,7 @@ export function normalizeResponsePreferences(value: unknown): ResponsePreference
   };
 }
 
-/** Render user preferences as bounded guidance, never as an authorization signal. */
+/** Treat user preferences as bounded guidance, never as an authorization signal. */
 export function responsePreferenceInstruction(value: unknown): string {
   const preferences = normalizeResponsePreferences(value);
   return [

@@ -1,43 +1,17 @@
-# RyanAI Docker and database boundaries
+# RyanAI Docker and Database Isolation Boundaries
 
-This repository's Compose stack is a local development and integration-test topology. It is not a declaration that hosted databases should be rebuilt as containers.
+## Application and data-service separation
 
-## Three application databases
+Netlify is the sole application hosting and deployment target. Supabase, Neon and MongoDB are data services. Docker images are used for CI/local Compose validation only and are not alternate application hosts.
 
-| Database | Hosted authority | Intended boundary | Repository wiring evidence |
-| --- | --- | --- | --- |
-| Core relational database | Supabase PostgreSQL | Supabase Auth and the core application schema remain authoritative. The local pgvector Postgres container is disposable/test-only; never copy production data into Compose. | Primary Prisma datasource uses `DATABASE_URL`; staging/production startup validates the Supabase project and Session Pooler mapping. |
-| Audiobook relational database | Neon PostgreSQL | Managed externally; audiobook persistence and migrations remain separate from the core Supabase schema. | Uses `AUDIOBOOK_DATABASE_URL` and optional `AUDIOBOOK_DATABASE_URL_UNPOOLED` with a separate Prisma schema/migration directory. |
-| Document database | MongoDB Atlas | Keep document collections and credentials separate from both PostgreSQL databases; do not substitute MongoDB for relational migrations or Supabase Auth. | `database.yml` declares the `MONGODB_URI` Atlas store. The Node runtime creates a bounded MongoClient in `src/server/mongoRuntime.ts`, pings it read-only during API readiness, and reports configured/connected state separately; it does not manage MongoDB schema or collections. The optional store is release-required when `RYANAI_REQUIRE_THREE_DATABASES=true`. |
+## Environment isolation
 
-## Cache and infrastructure databases
+1. Production and staging databases must have distinct credentials and explicitly verified data ownership.
+2. A persistent volume must never be shared across production and staging workloads.
+3. Connection strings and credentials remain in protected runtime configuration; never bake them into images, build arguments, Compose files, or Git commits.
+4. Database migrations are applied only through the separately gated migration workflow after exact-SHA checks and explicit authorization.
+5. Application startup performs read-only schema readiness checks and never applies migrations.
 
-- **Redis/Valkey** is cache and queue transport, not a fourth application database. Hosted environments use the platform-managed service; Compose Redis is local-only and isolated by its own volume and password. Never store authoritative identity or durable business records only in Redis.
-- The optional MCPJungle PostgreSQL service is an infrastructure dependency for the CI-only `ci-mcp-gateway` Compose profile; it is not one of the three RyanAI application databases.
+## Operational warning
 
-## Image responsibilities
-
-- `Dockerfile`: multi-target API, web, one-shot migration, and Studio worker images.
-- `Dockerfile.api`: standalone API image for platforms that need a dedicated API Dockerfile.
-- `Dockerfile.mcp`: canonical standalone, non-root MCP HTTP image used by Docker Compose, the RyanAI stack manifest, Docker build CI, and container security CI. Compose probes `/health`.
-- `mcp-server/Dockerfile`: legacy provider-specific build path, excluded from the active RyanAI topology and Docker CI matrix.
-- `Dockerfile.studio-worker`: canonical standalone Studio Worker image used by Compose, PR Docker builds, main Docker builds, container security scans, and the artifact manifest. Legacy worker stages in the root `Dockerfile` and `Dockerfile.api` are compatibility-only.
-- `Dockerfile.ryanai_artifact`: exact-SHA export target for the topology-wide build and migration artifact bundle; it never publishes an image or applies migrations.
-- The root `Dockerfile` `migrate` target is built as an explicit-only migration runner. Building the image does not execute migrations.
-- `docker-entrypoint.sh`: validates proxy inputs, renders the nginx template with a strict envsubst allowlist, validates the rendered nginx config, then execs nginx.
-- `docker-compose.yml`: local-only Postgres/Redis, API, web, MCP and optional MCPJungle services. The local migration service is profile-gated.
-- Compose's required local application path is PostgreSQL + Redis + API + MCP + web. The local audiobook PostgreSQL and MongoDB containers are opt-in under the `optional-stores` profile; the API only connects to them when explicit `AUDIOBOOK_DATABASE_URL` / `MONGODB_URI` values are configured. They never replace hosted Neon or MongoDB Atlas.
-
-## Railway isolation requirements
-
-1. Production and staging must not share a persistent database volume, database URL, Redis URL, or credentials.
-2. The same volume must never be attached to both Production and Staging. Verify the volume attachment in Railway before enabling either environment.
-3. Keep Supabase and Neon connection strings in their respective Railway service environment variables; never bake them into an image, build argument, Compose file, or Git commit.
-4. Use separate credentials and databases for staging. Do not copy Production secrets into staging.
-5. Run database migrations as a separately reviewed one-shot job. API startup and image build must not migrate a hosted database.
-6. Seal secret values in the Railway dashboard where the platform supports it. This repository does not contain secret values and cannot seal variables in Railway on its own.
-7. Do not route frontend traffic to the Railway API until deployment health, authentication, CORS, and integration checks pass.
-
-## Current Railway audit warning
-
-The Railway audit performed for this repair found the same Railway volume ID attached to `ryanai-api` in both Production and Staging. This is an isolation blocker, not a change made by this PR. Do not detach, reassign, resize, or delete that volume until an administrator has confirmed the intended data ownership and a verified backup. Resolve the attachment through a separately approved Railway change.
+Any discovered cross-environment database or volume attachment is an isolation blocker. Do not detach, reassign, resize, or delete a resource until data ownership and a verified backup are confirmed. Resolve it through a separately approved data-service operation.

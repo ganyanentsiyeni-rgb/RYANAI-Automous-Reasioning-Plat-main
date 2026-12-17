@@ -129,13 +129,13 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const capabilities = rawCapabilities.filter((item): item is PADelegationCapability => typeof item === 'string' && PA_DELEGATION_CAPABILITIES.includes(item as PADelegationCapability));
     if (capabilities.length === 0 || capabilities.length !== rawCapabilities.length) return reply.code(400).send({ error: 'PA delegation has no valid capability scope.' });
     if (!capabilities.includes('comms.task.create')) return reply.code(409).send({ error: 'This PA delegation cannot be approved because its required internal Comms capability is missing.' });
-    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
-    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const unsupportedCapabilities = unsupportedAgentRunCapabilities(capabilities);
     if (unsupportedCapabilities.length > 0) return reply.code(409).send({
       error: 'This PA delegation cannot be approved because its requested capabilities are not implemented by the RyanAI AgentRun worker.',
       unsupportedCapabilities,
     });
+    const requiresOwner = capabilities.some((capability) => capability === 'comms.task.create' || capability === 'deployment.execute');
+    if (requiresOwner && user.isOwner !== true) return reply.code(403).send({ error: 'Verified owner authorization is required to approve internal Comms and deployment capabilities.' });
     const reasoningPolicy = evaluateGenXSecurityEvent({
       agentId: 'ryanai-pa', principal: user.id, toolName: 'api_reasoning_request',
       action: 'NETWORK', target: 'configured-approved-provider', environment: policyEnvironment(), actorType: 'human',
@@ -298,6 +298,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, queueType: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true } });
     if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (run.userId === request.authUser.id) return reply.code(403).send({ error: 'Independent human review is required; the task requester cannot approve their own AgentRun.' });
     if (run.queueType !== 'reasoning') return reply.code(409).send({ error: 'Generic approval cannot approve non-reasoning AgentRuns; use the isolated RyanAI evaluation approval boundary.', status: 'BLOCKED' });
     if (run.approvalStatus === 'approved') return { success: true, status: 'approved', alreadyApproved: true, taskId: run.id };
     if (run.approvalStatus !== 'pending' || run.status !== 'queued') return reply.code(409).send({ error: 'AgentRun is not awaiting approval.', status: run.status, approvalStatus: run.approvalStatus });
@@ -402,6 +403,10 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Params: { id: string } }>('/api/agent/ops/tasks/:id/reject', async (request, reply) => {
     if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+    const run = await fastify.prisma.agentRun.findUnique({ where: { id: request.params.id }, select: { id: true, userId: true, queueType: true, status: true, approvalStatus: true } });
+    if (!run) return reply.code(404).send({ error: 'AgentRun not found.' });
+    if (run.userId === request.authUser.id) return reply.code(403).send({ error: 'Independent human review is required; the task requester cannot reject their own AgentRun.' });
+    if (run.queueType !== 'reasoning') return reply.code(409).send({ error: 'Generic rejection cannot decide non-reasoning AgentRuns; use the isolated evaluation review boundary.', status: 'BLOCKED' });
     const now = new Date();
     const rejected = await fastify.prisma.$transaction(async (tx) => {
       const changed = await tx.agentRun.updateMany({ where: { id: request.params.id, status: 'queued', approvalStatus: 'pending' }, data: { approvalStatus: 'rejected', status: 'cancelled', error: 'Rejected by administrator.', completedAt: now } });

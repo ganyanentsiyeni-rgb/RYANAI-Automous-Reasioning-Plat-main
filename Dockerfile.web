@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 
 # CI/local Compose validation only; Netlify production builds dist/ through netlify.toml.
 # Dedicated RyanAI web image for the private Compose topology.
@@ -14,6 +13,7 @@ RUN npm ci --include=dev --legacy-peer-deps
 COPY tsconfig*.json ./
 COPY vite.config.ts postcss.config.js tailwind.config.js index.html ./
 COPY src ./src
+COPY ryanai_logo.jpg ./ryanai_logo.jpg
 COPY app/page.tsx app/routes.json ./app/
 COPY store/useLogStore.ts ./store/useLogStore.ts
 COPY models/catalog.json ./models/catalog.json

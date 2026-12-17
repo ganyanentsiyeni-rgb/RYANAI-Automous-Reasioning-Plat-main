@@ -16,8 +16,8 @@ import fastifyRedis from '@fastify/redis';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyCors from '@fastify/cors';
 import pg from 'pg';
-import { getAudiobookPrismaClient, inspectAudiobookStore } from './audiobookPrisma.js';
-import { connectRedis, isRedisReady } from './connectRedis.js';
+import { getAudiobookPrismaClient, inspectAudiobookStore, type AudiobookStoreReadiness } from './audiobookPrisma.js';
+import { connectRedis, getRedisLastErrorCode, isRedisReady } from './connectRedis.js';
 import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
@@ -27,13 +27,14 @@ import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
 import { assertProductionDependencies, resolveConnectionUrls } from './startupConfig.js';
 import { startupSummary } from './startupDiagnostics.js';
-import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady, withRuntimeStateStoreBackend } from './readiness.js';
 
 import { API_ROUTES } from '../config/core.js';
 import { normalizeResponsePreferences } from '../shared/responsePreferences.js';
 import { evaluateGenXSecurityEvent } from '../security/genxPolicy.js';
 
 import { invokeReasoningAgent } from '../agent/invoke.js';
+import type { RyanAiReasoningUiContext } from '../lib/uiAwarenessTypes.js';
 import { startScheduler } from '../scheduler/runner.js';
 import { startAlerts } from '../alerts/runner.js';
 import { registerWebSocketRoutes } from '../api/websocket.js';
@@ -193,12 +194,12 @@ fastify.addHook('onResponse', async (request, reply) => {
   }
 });
 
-// Initialize the core platform Prisma client and the separate optional Neon audiobook client.
+// Initialize the core platform Prisma client and the separate required Neon audiobook client.
 fastify.decorate('prisma', prisma);
 const audiobookPrisma = getAudiobookPrismaClient(databaseEnvironment);
 fastify.decorate('audiobookPrisma', audiobookPrisma);
 if (!audiobookPrisma) {
-  fastify.log.warn('Audiobook routes are disabled because AUDIOBOOK_DATABASE_URL is not configured.');
+  fastify.log.warn('Required Neon audiobook store is not configured; audiobook routes remain disabled and readiness will fail closed.');
 }
 
 // Register CORS with an explicit origin allowlist. Reflecting every Origin while
@@ -261,19 +262,27 @@ let mongoClient: MongoRuntimeClient | null = null;
 let mongoReady = false;
 let audiobookReady = false;
 
-async function pingAudiobookRuntime(timeoutMs = 1500): Promise<boolean> {
-  if (!audiobookPrisma) return false;
+async function inspectAudiobookRuntime(timeoutMs = 5000): Promise<AudiobookStoreReadiness> {
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  const failedStatus: AudiobookStoreReadiness = {
+    configured: Boolean(audiobookPrisma),
+    connected: false,
+    schemaReady: false,
+    missingTables: [],
+    schemaCheckFailed: false,
+  };
   try {
-    await Promise.race([
-      audiobookPrisma.$queryRawUnsafe('SELECT 1'),
-      new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('Audiobook database ping timed out')), timeoutMs);
+    const audiobookStatus = await Promise.race([
+      inspectAudiobookStore(audiobookPrisma, databaseEnvironment),
+      new Promise<AudiobookStoreReadiness>((resolve) => {
+        timeout = setTimeout(() => resolve(failedStatus), timeoutMs);
       }),
     ]);
-    return true;
+    audiobookReady = audiobookStatus.connected && audiobookStatus.schemaReady;
+    return audiobookStatus;
   } catch {
-    return false;
+    audiobookReady = failedStatus.connected && failedStatus.schemaReady;
+    return failedStatus;
   } finally {
     if (timeout) clearTimeout(timeout);
   }
@@ -330,7 +339,7 @@ function registerCoreRoutes() {
     });
     const mongoConfigured = Boolean(mongoClient);
     mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
-    const audiobookStatus = await inspectAudiobookStore(audiobookPrisma, databaseEnvironment);
+    const audiobookStatus = await inspectAudiobookRuntime();
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
       primaryConnected: readiness.services.database,
@@ -374,7 +383,7 @@ function registerCoreRoutes() {
       service: 'ryanai-api-gateway',
       timestamp: new Date().toISOString(),
       services: {
-        ...readiness.services,
+        ...withRuntimeStateStoreBackend(readiness.services, isNetlifyServerRuntime ? 'postgres' : 'redis'),
         agentQueueContract: serviceStatus.agentQueueContract,
         paRuntime: serviceStatus.paRuntime,
         approvalThreadBinding: serviceStatus.approvalThreadBinding,
@@ -689,9 +698,10 @@ function registerCoreRoutes() {
     user?: FastifyRequest['authUser'],
     language?: string,
     responsePreferences?: unknown,
+    uiContext?: unknown,
     onProgress?: (event: AgentRunProgressEvent) => void,
   ) {
-    const result = await invokeReasoningAgent({ prompt, model, user, language, responsePreferences, onProgress });
+    const result = await invokeReasoningAgent({ prompt, model, user, language, responsePreferences, ...(uiContext ? { uiContext: uiContext as RyanAiReasoningUiContext } : {}), onProgress });
     const reasoningTrace = result.messages.map(
       (message: { content: unknown }) => contentToText(message.content),
     );
@@ -720,6 +730,43 @@ function registerCoreRoutes() {
         model: { type: 'string', maxLength: 100 },
         sessionId: { type: 'string', maxLength: 200 },
         language: { type: 'string', maxLength: 16 },
+        uiContext: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['routeId', 'routeLabel', 'routePath', 'platform', 'viewport', 'controls'],
+          properties: {
+            routeId: { type: 'string', maxLength: 64 },
+            routeLabel: { type: 'string', maxLength: 100 },
+            routePath: { type: 'string', maxLength: 180 },
+            platform: { type: 'string', enum: ['web', 'desktop', 'android'] },
+            viewport: { type: 'string', enum: ['compact', 'regular', 'wide'] },
+            controls: {
+              type: 'array',
+              maxItems: 40,
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['kind', 'label', 'disabled'],
+                properties: {
+                  kind: { type: 'string', enum: ['button', 'link', 'tab', 'input', 'select', 'textarea', 'form'] },
+                  label: { type: 'string', maxLength: 80 },
+                  disabled: { type: 'boolean' },
+                  destination: { type: 'string', maxLength: 180 },
+                },
+              },
+            },
+            lastInteraction: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['kind', 'controlKind', 'label'],
+              properties: {
+                kind: { type: 'string', enum: ['activate', 'change', 'submit'] },
+                controlKind: { type: 'string', enum: ['button', 'link', 'tab', 'input', 'select', 'textarea', 'form'] },
+                label: { type: 'string', maxLength: 80 },
+              },
+            },
+          },
+        },
         responsePreferences: {
           type: 'object',
           additionalProperties: false,
@@ -735,7 +782,7 @@ function registerCoreRoutes() {
   };
 
   const handleReasoningRequest = async (
-    request: FastifyRequest<{ Body: { prompt?: string; model?: string; language?: string; responsePreferences?: unknown } }>,
+    request: FastifyRequest<{ Body: { prompt?: string; model?: string; language?: string; responsePreferences?: unknown; uiContext?: unknown } }>,
     reply: FastifyReply,
   ) => {
     const authUser = request.authUser;
@@ -765,6 +812,7 @@ function registerCoreRoutes() {
         authUser,
         request.body?.language,
         responsePreferences,
+        request.body?.uiContext,
       );
     } catch (err) {
       fastify.log.error({ err }, 'Reasoning request failed');
@@ -791,7 +839,7 @@ function registerCoreRoutes() {
 
   // Reasoning stream endpoint
   fastify.post<{
-    Body: { prompt?: string; sessionId?: string; model?: string; language?: string; responsePreferences?: unknown };
+    Body: { prompt?: string; sessionId?: string; model?: string; language?: string; responsePreferences?: unknown; uiContext?: unknown };
   }>(API_ROUTES.streamPath, { schema: reasoningBodySchema }, async (request, reply) => {
     const authUser = request.authUser;
     if (!authUser?.id) {
@@ -844,6 +892,7 @@ function registerCoreRoutes() {
         authUser,
         request.body?.language,
         normalizeResponsePreferences(request.body?.responsePreferences ?? authUser.responsePreferences),
+        request.body?.uiContext,
         (progress: AgentRunProgressEvent) => sendEvent({
           status: 'processing',
           message: 'Persisted brain handoff state changed.',
@@ -982,42 +1031,65 @@ async function initializeMongo() {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
       mongoReady = false;
-      fastify.log.info('Optional MongoDB Atlas store is not configured; continuing without document-store connectivity.');
+      fastify.log.warn('Required MongoDB Atlas documents store is not configured; API liveness remains available but readiness will fail closed.');
       return false;
     }
     mongoReady = await pingMongoRuntime(mongoClient, 5000);
-    if (mongoReady) fastify.log.info('Optional MongoDB Atlas document store connected (ping verified).');
-    else fastify.log.warn('Optional MongoDB Atlas document store is configured but unavailable; primary API startup remains independent.');
+    if (mongoReady) fastify.log.info('Required MongoDB Atlas documents store connected (read-only ping verified).');
+    else fastify.log.warn('Required MongoDB Atlas documents store is configured but unavailable; readiness remains degraded.');
     return mongoReady;
   } catch {
     mongoReady = false;
-    fastify.log.warn('Optional MongoDB Atlas initialization failed; URI and credentials are omitted. Primary API startup remains independent.');
+    fastify.log.warn('Required MongoDB Atlas documents-store initialization failed; URI and credentials are omitted. Readiness remains degraded.');
     return false;
   }
 }
 
 async function initializeAudiobook() {
-  if (!audiobookPrisma) {
-    audiobookReady = false;
-    fastify.log.info('Optional Neon audiobook database is not configured; audiobook routes remain disabled.');
-    return false;
-  }
-  audiobookReady = await pingAudiobookRuntime(5000);
-  if (audiobookReady) fastify.log.info('Neon audiobook database connected (read-only ping verified).');
-  else fastify.log.warn('Neon audiobook database is configured but unavailable; audiobook operations remain unavailable.');
+  const audiobookStatus = await inspectAudiobookRuntime(5000);
+  if (audiobookReady) fastify.log.info('Neon audiobook database connection and schema verified (read-only probe).');
+  else fastify.log.warn(
+    audiobookStatus.configured
+      ? 'Required Neon audiobook database is unavailable or its schema is incomplete; worker admission remains disabled.'
+      : 'Required Neon audiobook database is not configured; audiobook routes remain disabled and readiness will fail closed.',
+  );
   return audiobookReady;
 }
 
+// Redis may still be completing its reconnect loop after the bounded initial
+// connection attempt. Retry the actual PING rather than treating "reconnecting"
+// as a permanent failure; the production dependency gate still blocks startup
+// if the store cannot prove readiness within this bounded window.
+async function pingWithStartupRetry(
+  ping: () => Promise<string>,
+  timeoutMs = 15_000,
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  do {
+    try {
+      return await ping();
+    } catch (error) {
+      lastError = error;
+      if (Date.now() >= deadline) break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  } while (Date.now() < deadline);
+  throw lastError ?? new Error('Runtime-state store did not become ready before the startup deadline.');
+}
+
 async function verifyRuntimeStateStore() {
+  const backend = isNetlifyServerRuntime ? 'PostgreSQL' : 'Redis';
   console.log('⚡ Initializing durable runtime-state storage...');
   try {
     if (!fastify.hasDecorator('runtimeStateStore')) throw new Error('Runtime-state store is unavailable');
-    const pong = await fastify.runtimeStateStore.ping();
+    const pong = await pingWithStartupRetry(() => fastify.runtimeStateStore.ping());
     console.log(`✓ Runtime-state store connected: ${pong}`);
     serviceStatus.runtimeStateStore = true;
     return true;
-  } catch {
-    console.error('✗ Runtime-state store connection failed:', 'The durable PostgreSQL state probe failed. Raw connection details are omitted.');
+  } catch (error) {
+    const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
+    console.error(`✗ Runtime-state store connection failed (${backend}):`, code ? `The durable runtime-state probe failed after bounded retries (${code}).` : 'The durable runtime-state probe failed after bounded retries; no safe error code was available. Raw connection details are omitted.');
     return false;
   }
 }
@@ -1030,12 +1102,13 @@ async function verifyRedis() {
   console.log('⚡ Initializing Redis...');
   try {
     if (!fastify.hasDecorator('redis')) throw new Error('Redis client is unavailable');
-    const pong = await fastify.redis.ping();
+    const pong = await pingWithStartupRetry(() => fastify.redis.ping());
     console.log(`✓ Redis connected: ${pong}`);
     serviceStatus.redis = true;
     return true;
-  } catch {
-    console.error('✗ Redis connection failed:', 'Redis health probe failed. Raw error details are omitted to protect credentials.');
+  } catch (error) {
+    const code = getRedisLastErrorCode(redisClient) ?? (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string' ? error.code : undefined);
+    console.error('✗ Redis connection failed:', code ? `Redis health probe failed after bounded retries (${code}).` : 'Redis health probe failed after bounded retries; no safe error code was available. Raw error details are omitted.');
     return false;
   }
 }
@@ -1246,9 +1319,20 @@ async function start() {
       // recovery sweep is authoritative. Redis is not a queue dependency.
       const canRun = canMonitorBrains
         && serviceStatus.agentQueueContract
-        && serviceStatus.paRuntime;
+        && serviceStatus.paRuntime
+        && audiobookReady
+        && Boolean(audiobookPrisma)
+        && mongoReady
+        && Boolean(mongoClient);
       if (canRun && !stopAgentWorker) {
-        stopAgentWorker = startAgentTaskWorker({ connectionString: config.database.url });
+        stopAgentWorker = startAgentTaskWorker({
+          connectionString: config.database.url,
+          databaseStores: {
+            primary: prisma,
+            audiobook: audiobookPrisma!,
+            documents: mongoClient!,
+          },
+        });
         fastify.log.info('Durable agent task worker started after dependency recovery.');
       } else if (!canRun && stopAgentWorker) {
         stopAgentWorker();
@@ -1286,8 +1370,11 @@ async function start() {
           }
         };
         const probeNeon = async (): Promise<boolean | null> => {
-          if (!audiobookPrisma) return null;
-          audiobookReady = await pingAudiobookRuntime();
+          if (!audiobookPrisma) {
+            audiobookReady = false;
+            return null;
+          }
+          await inspectAudiobookRuntime();
           return audiobookReady;
         };
         const [database, runtimeState, mcp, neon] = await Promise.allSettled([

@@ -27,23 +27,33 @@ import { releaseApprovalRoutes } from './releaseApprovals.js';
 const SHA = 'a'.repeat(40);
 const requester = 'owner-requester';
 const reviewer = 'owner-reviewer';
+type ApprovalState = {
+  id: string;
+  status: string;
+  requestedBy: string;
+  expiresAt: Date;
+  consumedAt: Date | null;
+  [key: string]: unknown;
+};
+type AuditRecord = Record<string, unknown>;
+
 const apps: FastifyInstance[] = [];
 
 function makeHarness() {
-  const state: { approval: Record<string, any> | null; audit: Array<Record<string, any>> } = {
+  const state: { approval: ApprovalState | null; audit: AuditRecord[] } = {
     approval: null,
     audit: [],
   };
 
   const prisma = {
     releaseApproval: {
-      create: vi.fn(async ({ data }: { data: Record<string, any> }) => {
-        state.approval = { consumedAt: null, ...data };
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        state.approval = { consumedAt: null, ...data } as ApprovalState;
         return state.approval;
       }),
       findUnique: vi.fn(async () => state.approval),
       findMany: vi.fn(async () => state.approval ? [state.approval] : []),
-      updateMany: vi.fn(async ({ where, data }: { where: Record<string, any>; data: Record<string, any> }) => {
+      updateMany: vi.fn(async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
         const current = state.approval;
         if (!current || current.id !== where.id || current.status !== where.status ||
             current.requestedBy === where.requestedBy?.not ||
@@ -55,14 +65,14 @@ function makeHarness() {
     },
     jarvisAuditEvent: {
       findMany: vi.fn(async () => state.audit),
-      create: vi.fn(async ({ data }: { data: Record<string, any> }) => {
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const event = { ...data };
         state.audit.push(event);
         return event;
       }),
     },
     $queryRawUnsafe: vi.fn(async () => []),
-    $transaction: vi.fn(async (callback: (tx: any) => Promise<unknown>) => callback(prisma)),
+    $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
   };
 
   const app = Fastify();
@@ -145,7 +155,7 @@ describe('release approval HTTP route integration', () => {
       commitSha: SHA,
       branch: 'main',
       targetEnvironment: 'staging',
-      providerOrder: ['render', 'railway', 'vercel'],
+      providerOrder: ['netlify'],
       status: 'pending',
       workflowDispatched: false,
       deploymentStarted: false,

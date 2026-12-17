@@ -111,13 +111,12 @@ async function main() {
       method: "POST", headers: { "Content-Type": "application/octet-stream", "x-upsert": "true" }, body: dump,
     });
 
-    const safeKeys = ["NODE_ENV", "RENDER_SERVICE_ID", "RENDER_GIT_COMMIT", "DATABASE_URL", "REDIS_URL", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NVIDIA_API_KEY", "QWEN_API_KEY", "LOGIC_API_KEY", "OPENAI_API_KEY", "TWILIO_AUTH_TOKEN", "RESEND_API_KEY", "SMTP_PASS"];
+    const safeKeys = ["NODE_ENV", "DATABASE_URL", "REDIS_URL", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NVIDIA_API_KEY", "QWEN_API_KEY", "LOGIC_API_KEY", "OPENAI_API_KEY", "TWILIO_AUTH_TOKEN", "RESEND_API_KEY", "SMTP_PASS"];
     const presence = Object.fromEntries(safeKeys.map((key) => [key, Boolean(process.env[key])]));
     const manifest = {
       format: "ryanai-startup-backup-v1",
       createdAt: new Date().toISOString(),
-      gitCommit: process.env.RENDER_GIT_COMMIT || process.env.GITHUB_SHA || null,
-      renderServiceId: process.env.RENDER_SERVICE_ID || null,
+      gitCommit: process.env.GITHUB_SHA || null,
       databaseDump: "database.dump (pg_dump custom format; schema and data)",
       databaseDumpSha256: dumpSha256,
       databaseDumpBytes: dump.byteLength,

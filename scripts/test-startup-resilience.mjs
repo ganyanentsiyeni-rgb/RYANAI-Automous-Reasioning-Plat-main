@@ -186,26 +186,34 @@ async function expectMissingCheckpointerSchema() {
   ));
 }
 
-async function expectHealthyRecovery() {
+async function expectCoreDependencyRecovery() {
   const port = await reservePort();
-  const process = runChild('healthy recovery', {
+  const process = runChild('core dependency recovery', {
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
     PORT: String(port),
   });
   const deadline = Date.now() + timeoutMs;
   let health;
+  let httpStatus;
   while (Date.now() < deadline) {
     if (process.child.exitCode !== null) {
-      throw new Error('Healthy recovery process exited early. Output: ' + process.output);
+      throw new Error('Core dependency recovery process exited early. Output: ' + process.output);
     }
     try {
       const response = await fetch('http://127.0.0.1:' + port + '/readyz', {
-        signal: AbortSignal.timeout(1000),
+        signal: AbortSignal.timeout(1500),
       });
       const body = await response.json();
-      if (response.ok && body.status === 'online') {
+      // This harness provisions only primary PostgreSQL and Redis. The durable
+      // AgentRun worker must remain stopped until audiobook PostgreSQL and MongoDB
+      // are configured; a 503 is therefore the correct readiness result here.
+      if (body.services?.database === true
+        && body.services?.redis === true
+        && body.services?.agentCheckpointer === true
+        && body.services?.api === true) {
         health = body;
+        httpStatus = response.status;
         break;
       }
     } catch {
@@ -215,15 +223,27 @@ async function expectHealthyRecovery() {
   }
   if (!health) {
     process.child.kill('SIGKILL');
-    throw new Error('Healthy recovery did not become ready. Output: ' + process.output);
+    throw new Error('Core dependencies did not recover within ' + timeoutMs + 'ms. Output: ' + process.output);
   }
   for (const dependency of ['database', 'redis', 'agentCheckpointer', 'api']) {
     if (health.services?.[dependency] !== true) {
       process.child.kill('SIGKILL');
-      throw new Error('Healthy recovery reported ' + dependency + ' as unavailable.');
+      throw new Error('Core dependency recovery reported ' + dependency + ' as unavailable.');
     }
   }
-  console.log('PASS healthy restart: PostgreSQL, Redis, checkpointer and API report ready');
+  if (httpStatus !== 503
+    || health.status !== 'degraded'
+    || health.services?.agentQueueListener !== false
+    || health.services?.agentQueueListenerRequired !== true) {
+    process.child.kill('SIGKILL');
+    throw new Error(
+      'Core dependency recovery must remain degraded while the three-store AgentRun worker is unconfigured. '
+      + 'HTTP=' + httpStatus + ', status=' + health.status
+      + ', agentQueueListener=' + health.services?.agentQueueListener
+      + ', required=' + health.services?.agentQueueListenerRequired,
+    );
+  }
+  console.log('PASS core dependency recovery: PostgreSQL, Redis, checkpointer and API recover; AgentRun worker remains safely gated pending all three stores');
   process.child.kill('SIGTERM');
   await new Promise((resolve) => process.child.once('exit', resolve));
 }
@@ -253,7 +273,7 @@ try {
   await expectFailClosedStartup(
     'Redis unavailable',
     { DATABASE_URL: databaseUrl, REDIS_URL: unreachableRedis.toString() },
-    ['Redis'],
+    ['durable runtime-state store'],
   );
 
   // Combined outage: startup aggregates every unavailable dependency in
@@ -266,10 +286,10 @@ try {
       DATABASE_URL: combinedUnavailableDatabase.toString(),
       REDIS_URL: unreachableRedis.toString(),
     },
-    ['PostgreSQL', 'Redis', 'agent checkpointer'],
+    ['PostgreSQL', 'durable runtime-state store', 'agent checkpointer'],
   );
 
-  await expectHealthyRecovery();
+  await expectCoreDependencyRecovery();
   console.log('Startup resilience checks passed.');
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

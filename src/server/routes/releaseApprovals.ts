@@ -5,12 +5,12 @@ import { createAuditIntegrity, verifyAuditIntegrity, type AuditIntegrityRecord }
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireOwner } from './auth.js';
 
-const PROVIDERS = ['render', 'railway', 'vercel'] as const;
+const PROVIDERS = ['netlify'] as const;
 const APPROVAL_TTL_MS = 15 * 60 * 1000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SHA_PATTERN = /^[0-9a-f]{40}$/;
 const AUDIT_EVENTS = ['RELEASE_APPROVAL_REQUESTED', 'RELEASE_APPROVAL_DECIDED'];
-const AUDIT_LOCK = 'ryanai-provider-release-approval-audit-chain';
+const AUDIT_LOCK = 'ryanai-netlify-release-approval-audit-chain';
 const MAX_AUDIT_EVENTS = 10000;
 
 interface RequestBody {

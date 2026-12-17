@@ -55,8 +55,9 @@ describe("MobileApiClient authenticated reasoning", () => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
       }));
       const request = MobileApiClient.executeObjective("inspect the service", "mobile-session-token");
+      const rejection = expect(request).rejects.toThrow("RyanAI API timed out after 120 seconds.");
       await vi.advanceTimersByTimeAsync(MOBILE_REASONING_TIMEOUT_MS);
-      await expect(request).rejects.toThrow("RyanAI API timed out after 120 seconds.");
+      await rejection;
       expect(fetch).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();

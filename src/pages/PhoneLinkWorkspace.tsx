@@ -6,7 +6,7 @@ import { createPhoneLinkQr } from '@/lib/phoneLinkQr';
 
 type Device = { id: string; deviceName: string; platform: string; capabilities: string[]; status: string; lastSeenAt?: string | null; createdAt?: string };
 type Capability = { id: string; label: string; state: string; approval: string };
-type PhoneEvent = { id: string; deviceId: string; eventType: string; title: string; body: string; createdAt: string };
+type PhoneEvent = { id: string; deviceId: string; eventType: string; title: string; body: string; createdAt: string; status?: 'queued' | 'acknowledged' | 'expired'; acknowledgedAt?: string | null };
 
 const capabilityLabels: Record<string, string> = {
   'files.receive': 'Send files to RyanAI',
@@ -50,50 +50,7 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   const hasLoadedRef = useRef(false);
   const isClaimRoute = window.location.hash.includes('/phonelink/pair') || window.location.hash.includes('/p?');
 
-  useEffect(() => {
-    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
-    if (!bridge) return;
-    const onReady = () => setNativeBridgeReady(true);
-    const onScanResult = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId?: string; code?: string; success?: boolean; cancelled?: boolean; error?: string }>).detail;
-      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
-      if (detail.success && detail.code) {
-        setClaimCode(detail.code);
-        setNativeRequestId(detail.requestId);
-        window.location.hash = `/p?code=${encodeURIComponent(detail.code)}&nativeRequestId=${encodeURIComponent(detail.requestId)}`;
-      } else if (!detail.cancelled) {
-        setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
-      }
-    };
-    const onPaired = (event: Event) => {
-      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
-      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
-      if (detail.success) {
-        const pushNotice = detail.pushNotificationsRequested
-          ? detail.pushNotificationsEnabled
-            ? ' Native FCM notifications are enabled.'
-            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
-          : '';
-        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
-        setNativeRequestId('');
-        nativeRequestIdRef.current = '';
-        setNativeExchangeLink('');
-        void refresh();
-      } else {
-        setError(detail.error || 'Secure Android device setup failed. Revoke the incomplete device entry and pair again.');
-        if (detail.deviceId) void request(`/api/phonelink/devices/${encodeURIComponent(detail.deviceId)}`, { method: 'DELETE' }, userId).catch(() => undefined);
-      }
-    };
-    window.addEventListener('ryanai:native-bridge-ready', onReady);
-    window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
-    window.addEventListener('ryanai:phonelink:paired', onPaired);
-    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
-    return () => {
-      window.removeEventListener('ryanai:native-bridge-ready', onReady);
-      window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
-      window.removeEventListener('ryanai:phonelink:paired', onPaired);
-    };
-  }, [refresh, userId]);
+
 
   function requestNativeScan() {
     const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
@@ -144,6 +101,51 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   }, [userId]);
 
   useEffect(() => {
+    const bridge = (window as Window & { ReactNativeWebView?: { postMessage: (message: string) => void } }).ReactNativeWebView;
+    if (!bridge) return;
+    const onReady = () => setNativeBridgeReady(true);
+    const onScanResult = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; code?: string; success?: boolean; cancelled?: boolean; error?: string }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success && detail.code) {
+        setClaimCode(detail.code);
+        setNativeRequestId(detail.requestId);
+        window.location.hash = `/p?code=${encodeURIComponent(detail.code)}&nativeRequestId=${encodeURIComponent(detail.requestId)}`;
+      } else if (!detail.cancelled) {
+        setError(detail.error || 'RyanAI could not read that PhoneLink QR code.');
+      }
+    };
+    const onPaired = (event: Event) => {
+      const detail = (event as CustomEvent<{ requestId?: string; deviceId?: string; success?: boolean; error?: string; pushNotificationsRequested?: boolean; pushNotificationsEnabled?: boolean }>).detail;
+      if (!detail || detail.requestId !== nativeRequestIdRef.current) return;
+      if (detail.success) {
+        const pushNotice = detail.pushNotificationsRequested
+          ? detail.pushNotificationsEnabled
+            ? ' Native FCM notifications are enabled.'
+            : ' Native notifications were not enabled; check Android permission and RyanAI API FCM configuration.'
+          : '';
+        setNotice('This Android phone is securely paired. Its device token is stored in Android secure storage.' + pushNotice);
+        setNativeRequestId('');
+        nativeRequestIdRef.current = '';
+        setNativeExchangeLink('');
+        void refresh();
+      } else {
+        setError(detail.error || 'Secure Android device setup failed. Revoke the incomplete device entry and pair again.');
+        if (detail.deviceId) void request(`/api/phonelink/devices/${encodeURIComponent(detail.deviceId)}`, { method: 'DELETE' }, userId).catch(() => undefined);
+      }
+    };
+    window.addEventListener('ryanai:native-bridge-ready', onReady);
+    window.addEventListener('ryanai:phonelink:scan-result', onScanResult);
+    window.addEventListener('ryanai:phonelink:paired', onPaired);
+    bridge.postMessage(JSON.stringify({ channel: 'ryanai-native', version: 1, type: 'ready' }));
+    return () => {
+      window.removeEventListener('ryanai:native-bridge-ready', onReady);
+      window.removeEventListener('ryanai:phonelink:scan-result', onScanResult);
+      window.removeEventListener('ryanai:phonelink:paired', onPaired);
+    };
+  }, [refresh, userId]);
+
+  useEffect(() => {
     // A workspace can remain mounted while the authenticated account changes.
     // Clear the prior account's device and inbox snapshot before the new owner's refresh.
     refreshRequestId.current += 1;
@@ -162,10 +164,40 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   }, [userId]);
 
   useEffect(() => {
+    const onNativeDeviceEvents = (event: Event) => {
+      const detail = (event as CustomEvent<{ paired?: boolean; events?: unknown[] }>).detail;
+      if (!detail?.paired || !Array.isArray(detail.events)) return;
+      const incoming = detail.events.filter((value): value is PhoneEvent => {
+        if (!value || typeof value !== 'object') return false;
+        const item = value as Record<string, unknown>;
+        return typeof item.id === 'string' && typeof item.deviceId === 'string'
+          && typeof item.eventType === 'string' && typeof item.title === 'string'
+          && typeof item.body === 'string' && typeof item.createdAt === 'string';
+      }).map(item => ({
+        ...item,
+        status: item.status === 'queued' || item.status === 'acknowledged' || item.status === 'expired'
+          ? item.status
+          : 'queued',
+      }));
+      if (!incoming.length) return;
+      setEvents(current => {
+        const merged = new Map(current.map(item => [item.id, item]));
+        for (const item of incoming) merged.set(item.id, { ...merged.get(item.id), ...item });
+        return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      });
+    };
+    window.addEventListener('ryanai:phonelink:device-events', onNativeDeviceEvents);
+    return () => window.removeEventListener('ryanai:phonelink:device-events', onNativeDeviceEvents);
+  }, []);
+
+  useEffect(() => {
     const initialRefresh = window.setTimeout(() => { void refresh(); }, 0);
     const timer = window.setInterval(() => void refresh(), 15000);
     return () => { refreshRequestId.current += 1; window.clearTimeout(initialRefresh); window.clearInterval(timer); };
   }, [refresh]);
+
+  const activeDeviceCount = devices.filter(device => device.status === 'paired').length;
+  const deviceLimitReached = activeDeviceCount >= 5;
 
   const capabilityById = useMemo(
     () => new Map(capabilities.map(capability => [capability.id, capability])),
@@ -251,8 +283,18 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
   async function acknowledgeEvent(deviceId: string, eventId: string) {
     try {
       await request(`/api/phonelink/devices/${encodeURIComponent(deviceId)}/events/${encodeURIComponent(eventId)}/ack`, { method: 'POST' }, userId);
-      setEvents(current => current.filter(event => event.id !== eventId));
+      setEvents(current => current.map(event => event.id === eventId
+        ? { ...event, status: 'acknowledged', acknowledgedAt: event.acknowledgedAt ?? new Date().toISOString() }
+        : event));
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not acknowledge this PhoneLink event.'); }
+  }
+
+  async function deleteEvent(eventId: string) {
+    try {
+      await request(`/api/phonelink/events/${encodeURIComponent(eventId)}`, { method: 'DELETE' }, userId);
+      setEvents(current => current.filter(event => event.id !== eventId));
+      setNotice('Inbox event deleted.');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not delete this PhoneLink event.'); }
   }
 
   async function updateDevice(device: Device, next: string[]) {
@@ -294,19 +336,19 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     {notice && <p role="status" className="rounded-xl border border-emerald-400/30 bg-emerald-400/5 p-3 text-sm text-emerald-200">{notice}</p>}
     <div className="grid gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <article className="rounded-2xl border border-cyan-300/20 bg-slate-900/70 p-5 sm:p-6">
-        <div className="flex items-center gap-3"><QrCode className="h-6 w-6 text-cyan-300"/><div><h2 className="font-semibold">Pair a new device</h2><p className="text-xs text-slate-400">QR link · single-use code · five-minute expiry</p></div></div>
+        <div className="flex items-center gap-3"><QrCode className="h-6 w-6 text-cyan-300"/><div><h2 className="font-semibold">Pair a new device</h2><p className="text-xs text-slate-400">Single-use QR code · five-minute expiry · up to five active devices</p></div></div>
         {nativeBridgeReady && <button type="button" onClick={requestNativeScan} disabled={busy} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-cyan-300/40 px-4 py-2 text-sm font-semibold text-cyan-200 disabled:opacity-50"><Camera className="h-4 w-4"/> Scan QR with this phone</button>}
-        {!pairingCode ? <button onClick={() => void createPairing()} disabled={busy} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{busy ? 'Preparing…' : 'Generate pairing QR'}</button> : <div className="mt-5 grid gap-4 sm:grid-cols-[190px_1fr]">
+        {!pairingCode ? (deviceLimitReached ? <p role="status" className="mt-5 rounded-lg border border-amber-300/30 bg-amber-300/5 p-3 text-sm text-amber-100">Device limit reached ({activeDeviceCount}/5). Unlink an active device before pairing another phone.</p> : <button onClick={() => void createPairing()} disabled={busy} className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">{busy ? 'Preparing…' : 'Generate pairing QR'}</button>) : <div className="mt-5 grid gap-4 sm:grid-cols-[190px_1fr]">
           {qrError ? <div role="alert" className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4 text-sm text-amber-100"><p className="font-semibold">QR code unavailable</p><p className="mt-1 text-xs">{qrError}</p><p className="mt-2 text-xs">The pairing code was created, but this QR cannot be scanned. Use the copyable pairing link instead.</p></div> : <div className="rounded-xl bg-white p-3 text-slate-950"><svg role="img" aria-label="PhoneLink pairing QR code" viewBox="-4 -4 45 45" className="w-full" shapeRendering="crispEdges"><rect x="-4" y="-4" width="45" height="45" fill="white"/>{qrMatrix.map((row,y)=>row.map((dark,x)=>dark?<rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#07111f"/>:null))}</svg><p className="mt-2 text-center text-[10px] text-slate-500">Scan with RyanAI PhoneLink</p></div>}
           <div className="space-y-3"><p className="text-xs text-slate-400">Expires {new Date(expiresAt).toLocaleTimeString()}</p><p className="break-all rounded-lg bg-slate-950 p-3 font-mono text-xs">{pairingCode}</p><button onClick={() => void copy(pairingUrl)} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><Copy className="h-4 w-4"/> Copy pairing link</button><button onClick={() => {setPairingCode('');setExpiresAt('');}} className="ml-2 inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"><X className="h-4 w-4"/> Close</button><p className="text-xs text-amber-200">The phone must sign in to the same RyanAI account. Never share this temporary code publicly.</p></div>
         </div>}
       </article>
       <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 sm:p-6"><h2 className="font-semibold">PhoneLink bridge</h2><p className="mt-2 text-xs text-slate-400">Account defaults: {settings.wifiOnlyTransfers ? 'Wi-Fi-first transfers' : 'Wi-Fi and mobile data'} · {settings.requireConfirmation ? 'sensitive-action confirmation on' : 'sensitive-action confirmation off'} · {settings.quietHoursEnabled ? `quiet hours ${settings.quietHoursStart}–${settings.quietHoursEnd}` : 'quiet hours off'}</p><p className="mt-2 text-sm text-slate-400">The device registry and Comms event inbox are integrated. Native Android share, file transfer, push delivery, camera and voice capture still require their reviewed adapters and device testing.</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-xl bg-slate-950 p-3"><Smartphone className="h-5 w-5 text-cyan-300"/><p className="mt-2 text-sm font-medium">Device registry</p><p className="text-xs text-emerald-300">API integrated</p></div><div className="rounded-xl bg-slate-950 p-3"><MessageSquare className="h-5 w-5 text-cyan-300"/><p className="mt-2 text-sm font-medium">Comms inbox</p><p className="text-xs text-emerald-300">Event queue integrated</p></div><div className="rounded-xl bg-slate-950 p-3"><ArrowUpFromLine className="h-5 w-5 text-cyan-300"/><p className="mt-2 text-sm font-medium">Phone → RyanAI</p><p className="text-xs text-amber-200">Native share pending</p></div><div className="rounded-xl bg-slate-950 p-3"><ArrowDownToLine className="h-5 w-5 text-cyan-300"/><p className="mt-2 text-sm font-medium">RyanAI → phone</p><p className="text-xs text-amber-200">Push provider pending</p></div></div></article>
     </div>
-    <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><div className="flex items-center justify-between"><div><h2 className="font-semibold">Trusted devices</h2><p className="mt-1 text-xs text-slate-400">Only devices paired to your account appear here.</p></div><span className="text-xs text-slate-400">{devices.filter(device=>device.status==='paired').length} active</span></div>
+    <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><div className="flex items-center justify-between"><div><h2 className="font-semibold">Trusted devices</h2><p className="mt-1 text-xs text-slate-400">Only devices paired to your account appear here.</p></div><span className="text-xs text-slate-400">{activeDeviceCount}/5 active</span></div>
       {loading ? <p className="mt-4 text-sm text-slate-400">Loading devices…</p> : devices.length === 0 ? <p className="mt-4 rounded-xl border border-dashed border-white/15 p-5 text-sm text-slate-400">No phones connected yet. Generate a QR pairing code to begin.</p> : <div className="mt-4 grid gap-3 md:grid-cols-2">{devices.map(device=><div key={device.id} className="rounded-xl border border-white/10 bg-slate-950/60 p-4"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-2"><Smartphone className="h-5 w-5 text-cyan-300"/><div><p className="font-medium">{device.deviceName}</p><p className="text-xs text-slate-500">{device.platform} · {device.status}</p></div></div>{device.status==='paired'&&<button onClick={()=>void revokeDevice(device.id)} disabled={busy} aria-label={`Revoke ${device.deviceName}`} className="rounded-lg p-2 text-rose-300 hover:bg-rose-400/10"><Trash2 className="h-4 w-4"/></button>}</div><p className="mt-3 text-xs text-slate-400">Device permissions · changes save immediately</p><div className="mt-2 grid gap-2 sm:grid-cols-2">{availableCapabilities.map(cap=>{const granted=device.capabilities?.includes(cap)??false;const grantable=isCapabilityAvailable(cap);return <label key={cap} className="flex items-center gap-2 text-[11px] text-slate-300"><input type="checkbox" aria-label={`Allow ${capabilityLabels[cap]} on ${device.deviceName}`} checked={granted} disabled={busy||device.status!=='paired'||(!grantable&&!granted)} onChange={event=>void updateDevice(device,event.target.checked?[...(device.capabilities??[]),cap]:(device.capabilities??[]).filter(item=>item!==cap))} className="accent-cyan-400"/><span>{capabilityLabels[cap]}{!grantable&&granted?' · stored grant unavailable':''}</span></label>})}</div></div>)}</div>}
     </article>
-    <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><div className="flex items-center justify-between"><div><h2 className="font-semibold">PhoneLink Comms inbox</h2><p className="mt-1 text-xs text-slate-400">Reviewed Comms dispatch updates are queued for devices with Comms permission.</p></div><span className="text-xs text-slate-400">{events.length} pending</span></div>{inboxError && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-400/30 bg-rose-400/5 p-3 text-sm text-rose-200" role="alert"><span>Inbox unavailable: {inboxError}</span><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-md border border-rose-300/30 px-3 py-1.5 text-xs font-medium disabled:opacity-50">Retry inbox</button></div>}{events.length===0 ? (inboxError ? <p className="mt-3 text-sm text-slate-500">Inbox contents are unavailable; the empty state cannot be confirmed.</p> : <p className="mt-4 text-sm text-slate-500">No queued mobile updates.</p>) : <div className="mt-3 space-y-2">{events.map(event=><div key={event.id} className="flex items-start justify-between gap-3 rounded-xl bg-slate-950 p-3"><div><p className="text-sm font-medium">{event.title}</p><p className="mt-1 text-xs text-slate-400">{event.body}</p><p className="mt-1 text-[10px] text-slate-600">{new Date(event.createdAt).toLocaleString()}</p></div><button onClick={()=>{void acknowledgeEvent(event.deviceId,event.id);}} className="rounded-lg p-2 text-emerald-300" aria-label="Acknowledge event"><Check className="h-4 w-4"/></button></div>)}</div>}</article>
+    <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><div className="flex items-center justify-between"><div><h2 className="font-semibold">PhoneLink Comms inbox</h2><p className="mt-1 text-xs text-slate-400">Reviewed Comms dispatch updates are queued for devices with Comms permission.</p></div><span className="text-xs text-slate-400">{events.length} pending</span></div>{inboxError && <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-400/30 bg-rose-400/5 p-3 text-sm text-rose-200" role="alert"><span>Inbox unavailable: {inboxError}</span><button type="button" onClick={() => void refresh()} disabled={loading} className="rounded-md border border-rose-300/30 px-3 py-1.5 text-xs font-medium disabled:opacity-50">Retry inbox</button></div>}{events.length===0 ? (inboxError ? <p className="mt-3 text-sm text-slate-500">Inbox contents are unavailable; the empty state cannot be confirmed.</p> : <p className="mt-4 text-sm text-slate-500">No queued mobile updates.</p>) : <div className="mt-3 space-y-2">{events.map(event=><div key={event.id} className="flex items-start justify-between gap-3 rounded-xl bg-slate-950 p-3"><div><p className="text-sm font-medium">{event.title}</p><p className="mt-1 text-xs text-slate-400">{event.body}</p><p className="mt-1 text-[10px] text-slate-600">{new Date(event.createdAt).toLocaleString()}</p><p className="mt-1 text-[10px] text-emerald-300">{event.status === 'acknowledged' ? 'Acknowledged · retained in inbox history' : event.status === 'expired' ? 'Expired · retained in inbox history' : 'New update'}</p></div>{<div className="flex items-center gap-1">{event.status !== 'queued' ? <span className="rounded-lg p-2 text-emerald-300" aria-label={event.status === 'acknowledged' ? 'Event acknowledged' : 'Event expired'}>{event.status === 'acknowledged' ? <Check className="h-4 w-4"/> : 'Expired'}</span> : <button onClick={()=>{void acknowledgeEvent(event.deviceId,event.id);}} className="rounded-lg p-2 text-emerald-300" aria-label="Acknowledge event"><Check className="h-4 w-4"/></button>}<button onClick={()=>{void deleteEvent(event.id);}} className="rounded-lg p-2 text-rose-300" aria-label="Delete inbox event"><Trash2 className="h-4 w-4"/></button></div>}</div>)}</div>}</article>
     <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><h2 className="font-semibold">Mobile capability registry</h2><p className="mt-1 text-xs text-slate-400">Permissions are explicit and scoped. Unsupported native capabilities are identified rather than silently enabled.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{capabilities.map(cap=><div key={cap.id} className="rounded-xl bg-slate-950 p-3"><p className="text-sm font-medium">{cap.label}</p><p className={`mt-1 text-xs ${cap.state==='available'?'text-emerald-300':'text-amber-200'}`}>{cap.state.replaceAll('_',' ')}</p><p className="mt-1 text-[11px] text-slate-500">Approval: {cap.approval}</p></div>)}</div></article>
     <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><h2 className="font-semibold">Security and privacy</h2><div className="mt-3 grid gap-3 text-sm text-slate-300 sm:grid-cols-2"><p><ShieldCheck className="mr-2 inline h-4 w-4 text-emerald-300"/>Pairing codes expire after five minutes and can only be used once.</p><p><Wifi className="mr-2 inline h-4 w-4 text-cyan-300"/>Android stores a revocable device token encrypted with Keystore; RyanAI stores only its SHA-256 digest.</p><p><Clipboard className="mr-2 inline h-4 w-4 text-cyan-300"/>Clipboard sharing is never read automatically.</p><p><Camera className="mr-2 inline h-4 w-4 text-cyan-300"/>Camera, microphone, notifications and location require explicit Android permissions.</p><p><ShieldCheck className="mr-2 inline h-4 w-4 text-cyan-300"/>Comms outbound dispatch remains behind human review.</p><p><Activity className="mr-2 inline h-4 w-4 text-cyan-300"/>Revoking a device disables its registry entry.</p></div></article>
   </section>;

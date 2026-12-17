@@ -1,17 +1,15 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "../src/useAuth";
 import { RyanAIWebShell } from "../src/screens/RyanAIWebShell";
 import { isRyanAIWebShellConfigured, resolveTrustedWebShell } from "../src/lib/trustedWebShell";
 import { isMobileSupabaseConfigured, mobileSupabaseConfigurationError } from "../src/lib/supabase";
-import ryanAiLogo from "../../ryanai_logo.jpg";
-
-// Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
 // Reuse the repository's existing RyanAI brand asset; do not redraw the logo.
 import ryanAiLogo from "../../../ryanai_logo.jpg";
 
 const trustedWebShell = resolveTrustedWebShell();
+const STARTUP_SPLASH_DURATION_MS = 30_000;
 
 function StartupScreen() {
   return (
@@ -26,6 +24,12 @@ function StartupScreen() {
 
 export default function SignInRoute() {
   const { session, loading, signIn, signInWithOAuth } = useAuth();
+  const [startupComplete, setStartupComplete] = useState(false);
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setStartupComplete(true), STARTUP_SPLASH_DURATION_MS);
+    return () => clearTimeout(timeout);
+  }, []);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -36,7 +40,7 @@ export default function SignInRoute() {
     return <RyanAIWebShell trustedShell={trustedWebShell} />;
   }
 
-  if (loading) return <StartupScreen />;
+  if (loading || !startupComplete) return <StartupScreen />;
   if (session && !session.user.is_anonymous) return <Redirect href="/reasoning" />;
 
   async function submit() {

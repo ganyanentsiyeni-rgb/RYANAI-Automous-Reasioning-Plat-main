@@ -1,5 +1,3 @@
-<!-- Consolidated copy from `architecture.md`; source remains authoritative. -->
-
 # RyanAI Architecture — Shared PA, Darkside Copilot, Comms and Release Control Plane
 
 **Status:** architecture addendum. Source code, workflow definitions, schema, provider records, and exact-head CI evidence remain authoritative.
@@ -26,24 +24,23 @@ It cannot be treated as proof of outbound delivery.
 
 ## 3. Release orchestration
 
-The governed deployment sequence is:
+The only application deployment path is Netlify.
 
-1. PA or an authorized operator requests PUSH DEPLOY.
-2. The release request identifies the exact 40-character candidate SHA.
-3. The workflow confirms that SHA is the current main commit.
-4. All required CI/CD and security checks for that exact SHA must complete successfully.
-5. Only then do all three provider jobs start independently: Render (priority 1), Railway (priority 2), and Vercel (priority 3/minimum).
-6. The three provider jobs are independent.
-7. Each provider records deployment identity/status, source SHA, and runtime health.
-8. The durable internal Comms task reports the separate outcomes.
+1. An authorized human requests PUSH DEPLOY.
+2. The request identifies the exact 40-character candidate SHA.
+3. The release workflow confirms that SHA is the current main commit.
+4. Required CI, security, Docker build, database validation, SBOM and provenance checks must pass for that exact SHA.
+5. The release manifest records Netlify as the sole application deployment target.
+6. Netlify builds and deploys the web application and API Functions from the gated SHA.
+7. Health and readiness endpoints are verified before the release is recorded as successful.
 
-One provider's result never substitutes for another provider's result.
+A workflow-dispatch receipt is not proof of a successful build, deployment, or runtime verification.
 
-## 4. Provider independence
+## 4. Hosting and build boundary
 
-The production provider set is exactly Render, Railway, and Vercel. Render is priority 1 and Railway priority 2; both are mandatory high-priority attempts and run independently after the common gate. Vercel is priority 3/minimum and is mandatory after the gate; the legacy `deploy_vercel` input is deprecated and ignored. A provider failure or quota block is reported against that provider and must not suppress attempts to either of the other providers.
+Netlify is the only approved application hosting and deployment provider. The API and web Dockerfiles remain provider-independent build and local Compose validation artifacts; they are not separate deployment destinations. The three database systems remain data services and are not application hosting fallbacks.
 
-The overall release is successful only when Render, Railway, and Vercel each complete their own deployment and runtime health checks.
+NETLIFY_AUTH_TOKEN, NETLIFY_SITE_ID, NETLIFY_HEALTH_URL, and NETLIFY_READINESS_URL are supplied through protected GitHub configuration. No hosted secret values belong in the repository.
 
 ## 5. Comms message routing
 
@@ -144,8 +141,6 @@ Vite build configuration and browser runtime share `src/config/frontendEnv.ts` a
 
 The detailed multi-subsystem health, fixed 12-agent/10-worker registry, five-stage MCP tool verification, complete Comms receipt state machine, and backend capabilities manifest are not represented as live frontend contracts until corresponding API endpoints and backend runtime schemas exist. Frontend types must describe confirmed backend payloads, not create an apparent implementation by declaring interfaces alone.
 
-The focused frontend contract tests, explicit production web build, and compiled-bundle audit are integrated into the existing pull-request CI job for pre-merge execution. The standalone workflow becomes independently active once merged into the base branch. Merge remains governed by the existing required exact-SHA CI/security checks and independent review; production deployment remains behind the explicit Push Deploy trigger and the independent Render/Railway/Vercel release jobs.
-
 
 ## PA delegation frontend dispatch boundary (2026-11-26)
 
@@ -162,8 +157,6 @@ The Command Cockpit's AgentRun queue panel is a read-only view over the authenti
 
 ## 4. Optional cloud staging lanes
 
-AWS ECS/Fargate and Azure AKS are optional, independently operated staging lanes. They do not alter the existing Render/Railway/Vercel PUSH DEPLOY release contract.
-
 Both lanes are manual-only and fail closed unless (a) the provider deployment flag is enabled, (b) a separate staging-isolation confirmation is enabled, (c) the dispatch explicitly selects STAGE, (d) the candidate is the exact head of an open PR, and (e) the required CI/security checks for that exact SHA have completed successfully.
 
 AWS uses GitHub OIDC to assume a scoped IAM role, pushes an immutable SHA-tagged API image to ECR, updates an ECS service from a repository task-definition template, waits for ECS stability, and checks the staging API `/readyz` endpoint.
@@ -177,8 +170,6 @@ The Admin Console's AI Inspector panel reads the existing authenticated `GET /ap
 
 
 ## Optional AWS and Azure staging lanes
-
-AWS ECS/Fargate and Azure AKS are optional, independently operated staging lanes. They do not alter the existing Render/Railway/Vercel PUSH DEPLOY release contract.
 
 Both lanes are manual-only and fail closed unless (a) the provider deployment flag is enabled, (b) a separate staging-isolation confirmation is enabled, (c) the dispatch explicitly selects STAGE, (d) the candidate is the exact head of an open PR, and (e) the required CI/security checks for that exact SHA have completed successfully.
 
@@ -216,10 +207,6 @@ The manual staging/production release workflow now has a fail-closed exact-SHA p
 
 The governed release, AWS ECS staging, and Azure AKS staging workflows share one required-check catalogue and validator. For each required check name on the exact candidate commit, the validator selects the newest check run by `started_at` (using the monotonically increasing check-run ID as a tie-breaker). It evaluates only that latest attempt: completed success passes; missing, pending, cancelled, failed, skipped, or SHA-mismatched latest attempts block. A prior failed attempt is superseded only by a newer successful attempt. Automated unit tests cover these semantics. This workflow-level control does not replace GitHub branch protection or establish that CI has passed.
 
-## Merge enforcement requirement
-
-The `CI execution completeness` workflow is an evidence gate, not branch protection. The `main-protection` ruleset must require the GitHub Actions check named `CI execution completeness` for pull requests targeting `main`, otherwise GitHub may merge a pull request while its exact-SHA checks are still queued. Keep the single-owner review model; do not require a second independent reviewer. The current ruleset configuration is an external repository setting and is not changed by this workflow.
-
 ## CI execution evidence boundary
 
 Release checks are an execution contract. The canonical `scripts/ci/required-release-checks.json` catalogue names the contexts that must actually execute for a candidate SHA. The `CI execution completeness` workflow polls GitHub check runs for that exact SHA and requires the newest attempt for every catalogue context to complete successfully on the same SHA. This prevents a green-looking release gate caused by stale, missing, pending, or differently-SHA check evidence.
@@ -234,8 +221,6 @@ The manual PUSH DEPLOY gate consumes this inventory rather than carrying a secon
 
 The producer inventory is an architectural control against duplicate or phantom release checks. CI must still execute and complete successfully on the exact candidate SHA before deployment or production migration is eligible.
 ## Release-gate validator normalization (2026-11-26)
-
-Render staging, Railway staging, production database migration, and guarded Render repair now use the same canonical latest-attempt/exact-SHA validator as the other governed release lanes. This removes divergent subset check lists from those workflows and makes the 19-context release evidence contract authoritative across release and repair paths.
 
 The validator only reads GitHub check-run evidence; it does not deploy, migrate, publish images, modify credentials, or change branch rulesets.
 
@@ -258,8 +243,6 @@ The authenticated owner may open a pending review request through `POST /api/eng
 Issuance creates an owner-scoped, idempotent internal Comms AgentRun for PA to coordinate the decision. The task explicitly prohibits external provider dispatch. If Comms task creation fails, the approval row is marked `blocked`. The inbound WhatsApp approval handler continues to reject `APPROVE` while independent Gen-X authorization evidence is unavailable. The promotion rule remains `REQUIRE_APPROVAL`. This is a request-issuance capability, not a completed approval-to-GitHub-review lifecycle.
 
 ### Exact-SHA staging versus release evidence
-
-The exact-SHA evidence contract uses separate check catalogues for different lifecycle gates. scripts/ci/required-staging-checks.json contains only contexts that can execute on an open PR head. scripts/ci/required-release-checks.json remains the main/release catalogue and may include main-only checks such as the read-only Render API configuration audit. Render and Railway isolated staging workflows consume the PR-staging catalogue; release enforcement continues to use the main/release catalogue. This prevents a main-only producer from making a PR staging gate permanently impossible while preserving the stronger release evidence contract.
 
 Docker PR image builds/scans also trigger when deployment-readiness scripts change, including scripts/readiness-audits.node-test.mjs and scripts/validate-deployment-contracts.mjs, so the required API/web image-scan contexts are actually producible for those changes.
 
@@ -312,22 +295,6 @@ PhoneLink loads the device registry and capability catalog as its primary refres
 
 ## 2026-11-28 — Exact-SHA CI completeness
 
-Pull-request completeness selects `scripts/ci/required-staging-checks.json`, which
-excludes the main-only Render configuration audit. Manual validation on main
-uses `scripts/ci/required-release-checks.json`. The Docker workflow runs its
-API/web image build and scan producers on every pull request so documentation
-and workflow changes cannot silently omit required scan contexts. PR builds do
-not publish images. The live Railway service remains a separate provider-side
-configuration concern: source control specifies the Dockerfile builder and
-`Dockerfile.api`, but the live source/builder mismatch must be remediated only
-through an explicitly authorized provider change.
-
-
-The CI completeness workflow resolves the candidate commit differently by trigger: pull requests use `github.event.pull_request.head.sha`; manually dispatched runs use the selected workflow SHA. It validates the 40-character SHA, checks out that exact commit, and supplies the same value to the required-context verifier. This avoids comparing check runs attached to a PR head with GitHub's synthetic merge commit. The verifier still requires every catalogued context to complete successfully on that exact SHA; this workflow change is not release certification.
-## Render U2EB CI-gated auto-deployment
-
-The U2EB Render API, Web, and canonical MCP services use `autoDeployTrigger: checksPass`: a linked-branch update is eligible to deploy only after the configured GitHub checks pass. The read-only API audit verifies this live setting together with the canonical repository, `main` branch, repository-root build context, API Dockerfile, empty Docker command, and `/health` endpoint. This U2EB lane is distinct from the production release lane. Production remains manual and requires the explicit `PUSH DEPLOY` workflow-dispatch choice, exact reviewed main SHA, and complete exact-SHA CI/security gate. The U2EB Blueprint does not authorize production changes, database migrations, credential changes, or any deployment outside its declared U2EB services.
-
 
 ## 2026-11-28 — MCPJungle CI authentication boundary
 
@@ -371,21 +338,10 @@ The optional Compose gateway defaults to MCPJungle 0.4.7. Its CI runtime test fi
 
 ## 2026-11-29 — Three database and Docker boundaries
 
-- **Supabase PostgreSQL + pgvector** is the core relational/Auth platform. The local Compose PostgreSQL image is disposable and must never receive production data; API startup must not apply migrations.
-- **Neon PostgreSQL** is the separate audiobook database. `database.yml` declares the pooled runtime URL and distinct unpooled migration URL; its managed service is not a local Docker container.
-- **MongoDB Atlas** is the optional document store. `database.yml` declares optional `MONGODB_URI`. Production and staging Atlas clusters were inventoried through the administrative connector. PR #1152 is merged and adds the optional Node driver lifecycle, bounded ping-only health/readiness, and graceful shutdown. The merged source has not been deployed or verified against Atlas from the RyanAI API runtime, so application connectivity is not yet claimed. MongoDB remains optional and does not gate core API readiness. No collection CRUD, document writes, migration, or dual-write path is implemented.
-- **Redis** is cache/queue transport, not one of the three application databases. Compose, database CI, and Kubernetes manifests use Redis 7 for local/infrastructure parity.
-- Docker Compose provides local-only PostgreSQL and Redis plus API, web, MCP, and optional MCPJungle. Neon and Atlas remain external managed services and are not to be duplicated as hosted database containers.
-- Live Railway audit on 2026-11-29 found the same PostgreSQL volume mounted in both Production and Staging and the live service source pointing to a non-canonical GitHub repository. No provider settings or data were changed; deployment remains blocked pending a separately approved isolation/source repair.
-
 
 ## 2026-11-29 — Neon audiobook production migration
 
-The only committed migration under `prisma/audiobook/migrations/20261105093000_initial_audiobook_store` was applied to the explicitly approved Neon audiobook project `ancient-frost-85604914`, production `main` branch, after validation on a temporary child branch. Read-only verification confirmed the four expected public tables: `supabase_identities`, `audiobook_projects`, `audiobook_chapters`, and `audiobook_render_jobs`. The Prisma `_prisma_migrations` ledger contains the matching migration name and SHA-256 checksum, with a finished timestamp and one applied migration step. The temporary branch was deleted after apply. No existing audiobook rows were copied, modified or deleted. Supabase remains the identity authority; Neon stores only the opaque Supabase UUID subject. This database change is separate from deployment.
-
 ## 2026-11-29 — MongoDB Atlas runtime integration proposal
-
-PR #1152 merged to `main` as `cd4701904b7bf1f0e26faa6b6f22ace0a4efa2c5`. It adds the official Node driver, optional connection initialization from `database.yml`, bounded ping-only health/readiness reporting, and graceful shutdown. The npm lockfile was generated on a GitHub-hosted runner and committed; the temporary lockfile helper was removed. TruffleHog passed on the merged SHA. At the current audit checkpoint, the overall Actions run remains incomplete and four Vercel commit-status contexts are failed due to deployment rate limiting. MongoDB remains optional and cannot gate core API readiness. No MongoDB collection/document writes, migrations, dual writes, or data movement are included. Application-level connectivity remains unverified until a separately authorized deployment is completed and the API runtime's ping is observed.
 
 ### Approval-bound goal integrity and drift detection
 
@@ -469,12 +425,8 @@ The release-control-plane foundation is defined in `docs/release-control-plane.m
 
 A release manifest binds the exact source SHA, successful exact-SHA checks, explicit Gen-X approval reference, provider order, and digest-pinned build artifacts. Manifest and evidence hashes use deterministic canonical JSON. PostgreSQL validates the hashes and chain head independently; manifest/evidence rows reject UPDATE and DELETE. Evidence appends are serialized per release with transaction-scoped advisory locks.
 
-This schema is not a deployment authorization by itself. The migration has not been applied. The current Render/Railway/Vercel workflows still use provider-native source builds; a provider must not be described as running a shared OCI digest until its runtime reports and verifies that digest. Activation requires wiring manifest creation and evidence writes into the shared release gate and each independent provider job, with a least-privilege evidence database role and a separately verified Gen-X approval record.
-
 
 ## 12. Authenticated Gen-X Release Approval API
-
-The approval API is registered from `src/server/routes/releaseApprovals.ts`. It exposes an owner-only pending-request view, request creation, and independent decision endpoint. Both request and decision require a Supabase-verified human owner session; the requester cannot decide their own approval. A request is bound to one SHA on `main`, one target environment, the fixed provider order (Render, Railway, Vercel), a canonical SHA-256 request hash, and a 15-minute expiry.
 
 Gen-X explicitly authorizes only the creation/decision records. The decision endpoint requires a request-specific typed phrase and records a separate human identity. The state transition and append-only `jarvis_audit_events` integrity-chain append share one database transaction; a conditional pending/unexpired/unused update prevents concurrent replay.
 

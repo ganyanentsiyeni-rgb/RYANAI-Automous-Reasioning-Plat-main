@@ -1,11 +1,15 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import React, { act } from 'react';
 import ReactDOM, { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ErrorBoundary from './components/ErrorBoundary';
 
 vi.mock('./App', () => ({
   default: () => <nav aria-label="Main navigation">RyanAI workspace</nav>,
+}));
+vi.mock('./components/StartupSplashGate', () => ({
+  StartupSplashGate: ({ children }: { children: React.ReactNode }) =>
+    React.createElement(React.Fragment, null, children),
 }));
 vi.mock('./lib/platformHealth', () => ({
   getPlatformHealth: () => new Promise(() => {}),

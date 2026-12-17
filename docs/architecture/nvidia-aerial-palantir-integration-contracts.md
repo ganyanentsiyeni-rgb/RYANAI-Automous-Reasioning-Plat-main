@@ -86,7 +86,7 @@ Default to aggregate cell/site/radio-unit performance metrics and non-sensitive 
 
 ## 4. Palantir Foundry and AIP integration contract
 
-Palantir documents Foundry as its data operations platform, AIP as its AI platform, and Apollo as its software delivery/infrastructure platform. The initial RyanAI integration target is **Foundry + Ontology + AIP**, not Apollo. Apollo is not a replacement for RyanAI's Render/Railway delivery boundary.
+Palantir documents Foundry as its data operations platform, AIP as its AI platform, and Apollo as its software delivery/infrastructure platform. The initial RyanAI integration target is **Foundry + Ontology + AIP**, not Apollo. Apollo is outside RyanAI's Netlify-only application hosting boundary.
 
 ### 4.1 Integration options to assess
 

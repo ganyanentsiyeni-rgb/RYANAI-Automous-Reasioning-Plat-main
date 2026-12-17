@@ -23,7 +23,7 @@ const redis = new Redis({
 
 // 3. Register CORS for the configured frontend origins
 await fastify.register(cors, {
-  // Configure the Render frontend origin through CORS_ORIGINS; keep local development available.
+  // Configure the canonical Netlify frontend origin through CORS_ORIGINS; keep local development available.
   origin: (process.env.CORS_ORIGINS || 'http://localhost:3000').split(',').map((value) => value.trim()).filter(Boolean),
   methods: ['GET', 'POST']
 });

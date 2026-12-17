@@ -7,6 +7,7 @@ import type { ModelId, ReasoningCallbacks } from './types.js';
 import { API_BASE_URL } from './apiBaseUrl';
 import { API_ROUTES } from '@/config/core';
 import { normalizeResponsePreferences } from '@/shared/responsePreferences';
+import type { RyanAiReasoningUiContext } from '@/lib/uiAwareness';
 
 /**
  * Deliver reasoning progress and completed results through callbacks until the stream ends.
@@ -22,6 +23,7 @@ export async function streamReasoning(
   expectedUserId?: string,
   responsePreferences?: unknown,
   signal?: AbortSignal,
+  uiContext?: RyanAiReasoningUiContext,
 ): Promise<void> {
   try {
     const language = preferredLanguage && isRyanLanguage(preferredLanguage) ? preferredLanguage : DEFAULT_LANGUAGE;
@@ -37,6 +39,7 @@ export async function streamReasoning(
           model,
           language,
           ...(responsePreferences !== undefined ? { responsePreferences: normalizeResponsePreferences(responsePreferences) } : {}),
+          ...(uiContext ? { uiContext } : {}),
         }),
         signal,
       },

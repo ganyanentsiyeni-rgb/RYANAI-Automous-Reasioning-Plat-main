@@ -27,7 +27,7 @@ This is an observability boundary repair only. It does not add a telemetry expor
 3. generation when the header is absent; and
 4. deterministic handling of repeated header values.
 
-Exact-head CI/security status must be checked on the repair branch before merge. Provider-blocked Vercel checks do not count as passing CI.
+Exact-head CI/security status must be checked on the repair branch before merge. A missing, queued, cancelled, skipped, or failed required check does not count as passing CI.
 
 ## HTTP tracing
 

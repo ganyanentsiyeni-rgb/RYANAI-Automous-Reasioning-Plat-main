@@ -241,7 +241,7 @@ The main unresolved frontend concerns are:
 - Whether the frontend is using the intended development or production API.
 - Whether the current deployment environment has the required provider secrets and database configuration.
 
-The earlier deployment work included Render configuration and validation checks. However, no current deployment URL, successful production health check, or verified production reasoning request is available in the latest evidence.
+The current deployment path is Netlify-only. A live production URL, successful production health check, and verified production reasoning request still require fresh evidence from the exact deployed SHA.
 
 ## **8. Optional and secondary services**
 

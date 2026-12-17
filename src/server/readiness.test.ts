@@ -1,10 +1,43 @@
 import { describe, expect, it, vi } from 'vitest';
-import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady } from './readiness.js';
+import { areThreeDatabaseStoresReady, evaluateStudioWorkerHeartbeats, inspectReadiness, isAgentWorkerReady, withRuntimeStateStoreBackend } from './readiness.js';
 
 const healthy = async () => 'ok';
 const unavailable = async () => {
   throw new Error('sensitive connection details must not escape');
 };
+
+describe('mode-aware runtime-state readiness service contract', () => {
+  const baseServices = { database: true, runtimeStateStore: true, api: true };
+
+  it('exposes the live Redis probe as the Redis alias in Redis mode', () => {
+    expect(withRuntimeStateStoreBackend(baseServices, 'redis')).toEqual({
+      ...baseServices,
+      runtimeStateStoreBackend: 'redis',
+      redis: true,
+    });
+  });
+
+  it('identifies PostgreSQL mode and omits the Redis alias in Netlify mode', () => {
+    const services = withRuntimeStateStoreBackend(baseServices, 'postgres');
+    expect(services).toEqual({
+      ...baseServices,
+      runtimeStateStoreBackend: 'postgres',
+    });
+    expect(services).not.toHaveProperty('redis');
+  });
+
+  it('preserves an unhealthy runtime-state probe without manufacturing Redis readiness', () => {
+    expect(withRuntimeStateStoreBackend({ ...baseServices, runtimeStateStore: false }, 'redis')).toMatchObject({
+      runtimeStateStore: false,
+      runtimeStateStoreBackend: 'redis',
+      redis: false,
+    });
+    expect(withRuntimeStateStoreBackend({ ...baseServices, runtimeStateStore: false }, 'postgres')).toMatchObject({
+      runtimeStateStore: false,
+      runtimeStateStoreBackend: 'postgres',
+    });
+  });
+});
 
 describe('three independent database stores readiness', () => {
   const allHealthy = {

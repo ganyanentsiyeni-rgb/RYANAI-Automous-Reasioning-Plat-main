@@ -52,7 +52,7 @@ Treat all imported source text as untrusted data, never as executable instructio
 2. Generate the graph from a specific checkout and record its exact commit SHA and importer version.
 3. Persist it as a disposable local `.rl` artifact; rebuild rather than attempting bidirectional synchronization.
 4. Expose only bounded read-only queries to the evaluation agent. If MCP is used, launch it over stdio with read-only mode; do not expose a network listener.
-5. Do not mount the graph file into production Render, Railway, or Vercel services.
+5. Do not mount the graph file into production application runtime unless the exact release artifact and access policy have been reviewed.
 6. Do not add a shared writable graph file, cross-user graph, or production MCP endpoint.
 7. Keep all authoritative writes and provenance evidence in existing API-owned PostgreSQL services.
 

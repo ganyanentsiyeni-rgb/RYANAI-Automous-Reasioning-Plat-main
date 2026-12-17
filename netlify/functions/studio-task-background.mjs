@@ -44,5 +44,5 @@ export default async function studioTaskBackground(request) {
     taskId: result.taskId ?? null,
     workerProfileId: result.workerProfileId,
   });
-  return new Response(null, { status: 204 });
+  return new Response(null, { status: 202 });
 }

@@ -12,7 +12,7 @@ export function isMongoConnectionUri(uri: string): boolean {
   }
 }
 
-/** Resolve the optional Atlas URI only through database.yml's documents store contract. */
+/** Resolve the required Atlas URI only through database.yml's documents store contract. */
 export function createMongoRuntimeClient(environment: string): MongoRuntimeClient | null {
   const uri = getDatabaseUrl(environment, 'documents');
   if (!uri) return null;

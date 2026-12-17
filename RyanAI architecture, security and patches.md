@@ -29,7 +29,7 @@ See [architecture overview](docs/ARCHITECTURE.md) and [canonical topology](docs/
 - Selected bounded AgentRun and Studio tasks use Netlify Background Functions and durable PostgreSQL claims/leases; scheduled functions are bounded recovery triggers, not resident workers.
 - Resident scheduler/alert loops, standalone MCP workloads, attachment scanning, and other long-running services are not assumed to have been ported merely because Netlify configuration exists.
 - `Dockerfile.web` and `Dockerfile.api` are local/CI build-validation contracts. Docker build success is independent of Netlify deployment and health.
-- Render, Railway, and Vercel files/statuses are historical only. Do not trigger, repair, configure, or use those providers as a target or fallback.
+- Only Netlify is approved for application hosting. No alternate hosting or fallback integrations are supported.
 
 ## 3. Release and review controls
 

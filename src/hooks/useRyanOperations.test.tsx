@@ -121,4 +121,56 @@ describe('useRyanOperations PA delegation contract', () => {
     });
     expect(state.actionPending).toBe(false);
   });
+
+  it('keeps the confirmed administrator panel visible but clears approvals when refresh fails', async () => {
+    const approval = {
+      id: 'approval-1',
+      userId: 'requester-1',
+      objective: 'Review the release candidate.',
+      requestedModel: null,
+      status: 'pending',
+      approvalStatus: 'pending',
+      planSnapshot: null,
+      planHash: 'plan-hash-1',
+      baseCommitSha: null,
+      proposedDiffHash: null,
+      createdAt: '2026-12-15T06:00:00.000Z',
+    };
+    authenticatedFetch.mockImplementation(async (input: string) => {
+      const path = new URL(input, 'https://api.example.test').pathname;
+      if (path === '/api/agent/ops/tasks') return response({ tasks: [] });
+      if (path === '/api/agent/ops/awareness') return response({
+        status: 'degraded',
+        databaseConnectivity: 'degraded',
+        sources: { taskRuns: 'available', database: 'unavailable', worker: 'available', globalQueue: 'unavailable' },
+        globalQueue: { available: false, queued: null, running: null, failed: null, cancelled: null, total: null },
+      });
+      if (path === '/api/agent/ops/pa/status') return response({ pa: { active: false } });
+      if (path === '/api/agent/ops/approvals/pending') return response({ approvals: [approval] });
+      return response({ error: 'Unexpected endpoint' }, 404);
+    });
+
+    await act(async () => root.render(<Probe />));
+    await vi.waitFor(() => expect(state.pendingApprovals).toHaveLength(1));
+    expect(state.canReviewApprovals).toBe(true);
+
+    authenticatedFetch.mockImplementation(async (input: string) => {
+      const path = new URL(input, 'https://api.example.test').pathname;
+      if (path === '/api/agent/ops/tasks') return response({ tasks: [] });
+      if (path === '/api/agent/ops/awareness') return response({
+        status: 'degraded',
+        databaseConnectivity: 'degraded',
+        sources: { taskRuns: 'available', database: 'unavailable', worker: 'available', globalQueue: 'unavailable' },
+        globalQueue: { available: false, queued: null, running: null, failed: null, cancelled: null, total: null },
+      });
+      if (path === '/api/agent/ops/pa/status') return response({ pa: { active: false } });
+      if (path === '/api/agent/ops/approvals/pending') return response({ error: 'Approval queue temporarily unavailable' }, 503);
+      return response({ error: 'Unexpected endpoint' }, 404);
+    });
+
+    await act(async () => { await state.refresh(); });
+    expect(state.canReviewApprovals).toBe(true);
+    expect(state.pendingApprovals).toEqual([]);
+    expect(state.approvalError).toBe('Approval queue temporarily unavailable');
+  });
 });

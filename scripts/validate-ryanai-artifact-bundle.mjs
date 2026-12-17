@@ -119,9 +119,9 @@ assert.ok(activeDockerWorkflow.includes('ryanai-artifact-bundle-${{ github.sha }
 assert.ok(activeDockerWorkflow.includes('          - image: migrate'));
 assert.ok(activeDockerWorkflow.includes('push:\n    branches: [main, master]'));
 assert.ok(activeDockerWorkflow.includes("github.event_name == 'push'"));
-assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact-export'));
+assert.ok(activeDockerWorkflow.includes('outputs: type=local,dest=/tmp/ryanai-artifact'));
 assert.ok(activeDockerWorkflow.includes('retention-days: 14'));
-assert.ok(activeDockerWorkflow.includes('Upload immutable exact-SHA artifact bundle'));
+assert.ok(activeDockerWorkflow.includes('Upload verified topology artifact'));
 assert.ok(!workflow.includes('Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/Dockerfile.mcp_server'));
 assert.ok(!manifest.files.some((file) => file.path === 'topology/.github/workflows/deploy-platforms.yml'), 'retired multi-provider deployment workflow must not be packaged');
@@ -177,7 +177,6 @@ for (const required of [
   'topology/.github/workflows/ci-cd.yml',
   'topology/.github/workflows/supply-chain-provenance.yml',
   'topology/.github/workflows/sbom.yml',
-  'topology/.github/workflows/docker-publish.yml',
   'topology/docker-compose.yml',
   'topology/stacks/ryanai.stack.json',
   'topology/stacks/ryanai.stack.schema.json',

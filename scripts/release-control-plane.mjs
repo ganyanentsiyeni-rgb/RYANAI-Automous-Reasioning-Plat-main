@@ -5,8 +5,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 export const PROVIDER_ORDER = Object.freeze(["netlify"]);
-export const LEGACY_EVIDENCE_PROVIDERS = Object.freeze(["render", "railway", "vercel"]);
-export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...LEGACY_EVIDENCE_PROVIDERS, ...PROVIDER_ORDER]);
+export const EVIDENCE_PROVIDERS = Object.freeze(["control-plane", ...PROVIDER_ORDER]);
 export const EVIDENCE_EVENTS = Object.freeze([
   "gate_evaluated", "artifact_built", "artifact_scanned",
   "deploy_started", "health_verified", "deploy_failed", "rollback_triggered", "comms_notified",
@@ -106,12 +105,12 @@ export function buildManifestEnvelope(manifest) {
   return { payload, canonicalPayload, manifestSha256 };
 }
 
-export function buildEvidenceEnvelope(event, prevEvidenceHash = null) {
+export function buildEvidenceEnvelope(event, prevEvidenceHash = null, { allowHistoricalProvider = false } = {}) {
   if (!event || typeof event !== "object") throw new TypeError("evidence event is required");
   if (!event.release_id || !event.manifest_sha256 || !event.commit_sha || !event.actor) throw new TypeError("release_id, manifest_sha256, commit_sha, and actor are required");
   if (!/^[0-9a-f]{64}$/.test(event.manifest_sha256)) throw new TypeError("manifest_sha256 must be a 64-character lowercase SHA-256 digest");
   if (!/^[0-9a-f]{40}$/.test(event.commit_sha)) throw new TypeError("commit_sha must be a full lowercase 40-character SHA");
-  if (!EVIDENCE_PROVIDERS.includes(event.provider)) throw new TypeError("unsupported evidence provider");
+  if (!allowHistoricalProvider && !EVIDENCE_PROVIDERS.includes(event.provider)) throw new TypeError("unsupported evidence provider");
   if (!EVIDENCE_EVENTS.includes(event.event_type)) throw new TypeError("unsupported evidence event_type");
   if (prevEvidenceHash !== null && !/^[0-9a-f]{64}$/.test(prevEvidenceHash)) throw new TypeError("prevEvidenceHash must be null or a SHA-256 hex digest");
   const recordedAt = new Date(event.recorded_at ?? new Date().toISOString());
@@ -212,7 +211,7 @@ export async function verifyEvidenceChain(pool, releaseId) {
       actor: row.actor,
       details: row.details,
       recorded_at: new Date(row.recorded_at).toISOString(),
-    }, previous);
+    }, previous, { allowHistoricalProvider: true });
     if ((row.prev_evidence_hash?.trim() ?? null) !== previous || row.canonical_payload !== expected.canonical_payload ||
         row.record_hash.trim() !== expected.record_hash) {
       throw new Error(`Release evidence chain verification failed at ${row.evidence_id}`);

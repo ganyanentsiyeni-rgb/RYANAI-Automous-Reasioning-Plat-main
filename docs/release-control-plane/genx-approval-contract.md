@@ -6,10 +6,10 @@ The phase-1 SecurityApproval contract is restricted to kali_lab_scan and remedia
 Provider releases therefore use a separate ReleaseApproval record. This additive schema contract does not apply migrations, issue approvals, or enable deployments.
 
 ## Approval binding
-A release approval binds the release ID, exact source SHA, branch, target environment (staging or production), canonical provider order (render, railway, vercel), SHA-256 request hash, requesting human, distinct deciding human, expiry and one-time consumption timestamps.
+A release approval binds the release ID, exact source SHA, branch, target environment (staging or production), canonical provider order (netlify), SHA-256 request hash, requesting human, distinct deciding human, expiry and one-time consumption timestamps.
 
 The request hash is SHA-256 over UTF-8 values separated by LF:
-release_id\ncommit_sha\nbranch\ntarget_environment\nrender,railway,vercel
+release_id\ncommit_sha\nbranch\ntarget_environment\nnetlify
 
 ## Database invariants
 - New approval rows must start pending.

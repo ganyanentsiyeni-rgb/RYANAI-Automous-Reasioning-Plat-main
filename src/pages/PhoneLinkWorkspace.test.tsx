@@ -63,6 +63,64 @@ describe('PhoneLink account-scoped requests', () => {
     expect(apiFetch).toHaveBeenCalledWith('/api/phonelink/events', undefined, 'phone-owner-a');
   });
 
+  it('merges native device-token inbox events into the shared PhoneLink workspace and acknowledges them', async () => {
+    Object.defineProperty(window, 'ReactNativeWebView', {
+      configurable: true,
+      value: { postMessage: () => undefined },
+    });
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('No phones connected yet.'));
+    await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:device-events', {
+      detail: { paired: true, events: [{
+        id: 'native-event-1',
+        deviceId: '123e4567-e89b-42d3-a456-426614174000',
+        eventType: 'comms.reviewed',
+        title: 'Native inbox update',
+        body: 'A reviewed RyanAI Comms update arrived through the device session.',
+        createdAt: '2026-12-10T20:00:00.000Z',
+      }] },
+    })));
+    await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update'));
+    await vi.waitFor(() => expect(container.querySelector('button[aria-label="Acknowledge event"]')).not.toBeNull());
+    expect(container.textContent).toContain('New update');
+    apiFetch.mockImplementation(async (input, init) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: [] });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [] });
+      if (path === '/api/phonelink/devices/123e4567-e89b-42d3-a456-426614174000/events/native-event-1/ack' && init?.method === 'POST') return response({ success: true });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+    await click(container.querySelector('button[aria-label="Acknowledge event"]'));
+    await vi.waitFor(() => expect(container.textContent).toContain('Native inbox update'));
+    expect(container.textContent).toContain('Acknowledged · retained in inbox history');
+    expect(apiFetch).toHaveBeenCalledWith(
+      '/api/phonelink/devices/123e4567-e89b-42d3-a456-426614174000/events/native-event-1/ack',
+      { method: 'POST' },
+      'phone-owner-a',
+    );
+    delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
+  });
+
+  it('keeps expired inbox history visible without offering an invalid acknowledgement', async () => {
+    apiFetch.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: [] });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [{
+        id: 'expired-event-1', deviceId: 'device-1', eventType: 'comms.delivery.updated',
+        title: 'Older delivery update', body: 'This notification has expired.',
+        createdAt: '2026-11-28T03:00:00.000Z', status: 'expired',
+      }] });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('Older delivery update'));
+    expect(container.textContent).toContain('Expired · retained in inbox history');
+    expect(container.querySelector('button[aria-label="Acknowledge event"]')).toBeNull();
+    expect(container.querySelector('button[aria-label="Delete inbox event"]')).not.toBeNull();
+  });
+
   it('shows inbox refresh failures without clearing the last known events or claiming the inbox is empty', async () => {
     apiFetch.mockImplementation(async (input) => {
       const path = String(input);
@@ -95,6 +153,25 @@ describe('PhoneLink account-scoped requests', () => {
     expect(container.textContent).toContain('Dispatch update');
     expect(container.textContent).not.toContain('No queued mobile updates.');
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Inbox service unavailable');
+  });
+
+  it('blocks another pairing when five devices are already active and explains how to recover', async () => {
+    apiFetch.mockImplementation(async (input) => {
+      const path = String(input);
+      if (path === '/api/phonelink/devices') return response({ devices: Array.from({ length: 5 }, (_, index) => ({
+        id: `device-${index + 1}`, deviceName: `Phone ${index + 1}`, platform: 'android', capabilities: [], status: 'paired',
+      })) });
+      if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
+      if (path === '/api/phonelink/events') return response({ events: [] });
+      throw new Error('Unexpected PhoneLink request: ' + path);
+    });
+
+    await mount('phone-owner-a');
+    await vi.waitFor(() => expect(container.textContent).toContain('Device limit reached (5/5).'));
+    expect(container.textContent).toContain('Unlink an active device before pairing another phone.');
+    expect(container.textContent).toContain('5/5 active');
+    expect([...container.querySelectorAll('button')].some(button => button.textContent?.includes('Generate pairing QR'))).toBe(false);
+    expect(apiFetch).not.toHaveBeenCalledWith('/api/phonelink/pairings', expect.anything(), 'phone-owner-a');
   });
 
   it('offers only backend-verified capabilities during device pairing', async () => {

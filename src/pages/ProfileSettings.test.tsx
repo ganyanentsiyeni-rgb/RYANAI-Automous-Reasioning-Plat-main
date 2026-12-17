@@ -14,7 +14,9 @@ const supabaseMock = vi.hoisted(() => ({
   auth,
   from: vi.fn(),
 }));
+const api = vi.hoisted(() => ({ authenticatedFetch: vi.fn() }));
 vi.mock('@/lib/supabase', () => ({ supabase: supabaseMock }));
+vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: api.authenticatedFetch }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let container: HTMLDivElement;
@@ -30,6 +32,7 @@ async function mount(options: { isOwner?: boolean; isAdmin?: boolean; userId?: s
       initialLanguage="ve-ZA"
       initialVoiceEnabled={options.useStoredVoicePreference ? undefined : options.initialVoiceEnabled ?? false}
       initialDashboardUiPreferences={{}}
+      initialPluginPreferences={{ github: { enabled: true, scopes: ['PA Agent'] } }}
       isOwner={options.isOwner}
       isAdmin={options.isAdmin}
     />,
@@ -56,6 +59,7 @@ function buttonContaining(label: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.authenticatedFetch.mockImplementation(async (url: string) => ({ ok: true, json: async () => url === '/api/plugins/registry' ? { providers: [] } : url === '/api/github/status' ? { status: 'not_connected', connected: false } : { connections: [] } }));
   auth.getUser.mockResolvedValue({ data: { user: { id: 'user-a', user_metadata: {} } }, error: null });
   auth.updateUser.mockResolvedValue({ data: { user: { id: 'user-a' } }, error: null });
   auth.signInWithPassword.mockResolvedValue({ data: { user: { id: 'user-a' } }, error: null });
@@ -83,6 +87,15 @@ describe('RyanAI Settings', () => {
     expect(container.textContent).toContain('Profile management & access control');
     expect(container.textContent).toContain('Account security');
     expect(container.textContent).toContain('Provider and integration security');
+    expect(container.textContent).toContain('Plugin & integrations centre');
+    expect(container.querySelector('#plugin-integrations')).not.toBeNull();
+    expect(container.querySelectorAll('#plugin-integrations')).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/plugins/registry')).toHaveLength(1);
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/plugins/connections')).toHaveLength(1);
+      expect(api.authenticatedFetch.mock.calls.filter(([url]) => url === '/api/github/status')).toHaveLength(1);
+    });
+    expect(container.querySelector('[aria-label="Request GitHub for eligible workers"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="programming-enabled-toggle"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="voice-enabled-toggle"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="audiobook-default-voice"]')).not.toBeNull();

@@ -119,6 +119,7 @@ services:
       # This migration service targets only the private disposable/local Compose Postgres service.
       # Production migrations run separately through the reviewed production-migrations workflow.
       NODE_ENV: test
+      RYANAI_DISPOSABLE_DB: "1"
       DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
     networks: [ryanai-net]
     depends_on:
@@ -168,6 +169,10 @@ services:
       SUPABASE_SESSION_POOLER_HOST: ${SUPABASE_SESSION_POOLER_HOST:-}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
       SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      # PhoneLink FCM: credentials are runtime-only; never build them into images or expose them to Expo.
+      PHONELINK_FCM_ENABLED: ${PHONELINK_FCM_ENABLED:-false}
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
+      PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY: ${PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY:-}
       ATTACHMENT_SCANNER_ENABLED: ${ATTACHMENT_SCANNER_ENABLED:-false}
       CLAMAV_HOST: ${CLAMAV_HOST:-}
       CLAMAV_PORT: ${CLAMAV_PORT:-3310}

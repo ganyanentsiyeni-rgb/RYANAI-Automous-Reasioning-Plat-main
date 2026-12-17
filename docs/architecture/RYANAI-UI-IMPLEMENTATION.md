@@ -28,7 +28,7 @@
 | Data Foundation | PostgreSQL, Prisma, pgvector, Redis and object-storage concepts |
 | Evidence & Observability | Evidence plane, verification and receipt model |
 | Application Workspaces | Twelve-workspace directory |
-| Infrastructure & Delivery | Render/Railway and CI-delivery architecture description |
+| Infrastructure & Delivery | Netlify Functions and CI-delivery architecture description |
 | Learning & Optimization | Evaluation and benchmark domain |
 
 ## Authority and security contract

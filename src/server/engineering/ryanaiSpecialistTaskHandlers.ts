@@ -25,7 +25,7 @@ const SPECS: Record<string, AuditSpec> = {
   'runtime-infrastructure': {
     capability: 'read-runtime-config',
     title: 'Runtime and infrastructure inspection',
-    files: ['render.yaml', 'railway.json', 'railway.toml', 'vercel.json', 'Dockerfile', 'Dockerfile.api', 'docker-compose.yml', 'docker-compose.yaml'],
+    files: ['netlify.toml', 'Dockerfile', 'Dockerfile.api', 'docker-compose.yml', 'docker-compose.yaml'],
     rules: [
       { id: 'TLS-VERIFY-DISABLED', severity: 'high', pattern: /NODE_TLS_REJECT_UNAUTHORIZED\s*[:=]\s*['"]?0/i, message: 'TLS verification disablement detected.' },
       { id: 'RUNTIME-MIGRATION-ON-START', severity: 'review', pattern: /(?:prisma\s+migrate\s+deploy|db:migrate)/i, message: 'A runtime startup descriptor may run schema migrations; verify migration separation.' },
@@ -82,7 +82,7 @@ const SPECS: Record<string, AuditSpec> = {
   'ai-inspector': {
     capability: 'read-repository',
     title: 'Cross-module RyanAI source inspection',
-    files: ['package.json', 'package-lock.json', '.github/workflows', 'src/agent', 'src/server', 'prisma/schema.prisma', 'Dockerfile.api', 'docker-compose.yml', 'render.yaml', 'railway.json', 'vercel.json', 'README.md', 'architecture.md', 'patches.md'],
+    files: ['package.json', 'package-lock.json', '.github/workflows', 'src/agent', 'src/server', 'prisma/schema.prisma', 'Dockerfile.api', 'docker-compose.yml', 'netlify.toml', 'README.md', 'architecture.md', 'patches.md'],
     rules: [
       { id: 'TLS-VERIFY-DISABLED', severity: 'high', pattern: /NODE_TLS_REJECT_UNAUTHORIZED\s*[:=]\s*['"]?0/i, message: 'Tracked runtime or workflow configuration appears to disable TLS certificate verification.' },
       { id: 'RUNTIME-MIGRATION-ON-START', severity: 'review', pattern: /(?:prisma\s+migrate\s+deploy|db:migrate)/i, message: 'Migration commands appear in inspected source; verify they are isolated from normal API startup.' },

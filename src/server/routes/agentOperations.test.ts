@@ -6,7 +6,7 @@ const paService = vi.hoisted(() => ({
   createPADelegation: vi.fn(), listPADelegations: vi.fn(), getPADelegation: vi.fn(),
   approvePADelegation: vi.fn(), rejectPADelegation: vi.fn(), linkPACommsRun: vi.fn(),
 }));
-const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn() }));
+const comms = vi.hoisted(() => ({ enqueueCommsAssistRun: vi.fn(), buildPADelegationCommsObjective: vi.fn(({ objective }: { objective: string }) => objective) }));
 const genx = vi.hoisted(() => ({ evaluateGenXSecurityEvent: vi.fn() }));
 const database = vi.hoisted(() => ({
   agentRun: { findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), updateMany: vi.fn() },
@@ -457,7 +457,7 @@ describe('agent operations routes', () => {
     const response = await app.inject({
       method: 'POST',
       url: '/api/agent/ops/pa/delegations/8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101/approve',
-      headers: { 'x-test-user': 'user-1' },
+      headers: { 'x-test-user': 'user-1', 'x-test-owner': 'true' },
       payload: {},
     });
     expect(response.statusCode).toBe(409);
@@ -665,6 +665,28 @@ describe('agent operations routes', () => {
     expect(paService.rejectPADelegation).toHaveBeenCalledWith('user-1', '8b5d2f0a-3f42-4c9a-8a71-1a9e9f55b101', 'user-1');
   });
 
+
+  it('prevents a task requester from approving or rejecting their own reasoning AgentRun', async () => {
+    database.agentRun.findUnique.mockResolvedValue({
+      id: 'run-self-review', userId: 'admin-1', queueType: 'reasoning',
+      status: 'queued', approvalStatus: 'pending', planSnapshot: null,
+      planHash: 'plan-hash', baseCommitSha: null, proposedDiffHash: null,
+    });
+    const headers = { 'x-test-user': 'admin-1', 'x-test-role': 'admin' };
+    const approve = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-self-review/approve', headers, payload: {},
+    });
+    expect(approve.statusCode).toBe(403);
+    expect(approve.json().error).toContain('Independent human review');
+
+    const reject = await app.inject({
+      method: 'POST', url: '/api/agent/ops/tasks/run-self-review/reject', headers, payload: {},
+    });
+    expect(reject.statusCode).toBe(403);
+    expect(reject.json().error).toContain('Independent human review');
+    expect(database.agentRun.updateMany).not.toHaveBeenCalled();
+    expect(evidence.appendRunEvidence).not.toHaveBeenCalled();
+  });
 
   it('requires authentication and administrator role for evaluation approval', async () => {
     const anonymous = await app.inject({ method: 'POST', url: '/api/agent/ops/evaluations/run-1/approve', payload: {} });

@@ -20,7 +20,7 @@ export const APPLICATION_LAYERS = [
 ];
 
 const SOURCE_EXTENSIONS = new Set(['.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.mts', '.cts']);
-const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next', '.turbo', '.vite', '.vercel', 'target', '.venv', 'venv']);
+const IGNORED = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', '.next', '.turbo', '.vite', 'target', '.venv', 'venv']);
 const IMPORT_PATTERN = /(?:\bimport\s+(?:[^'";]*?\s+from\s*)?|\bexport\s+[^'";]*?\s+from\s*|\bimport\s*\(|\brequire\s*\()(['"])(\.\.?\/[^'"]+)\1/g;
 const MAX_FILES = 20000;
 const MAX_FILE_BYTES = 1024 * 1024;

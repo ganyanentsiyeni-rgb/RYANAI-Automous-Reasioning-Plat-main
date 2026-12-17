@@ -62,6 +62,7 @@ const ConferenceWorkspace = lazy(() => import('@/pages/ConferenceWorkspace'));
 const TenderWorkspace = lazy(() => import('@/pages/TenderWorkspace'));
 const BusinessManagementWorkspace = lazy(() => import('@/pages/BusinessManagementWorkspace'));
 import { useAuth } from '@/hooks/useAuth';
+import { readOAuthCallbackError, storeOAuthCallbackError } from '@/lib/oauthCallbackError';
 import Greeting from '@/components/Greeting';
 import NeuralIcon from '@/components/brand/NeuralIcon';
 import AccountControlCentre from '@/components/AccountControlCentre';
@@ -69,6 +70,7 @@ import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { DEFAULT_LANGUAGE, OWNER_DEFAULT_LANGUAGE, isRyanLanguage } from '@/shared/languages';
 import { DEFAULT_MODEL, MODEL_LIST } from '@/lib/models';
 import type { ModelId } from '@/lib/types';
+import { getRyanAiUiPlatform, installRyanAiUiObserver, publishRyanAiUiContext } from '@/lib/uiAwareness';
 import { normalizeAudiobookSettings, normalizeCopilotSettings, normalizeDashboardUiPreferences, normalizeInferenceSettings, normalizeMusicSettings, normalizePhoneLinkSettings, normalizeRyanVoiceSettings, type DashboardUiId } from '@/lib/settingsPreferences';
 
 type Route = (typeof appManifest.routes)[number]['id'];
@@ -222,6 +224,24 @@ export default function App() {
   }, [session, isAuthRoute, route, verifiedIdentity, signOut]);
 
   useEffect(() => {
+    // A failed provider sign-in returns to the site origin with the reason in the URL.
+    // Keep the reason for the sign-in page and remove it from the address bar.
+    const callbackError = readOAuthCallbackError(window.location);
+    if (!callbackError) return;
+    storeOAuthCallbackError(callbackError);
+    window.history.replaceState(null, '', `${window.location.pathname}#/signin`);
+    setRoute(routeFromHash());
+  }, []);
+
+  useEffect(() => installRyanAiUiObserver(), []);
+
+  const uiPlatform = getRyanAiUiPlatform(undefined, isTauri());
+  useEffect(() => {
+    const descriptor = appManifest.routes.find((candidate) => candidate.id === route);
+    if (descriptor) publishRyanAiUiContext(descriptor, uiPlatform);
+  }, [route, uiPlatform]);
+
+  useEffect(() => {
     const syncRoute = () => {
       setRoute(routeFromHash());
       setMobileNavOpen(false);
@@ -282,7 +302,7 @@ export default function App() {
           </nav>
         </header>
         <Suspense fallback={<p role="status" className="p-8 text-slate-300">Loading RyanAI workspace…</p>}>
-          <main id="main-content" key={user?.id ?? 'signed-out'} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
+          <main id="main-content" key={user?.id ?? 'signed-out'} tabIndex={-1} data-ryanai-route={route} data-ryanai-platform={uiPlatform} className="min-h-0 flex-1 overflow-y-auto focus:outline-none">
             {user && verifiedIdentity?.userId === user.id && <Greeting userId={user.id} displayName={verifiedIdentity.displayName || displayName} isOwner={isOwner} preferredLanguage={typeof user.user_metadata?.ryanai_language === 'string' ? user.user_metadata.ryanai_language : undefined} preferredVoiceEnabled={typeof user.user_metadata?.ryanai_voice_enabled === 'boolean' ? user.user_metadata?.ryanai_voice_enabled : undefined} />}
             {error && <p role="alert" className="p-4 text-rose-300">{error}</p>}
             {isOAuthConsentRoute ? loading ? <p role="status" className="p-8 text-slate-300">Restoring your session before authorization…</p> : user ? <OAuthConsentPage key={user.id} userId={user.id} /> : <AuthPage key="oauth-signin" mode="signin" />

@@ -6,19 +6,27 @@ import { commsPlugin } from './index.js';
 import { twilioStatusCallbackPlugin } from './twilioStatusCallback.js';
 import { installAuthentication } from '../routes/auth.js';
 
-const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun, waitForAutonomousTask, twilioSend, prismaMock } = vi.hoisted(() => ({
+const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueCommsAssistRun, waitForAutonomousTask, twilioSend, resendSend, resendVerify, resendReceiveGet, resendAttachmentList, prismaMock } = vi.hoisted(() => ({
   enqueueInboundCommunicationRun: vi.fn(),
   waitForInboundCommunicationRun: vi.fn(),
   enqueueCommsAssistRun: vi.fn(),
   waitForAutonomousTask: vi.fn(),
   twilioSend: vi.fn(),
+  resendSend: vi.fn(),
+  resendVerify: vi.fn(),
+  resendReceiveGet: vi.fn(),
+  resendAttachmentList: vi.fn(),
   prismaMock: {
     agentRun: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     communicationConversation: { upsert: vi.fn().mockResolvedValue({ id: 'conversation-1', ownerUserId: '11111111-1111-4111-8111-111111111111' }), findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]), updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRawUnsafe: vi.fn().mockResolvedValue(1),
     $queryRawUnsafe: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn(),
-    commsDeliveryReceipt: { findMany: vi.fn().mockResolvedValue([]) },
+    commsDeliveryReceipt: {
+      findMany: vi.fn().mockResolvedValue([]),
+      findUnique: vi.fn().mockResolvedValue(null),
+      createMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     outboundCommsDispatch: {
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null }),
@@ -33,6 +41,7 @@ const { enqueueInboundCommunicationRun, waitForInboundCommunicationRun, enqueueC
       update: vi.fn().mockResolvedValue({}),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       create: vi.fn().mockResolvedValue({}),
+      createMany: vi.fn(),
     },
   },
 }));
@@ -42,6 +51,15 @@ vi.mock('./agentRuns.js', () => ({
   enqueueCommsAssistRun,
 }));
 vi.mock('../../agent/operations.js', () => ({ waitForAutonomousTask }));
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = {
+      send: resendSend,
+      receiving: { get: resendReceiveGet, attachments: { list: resendAttachmentList } },
+    };
+    webhooks = { verify: resendVerify };
+  },
+}));
 
 vi.mock('./twilioSmsProvider.js', () => ({
   TwilioSmsProvider: class {
@@ -69,7 +87,7 @@ const smsUrl = 'https://ryanai.example.test/api/webhooks/twilio/sms';
 const statusUrl = 'https://ryanai.example.test/api/webhooks/twilio/status';
 
 async function send(path: string, url: string, payload: Record<string, string>, valid = true) {
-  const app = Fastify();
+  const app = Fastify({ logger: false });
   apps.push(app);
   installAuthentication(app);
   app.addHook('onRequest', async (request) => {
@@ -118,6 +136,7 @@ beforeEach(() => {
   prismaMock.communicationMessage.create.mockResolvedValue({ id: 'voice-message-1' });
   prismaMock.commsDeliveryReceipt.findMany.mockResolvedValue([]);
   prismaMock.outboundCommsDispatch.create.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', providerMessageId: null });
+  prismaMock.outboundCommsDispatch.createMany.mockResolvedValue({ count: 1 });
   prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
   prismaMock.outboundCommsDispatch.findFirst.mockResolvedValue(null);
   prismaMock.outboundCommsDispatch.updateMany.mockResolvedValue({ count: 1 });
@@ -126,6 +145,10 @@ beforeEach(() => {
   enqueueCommsAssistRun.mockResolvedValue({ runId: 'assist-run-1', status: 'queued' });
   waitForAutonomousTask.mockResolvedValue({ result: 'RyanAI says hello & welcome' });
   twilioSend.mockResolvedValue({ providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000', providerStatus: 'queued', deliveryState: 'accepted' });
+  resendSend.mockResolvedValue({ data: { id: 're_email_test' }, error: null });
+  resendVerify.mockReturnValue({ type: 'email.sent', data: { email_id: 're_email_test' } });
+  resendReceiveGet.mockResolvedValue({ data: null, error: null });
+  resendAttachmentList.mockResolvedValue({ data: { data: [], has_more: false }, error: null });
 });
 
 afterEach(async () => {
@@ -488,9 +511,49 @@ describe('Twilio inbound SMS retry handling', () => {
     // Exercise the dispatch/finalization path rather than the missing-sender guard.
     vi.stubEnv('TWILIO_PHONE_NUMBER', '+15555550999');
     const payload = { MessageSid: 'SM-reply-finalize-failure', From: '+15555550123', Body: 'Please check my system' };
-    prismaMock.communicationMessage.update.mockRejectedValueOnce(new Error('database write interrupted'));
+    // claimInboundCommunication() persists the inbound row with create() and
+    // requires its returned ID before the reply-finalization lease can be claimed.
+    prismaMock.communicationMessage.create.mockResolvedValueOnce({ id: 'sms-inbound-finalize-failure' });
+    prismaMock.communicationMessage.createMany.mockResolvedValueOnce({ count: 1 });
+    prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
+      id: 'outbound-reply-message',
+      conversationId: 'conversation-1',
+      direction: 'outbound',
+      body: 'Certainly, Sir G. RyanAI says hello & welcome',
+      status: 'dispatching',
+      providerMessageId: null,
+    });
+    // Model the dispatch lookup sequence as it changes from a fresh reservation
+    // to provider acceptance. The first two reads validate the reservation and
+    // claim it; later reads prove acceptance during error handling and replay.
+    const acceptedDispatch = {
+      id: 'dispatch-inbound-reply',
+      state: 'accepted',
+      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
+      communicationMessageId: 'outbound-reply-message',
+      agentRunId: 'voice-run-1',
+      approvalId: null,
+      channel: 'sms',
+      recipient: '+15555550123',
+      provider: 'twilio',
+      updatedAt: new Date(),
+    };
+    prismaMock.outboundCommsDispatch.findUnique
+      // Reservation validates immutable identity; the next read claims the lease.
+      .mockResolvedValue(acceptedDispatch)
+      .mockResolvedValueOnce({
+        ...acceptedDispatch,
+        state: 'reserved',
+        providerMessageId: null,
+      })
+      .mockResolvedValueOnce({ id: 'dispatch-inbound-reply', state: 'reserved', updatedAt: new Date() });
+    prismaMock.communicationMessage.update.mockImplementationOnce(() => {
+      throw new Error('database write interrupted');
+    });
     const first = await send('/api/webhooks/twilio/sms', smsUrl, payload);
-    expect(first.statusCode).toBe(503);
+    expect(first.statusCode, `First webhook response body: ${first.body}`).toBe(503);
+    expect(first.json()).toMatchObject({ retryable: true });
+    expect(twilioSend, `First webhook response body: ${first.body}`).toHaveBeenCalledTimes(1);
 
     prismaMock.communicationMessage.create.mockRejectedValueOnce({ code: 'P2002' });
     prismaMock.communicationMessage.findUnique.mockResolvedValueOnce({
@@ -505,13 +568,6 @@ describe('Twilio inbound SMS retry handling', () => {
     prismaMock.communicationMessage.updateMany.mockResolvedValueOnce({ count: 0 });
     // The outbound dispatch is already durable when final reply-history persistence fails.
     // Recovery must reconcile that dispatch and never send the same reply again.
-    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
-      id: 'dispatch-inbound-reply',
-      state: 'accepted',
-      providerMessageId: 'SM-OUTBOUND-REPLY-000000000000000000000000000000',
-      communicationMessageId: 'outbound-reply-message',
-      updatedAt: new Date(),
-    });
     waitForInboundCommunicationRun.mockResolvedValueOnce({ completed: true, answer: 'Do not resend this uncertain answer.' });
 
     const retry = await send('/api/webhooks/twilio/sms', smsUrl, payload);
@@ -526,7 +582,7 @@ describe('Twilio inbound SMS retry handling', () => {
     }));
     expect(twilioSend).toHaveBeenCalledTimes(1);
     expect(waitForInboundCommunicationRun).toHaveBeenCalledTimes(1);
-    expect(prismaMock.outboundCommsDispatch.create).toHaveBeenCalledTimes(1);
+    expect(prismaMock.outboundCommsDispatch.createMany).toHaveBeenCalledTimes(1);
   });
 
   it('recovers a replying SMS from its existing delivered receipt without creating or sending another SMS', async () => {
@@ -1307,6 +1363,96 @@ describe('outbound Comms request validation', () => {
 
     expect(response.statusCode).toBe(400);
     expect(prismaMock.communicationConversation.upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe('Resend delivery webhook', () => {
+  it('persists a signed delivery event as an immutable receipt and advances the dispatch', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test_secret');
+    resendVerify.mockReturnValue({
+      type: 'email.delivered',
+      data: {
+        email_id: 're_email_test',
+        created_at: '2026-12-12T00:00:00.000Z',
+        tags: [{ name: 'ryanai_dispatch_id', value: 'dispatch-email-1' }],
+      },
+    });
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
+      id: 'dispatch-email-1',
+      communicationMessageId: 'email-message-1',
+      approvalId: null,
+      channel: 'email',
+      provider: 'resend',
+      providerMessageId: 're_email_test',
+      state: 'accepted',
+    });
+    prismaMock.commsDeliveryReceipt.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'receipt-email-1' });
+    prismaMock.commsDeliveryReceipt.createMany.mockResolvedValue({ count: 1 });
+    prismaMock.communicationMessage.findUnique.mockResolvedValue({
+      conversation: { ownerUserId: '11111111-1111-4111-8111-111111111111' },
+    });
+
+    const app = Fastify();
+    apps.push(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/webhooks/resend/inbound',
+      payload: '{}',
+      headers: {
+        'content-type': 'application/json',
+        'svix-id': 'evt_resend_delivery_1',
+        'svix-timestamp': '1797033600',
+        'svix-signature': 'v1,test-signature',
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ received: true, updated: true, deliveryState: 'delivered', replayed: false });
+    expect(resendVerify).toHaveBeenCalledWith(expect.objectContaining({ webhookSecret: 'whsec_test_secret' }));
+    expect(prismaMock.commsDeliveryReceipt.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: [expect.objectContaining({ providerMessageId: 're_email_test', providerStatus: 'email.delivered', deliveryState: 'delivered' })],
+      skipDuplicates: true,
+    }));
+    expect(prismaMock.outboundCommsDispatch.updateMany).toHaveBeenCalled();
+    expect(prismaMock.$executeRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO public.phonelink_events'),
+      'receipt-email-1',
+      'comms.delivery.updated',
+      'RyanAI email delivery update',
+      'EMAIL delivery status: delivered',
+      'delivered',
+      '11111111-1111-4111-8111-111111111111',
+    );
+  });
+
+  it('does not treat a Resend sent event as delivered', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test_secret');
+    resendVerify.mockReturnValue({
+      type: 'email.sent',
+      data: { email_id: 're_email_test', tags: [{ name: 'ryanai_dispatch_id', value: 'dispatch-email-2' }] },
+    });
+    prismaMock.outboundCommsDispatch.findUnique.mockResolvedValue({
+      id: 'dispatch-email-2', communicationMessageId: 'email-message-2', approvalId: null,
+      channel: 'email', provider: 'resend', providerMessageId: 're_email_test', state: 'accepted',
+    });
+    prismaMock.commsDeliveryReceipt.findUnique.mockResolvedValue({ id: 'receipt-email-2' });
+    const app = Fastify();
+    apps.push(app);
+    app.decorate('prisma', prismaMock as never);
+    await app.register(commsPlugin);
+    const response = await app.inject({
+      method: 'POST', url: '/api/webhooks/resend/inbound', payload: '{}',
+      headers: { 'content-type': 'application/json', 'svix-id': 'evt_resend_sent_1', 'svix-timestamp': '1797033600', 'svix-signature': 'v1,test-signature' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ deliveryState: 'accepted_by_provider' });
+    expect(prismaMock.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
   });
 });
 

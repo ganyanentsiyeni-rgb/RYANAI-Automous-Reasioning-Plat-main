@@ -13,8 +13,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: docker-ci-${{ github.workflow }}-${{ github.run_id }}
-  cancel-in-progress: false
+  # Coalesce obsolete pending builds by branch while preserving active main work.
+  group: docker-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   compose-config:
@@ -30,15 +31,22 @@ jobs:
         run: node --test scripts/docker-up-contract.node-test.mjs
       - name: Verify Docker and Netlify runtime parity contracts
         run: node --test scripts/ci/docker-topology-contract.node-test.mjs
+      - name: Verify MCP runtime imports are copied by every Docker build path
+        run: node --test scripts/ci/mcp-docker-import-contract.node-test.mjs
       - name: Validate Compose configuration with CI-only credentials
         shell: bash
         run: |
           set -euo pipefail
-          trap 'rm -f .env' EXIT
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
           : > .env
           for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD; do
             value="$(openssl rand -hex 32)"
-            echo "::add-mask::$value"
+            mask_github_secret "$value"
             printf '%s=%s\n' "$name" "$value" >> .env
           done
           cat >> .env <<'EOF'
@@ -46,14 +54,14 @@ jobs:
           CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev
           EOF
           CLOUDFLARE_TUNNEL_TOKEN="$(openssl rand -hex 32)"
-          echo "::add-mask::$CLOUDFLARE_TUNNEL_TOKEN"
+          mask_github_secret "$CLOUDFLARE_TUNNEL_TOKEN"
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
           # Validate the production-parity three-store overlay used to mirror Netlify readiness.
           docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
-  build:
+  build-pr:
     name: Build and scan ${{ matrix.image }} (no publish)
     needs: [compose-config]
     runs-on: ubuntu-latest
@@ -62,14 +70,55 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Bound hosted-runner fanout; keep the full image matrix and all security gates.
+      max-parallel: 3
       matrix:
         include:
+          - image: migrate
+            file: Dockerfile
+            target: migrate
           - image: api
             file: Dockerfile.api
             target: api
+          - image: api-standalone
+            file: Dockerfile.api
+            target: default-api
+          - image: api-mcp
+            file: Dockerfile.api
+            target: mcp-server
+          - image: comms
+            file: Dockerfile.api
+            target: comms
+          - image: studio-worker
+            file: Dockerfile.studio-worker
+            target: studio-worker
+          - image: studio-worker-standalone
+            file: Dockerfile.studio-worker
+            target: studio-worker
           - image: web
             file: Dockerfile.web
             target: web
+          - image: postgres
+            file: Dockerfile.database
+            target: supabase-postgres
+          - image: audiobook
+            file: Dockerfile.database
+            target: neon-postgres
+          - image: documents
+            file: Dockerfile.database
+            target: mongodb
+          - image: mcpjungle
+            file: Dockerfile.database
+            target: mcpjungle
+          - image: mcp-proxy
+            file: Dockerfile.database
+            target: mcp-proxy
+          - image: mcpjungle-db
+            file: Dockerfile.database
+            target: mcpjungle-db
+          - image: mcp-server
+            file: Dockerfile.mcp
+            target: mcp-server
     steps:
       - name: Checkout exact source SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -104,3 +153,179 @@ jobs:
           vuln-type: os,library
           severity: CRITICAL,HIGH
 
+  artifact-bundle:
+    if: github.event_name == 'push'
+    name: Export and verify exact-SHA RyanAI topology bundle
+    needs: [compose-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Export non-published artifact bundle
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          file: Dockerfile.ryanai_artifact
+          target: artifact-export
+          push: false
+          build-args: |
+            RYANAI_SOURCE_SHA=${{ github.sha }}
+            VITE_API_BASE_URL=/api
+            VITE_COMMS_BASE_URL=/api/comms
+            VITE_SUPABASE_URL=https://ryanai-ci.supabase.invalid
+            VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_placeholder
+          outputs: type=local,dest=/tmp/ryanai-artifact
+      - name: Validate manifest, migration inventory, topology and exact source SHA
+        run: |
+          set -euo pipefail
+          test -s /tmp/ryanai-artifact/bundle-ready.txt
+          node scripts/validate-ryanai-artifact-bundle.mjs /tmp/ryanai-artifact/ryanai-artifact-bundle "$GITHUB_SHA"
+      - name: Upload verified topology artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ryanai-artifact-bundle-${{ github.sha }}
+          path: /tmp/ryanai-artifact/
+          if-no-files-found: error
+          retention-days: 14
+
+  three-database-runtime:
+    name: Boot and verify all three local database targets
+    needs: [compose-config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact source SHA
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create disposable local database credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          mask_github_secret() {
+            local value="${1//%/%25}"
+            value="${value//$'\r'/%0D}"
+            value="${value//$'\n'/%0A}"
+            printf '::add-mask::%s\n' "$value"
+          }
+          for name in DB_PASSWORD AUDIOBOOK_DB_PASSWORD MONGODB_ROOT_PASSWORD REDIS_PASSWORD JWT_SECRET MCP_AUTH_TOKEN RYANAI_MCP_DELEGATION_SECRET RYANAI_MCP_SERVICE_TOKEN MCP_PROXY_DELEGATION_TOKEN MCPJUNGLE_DB_PASSWORD CLOUDFLARE_TUNNEL_TOKEN; do
+            value="$(openssl rand -hex 32)"
+            mask_github_secret "$value"
+            printf '%s=%s\n' "$name" "$value" >> .env
+          done
+          printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' 'CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev' >> .env
+      - name: Boot the three Dockerfile.database engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores up --build --detach --wait \
+            postgres audiobook-postgres mongodb
+      - name: Apply local-only PostgreSQL migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores --profile migrations run --build --rm migrate
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores --profile migrations run --build --rm migrate-audiobook
+      - name: Verify Supabase-compatible, Neon-compatible and MongoDB engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores exec -T postgres sh -lc '
+            PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
+              SELECT (to_regclass('\''public.users'\'') IS NOT NULL
+                AND to_regclass('\''auth.users'\'') IS NOT NULL
+                AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''authenticated'\''))::text
+            "
+          ' | grep -qx true
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores exec -T audiobook-postgres sh -lc '
+            PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
+              SELECT (to_regclass('\''public.audiobook_projects'\'') IS NOT NULL
+                AND to_regclass('\''public.audiobook_chapters'\'') IS NOT NULL
+                AND to_regclass('\''public.audiobook_render_jobs'\'') IS NOT NULL)::text
+            "
+          ' | grep -qx true
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores exec -T mongodb sh -lc '
+            mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
+              --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin \
+              --eval "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
+          '
+      - name: Start RyanAI API against all three local stores
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores up --build --detach --wait api
+      - name: Verify API and AgentRun three-store readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores exec -T api node --input-type=module -e '
+              const deadline = Date.now() + 120000;
+              let last = { error: "readiness probe did not return" };
+              while (Date.now() < deadline) {
+                try {
+                  const response = await fetch("http://127.0.0.1:3000/readyz", {
+                    signal: AbortSignal.timeout(5000),
+                  });
+                  const body = await response.json();
+                  last = {
+                    httpStatus: response.status,
+                    databaseStores: body.databaseStores,
+                    databases: body.databases,
+                    agentQueueContract: body.services?.agentQueueContract,
+                    paRuntime: body.services?.paRuntime,
+                  };
+                  const ready = response.ok
+                    && body.databaseStores?.required === true
+                    && body.databaseStores?.ready === true
+                    && body.databases?.primary?.connected === true
+                    && body.databases?.primary?.schemaReady === true
+                    && body.databases?.audiobook?.connected === true
+                    && body.databases?.audiobook?.schemaReady === true
+                    && body.databases?.documents?.connected === true
+                    && body.services?.agentQueueContract === true
+                    && body.services?.paRuntime === true;
+                  if (ready) {
+                    console.log(JSON.stringify(last));
+                    process.exit(0);
+                  }
+                } catch (error) {
+                  last = { error: error instanceof Error ? error.message : String(error) };
+                }
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+              }
+              console.error("RyanAI API did not become fully ready with all three stores:", JSON.stringify(last));
+              process.exit(1);
+            '
+      - name: Verify real owner-bound AgentRun data operations in all three stores
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+            --profile optional-stores exec -T api node scripts/agent-run-three-store.integration.mjs
+      - name: Show database and API logs on failure
+        if: failure()
+        run: docker compose --profile optional-stores --profile migrations -f docker-compose.yml -f docker-compose.local-stores.yml logs --no-color postgres audiobook-postgres mongodb redis api
+      - name: Remove disposable database containers and volumes
+        if: always()
+        run: |
+          # Teardown must select the same profiles as the overlay, or Compose rejects the project.
+          # Scratch credentials are removed even when teardown itself fails.
+          set +e
+          docker compose --profile optional-stores --profile migrations -f docker-compose.yml -f docker-compose.local-stores.yml down --volumes --remove-orphans
+          status=$?
+          rm -f .env
+          exit "$status"

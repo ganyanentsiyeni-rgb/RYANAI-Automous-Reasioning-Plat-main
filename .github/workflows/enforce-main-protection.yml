@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   enforce:
-    name: Apply and verify owner-controlled main protection
+    name: Apply and verify human-reviewed main protection
     runs-on: ubuntu-latest
     environment: main-governance
     steps:
@@ -69,7 +69,7 @@ jobs:
           if not isinstance(required_statuses, list) or any(not isinstance(name, str) or not name.strip() for name in required_statuses):
               raise SystemExit("Provider commit-status context inventory must be a list of non-empty strings")
           if len(set(required_statuses)) != len(required_statuses):
-              raise SystemExit("Vercel commit-status context inventory contains duplicates")
+              raise SystemExit("External hosting status context inventory contains duplicates")
 
           existing = json.loads(Path("ruleset-existing.json").read_text(encoding="utf-8"))
           managed_types = {
@@ -100,7 +100,7 @@ jobs:
                   {
                       "type": "pull_request",
                       "parameters": {
-                          "required_approving_review_count": 0,
+                          "required_approving_review_count": 1,
                           "dismiss_stale_reviews_on_push": True,
                           "require_code_owner_review": False,
                           "require_last_push_approval": False,
@@ -114,7 +114,7 @@ jobs:
                       "parameters": {
                           "strict_required_status_checks_policy": True,
                           "do_not_enforce_on_create": False,
-                          "required_status_checks": [{"context": "Single-owner release gate"}] + [{"context": name} for name in required] + [{"context": name} for name in required_statuses]
+                          "required_status_checks": [{"context": "Human approval gate"}] + [{"context": name} for name in required] + [{"context": name} for name in required_statuses]
                       }
                   }
               ]
@@ -168,18 +168,16 @@ jobs:
           assert expected_types | preserved_types <= set(rules), "A required or previously existing unrelated protection rule is missing"
 
           pr = rules["pull_request"]
-          assert pr.get("required_approving_review_count") == 0, "Additional human approval must not be required"
+          assert pr.get("required_approving_review_count") >= 1, "At least one independent human approval must be required"
           assert pr.get("dismiss_stale_reviews_on_push") is True, "Stale approvals must be dismissed after pushes"
           assert pr.get("required_review_thread_resolution") is True, "Review threads must be resolved"
-          assert pr.get("require_code_owner_review") is False, "Unexpected code-owner approval requirement"
-          assert pr.get("require_last_push_approval") is False, "Unexpected last-push approval requirement"
 
           checks = rules["required_status_checks"].get("required_status_checks", [])
           contexts = [item.get("context") for item in checks]
           assert len(contexts) == len(set(contexts)), "Live ruleset contains duplicate check contexts"
-          expected_contexts = set(required) | set(required_statuses) | {"Single-owner release gate"}
+          expected_contexts = set(required) | set(required_statuses) | {"Human approval gate"}
           assert set(contexts) == expected_contexts and len(contexts) == len(expected_contexts), (
-              f"Live required checks differ from canonical inventory plus owner-controlled release gate; missing={sorted(expected_contexts-set(contexts))}, "
+              f"Live required checks differ from canonical inventory plus human approval gate; missing={sorted(expected_contexts-set(contexts))}, "
               f"unexpected={sorted(set(contexts)-expected_contexts)}"
           )
           assert rules["required_status_checks"].get("strict_required_status_checks_policy") is True, "Strict status-check policy is disabled"
@@ -191,7 +189,7 @@ jobs:
               "stale_reviews_dismissed": pr["dismiss_stale_reviews_on_push"],
               "review_threads_resolved": pr["required_review_thread_resolution"],
               "required_context_count": len(contexts),
-              "owner_release_gate_required": "Single-owner release gate" in contexts,
+              "human_approval_gate_required": "Human approval gate" in contexts,
               "preserved_rule_types": sorted(preserved_types),
               "required_contexts": sorted(contexts)
           }, indent=2))

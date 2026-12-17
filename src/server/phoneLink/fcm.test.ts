@@ -64,6 +64,24 @@ describe('PhoneLink FCM token protection', () => {
     });
   });
 
+  it('refuses direct delivery calls while the FCM feature flag is disabled', async () => {
+    vi.stubEnv('PHONELINK_FCM_ENABLED', 'false');
+    vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 4).toString('base64'));
+    vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({
+      project_id: 'ryanai-test',
+      client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com',
+      private_key: 'not-used-while-disabled',
+    }));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(sendFcmNotification({
+      token: 'native-fcm-device-token-that-is-private',
+      eventId: '8b0f1c1e-3c0a-4d3e-9a52-0b5f3b6a1c22',
+      eventType: 'comms.delivery.updated',
+    })).rejects.toThrow(/disabled or not fully configured/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the FCM adapter disabled until its explicit server feature flag is enabled', () => {
     vi.stubEnv('PHONELINK_FCM_ENABLED', 'false');
     vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 4).toString('base64'));

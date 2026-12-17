@@ -53,6 +53,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setLoading(false);
       return;
     }
+    // With no configured client, the initial state is already signed out and not loading.
     if (!client) return;
 
     let active = true;

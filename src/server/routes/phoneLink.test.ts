@@ -64,6 +64,49 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.query.mock.calls[1]?.[0]).toContain('device_token_hash');
   });
 
+  it('blocks a sixth active PhoneLink device under the per-owner transaction lock without consuming the QR code', async () => {
+    store.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ count: 5 }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/phonelink/pairings/claim',
+      headers: { 'x-test-user': 'user-a' },
+      payload: { pairingCode: 'A'.repeat(24), deviceName: 'New Android phone', platform: 'android', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error).toContain('five active PhoneLink devices');
+    expect(store.query).toHaveBeenCalledTimes(2);
+    expect(store.query.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock');
+    expect(store.query.mock.calls[0]?.[1]).toBe('user-a');
+    expect(store.query.mock.calls[1]?.[0]).toContain("status = $2");
+    expect(store.query.mock.calls[1]?.[1]).toBe('user-a');
+    expect(store.query.mock.calls[1]?.[2]).toBe('paired');
+    expect(store.execute).not.toHaveBeenCalled();
+  });
+
+  it('allows a new device after an earlier device is revoked and consumes the pairing code once', async () => {
+    store.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ count: 4 }])
+      .mockResolvedValueOnce([{ user_id: 'user-a' }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/phonelink/pairings/claim',
+      headers: { 'x-test-user': 'user-a' },
+      payload: { pairingCode: 'B'.repeat(24), deviceName: 'Replacement phone', platform: 'android', capabilities: ['comms.receive'] },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json().device).toMatchObject({ deviceName: 'Replacement phone', platform: 'android', status: 'paired' });
+    expect(response.json().exchangeExpiresInSeconds).toBe(120);
+    expect(store.query).toHaveBeenCalledTimes(3);
+    expect(store.query.mock.calls[2]?.[0]).toContain('consumed_at = NOW()');
+    expect(store.query.mock.calls[2]?.[0]).toContain('expires_at > NOW()');
+    expect(store.execute).toHaveBeenCalledTimes(2);
+    expect(store.execute.mock.calls[0]?.[0]).toContain('INSERT INTO phonelink_devices');
+    expect(store.execute.mock.calls[1]?.[0]).toContain('INSERT INTO phonelink_device_exchanges');
+  });
+
   it('advertises the implemented Comms inbox capability as grantable', async () => {
     const app = await createApp();
     const response = await app.inject({
@@ -92,7 +135,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(enabled.statusCode).toBe(200);
     expect(enabled.json()).toEqual({ success: true, notificationsEnabled: true, provider: 'unconfigured' });
     expect(store.execute.mock.calls[1]?.[0]).toContain('notifications_enabled = $1');
-    expect(store.execute.mock.calls[1]?.[0]).toContain("capabilities || '[\"notifications.receive\"]'::jsonb");
+    expect(store.execute.mock.calls[1]?.[0]).toContain(`capabilities || '["notifications.receive"]'::jsonb`);
     expect(store.execute.mock.calls[1]?.[1]).toBe(true);
 
     store.query.mockResolvedValueOnce([{
@@ -147,7 +190,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     store.query
       .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }])
       .mockResolvedValueOnce([
-        { id: '1', eventType: 'comms.dispatch.accepted', title: 'Comms update', body: 'Ready' },
+        { id: '1', deviceId, eventType: 'comms.dispatch.accepted', title: 'Comms update', body: 'Ready' },
         { id: '2', eventType: 'studio.task.updated', title: 'Studio update', body: 'Ready' },
       ]);
     const app = await createApp();
@@ -159,7 +202,21 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().notificationsEnabled).toBe(false);
     expect(response.json().events.map((event: { id: string }) => event.id)).toEqual(['1']);
+    expect(response.json().events[0].deviceId).toBe(deviceId);
+    expect(store.query.mock.calls[1]?.[0]).toContain('device_id AS "deviceId"');
     expect(store.execute).toHaveBeenCalled();
+  });
+
+  it('deletes a retained inbox event only when it belongs to the signed-in owner', async () => {
+    store.execute.mockResolvedValueOnce(1);
+    const app = await createApp();
+    const eventId = '8b0f1c1e-3c0a-4d3e-9a52-0b5f3b6a1c22';
+    const response = await app.inject({ method: 'DELETE', url: `/api/phonelink/events/${eventId}`, headers: { 'x-test-user': 'user-a' } });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ success: true, deleted: true });
+    expect(store.execute.mock.calls[0]?.[0]).toContain('DELETE FROM phonelink_events WHERE id = $1 AND user_id = $2');
+    expect(store.execute.mock.calls[0]?.[1]).toBe(eventId);
+    expect(store.execute.mock.calls[0]?.[2]).toBe('user-a');
   });
 
   it('requires the separately granted voice.live device capability before issuing a voice ticket', async () => {
@@ -231,14 +288,14 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(response.json()).toEqual({ success: true, status: 'acknowledged' });
     // Device authentication updates last_seen_at before the scoped inbox ACK.
     const acknowledgement = store.execute.mock.calls[1];
-    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
+    expect(acknowledgement?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)');
     expect(acknowledgement?.[1]).toBe('acknowledged');
     expect(acknowledgement?.[3]).toBe(deviceId);
   });
 
   it('does not acknowledge a mobile inbox event owned by another device', async () => {
     store.query.mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['comms.receive'] }]);
-    store.execute.mockResolvedValueOnce(0);
+    store.execute.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
     const app = await createApp();
     const eventId = '8b0f1c1e-3c0a-4d3e-9a52-0b5f3b6a1c22';
     const response = await app.inject({
@@ -248,8 +305,8 @@ describe('RyanAI PhoneLink native device sessions', () => {
     });
     expect(response.statusCode).toBe(404);
     expect(response.json().error).toMatch(/not found/i);
-    expect(store.execute.mock.calls[0]?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status = $4');
-    expect(store.execute.mock.calls[0]?.[3]).toBe(deviceId);
+    expect(store.execute.mock.calls[1]?.[0]).toContain('WHERE id = $2 AND device_id = $3 AND status IN ($4, $1)');
+    expect(store.execute.mock.calls[1]?.[3]).toBe(deviceId);
   });
 
   it('still requires an authenticated RyanAI account to create browser pairing codes', async () => {
@@ -276,7 +333,9 @@ describe('RyanAI PhoneLink native device sessions', () => {
     vi.stubEnv('PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
     vi.stubEnv('FIREBASE_SERVICE_ACCOUNT_JSON', JSON.stringify({ project_id: 'ryanai-test', client_email: 'fcm-test@ryanai-test.iam.gserviceaccount.com', private_key: 'test-private-key' }));
     store.query
-      .mockResolvedValueOnce([{ id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'] }])
+      .mockResolvedValueOnce([{
+        id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+      }])
       .mockResolvedValueOnce([{ enabled: true, opted_in_at: new Date('2026-12-10T12:00:00.000Z') }]);
     const app = await createApp();
     const response = await app.inject({
@@ -285,7 +344,25 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ capable: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z' });
+    expect(response.json()).toMatchObject({
+      capable: true, consented: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z',
+    });
+  });
+
+  it('preserves explicit consent when an invalid FCM token has been cleared for rotation', async () => {
+    store.query
+      .mockResolvedValueOnce([{
+        id: deviceId, user_id: 'user-a', capabilities: ['notifications.receive'], notifications_enabled: true,
+      }])
+      .mockResolvedValueOnce([{ enabled: false, opted_in_at: null }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'GET',
+      url: '/api/phonelink/mobile/push-token',
+      headers: { authorization: `Bearer ${'x'.repeat(43)}` },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ capable: true, consented: true, enabled: false, optedInAt: null });
   });
 
   it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {

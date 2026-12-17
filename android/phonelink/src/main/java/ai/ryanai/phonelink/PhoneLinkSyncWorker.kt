@@ -53,6 +53,10 @@ class PhoneLinkSyncWorker(context: Context, parameters: WorkerParameters) : Coro
             }
             for (index in 0 until events.length()) {
                 val event = events.optJSONObject(index) ?: continue
+                // Inbox history includes acknowledged/expired records. Only queued
+                // events may produce a new OS notification; otherwise every
+                // periodic sync would resurrect old notifications.
+                if (event.optString("status") != "queued") continue
                 val eventId = event.optString("id")
                 if (eventId.isBlank()) continue
                 val openIntent = Intent(applicationContext, PairingActivity::class.java)

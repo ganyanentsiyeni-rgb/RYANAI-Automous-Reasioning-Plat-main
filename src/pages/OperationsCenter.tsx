@@ -424,8 +424,8 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
           <div className="flex items-center gap-3">
             <ClipboardCheck className="h-6 w-6 text-cyan-300" />
             <div>
-              <h2 id="reasoning-run-approvals-title" className="text-xl font-semibold text-white">Reasoning run approvals</h2>
-              <p className="mt-1 text-xs text-slate-400">Administrator-only review of queued reasoning runs. The server remains authoritative for the persisted plan and hashes.</p>
+              <h2 id="reasoning-run-approvals-title" className="text-xl font-semibold text-white">Human review &amp; approval queue</h2>
+              <p className="mt-1 text-xs text-slate-400">An authenticated administrator must independently review the requester, objective and immutable plan hashes. The requester cannot approve or reject their own run.</p>
             </div>
           </div>
           {agentRunApprovalError && (
@@ -451,6 +451,7 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
                 </div>
                 <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-200">{approval.objective}</p>
                 <dl className="mt-3 grid gap-2 text-[11px] text-slate-400 sm:grid-cols-2">
+                  <div><dt className="font-semibold text-slate-300">Requested by</dt><dd className="break-all font-mono">{approval.userId}</dd></div>
                   <div><dt className="font-semibold text-slate-300">Requested model</dt><dd>{approval.requestedModel || 'Not reported'}</dd></div>
                   <div><dt className="font-semibold text-slate-300">Plan hash</dt><dd className="break-all font-mono">{approval.planHash}</dd></div>
                   <div><dt className="font-semibold text-slate-300">Base commit SHA</dt><dd className="break-all font-mono">{approval.baseCommitSha || 'Not reported'}</dd></div>
@@ -471,8 +472,8 @@ export default function OperationsCenter({ userId, isAdmin = false }: { userId: 
                     <p className="flex items-start gap-2 text-xs leading-5 text-amber-100">
                       <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                       {decision === 'approve'
-                        ? 'This authorises the queued reasoning run to execute using the server-persisted plan. Review the objective and hashes before confirming.'
-                        : 'This permanently rejects the pending reasoning run. Review the objective and persisted plan before confirming.'}
+                        ? 'You are recording an independent human approval. This authorises the queued reasoning run to execute using the server-persisted plan. Confirm that you are not the requester and verify the objective and all hashes.'
+                        : 'You are recording an independent human rejection. Confirm that you are not the requester and verify the objective and persisted plan before rejecting.'}
                     </p>
                     <button type="button" onClick={() => void decideAgentRunApproval(approval.id, decision!)} disabled={busy}
                       className="mt-3 rounded-lg bg-cyan-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-300 disabled:opacity-50">

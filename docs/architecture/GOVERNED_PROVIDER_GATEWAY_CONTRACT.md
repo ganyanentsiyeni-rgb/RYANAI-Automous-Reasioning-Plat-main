@@ -7,7 +7,7 @@
 
 RyanAI exposes external and local model providers through one API-owned, governed provider gateway. The API is the sole authority for provider selection, credential access, policy admission, request shaping, telemetry, usage attribution, and failover. MCP is a protocol adapter: it authenticates as a service, presents API-issued delegated identity, and calls the API gateway. MCP must not independently select providers, hold provider credentials, or call provider endpoints directly.
 
-The target hosting boundary remains Render for the API and MCP services, with Railway reserved for approved persistent/worker workloads. Vercel AI Gateway is not part of the target architecture and must not be introduced as a runtime dependency.
+The application hosting boundary is Netlify. This contract governs model-provider selection and inference routing only; it does not define or introduce an alternate application-hosting target.
 
 ## Current implementation inventory (main baseline)
 
@@ -71,7 +71,7 @@ The response returns a normalized result plus request ID, provider ID, model ID,
 
 - Preserve the existing tested OpenAI-compatible adapter semantics, model allowlist, JSON response validation, timeout, HTTPS/loopback restrictions, and no provider tool-call execution.
 - Relocate provider invocation and credential resolution to the API. The MCP adapter calls only the API gateway with delegated identity and a narrow capability scope.
-- Local DGX/loopback endpoint configuration is distinct from a hosted DeepSeek API endpoint. No local endpoint is assumed reachable from Render or Railway.
+- Local DGX/loopback endpoint configuration is distinct from a hosted DeepSeek API endpoint. No local inference endpoint is assumed reachable from a hosted runtime.
 
 ### OpenRouter
 
@@ -96,7 +96,7 @@ The API must evaluate Gen-X policy before dispatch and re-check policy for any c
 
 ## Required implementation sequence
 
-1. **Inventory and removal PR:** remove Vercel AI Gateway from code selectors, MCP provider catalogue, tests, `.env.example`, Compose and docs. Preserve unrelated Vercel hosting/deployment decisions only as already documented; do not add Vercel runtime dependencies.
+1. **Inventory and removal PR:** remove the retired hosted model-gateway adapter from code selectors, MCP provider catalogue, tests, environment examples, Compose and documentation; do not add it as a runtime dependency.
 2. **API registry PR:** introduce typed provider registry and normalized adapter contracts; migrate OpenAI and DeepSeek invocation into the API; add native Anthropic adapter contract and OpenRouter as a separately identified aggregator. Add tests for configuration, endpoint validation, credential isolation, allowlists, normalized errors and unsupported capabilities.
 3. **Delegated MCP PR:** replace the disabled service-token-only OpenAI route with API-issued delegated identity and Gen-X authorization. Reduce MCP reasoning tools to a narrow API gateway client; remove direct provider calls and provider credentials from MCP configuration.
 4. **Model selection PR:** map ChatGPT/GPT and Claude catalogue choices to explicitly identified OpenAI API, Anthropic API, or OpenRouter routes. Preserve canonical NVIDIA/Qwen/Logic roles and fail closed on missing credentials or unsupported selections.
@@ -110,7 +110,7 @@ The API must evaluate Gen-X policy before dispatch and re-check policy for any c
 - Contract tests cover OpenAI-compatible and Anthropic-native request/response/error normalization.
 - Tests cover timeout, cancellation, quota, invalid response, provider outage, bounded retries, failover restrictions and cost/usage gaps.
 - Exact reviewed commit SHA has completed passing required CI/security checks; queued, skipped, missing, cancelled or provider-blocked checks are not passes.
-- Staging integration verifies Render API ↔ MCP service and approved Railway workloads without production traffic.
+- Staging integration verifies the Netlify API ↔ MCP adapter and approved worker execution contracts without production traffic.
 - Human review is required. No auto-merge.
 
 ## Explicit exclusions
@@ -120,11 +120,11 @@ This document does not authorize secret provisioning or modification, provider a
 
 ## Implementation update — 8 November 2026
 
-- PR #1322 removed the Vercel AI Gateway provider adapter, selector options, tests and Compose/sample configuration references. Vercel AI Gateway is not a target runtime dependency.
+- The retired hosted model-gateway adapter, selector options, tests and Compose/sample configuration references are removed; it is not a target runtime dependency.
 - PR #1323 merged the API-owned typed provider registry for OpenAI, DeepSeek, Anthropic, OpenRouter, NVIDIA, Qwen, xAI and Ollama.
 - The follow-on governed invocation PR adds a delegated MCP `reasoning_request` scope, Gen-X reauthorization at issuance and execution, an API-only provider invocation route, native Anthropic Messages handling, and MCP routing that carries no provider keys or provider endpoints.
 - This invocation increment does not implement provider health probes, circuit breakers/failover, price-schedule-based ZAR cost calculation, or full multimodal/tool capabilities. Those remain explicit later acceptance gates.
-- Runtime configuration on Render/Railway is unchanged. The new service-token and delegation-secret environment wiring must be reviewed and verified in staging before enabling the MCP reasoning tool.
+- Runtime configuration is unchanged by this contract. New service-token and delegation-secret environment wiring must be reviewed and verified in staging before enabling the MCP reasoning tool.
 
 
 ## Implementation update — 26 November 2026
@@ -140,4 +140,4 @@ This document does not authorize secret provisioning or modification, provider a
 - OpenRouter API key, endpoint, and model allowlist are optional API-runtime configuration; the key is never a browser or MCP credential.
 - The Logic worker uses the shared API-owned provider invocation adapter after approved-AgentRun and live-lease revalidation. Provider tool calls are not executed implicitly.
 - Runtime activation remains disabled pending model catalogue review, versioned pricing/ZAR attribution, streaming/tool capability contracts, provider health/failover, privacy/data-region review, and staging proof.
-- The Render U2EB blueprint declares the key as `sync: false`; this does not create or provision a secret. No live Render/Railway/Vercel settings are changed by the repository declaration.
+- The deployment manifest declares the key as manual-only; this does not create or provision a secret. No live runtime settings are changed by the repository declaration.
