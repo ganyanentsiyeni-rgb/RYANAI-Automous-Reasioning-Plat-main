@@ -56,6 +56,25 @@ test("API and MCP health/delegation endpoints use Compose service DNS", () => {
   assert.match(mcp, /api:\s*\n\s*condition: service_healthy/);
 });
 
+test("default Compose boots all three databases before API agent readiness", () => {
+  const primary = serviceBlock("postgres");
+  const audiobook = serviceBlock("audiobook-postgres");
+  const documents = serviceBlock("mongodb");
+  const api = serviceBlock("api");
+  for (const [name, block] of [["postgres", primary], ["audiobook-postgres", audiobook], ["mongodb", documents]]) {
+    assert.ok(block.includes("dockerfile: Dockerfile.database"), name + " must use the unified database Dockerfile");
+    assert.doesNotMatch(block, /^\s+profiles:/m, name + " must start in the default topology");
+    assert.ok(block.includes("healthcheck:"), name + " must have a runtime health check");
+  }
+  assert.ok(api.includes('RYANAI_REQUIRE_THREE_DATABASES: "true"'));
+  assert.ok(api.includes("audiobook-postgres:5432/audiobook"));
+  assert.ok(api.includes("@mongodb:27017/"));
+  for (const dependency of ["postgres", "audiobook-postgres", "mongodb"]) {
+    const block = api.split("    depends_on:")[1]?.split(/\n    [a-z_]+:/)[0] ?? "";
+    assert.match(block, new RegExp(dependency + ":\\n\\s+condition: service_healthy"),
+      "API must wait for healthy " + dependency);
+  }
+});
 test("every Dockerfile.database build target carries or inherits a native healthcheck", () => {
   const targets = [
     ["supabase-postgres", true], ["postgres", false],
