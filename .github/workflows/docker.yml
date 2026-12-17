@@ -98,6 +98,9 @@ jobs:
           - image: web
             file: Dockerfile.web
             target: web
+          - image: ui-validation
+            file: Dockerfile.UI
+            target: ui
           - image: postgres
             file: Dockerfile.database
             target: supabase-postgres
