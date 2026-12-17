@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # Dedicated runtime image for the separately deployed Studio queue worker.
 # Build this file directly; it has no API HTTP healthcheck or API startup command.
 
