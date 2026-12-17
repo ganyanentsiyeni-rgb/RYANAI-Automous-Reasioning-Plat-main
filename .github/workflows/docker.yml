@@ -58,7 +58,7 @@ jobs:
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
           # Validate the production-parity three-store overlay used to mirror Netlify readiness.
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml config --quiet
+          docker compose -f docker-compose.yml config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
   build-pr:
@@ -312,36 +312,36 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             up --build --detach --wait \
             postgres audiobook-postgres mongodb
       - name: Apply local-only PostgreSQL migrations
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             --profile migrations run --build --rm migrate
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             --profile migrations run --build --rm migrate-audiobook
       - name: Verify Supabase-compatible, Neon-compatible and MongoDB engines
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T postgres sh -lc '
+          docker compose -f docker-compose.yml exec -T postgres sh -lc '
             PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
               SELECT (to_regclass('\''public.users'\'') IS NOT NULL
                 AND to_regclass('\''auth.users'\'') IS NOT NULL
                 AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '\''authenticated'\''))::text
             "
           ' | grep -qx true
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T audiobook-postgres sh -lc '
+          docker compose -f docker-compose.yml exec -T audiobook-postgres sh -lc '
             PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "
               SELECT (to_regclass('\''public.audiobook_projects'\'') IS NOT NULL
                 AND to_regclass('\''public.audiobook_chapters'\'') IS NOT NULL
                 AND to_regclass('\''public.audiobook_render_jobs'\'') IS NOT NULL)::text
             "
           ' | grep -qx true
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml exec -T mongodb sh -lc '
+          docker compose -f docker-compose.yml exec -T mongodb sh -lc '
             mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" \
               --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin \
               --eval "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
@@ -350,13 +350,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             up --build --detach --wait api
       - name: Verify API and AgentRun three-store readiness
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             exec -T api node --input-type=module -e '
               const deadline = Date.now() + 120000;
               let last = { error: "readiness probe did not return" };
@@ -399,7 +399,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.yml -f docker-compose.local-stores.yml \
+          docker compose -f docker-compose.yml \
             exec -T api node scripts/agent-run-three-store.integration.mjs
       - name: Show database and API logs on failure
         if: failure()
