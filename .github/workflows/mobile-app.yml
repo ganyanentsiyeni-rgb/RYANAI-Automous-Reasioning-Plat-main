@@ -126,28 +126,50 @@ jobs:
           const encoded = process.env.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 || '';
           let config;
           const parse = (value) => {
-            const parsed = JSON.parse(value);
-            if (parsed.client?.[0]?.client_info?.android_client_info?.package_name !== 'co.ryanganyane.ryanai') {
-              throw new Error('Firebase Android client package must be co.ryanganyane.ryanai.');
+            const normalized = value.replace(/^\\uFEFF/, '').trim();
+            const parsed = JSON.parse(normalized);
+            const clients = Array.isArray(parsed.client) ? parsed.client : [];
+            const matchingClient = clients.find((client) =>
+              client?.client_info?.android_client_info?.package_name === 'co.ryanganyane.ryanai'
+            );
+            if (!matchingClient) {
+              const packages = clients
+                .map((client) => client?.client_info?.android_client_info?.package_name)
+                .filter(Boolean);
+              throw new Error(
+                packages.length
+                  ? `Firebase config does not contain co.ryanganyane.ryanai; found: ${packages.join(', ')}.`
+                  : 'Firebase config has no Android client package entries.'
+              );
+            }
+            if (!parsed.project_info?.project_id || !matchingClient.client_info?.mobilesdk_app_id) {
+              throw new Error('Firebase config is missing project_info.project_id or the matching Android mobilesdk_app_id.');
             }
             return parsed;
+          };
+          const decodeBase64 = (value) => {
+            const compact = value.replace(/\\s+/g, '');
+            if (!compact || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
+              throw new Error('Firebase base64 value is not valid standard base64.');
+            }
+            return Buffer.from(compact, 'base64').toString('utf8');
           };
           if (raw) {
             try {
               config = parse(raw);
             } catch (jsonError) {
               try {
-                config = parse(Buffer.from(raw, 'base64').toString('utf8'));
+                config = parse(decodeBase64(raw));
                 console.log('Accepted Firebase client metadata after base64 normalization of the raw secret.');
-              } catch {
-                throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is neither valid package-matched JSON nor base64-encoded package-matched JSON.');
+              } catch (decodeError) {
+                throw new Error(`FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is invalid: ${decodeError.message}`);
               }
             }
           } else if (encoded) {
             try {
-              config = parse(Buffer.from(encoded, 'base64').toString('utf8'));
-            } catch {
-              throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid or has the wrong Android package.');
+              config = parse(decodeBase64(encoded));
+            } catch (error) {
+              throw new Error(`FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid: ${error.message}`);
             }
           } else if (process.env.GITHUB_EVENT_NAME === 'pull_request') {
             config = {
