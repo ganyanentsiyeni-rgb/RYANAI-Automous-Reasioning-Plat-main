@@ -60,6 +60,7 @@ test('the local audiobook migration job is in the same Compose topology and prof
   assert.equal(migration.build.dockerfile, 'Dockerfile');
   assert.equal(migration.build.target, 'migrate');
   assert.deepEqual(migration.command, [
+    'sh', 'scripts/verify-node-ca.sh',
     'node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy',
     '--schema=prisma/audiobook/schema.prisma',
   ]);
@@ -67,6 +68,12 @@ test('the local audiobook migration job is in the same Compose topology and prof
   assert.match(migration.environment.AUDIOBOOK_DATABASE_URL, /audiobook-postgres:5432\/audiobook/);
   assert.equal(migration.depends_on['audiobook-postgres'].condition, 'service_healthy');
   assert.equal(migration.restart, 'no');
+});
+
+test('the PostgreSQL 19 MCPJungle volume uses the PostgreSQL 18+ parent data directory', () => {
+  assert.deepEqual(compose.services['mcpjungle-db'].volumes, [
+    'mcpjungle_data:/var/lib/postgresql',
+  ]);
 });
 
 test('Dockerfile.database defines the Supabase, Neon audiobook and MongoDB targets with native health checks', () => {
