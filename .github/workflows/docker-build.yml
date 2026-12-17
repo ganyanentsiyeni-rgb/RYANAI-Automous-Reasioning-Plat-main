@@ -109,7 +109,7 @@ jobs:
           # the shared MCP registry and stack files outside its subdirectory.
           - image: mcp-server-compat
             file: mcp-server/Dockerfile
-            target: ''
+            target: mcp-server-compat
           # Independent workflow package; its Docker build context is its own directory.
           - image: workflows-service
             file: Dockerfile
@@ -118,7 +118,7 @@ jobs:
           # Build-only toolchain and artifact packager; neither is started as a service.
           - image: ci-toolchain
             file: Dockerfile.CI
-            target: ''
+            target: ci-toolchain
           - image: artifact-packager
             file: Dockerfile.ryanai_artifact
             target: artifact-packager
