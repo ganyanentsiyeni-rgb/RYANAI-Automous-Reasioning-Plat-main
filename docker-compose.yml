@@ -35,10 +35,8 @@ services:
     restart: unless-stopped
     stop_grace_period: 1m
 
-  # Optional local counterpart for the hosted Neon audiobook database.
-  # Enable with: docker compose --profile optional-stores up -d audiobook-postgres
+  # Local Neon-compatible audiobook store; starts with the primary Postgres and MongoDB services.
   audiobook-postgres:
-    profiles: [optional-stores]
     build:
       context: .
       dockerfile: Dockerfile.database
@@ -57,8 +55,7 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Optional local document-store sandbox; the hosted MongoDB URI remains external.
-  # Enable with: docker compose --profile optional-stores up -d mongodb
+  # Local MongoDB document store; starts with the two PostgreSQL services by default.
   mongodb:
     profiles: [optional-stores]
     build:
@@ -154,10 +151,11 @@ services:
       # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
       DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
-      # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
-      MONGODB_URI: ${MONGODB_URI:-}
+      # Full local topology: all three stores are required and point only at Compose services.
+      RYANAI_REQUIRE_THREE_DATABASES: "true"
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       RYANAI_OPENAI_GATEWAY_TOKEN: ${RYANAI_OPENAI_GATEWAY_TOKEN:-}
@@ -236,6 +234,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      audiobook-postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
       redis:
         condition: service_healthy
     ports:
@@ -277,10 +279,10 @@ services:
       PORT: 3000
       # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
       DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
-      # Optional stores are opt-in. Set their connection URLs explicitly in .env when enabled.
-      AUDIOBOOK_DATABASE_URL: ${AUDIOBOOK_DATABASE_URL:-${NEON_DATABASE_URL:-}}
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: ${AUDIOBOOK_DATABASE_URL_UNPOOLED:-}
-      MONGODB_URI: ${MONGODB_URI:-}
+      # Full local topology: all three stores are required and point only at Compose services.
+      AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-ryanai}:${MONGODB_ROOT_PASSWORD:?Set MONGODB_ROOT_PASSWORD in .env}@mongodb:27017/?authSource=admin
       REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       SUPABASE_URL: ${SUPABASE_URL:-https://omqavyppdoniehseokvx.supabase.co}
@@ -294,6 +296,10 @@ services:
       api:
         condition: service_started
       postgres:
+        condition: service_healthy
+      audiobook-postgres:
+        condition: service_healthy
+      mongodb:
         condition: service_healthy
       redis:
         condition: service_healthy
