@@ -44,7 +44,7 @@ FROM mongodb AS documents
 # Optional MCPJungle gateway, private Caddy auth proxy and gateway metadata DB.
 # These remain profile-controlled local services; no hosted deployment is implied.
 FROM ghcr.io/mcpjungle/mcpjungle:${MCPJUNGLE_IMAGE_TAG} AS mcpjungle
-HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 CMD wget --quiet --tries=1 --spider http://127.0.0.1/health || exit 1
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=5 CMD wget --quiet --tries=1 --spider http://127.0.0.1:8080/health || exit 1
 
 FROM caddy:2-alpine AS mcp-proxy
 COPY Caddyfile /etc/caddy/Caddyfile
