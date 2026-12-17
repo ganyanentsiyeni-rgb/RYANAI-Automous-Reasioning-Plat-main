@@ -126,7 +126,7 @@ jobs:
             file: mcp-server/Dockerfile
             target: mcp-server-compat
           - image: workflows-service
-            file: workflows-ryanai/Dockerfile
+            file: Dockerfile
             context: workflows-ryanai
             target: runner
           - image: ci-toolchain
@@ -183,10 +183,6 @@ jobs:
           persist-credentials: false
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
-        with:
-          # The overlay FROM uses an image loaded into the Docker daemon by the next step.
-          # The default docker-container driver cannot resolve that local tag and tries to pull it.
-          driver: docker
       - name: Build API base and provider overlay without publishing
         shell: bash
         run: |
@@ -221,23 +217,6 @@ jobs:
             printf '%s=%s\n' "$name" "$value" >> .env
           done
           printf '%s\n' 'MONGODB_ROOT_USERNAME=ci_mongodb' 'CLOUDFLARE_MCP_HOSTNAME=mcp.ryanai.dev' >> .env
-      - name: Boot the API's PostgreSQL engines for schema migrations
-        shell: bash
-        run: |
-          set -euo pipefail
-          docker compose -f docker-compose.yml \
-            up --build --detach --wait \
-            postgres audiobook-postgres
-      - name: Apply local-only PostgreSQL migrations before the API gateway
-        shell: bash
-        run: |
-          set -euo pipefail
-          # api readiness requires the primary and audiobook schemas these migrations create,
-          # and mcp-server and mcpjungle start only after api is healthy.
-          docker compose -f docker-compose.yml \
-            --profile migrations run --build --rm migrate
-          docker compose -f docker-compose.yml \
-            --profile migrations run --build --rm migrate-audiobook
       - name: Boot MCPJungle, its PostgreSQL database and Caddy proxy
         run: docker compose --profile ci-mcp-gateway up --build --detach --wait mcpjungle-db mcp-proxy mcpjungle
       - name: Assert all three Dockerfile.database targets are healthy
@@ -252,13 +231,7 @@ jobs:
           done
       - name: Show gateway logs on failure
         if: failure()
-        run: |
-          docker compose --profile ci-mcp-gateway ps -a
-          api_container="$(docker compose --profile ci-mcp-gateway ps -aq api)"
-          if [ -n "$api_container" ]; then
-            docker inspect --format '{{json .State.Health}}' "$api_container" || true
-          fi
-          docker compose --profile ci-mcp-gateway logs --no-color --tail 300 api postgres audiobook-postgres mongodb redis mcpjungle-db mcp-server mcp-proxy mcpjungle
+        run: docker compose --profile ci-mcp-gateway logs --no-color mcpjungle-db mcp-server mcp-proxy mcpjungle
       - name: Remove disposable gateway containers and volumes
         if: always()
         run: |
