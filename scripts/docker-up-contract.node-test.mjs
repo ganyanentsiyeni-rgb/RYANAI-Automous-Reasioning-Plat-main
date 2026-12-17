@@ -24,7 +24,7 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.equal(packageText.split('"validate":').length - 1, 1, 'package.json must define the validate script exactly once.');
   assert.equal(
     packageJson.scripts['docker:up'],
-    'docker compose --profile migrations run --build --rm migrate && docker compose up --build --detach --wait',
+    'docker compose --profile migrations run --build --rm migrate && docker compose --profile migrations run --build --rm migrate-audiobook && docker compose up --build --detach --wait',
   );
   const migrationStart = compose.indexOf('  migrate:');
   const apiStart = compose.indexOf('  api:', migrationStart);
@@ -34,6 +34,9 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.ok(migrationService.includes('NODE_ENV: test'));
   assert.ok(migrationService.includes('@postgres:5432/ryanai_db'), 'Migration target must be the disposable Compose Postgres service.');
   assert.ok(migrationService.includes('condition: service_healthy'));
+  const audiobookMigration = composeServiceBlock('migrate-audiobook');
+  assert.ok(audiobookMigration.includes('audiobook-postgres:5432/audiobook'));
+  assert.ok(audiobookMigration.includes('condition: service_healthy'));
   assert.ok(dockerfile.includes('FROM node:24-alpine AS migrate'));
   assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
 });

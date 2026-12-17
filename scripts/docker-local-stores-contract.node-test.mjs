@@ -40,6 +40,19 @@ test('API and Comms wait for all three stores and use only their local Compose e
   }
 });
 
+test('Firebase PhoneLink credentials remain runtime-only in the API service', () => {
+  const api = compose.services.api.environment;
+  assert.equal(api.PHONELINK_FCM_ENABLED, '${PHONELINK_FCM_ENABLED:-false}');
+  assert.equal(api.FIREBASE_SERVICE_ACCOUNT_JSON, '${FIREBASE_SERVICE_ACCOUNT_JSON:-}');
+  assert.equal(api.PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY, '${PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY:-}');
+  const dockerfiles = [
+    'Dockerfile', 'Dockerfile.api', 'Dockerfile.database', 'Dockerfile.mcp',
+    'Dockerfile.web', 'Dockerfile.UI', 'Dockerfile.studio-worker',
+    'Dockerfile.Environment_secrets', 'Dockerfile.CI', 'Dockerfile.ryanai_artifact',
+  ].map((name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8')).join('\n');
+  assert.doesNotMatch(dockerfiles, /FIREBASE_SERVICE_ACCOUNT_JSON\s*=/,
+    'Firebase service-account values must never be assigned in Dockerfile layers.');
+});
 test('the local audiobook migration job is in the same Compose topology and profile-gated', () => {
   const migration = compose.services['migrate-audiobook'];
   assert.ok(migration);
@@ -86,6 +99,8 @@ test('Docker CI boots and verifies all three stores and AgentRun in the default 
 });
 
 test('the explicit three-store startup command is a compatibility alias for the default full topology', () => {
+  assert.match(packageJson.scripts['docker:up'], /run --build --rm migrate/);
+  assert.match(packageJson.scripts['docker:up'], /run --build --rm migrate-audiobook/);
   assert.match(packageJson.scripts['docker:up'], /docker compose up --build --detach --wait/);
   assert.equal(packageJson.scripts['docker:up:three-stores'], 'npm run docker:up');
 });
