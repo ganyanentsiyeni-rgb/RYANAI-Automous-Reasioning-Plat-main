@@ -56,6 +56,23 @@ test("API and MCP health/delegation endpoints use Compose service DNS", () => {
   assert.match(mcp, /api:\s*\n\s*condition: service_healthy/);
 });
 
+test("every Dockerfile.database build target carries or inherits a native healthcheck", () => {
+  const targets = [
+    ["supabase-postgres", true], ["postgres", false],
+    ["neon-postgres", true], ["audiobook", false],
+    ["mongodb", true], ["documents", false],
+    ["mcpjungle", true], ["mcp-proxy", true], ["mcpjungle-db", true],
+  ];
+  for (const [target, declaresHealthcheck] of targets) {
+    const stage = databaseDocker.split(new RegExp("FROM [^\\n]+ AS " + target + "\\n"))[1]?.split("\\nFROM ")[0] ?? "";
+    assert.ok(stage.length > 0, "database target must exist: " + target);
+    if (declaresHealthcheck) assert.match(stage, /^HEALTHCHECK /m, target + " must declare a native healthcheck");
+    else assert.match(databaseDocker, new RegExp("FROM [^\\n]+ AS " + target + "\\nFROM [^\\n]+ AS " + (target === "postgres" ? "neon-postgres" : target === "audiobook" ? "mongodb" : "documents")), target + " must inherit its parent target healthcheck");
+  }
+  assert.ok(serviceBlock("mcpjungle").includes("healthcheck:"));
+  assert.ok(serviceBlock("mcpjungle").includes("127.0.0.1:8080/health"));
+});
+
 test("Compose builds MCP from its dedicated Dockerfile and keeps database targets in Dockerfile.database", () => {
   assert.match(serviceBlock("mcp-server"), /dockerfile:\s*Dockerfile\.mcp/);
   assert.equal((serviceBlock("mcp-server").match(/^\s+dockerfile:/gm) || []).length, 1, "MCP service must declare exactly one Dockerfile");
