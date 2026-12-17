@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 
 # Targets: api (production API), web (nginx frontend), migrate (one-shot Prisma deploy).
 # Keep Node 24 and the root lockfile consistent across build and runtime stages.
