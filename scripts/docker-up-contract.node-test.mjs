@@ -36,6 +36,10 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.ok(migrationService.includes('condition: service_healthy'));
   const audiobookMigration = composeServiceBlock('migrate-audiobook');
   assert.ok(audiobookMigration.includes('audiobook-postgres:5432/audiobook'));
+  assert.ok(audiobookMigration.includes('RYANAI_DISPOSABLE_DB: "1"'));
+  assert.ok(audiobookMigration.includes('scripts/verify-node-ca.sh'));
+  assert.ok(audiobookMigration.includes('node_modules/prisma/build/index.js'));
+  assert.ok(audiobookMigration.includes('--schema=prisma/audiobook/schema.prisma'));
   assert.ok(audiobookMigration.includes('condition: service_healthy'));
   assert.ok(dockerfile.includes('FROM node:24-alpine AS migrate'));
   assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
