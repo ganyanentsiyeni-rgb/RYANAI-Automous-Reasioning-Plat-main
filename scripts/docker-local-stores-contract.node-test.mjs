@@ -70,6 +70,12 @@ test('the local audiobook migration job is in the same Compose topology and prof
   assert.equal(migration.restart, 'no');
 });
 
+test('the PostgreSQL 19 MCPJungle volume uses the PostgreSQL 18+ parent data directory', () => {
+  assert.deepEqual(compose.services['mcpjungle-db'].volumes, [
+    'mcpjungle_data:/var/lib/postgresql',
+  ]);
+});
+
 test('Dockerfile.database defines the Supabase, Neon audiobook and MongoDB targets with native health checks', () => {
   assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
   assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);
