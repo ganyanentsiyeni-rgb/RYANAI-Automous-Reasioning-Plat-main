@@ -18,7 +18,6 @@ const [compose, apiDocker, webDocker, uiDocker, mcpDocker, databaseDocker, studi
   readFile(new URL("../../.github/workflows/docker-build.yml", import.meta.url), "utf8"),
   readFile(new URL("../../stacks/ryanai.stack.json", import.meta.url), "utf8"),
   readFile(new URL("../../netlify.toml", import.meta.url), "utf8"),
-  readFile(new URL("../../docker-compose.local-stores.yml", import.meta.url), "utf8"),
 ]);
 
 function serviceBlock(name) {
@@ -36,7 +35,8 @@ test("Compose syntax validation is a required canonical Docker workflow job", ()
   assert.ok(dockerWorkflow.includes("name: Validate local Compose configuration"));
   assert.ok(dockerWorkflow.includes("name: Validate Compose configuration with CI-only credentials"));
   assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
-  assert.ok(dockerWorkflow.includes("docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet"));
+  assert.ok(dockerWorkflow.includes("docker compose config --quiet"));
+  assert.doesNotMatch(dockerWorkflow, /docker-compose\\.local-stores\\.yml|optional-stores/);
   assert.ok(dockerWorkflow.includes("docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet"));
   assert.ok(!dockerBuildWorkflow.includes("  compose-config:"), "Compose validation must have one canonical producer");
 });
