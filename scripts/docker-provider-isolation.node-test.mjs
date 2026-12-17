@@ -7,6 +7,7 @@ const activeDockerContracts = [
   'Dockerfile',
   'Dockerfile.api',
   'Dockerfile.web',
+  'Dockerfile.UI',
   'Dockerfile.database',
   'Dockerfile.studio-worker',
   'Dockerfile.mcp',
@@ -83,6 +84,7 @@ test('Compose web and API ports match their container listeners and health probe
   const webDockerfile = read('Dockerfile.web');
   const apiDockerfile = read('Dockerfile.api');
   const nginxTemplate = read('nginx.conf.template');
+  assert.ok(read('Dockerfile.ryanai_artifact').includes('COPY Dockerfile.UI /bundle/topology/Dockerfile.UI'));
   const dockerWorkflow = read('.github/workflows/docker.yml');
 
   const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
@@ -143,6 +145,7 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     'Dockerfile.mcp',
     'mcp-server/Dockerfile',
     'Dockerfile.web',
+    'Dockerfile.UI',
     'Dockerfile.studio-worker',
     'workflows-ryanai/Dockerfile',
     'Dockerfile.CI',
