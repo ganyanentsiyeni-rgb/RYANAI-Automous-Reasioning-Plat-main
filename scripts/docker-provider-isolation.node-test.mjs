@@ -154,7 +154,7 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     'workflows-ryanai/Dockerfile must be represented through its dedicated build context.');
   }
   const dockerWorkflow = read('.github/workflows/docker.yml');
-  assert.match(dockerWorkflow, /file: Dockerfile\.Environment_secrets/);
+  assert.match(dockerWorkflow, /--file Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
   assert.match(dockerWorkflow, /name: Build and inspect secret-free provider overlay/);
   for (const { image, dockerfile, target, block } of expected) {
