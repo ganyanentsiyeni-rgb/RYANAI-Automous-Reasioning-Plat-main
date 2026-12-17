@@ -57,7 +57,6 @@ services:
 
   # Local MongoDB document store; starts with the two PostgreSQL services by default.
   mongodb:
-    profiles: [optional-stores]
     build:
       context: .
       dockerfile: Dockerfile.database
