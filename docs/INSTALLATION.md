@@ -158,29 +158,30 @@ npm run docker:down
 
 Do not use `docker compose down -v` unless you deliberately intend to destroy local database and cache volumes.
 
-## 7. Optional three-store local topology
+## 7. Full three-store local topology
 
-Use this only when you need to test all three local data-store roles. The overlay explicitly supplies its own local audiobook PostgreSQL and MongoDB containers; it does not use hosted Neon or MongoDB URLs.
+The default Compose stack starts the Supabase-compatible PostgreSQL store, the Neon-compatible audiobook PostgreSQL store, and MongoDB together. The API waits for all three stores to become healthy before its readiness probe can pass. Comms uses the same healthy stores when its profile is enabled.
 
 Set unique local values in `.env`:
 
+- `DB_PASSWORD`
 - `AUDIOBOOK_DB_PASSWORD`
 - `MONGODB_ROOT_PASSWORD`
-- `MONGODB_ROOT_USERNAME` (defaults to `ryanai` if omitted)
+- `MONGODB_ROOT_USERNAME` (defaults to `ryanai`)
 
 Then run:
 
 ```powershell
-npm run docker:up:three-stores
+npm run docker:up
 ```
 
-This command starts the optional local stores, runs the audiobook Prisma migration service against the local audiobook container, and starts the integrated topology. It is not a production migration command.
-
-To inspect the effective overlay before starting:
+The command applies the primary local migration, starts the full topology, and waits for health checks. The audiobook migration runner is available only through the local `migrations` profile:
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.local-stores.yml --profile optional-stores config --quiet
+docker compose --profile migrations run --build --rm migrate-audiobook
 ```
+
+These are disposable local containers and local-only migrations. They do not migrate or write to hosted Supabase, Neon, or MongoDB. Use URL-safe random passwords for local MongoDB connection credentials.
 
 ## 8. Mobile app development
 
