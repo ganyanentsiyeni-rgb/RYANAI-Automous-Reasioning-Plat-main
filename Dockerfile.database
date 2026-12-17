@@ -9,7 +9,7 @@ ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # through DATABASE_URL + SUPABASE_URL + SUPABASE_SESSION_POOLER_HOST.
 FROM pgvector/pgvector:pg16 AS supabase-postgres
 LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD-SHELL PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
 # Apply Debian security and bug-fix updates (glibc). Base-image tags are not changed here.
 RUN apt-get update \
@@ -26,7 +26,7 @@ FROM supabase-postgres AS postgres
 # this stage is a disposable local development/test counterpart, not a Neon server.
 FROM postgres:16 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD-SHELL PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
@@ -53,6 +53,6 @@ HEALTHCHECK --interval=15s --timeout=5s --retries=3 CMD caddy validate --config 
 
 FROM postgres:19-alpine AS mcpjungle-db
 RUN apk upgrade --no-cache
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD-SHELL pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
 
 # API, MCP and Comms targets are defined in Dockerfile.api; the dedicated Studio Worker image is Dockerfile.studio-worker.
