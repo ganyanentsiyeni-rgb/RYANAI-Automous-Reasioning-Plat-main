@@ -126,7 +126,7 @@ jobs:
             file: mcp-server/Dockerfile
             target: mcp-server-compat
           - image: workflows-service
-            file: Dockerfile
+            file: workflows-ryanai/Dockerfile
             context: workflows-ryanai
             target: runner
           - image: ci-toolchain
