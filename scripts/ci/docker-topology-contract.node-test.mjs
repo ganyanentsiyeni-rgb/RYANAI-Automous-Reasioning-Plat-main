@@ -179,6 +179,18 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
   const securityImages = [...containerSecurityWorkflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
   assert.deepEqual(securityImages, ["api", "web"], "container security scan retains the focused API/web matrix");
 });
+test("unified UI image has a profile-gated runtime wired to the healthy API", () => {
+  const ui = serviceBlock("ui-validation");
+  assert.ok(ui.includes("dockerfile: Dockerfile.UI"));
+  assert.ok(ui.includes("target: ui"));
+  assert.ok(ui.includes("condition: service_healthy"));
+  assert.ok(ui.includes("127.0.0.1:"));
+  assert.ok(uiDocker.includes("RUN npm run db:generate"));
+  assert.ok(uiDocker.includes("npm run typecheck"));
+  assert.ok(uiDocker.includes("npm run build:web"));
+  assert.ok(uiDocker.includes("EXPOSE 8080"));
+  assert.ok(uiDocker.includes("HEALTHCHECK"));
+});
 test("web image serves static output and routes to the private Compose API service", () => {
   const web = serviceBlock("web");
   assert.ok(web.includes("dockerfile: Dockerfile.web"));
