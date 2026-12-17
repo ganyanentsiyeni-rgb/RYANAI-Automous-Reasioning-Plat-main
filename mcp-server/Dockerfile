@@ -1,4 +1,4 @@
-FROM node:24-alpine
+FROM node:24-alpine AS mcp-server-compat
 
 ENV NODE_ENV=production
 WORKDIR /app/mcp-server

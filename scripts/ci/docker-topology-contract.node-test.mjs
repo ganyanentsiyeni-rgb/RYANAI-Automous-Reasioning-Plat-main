@@ -56,6 +56,28 @@ test("API and MCP health/delegation endpoints use Compose service DNS", () => {
   assert.match(mcp, /api:\s*\n\s*condition: service_healthy/);
 });
 
+test("every Dockerfile.database build target carries or inherits a native healthcheck", () => {
+  const targets = [
+    ["supabase-postgres", true], ["postgres", false],
+    ["neon-postgres", true], ["audiobook", false],
+    ["mongodb", true], ["documents", false],
+    ["mcpjungle", true], ["mcp-proxy", true], ["mcpjungle-db", true],
+  ];
+  for (const [target, declaresHealthcheck] of targets) {
+    const stage = databaseDocker.split(new RegExp("FROM [^\\n]+ AS " + target + "\\n"))[1]?.split("\\nFROM ")[0] ?? "";
+    assert.ok(stage.length > 0, "database target must exist: " + target);
+    if (declaresHealthcheck) assert.match(stage, /^HEALTHCHECK /m, target + " must declare a native healthcheck");
+    else {
+      const parent = target === "postgres" ? "supabase-postgres" : target === "audiobook" ? "neon-postgres" : "mongodb";
+      assert.match(databaseDocker, new RegExp("FROM " + parent + " AS " + target), target + " must inherit its parent target healthcheck");
+      const parentStage = databaseDocker.split(new RegExp("FROM [^\\n]+ AS " + parent + "\\n"))[1]?.split("\\nFROM ")[0] ?? "";
+      assert.match(parentStage, /^HEALTHCHECK /m, target + " parent must define the inherited healthcheck");
+    }
+  }
+  assert.ok(serviceBlock("mcpjungle").includes("healthcheck:"));
+  assert.ok(serviceBlock("mcpjungle").includes("127.0.0.1:8080/health"));
+});
+
 test("Compose builds MCP from its dedicated Dockerfile and keeps database targets in Dockerfile.database", () => {
   assert.match(serviceBlock("mcp-server"), /dockerfile:\s*Dockerfile\.mcp/);
   assert.equal((serviceBlock("mcp-server").match(/^\s+dockerfile:/gm) || []).length, 1, "MCP service must declare exactly one Dockerfile");
@@ -110,6 +132,10 @@ test("unified UI Dockerfile validates app components and produces a local runtim
   assert.ok(uiDocker.includes("npm run test:server-ui-awareness-boundary"));
   assert.ok(uiDocker.includes("npm run typecheck"));
   assert.ok(uiDocker.includes("npm run build:web"));
+  assert.ok(uiDocker.includes('ARG VITE_API_BASE_URL="/api"'));
+  assert.ok(uiDocker.includes('ARG VITE_COMMS_BASE_URL="/api/comms"'));
+  assert.ok(uiDocker.includes("VITE_API_BASE_URL=$VITE_API_BASE_URL"));
+  assert.ok(uiDocker.includes("VITE_COMMS_BASE_URL=$VITE_COMMS_BASE_URL"));
   assert.ok(uiDocker.includes("COPY --from=ui-validation /app/dist /usr/share/nginx/html"));
   assert.ok(uiDocker.includes("RyanAI UI validation runtime"));
   assert.ok(!uiDocker.includes("netlify deploy"));
@@ -144,6 +170,7 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
     "migrate", "api", "api-standalone", "api-mcp", "comms",
     "studio-worker", "studio-worker-standalone", "web", "ui-validation", "postgres",
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
+    "mcp-server-compat", "workflows-service", "ci-toolchain", "artifact-packager",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
@@ -235,8 +262,9 @@ test("RyanAI artifact Dockerfile retains its canonical bundle inputs and has a d
 test("Docker CI validates the complete topology without publishing images", () => {
   const expectedTopologyImages = [
     "migrate", "api", "api-standalone", "api-mcp", "comms",
-    "studio-worker", "studio-worker-standalone", "web", "postgres",
+    "studio-worker", "studio-worker-standalone", "web", "ui-validation", "postgres",
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
+    "mcp-server-compat", "workflows-service", "ci-toolchain", "artifact-packager",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
