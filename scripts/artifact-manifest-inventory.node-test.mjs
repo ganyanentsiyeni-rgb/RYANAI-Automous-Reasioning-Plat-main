@@ -39,6 +39,15 @@ test('every required artifact path is produced by the release bundle', () => {
   );
 });
 
+test('artifact generator preserves both migration jobs as local-only, package-only metadata', () => {
+  const source = read('scripts/create-ryanai-artifact-manifest.mjs');
+  for (const name of ['migrate', 'migrate-audiobook']) {
+    assert.ok(source.includes("'" + name + "'"), 'artifact generator must require ' + name);
+  }
+  assert.ok(source.includes("migration_jobs: migrationJobs"));
+  assert.ok(source.includes("execution: 'not-run-by-artifact-export'"));
+});
+
 test('every workflow named by the manifest or bundle validator exists in the repository', () => {
   const referenced = new Set();
   for (const file of ['scripts/create-ryanai-artifact-manifest.mjs', 'scripts/validate-ryanai-artifact-bundle.mjs']) {

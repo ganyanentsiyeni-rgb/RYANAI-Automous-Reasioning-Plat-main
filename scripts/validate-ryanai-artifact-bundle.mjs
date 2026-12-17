@@ -56,11 +56,25 @@ const composeServiceNames = stackManifest.services.map((service) => service.name
 const composeJobNames = stackManifest.jobs.map((job) => job.name).sort();
 assert.deepEqual(manifest.topology.compose_service_names, composeServiceNames);
 assert.deepEqual(manifest.topology.compose_job_names, composeJobNames);
-assert.deepEqual(composeJobNames, ['migrate'], 'the migration runner must be represented as the only explicit local Compose job');
-assert.equal(stackManifest.jobs[0].executionPolicy, 'profile-gated-one-shot');
-assert.equal(stackManifest.jobs[0].databaseScope, 'local-compose-only');
-assert.equal(stackManifest.jobs[0].migrationPolicy, 'local-compose-only-explicit-profile');
+assert.deepEqual(composeJobNames, ['migrate', 'migrate-audiobook'], 'both database migration runners must be represented as explicit local Compose jobs');
+for (const name of ['migrate', 'migrate-audiobook']) {
+  const job = stackManifest.jobs.find((candidate) => candidate.name === name);
+  assert.ok(job, 'missing local migration job: ' + name);
+  assert.equal(job.executionPolicy, 'profile-gated-one-shot');
+  assert.equal(job.databaseScope, 'local-compose-only');
+  assert.equal(job.migrationPolicy, 'local-compose-only-explicit-profile');
+}
 assert.equal(manifest.topology.migration_job.execution, 'not-run-by-artifact-export');
+assert.deepEqual(
+  manifest.topology.migration_jobs.map((job) => job.name).sort(),
+  ['migrate', 'migrate-audiobook'],
+  'artifact metadata must preserve both local migration jobs',
+);
+for (const job of manifest.topology.migration_jobs) {
+  assert.equal(job.execution, 'not-run-by-artifact-export');
+  assert.equal(job.database_scope, 'local-compose-only');
+  assert.equal(job.migration_policy, 'local-compose-only-explicit-profile');
+}
 assert.equal(stackSchema.properties.jobs.type, 'array');
 const composeText = await readFile(path.join(root, 'topology/docker-compose.yml'), 'utf8');
 const composeServicesBlock = composeText.split(/^services:\s*$/m)[1]?.split(/^(?:networks|volumes):\s*$/m)[0] ?? '';

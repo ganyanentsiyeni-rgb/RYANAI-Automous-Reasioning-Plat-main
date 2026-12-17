@@ -104,7 +104,9 @@ if (manifest !== undefined) {
     ]) {
       if (!names.includes(name)) fail('Missing required stack service: ' + name);
     }
-    if (!jobNames.includes('migrate')) fail('Missing required local migration job: migrate');
+    for (const name of ['migrate', 'migrate-audiobook']) {
+      if (!jobNames.includes(name)) fail('Missing required local migration job: ' + name);
+    }
 
     for (const service of validServices) {
       if (service.port !== undefined && (!Number.isInteger(service.port) || service.port < 1 || service.port > 65535)) {
@@ -126,12 +128,12 @@ if (manifest !== undefined) {
       } else if (!existsSync(dockerfilePath)) {
         fail('Missing Dockerfile for stack job ' + String(job.name) + ': ' + job.dockerfile);
       }
-      if (job.name === 'migrate' && (
+      if (['migrate', 'migrate-audiobook'].includes(job.name) && (
         job.executionPolicy !== 'profile-gated-one-shot' ||
         job.databaseScope !== 'local-compose-only' ||
         job.migrationPolicy !== 'local-compose-only-explicit-profile'
       )) {
-        fail('Migration job must remain a profile-gated local Compose-only one-shot');
+        fail('Migration job must remain a profile-gated local Compose-only one-shot: ' + String(job.name));
       }
     }
 

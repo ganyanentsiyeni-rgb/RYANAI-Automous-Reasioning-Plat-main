@@ -128,6 +128,19 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.equal(stack.services.find((service) => service.name === "studio-worker")?.dockerfile, "Dockerfile.studio-worker");
   assert.equal(stack.jobs.find((job) => job.name === "migrate")?.dockerfile, "Dockerfile");
   assert.equal(stack.jobs.find((job) => job.name === "migrate")?.databaseScope, "local-compose-only");
+  const audiobookMigration = stack.jobs.find((job) => job.name === "migrate-audiobook");
+  assert.equal(audiobookMigration?.dockerfile, "Dockerfile");
+  assert.equal(audiobookMigration?.target, "migrate");
+  assert.deepEqual(audiobookMigration?.dependsOn, ["audiobook-postgres"]);
+  assert.deepEqual(audiobookMigration?.profiles, ["migrations"]);
+  for (const store of ["audiobook-postgres", "mongodb"]) {
+    assert.equal(stack.services.find((service) => service.name === store)?.profiles, undefined,
+      store + " is required by the default three-store API topology");
+  }
+  for (const dependency of ["audiobook-postgres", "mongodb"]) {
+    assert.ok(stack.services.find((service) => service.name === "api")?.dependsOn.includes(dependency));
+    assert.ok(stack.services.find((service) => service.name === "comms")?.dependsOn.includes(dependency));
+  }
   assert.deepEqual(
     stack.services.map((service) => service.name).sort(),
     ["api", "audiobook-postgres", "cloudflared", "comms", "mcp-proxy", "mcp-server", "mcpjungle", "mcpjungle-db", "mongodb", "postgres", "redis", "studio-worker", "web"].sort(),

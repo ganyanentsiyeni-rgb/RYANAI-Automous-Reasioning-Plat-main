@@ -95,16 +95,30 @@ if (!primaryMigrations.length || !audiobookMigrations.length || !supabaseMigrati
 const stackManifest = JSON.parse(await readFile(path.join(bundle, 'topology/stacks/ryanai.stack.json'), 'utf8'));
 const composeServiceNames = stackManifest.services.map((service) => service.name).sort();
 const composeJobNames = stackManifest.jobs.map((job) => job.name).sort();
-const migrationJob = stackManifest.jobs.find((job) => job.name === 'migrate');
-if (!composeServiceNames.length || !composeJobNames.includes('migrate')) {
-  throw new Error('The complete Compose service inventory and local migration job must be included in the artifact bundle.');
-}
-if (
-  migrationJob?.executionPolicy !== 'profile-gated-one-shot' ||
-  migrationJob?.databaseScope !== 'local-compose-only' ||
-  migrationJob?.migrationPolicy !== 'local-compose-only-explicit-profile'
-) {
-  throw new Error('The packaged migration job must remain an explicit local Compose-only one-shot.');
+const requiredMigrationJobs = ['migrate', 'migrate-audiobook'];
+const migrationJobs = requiredMigrationJobs.map((name) => {
+  const job = stackManifest.jobs.find((candidate) => candidate.name === name);
+  if (!job) throw new Error('Required local migration job is missing from the packaged stack: ' + name);
+  if (
+    job.executionPolicy !== 'profile-gated-one-shot' ||
+    job.databaseScope !== 'local-compose-only' ||
+    job.migrationPolicy !== 'local-compose-only-explicit-profile'
+  ) {
+    throw new Error('The packaged migration job must remain an explicit local Compose-only one-shot: ' + name);
+  }
+  return {
+    name: job.name,
+    execution_policy: job.executionPolicy,
+    database_scope: job.databaseScope,
+    migration_policy: job.migrationPolicy,
+    depends_on: job.dependsOn,
+    profiles: job.profiles,
+    execution: 'not-run-by-artifact-export',
+  };
+});
+const migrationJob = migrationJobs.find((job) => job.name === 'migrate');
+if (!composeServiceNames.length || requiredMigrationJobs.some((name) => !composeJobNames.includes(name))) {
+  throw new Error('The complete Compose service inventory and both local migration jobs must be included in the artifact bundle.');
 }
 
 const dockerBuildTargets = [
@@ -303,11 +317,12 @@ const manifest = {
     compose_service_names: composeServiceNames,
     compose_job_names: composeJobNames,
     migration_job: {
-      execution_policy: migrationJob.executionPolicy,
-      database_scope: migrationJob.databaseScope,
-      migration_policy: migrationJob.migrationPolicy,
-      execution: 'not-run-by-artifact-export',
+      execution_policy: migrationJob.execution_policy,
+      database_scope: migrationJob.database_scope,
+      migration_policy: migrationJob.migration_policy,
+      execution: migrationJob.execution,
     },
+    migration_jobs: migrationJobs,
   },
   web_build_config: { endpoint_policy: 'reserved-invalid-placeholders', production_deployable: false },
   database_migrations: {

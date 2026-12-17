@@ -134,9 +134,12 @@ services:
         required: false
     environment:
       NODE_ENV: test
+      RYANAI_DISPOSABLE_DB: "1"
       AUDIOBOOK_DATABASE_URL: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
       AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://audiobook:${AUDIOBOOK_DB_PASSWORD:?Set AUDIOBOOK_DB_PASSWORD in .env}@audiobook-postgres:5432/audiobook
     command:
+      - sh
+      - scripts/verify-node-ca.sh
       - node
       - node_modules/prisma/build/index.js
       - migrate
