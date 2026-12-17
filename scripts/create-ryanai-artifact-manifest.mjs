@@ -26,6 +26,7 @@ const requiredFiles = [
   'topology/Dockerfile.ryanai_artifact',
   'topology/Dockerfile.api',
   'topology/Dockerfile.web',
+  'topology/Dockerfile.UI',
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
