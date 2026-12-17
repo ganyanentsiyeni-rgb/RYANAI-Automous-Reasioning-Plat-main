@@ -13,6 +13,8 @@ const activeDockerContracts = [
   'Dockerfile.ryanai_artifact',
   'Dockerfile.CI',
   'Dockerfile.Environment_secrets',
+  'mcp-server/Dockerfile',
+  'workflows-ryanai/Dockerfile',
   'docker-compose.yml',
   'database.yml',
   '.github/workflows/docker.yml',
@@ -23,7 +25,7 @@ const activeDockerContracts = [
 const forbiddenHostedDeployment = /(?:deploy-platforms|netlify deploy --prod|hosting-provider-deploy)/i;
 
 function workflowBuildTargets(workflow) {
-  return [...workflow.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n\s+target: ([^\n]+)/g)]
+  return [...workflow.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n(?:\s+context: [^\n]+\n)?\s+target: ([^\n]+)/g)]
     .map((match) => ({
       image: match[1].trim(),
       dockerfile: match[2].trim(),
@@ -134,6 +136,25 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
 
   assert.deepEqual(workflowTargets[0], workflowTargets[1],
     'Docker CI workflows must build the same complete target matrix.');
+  for (const dockerfile of [
+    'Dockerfile',
+    'Dockerfile.api',
+    'Dockerfile.database',
+    'Dockerfile.mcp',
+    'mcp-server/Dockerfile',
+    'Dockerfile.web',
+    'Dockerfile.studio-worker',
+    'workflows-ryanai/Dockerfile',
+    'Dockerfile.CI',
+    'Dockerfile.ryanai_artifact',
+  ]) {
+    assert.ok(workflowTargets.every((targets) => targets.some((entry) => entry.dockerfile === dockerfile)),
+      dockerfile + ' must be represented in both non-publishing Docker CI matrices.');
+  }
+  const dockerWorkflow = read('.github/workflows/docker.yml');
+  assert.match(dockerWorkflow, /file: Dockerfile\\.Environment_secrets/);
+  assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
+  assert.match(dockerWorkflow, /name: Build and inspect secret-free provider overlay/);
   for (const { image, dockerfile, target, block } of expected) {
     assert.ok(block.includes('dockerfile: ' + dockerfile), image + ' Compose service must use ' + dockerfile);
     assert.ok(block.includes('target: ' + target), image + ' Compose service must use target ' + target);
