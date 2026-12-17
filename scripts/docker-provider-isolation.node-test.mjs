@@ -155,6 +155,9 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
   assert.match(dockerWorkflow, /file: Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
   assert.match(dockerWorkflow, /name: Build and inspect secret-free provider overlay/);
+  const artifactDockerfile = read('Dockerfile.ryanai_artifact');
+  assert.match(artifactDockerfile, /COPY mcp-server\\/Dockerfile \\/bundle\\/topology\\/mcp-server\\/Dockerfile/);
+  assert.match(artifactDockerfile, /COPY workflows-ryanai\\/Dockerfile \\/bundle\\/topology\\/workflows-ryanai\\/Dockerfile/);
   for (const { image, dockerfile, target, block } of expected) {
     assert.ok(block.includes('dockerfile: ' + dockerfile), image + ' Compose service must use ' + dockerfile);
     assert.ok(block.includes('target: ' + target), image + ' Compose service must use target ' + target);
