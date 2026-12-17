@@ -57,7 +57,7 @@ jobs:
           mask_github_secret "$CLOUDFLARE_TUNNEL_TOKEN"
           export CLOUDFLARE_TUNNEL_TOKEN
           docker compose config --quiet
-          # Validate the production-parity three-store overlay used to mirror Netlify readiness.
+          # Validate the default three-store topology used by the API readiness contract.
           docker compose -f docker-compose.yml config --quiet
           docker compose --profile ci-mcp-gateway --profile cloudflare-edge config --quiet
 
@@ -407,7 +407,7 @@ jobs:
       - name: Remove disposable database containers and volumes
         if: always()
         run: |
-          # Teardown must select the same profiles as the overlay, or Compose rejects the project.
+          # Teardown uses the same canonical Compose topology as the startup smoke test.
           # Scratch credentials are removed even when teardown itself fails.
           set +e
           docker compose --profile migrations -f docker-compose.yml down --volumes --remove-orphans
