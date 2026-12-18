@@ -55,7 +55,8 @@ describe('MongoDB read-only structural readiness', () => {
     const { client, commands } = makeMongoMetadataClient();
     await expect(inspectMongoRuntime(client)).resolves.toMatchObject({
       connected: true,
-      schemaReady: true,
+      structureReady: true,
+      schemaReady: false,
       coverage: 'declared-collections-and-indexes-only',
       missingCollections: [],
       missingIndexes: [],
@@ -67,6 +68,7 @@ describe('MongoDB read-only structural readiness', () => {
     const { client, commands } = makeMongoMetadataClient({ missingCollections: ['music.music_metadata_documents'] });
     const result = await inspectMongoRuntime(client);
     expect(result.connected).toBe(true);
+    expect(result.structureReady).toBe(false);
     expect(result.schemaReady).toBe(false);
     expect(result.missingCollections).toContain('music.music_metadata_documents');
     expect(commands.some(({ command }) => command.create || command.drop || command.insert)).toBe(false);
@@ -77,6 +79,7 @@ describe('MongoDB read-only structural readiness', () => {
     const { client } = makeMongoMetadataClient({ missingIndexes: [missing] });
     const result = await inspectMongoRuntime(client);
     expect(result.connected).toBe(true);
+    expect(result.structureReady).toBe(false);
     expect(result.schemaReady).toBe(false);
     expect(result.missingIndexes).toContain(missing);
   });
@@ -86,6 +89,7 @@ describe('MongoDB read-only structural readiness', () => {
     const result = await inspectMongoRuntime(client);
     expect(result).toMatchObject({
       connected: false,
+      structureReady: false,
       schemaReady: false,
       missingCollections: [],
       missingIndexes: [],
