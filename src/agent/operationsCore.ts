@@ -1,6 +1,27 @@
 export type BrainId = 'primary' | 'secondary' | 'logic';
 export interface BrainOutput { brain: BrainId; output: string; latencyMs: number; tokenUsage?: { inputTokens: number; outputTokens: number; totalTokens: number } | null; }
 
+/** AgentRun completion is strict: degraded fallback output is diagnostic, never a successful three-brain run. */
+export function assertVerifiedThreeBrainPlan(plan: {
+  outputs: BrainOutput[];
+  synthesis: string;
+  degraded: boolean;
+  verification: { verified: boolean; reason: string | null };
+}): void {
+  const verification = verifyThreeBrainResult(plan.outputs, plan.synthesis);
+  if (plan.degraded || !plan.verification.verified || !verification.verified) {
+    const expected: BrainId[] = ['primary', 'secondary', 'logic'];
+    const seen = new Set(plan.outputs.map((item) => item.brain));
+    const missing = expected.filter((brain) => !seen.has(brain));
+    const reason = plan.verification.reason ?? verification.reason ?? 'A reasoning brain returned a degraded result.';
+    throw new Error(
+      'AgentRun cannot complete without all three verified brains. '
+      + (missing.length ? 'Missing: ' + missing.join(', ') + '. ' : '')
+      + reason,
+    );
+  }
+}
+
 export function verifyThreeBrainResult(outputs: BrainOutput[], synthesis: string) {
   const required: BrainId[] = ['primary', 'secondary', 'logic'];
   const seen = new Set(outputs.map((item) => item.brain));

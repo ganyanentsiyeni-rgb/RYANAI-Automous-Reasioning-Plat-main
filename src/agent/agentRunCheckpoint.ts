@@ -63,6 +63,25 @@ function bindingFor(run: CheckpointRunBinding, context: string): AgentRunCheckpo
   };
 }
 
+function isVerifiedReasoningPlan(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const plan = value as Record<string, unknown>;
+  if (plan.degraded !== false || typeof plan.synthesis !== 'string' || !plan.synthesis.trim() ||
+      !plan.verification || typeof plan.verification !== 'object' ||
+      (plan.verification as Record<string, unknown>).verified !== true ||
+      !Array.isArray(plan.outputs) || plan.outputs.length !== 3) return false;
+  const expected = new Set(['primary', 'secondary', 'logic']);
+  const seen = new Set<string>();
+  for (const item of plan.outputs) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return false;
+    const output = item as Record<string, unknown>;
+    if (typeof output.brain !== 'string' || !expected.has(output.brain) ||
+        typeof output.output !== 'string' || !output.output.trim() || seen.has(output.brain)) return false;
+    seen.add(output.brain);
+  }
+  return seen.size === expected.size;
+}
+
 function digestFor(checkpoint: Omit<AgentRunCheckpoint, 'digest'>): string {
   return sha256(canonical(checkpoint));
 }
@@ -70,6 +89,7 @@ function digestFor(checkpoint: Omit<AgentRunCheckpoint, 'digest'>): string {
 /** Store only completed reasoning output, bound to the exact approved run inputs. */
 export function createAgentRunCheckpoint(run: CheckpointRunBinding, reasoningPlan: unknown, context: string): AgentRunCheckpoint {
   if (run.approval_status !== 'approved') throw new Error('Only approved AgentRuns may persist resumable checkpoints.');
+  if (!isVerifiedReasoningPlan(reasoningPlan)) throw new Error('Only a complete, verified three-brain result may be checkpointed.');
   const checkpoint = {
     version: 1 as const,
     phase: 'reasoning.completed' as const,
@@ -101,8 +121,6 @@ export function readAgentRunCheckpoint(run: CheckpointRunBinding, value: unknown
   if (candidate.digest !== digestFor(unsigned as Omit<AgentRunCheckpoint, 'digest'>)) return null;
 
   const plan = candidate.reasoningPlan as Record<string, unknown>;
-  if (!Array.isArray(plan.outputs) || typeof plan.synthesis !== 'string' ||
-      typeof plan.degraded !== 'boolean' || !Array.isArray(plan.failures) ||
-      !Array.isArray(plan.handoffs) || !plan.verification || typeof plan.verification !== 'object') return null;
+  if (!isVerifiedReasoningPlan(plan) || !Array.isArray(plan.failures) || !Array.isArray(plan.handoffs)) return null;
   return candidate.reasoningPlan;
 }

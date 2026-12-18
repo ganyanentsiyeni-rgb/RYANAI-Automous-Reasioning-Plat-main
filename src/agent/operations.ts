@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { startPostgresNotificationListener, type PostgresNotificationListenerStatus } from './postgresNotificationListener.js';
 import { prisma } from '../lib/prisma.js';
-import { executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
+import { assertVerifiedThreeBrainPlan, executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
 import { isLocalInferenceEndpoint, resolveBrainProviderConfig } from './providerConfig.js';
 import { providerIdentityForAttempt } from './providerIdentity.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
@@ -860,13 +860,6 @@ async function processAgentRun(
       : invokeWithRecovery(brain, prompt, signal, run, brain === 'logic' ? run.requested_model ?? undefined : undefined), cancellation.signal);
     // A late provider response must never let a stale lease owner publish a reusable checkpoint.
     await assertExecutionLeaseActive();
-    if (!resumedReasoningPlan && !testBrainInvoker) {
-      await recordRunEvidence({
-        runId: run.id,
-        eventType: 'execution.checkpoint',
-        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
-      });
-    }
     const plan = { ...reasoningPlan, capabilityReceipts };
     observedOutputs = plan.outputs;
     if (plan.degraded) {
@@ -886,6 +879,16 @@ async function processAgentRun(
         console.error('[agent-worker] Reasoning degradation evidence could not be persisted for run ' + run.id + ': ' +
           (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
       }
+    }
+    // A degraded fallback is diagnostic evidence only; it must never complete or checkpoint an AgentRun.
+    assertVerifiedThreeBrainPlan(plan);
+    if (!resumedReasoningPlan && !testBrainInvoker) {
+      await assertExecutionLeaseActive();
+      await recordRunEvidence({
+        runId: run.id,
+        eventType: 'execution.checkpoint',
+        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
+      });
     }
     await recordRegion('reasoning', 'completed', {
       brains: plan.outputs.map((item) => item.brain),
