@@ -3,6 +3,19 @@ const SIZE = 17 + VERSION * 4;
 const DATA_CODEWORDS = 108;
 const ECC_CODEWORDS = 26;
 
+const DEFAULT_PHONE_LINK_HOST = 'ryanai.netlify.app';
+
+export function buildPhoneLinkPairingUrl(pairingCode: string, configuredHost = DEFAULT_PHONE_LINK_HOST): string {
+  const host = configuredHost.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(host) || host.includes('..')) {
+    throw new Error('PhoneLink host must be a hostname only (no scheme, path, port, or whitespace).');
+  }
+  if (!/^[A-Za-z0-9_-]{24}$/.test(pairingCode)) {
+    throw new Error('PhoneLink pairing code must be a 24-character base64url token.');
+  }
+  return 'https://' + host + '/#/p?code=' + encodeURIComponent(pairingCode);
+}
+
 function multiply(x: number, y: number): number {
   let result = 0;
   for (let i = 7; i >= 0; i--) {
