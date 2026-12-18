@@ -129,7 +129,13 @@ jobs:
               client?.client_info?.android_client_info?.package_name === 'co.ryanganyane.ryanai'
             );
             if (!matchingClient) throw new Error('Firebase config does not contain Android package co.ryanganyane.ryanai.');
-            if (!parsed.project_info?.project_id || !matchingClient.client_info?.mobilesdk_app_id) {
+            if (parsed.project_info?.project_id !== 'ryanai-5f5fc') {
+              throw new Error('Firebase config project_id must be ryanai-5f5fc. Register the Android app in Firebase Project settings first; this project currently has no registered apps.');
+            }
+            if (parsed.project_info?.project_number !== '840424993373') {
+              throw new Error('Firebase config project_number must match RyanAI project 840424993373.');
+            }
+            if (!matchingClient.client_info?.mobilesdk_app_id) {
               throw new Error('Firebase config is missing project_info.project_id or the matching Android mobilesdk_app_id.');
             }
             return parsed;
@@ -164,7 +170,7 @@ jobs:
             try { config = parse(decodeBase64(encoded)); }
             catch (error) { throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid: ' + error.message); }
           } else {
-            throw new Error('Firebase Android client metadata is required for main-branch APK packaging.');
+            throw new Error('No Firebase Android app configuration was supplied. Firebase project ryanai-5f5fc currently has no registered apps. Register Android package co.ryanganyane.ryanai in Firebase, then add its generated google-services.json as FIREBASE_ANDROID_GOOGLE_SERVICES_JSON.');
           }
           fs.writeFileSync('google-services.json', JSON.stringify(config, null, 2) + '\\n', { mode: 0o600 });
           console.log('Firebase Android client metadata validated for co.ryanganyane.ryanai.');
