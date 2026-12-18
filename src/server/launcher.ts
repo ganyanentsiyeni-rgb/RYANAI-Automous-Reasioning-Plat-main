@@ -340,7 +340,7 @@ function registerCoreRoutes() {
       studioWorkerBackgroundConfigured: serviceStatus.studioWorkerBackgroundConfigured,
     });
     const mongoConfigured = Boolean(mongoClient);
-    mongoReady = mongoClient ? await pingMongoRuntime(mongoClient) : false;
+    if (mongoClient) { const mongoInspection = await inspectMongoRuntime(mongoClient); mongoReady = mongoInspection.connected && mongoInspection.schemaReady; } else mongoReady = false;
     const audiobookStatus = await inspectAudiobookRuntime();
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
