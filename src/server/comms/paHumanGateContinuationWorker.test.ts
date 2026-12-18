@@ -109,6 +109,15 @@ describe('PA HumanGate continuation lease worker', () => {
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(true);
   });
 
+  it('fails closed on an unclassified exception because provider acceptance may be uncertain', async () => {
+    const db = database();
+    const resume = vi.fn(async () => { throw new Error('unknown provider transport outcome'); });
+    const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
+    expect(result.status).toBe('closed');
+    expect(db.execute.mock.calls.some(([, , , , reason]) => reason === 'unclassified_or_uncertain_failure')).toBe(true);
+    expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(false);
+  });
+
   it('checks the lease by continuation ID, processing state, token and expiry', async () => {
     const db = database();
     expect(await assertPaHumanGateContinuationLease(db, {
