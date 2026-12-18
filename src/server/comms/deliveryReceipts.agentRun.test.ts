@@ -12,6 +12,11 @@ function database(options: { priorEvidence?: Array<{ id: string }>; receiptExist
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
       const sql = strings.join('');
       return sql.includes('agent_run_evidence') ? (options.priorEvidence ?? []) : [{ id: 'run-1' }];
+function database(priorEvidence: Array<{ id: string }> = []) {
+  const tx = {
+    $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
+      const sql = strings.join('');
+      return sql.includes('agent_run_evidence') ? priorEvidence : [{ id: 'run-1' }];
     }),
   };
   const db = {
@@ -25,6 +30,7 @@ function database(options: { priorEvidence?: Array<{ id: string }>; receiptExist
     commsDeliveryReceipt: {
       findUnique: vi.fn()
         .mockResolvedValueOnce(options.receiptExists ? { id: 'receipt-1' } : null)
+        .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 'receipt-1' }),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -72,6 +78,7 @@ describe('Comms delivery receipt AgentRun evidence linkage', () => {
 
   it('does not append duplicate AgentRun evidence for a replayed receipt', async () => {
     const { db } = database({ receiptExists: true, priorEvidence: [{ id: 'evidence-1' }] });
+    const { db } = database([{ id: 'evidence-1' }]);
     await appendCommsDeliveryReceipt(db as never, receipt);
     expect(mocks.appendEvidence).not.toHaveBeenCalled();
   });
