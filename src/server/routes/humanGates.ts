@@ -238,6 +238,23 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
               delegationId: delegation.id, agentRunId: parentRun.id, humanGateId: current.id,
               decision, status: callback.status, bindingHash: current.bindingHash,
             });
+            // Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up.
+            // Rejected decisions are terminal and cannot be claimed.
+            const continuation = await tx.paHumanGateContinuation.create({
+              data: {
+                humanGateId: current.id,
+                ownerUserId: actor.userId,
+                agentRunId: parentRun.id,
+                delegationId: delegation.id,
+                bindingHash: current.bindingHash,
+                decision,
+                status: decision === 'approve' ? 'pending' : 'closed',
+                availableAt: new Date(),
+                completedAt: decision === 'reject' ? new Date() : null,
+              },
+              select: { id: true },
+            });
+            await tx.$queryRaw`SELECT pg_notify('pa_human_gate_continuation', ${JSON.stringify({ continuationId: continuation.id })})::text`;
             {
               // Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up.
               // Rejected decisions are terminal and cannot be claimed.
