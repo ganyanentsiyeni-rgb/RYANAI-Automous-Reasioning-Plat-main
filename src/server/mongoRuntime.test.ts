@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { inspectMongoRuntime, isMongoConnectionUri, MONGO_REQUIRED_INDEXES, type MongoRuntimeClient } from './mongoRuntime.js';
 
 describe('MongoDB runtime URI contract', () => {
