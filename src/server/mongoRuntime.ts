@@ -42,7 +42,9 @@ export function createMongoRuntimeClient(environment: string): MongoRuntimeClien
 
 export interface MongoRuntimeInspection {
   connected: boolean;
-  schemaReady: boolean;
+  structureReady: boolean;
+  /** Always false until verified application producers, consumers and BSON validators ship. */
+  schemaReady: false;
   coverage: 'declared-collections-and-indexes-only';
   missingCollections: string[];
   missingIndexes: string[];
@@ -59,6 +61,7 @@ export async function inspectMongoRuntime(
 ): Promise<MongoRuntimeInspection> {
   const result: MongoRuntimeInspection = {
     connected: false,
+    structureReady: false,
     schemaReady: false,
     coverage: 'declared-collections-and-indexes-only',
     missingCollections: [],
@@ -107,7 +110,9 @@ export async function inspectMongoRuntime(
         result.missingIndexes.push(key + '.' + required.name);
       }
     }
-    result.schemaReady = result.missingCollections.length === 0 && result.missingIndexes.length === 0;
+    result.structureReady = result.missingCollections.length === 0 && result.missingIndexes.length === 0;
+    // Collection/index names alone are not a document schema contract. Keep the
+    // application store unready until ownership, validators and CRUD paths are verified.
     return result;
   } catch {
     return result;
