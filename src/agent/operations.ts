@@ -860,13 +860,6 @@ async function processAgentRun(
       : invokeWithRecovery(brain, prompt, signal, run, brain === 'logic' ? run.requested_model ?? undefined : undefined), cancellation.signal);
     // A late provider response must never let a stale lease owner publish a reusable checkpoint.
     await assertExecutionLeaseActive();
-    if (!resumedReasoningPlan && !testBrainInvoker) {
-      await recordRunEvidence({
-        runId: run.id,
-        eventType: 'execution.checkpoint',
-        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
-      });
-    }
     const plan = { ...reasoningPlan, capabilityReceipts };
     observedOutputs = plan.outputs;
     if (plan.degraded) {
@@ -887,9 +880,16 @@ async function processAgentRun(
           (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
       }
     }
-    // Never mark a PA AgentRun completed on a partial/fallback brain result.
-    // Degraded output remains in append-only evidence, then the worker retry/failure path handles it.
+    // A degraded fallback is diagnostic evidence only; it must never complete or checkpoint an AgentRun.
     assertVerifiedThreeBrainPlan(plan);
+    if (!resumedReasoningPlan && !testBrainInvoker) {
+      await assertExecutionLeaseActive();
+      await recordRunEvidence({
+        runId: run.id,
+        eventType: 'execution.checkpoint',
+        payload: createAgentRunCheckpoint(run, reasoningPlan, sharedObjective),
+      });
+    }
     await recordRegion('reasoning', 'completed', {
       brains: plan.outputs.map((item) => item.brain),
       degraded: plan.degraded,

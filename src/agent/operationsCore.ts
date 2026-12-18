@@ -1,7 +1,7 @@
 export type BrainId = 'primary' | 'secondary' | 'logic';
 export interface BrainOutput { brain: BrainId; output: string; latencyMs: number; tokenUsage?: { inputTokens: number; outputTokens: number; totalTokens: number } | null; }
 
-/** AgentRun completion is strict: a degraded fallback may be useful for diagnostics, but is never a successful three-brain run. */
+/** AgentRun completion is strict: degraded fallback output is diagnostic, never a successful three-brain run. */
 export function assertVerifiedThreeBrainPlan(plan: {
   outputs: BrainOutput[];
   synthesis: string;
