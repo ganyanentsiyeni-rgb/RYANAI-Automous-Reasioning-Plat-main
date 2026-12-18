@@ -1,0 +1,236 @@
+import { randomUUID } from 'node:crypto';
+
+type ContinuationRow = {
+  id: string;
+  human_gate_id: string;
+  owner_user_id: string;
+  agent_run_id: string;
+  delegation_id: string;
+  binding_hash: string;
+  decision: string;
+  status: string;
+  attempt_count: number;
+  lease_token: string;
+};
+
+type RawExecutor = {
+  $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
+  $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
+};
+
+type TransactionalDatabase = RawExecutor & {
+  $transaction<T>(work: (tx: RawExecutor) => Promise<T>): Promise<T>;
+};
+
+export type ClaimedHumanGateContinuation = {
+  id: string;
+  humanGateId: string;
+  ownerUserId: string;
+  agentRunId: string;
+  delegationId: string;
+  bindingHash: string;
+  decision: string;
+  attemptCount: number;
+  leaseToken: string;
+};
+
+export type HumanGateContinuationResult =
+  | { status: 'completed' | 'closed' | 'retry_scheduled' | 'lease_lost' | 'idle'; continuationId?: string };
+
+export class RetryableHumanGateContinuationError extends Error {
+  constructor(message: string) { super(message); this.name = 'RetryableHumanGateContinuationError'; }
+}
+
+export type HumanGateContinuationWorkerOptions = {
+  db: TransactionalDatabase;
+  /** Re-load and validate the HumanGate, owner, originating run, delegation,
+   * Comms approval ID, payload hash, expiry and destination from persisted rows.
+   * This callback must reject stale/rejected bindings without invoking providers. */
+  resumeApprovedAction: (
+    continuation: ClaimedHumanGateContinuation,
+    assertLease: () => Promise<boolean>,
+  ) => Promise<'dispatched' | 'replayed' | 'uncertain' | 'blocked'>;
+  leaseMs?: number;
+  maxAttempts?: number;
+  now?: () => Date;
+};
+
+const CLAIM_SQL = `
+WITH candidate AS (
+  SELECT id
+    FROM public.pa_human_gate_continuations
+   WHERE attempt_count < $2
+     AND (
+       (status = 'pending' AND available_at <= $3)
+       OR (status = 'processing' AND lease_expires_at <= $3)
+     )
+   ORDER BY available_at ASC, created_at ASC, id ASC
+   FOR UPDATE SKIP LOCKED
+   LIMIT 1
+)
+UPDATE public.pa_human_gate_continuations AS continuation
+   SET status = 'processing',
+       lease_token = $1,
+       lease_expires_at = $3 + ($4::int * INTERVAL '1 millisecond'),
+       attempt_count = continuation.attempt_count + 1,
+       updated_at = $3
+  FROM candidate
+ WHERE continuation.id = candidate.id
+RETURNING continuation.id, continuation.human_gate_id, continuation.owner_user_id,
+          continuation.agent_run_id, continuation.delegation_id, continuation.binding_hash,
+          continuation.decision, continuation.status, continuation.attempt_count,
+          continuation.lease_token
+`;
+
+const LEASE_EXISTS_SQL = `
+SELECT 1
+  FROM public.pa_human_gate_continuations
+ WHERE id = $1 AND status = 'processing' AND lease_token = $2
+   AND lease_expires_at > $3
+ LIMIT 1
+`;
+
+const COMPLETE_SQL = `
+UPDATE public.pa_human_gate_continuations
+   SET status = $3, completed_at = $4, lease_token = NULL,
+       lease_expires_at = NULL, last_error = $5, updated_at = $4
+ WHERE id = $1 AND status = 'processing' AND lease_token = $2
+   AND lease_expires_at > $4
+`;
+
+const RETRY_SQL = `
+UPDATE public.pa_human_gate_continuations
+   SET status = 'pending', available_at = $3, last_error = $4,
+       lease_token = NULL, lease_expires_at = NULL, updated_at = $5
+ WHERE id = $1 AND status = 'processing' AND lease_token = $2
+   AND lease_expires_at > $5
+`;
+
+function mapClaim(row: ContinuationRow): ClaimedHumanGateContinuation {
+  return {
+    id: row.id,
+    humanGateId: row.human_gate_id,
+    ownerUserId: row.owner_user_id,
+    agentRunId: row.agent_run_id,
+    delegationId: row.delegation_id,
+    bindingHash: row.binding_hash,
+    decision: row.decision,
+    attemptCount: row.attempt_count,
+    leaseToken: row.lease_token,
+  };
+}
+
+export async function claimNextPaHumanGateContinuation(
+  db: TransactionalDatabase,
+  options: { leaseMs?: number; maxAttempts?: number; now?: () => Date } = {},
+): Promise<ClaimedHumanGateContinuation | null> {
+  const now = (options.now ?? (() => new Date()))();
+  const token = randomUUID();
+  const leaseMs = Math.max(5_000, Math.min(options.leaseMs ?? 60_000, 5 * 60_000));
+  const maxAttempts = Math.max(1, Math.min(options.maxAttempts ?? 8, 20));
+
+  return db.$transaction(async (tx) => {
+    // Exhausted rows are terminal; they must not remain in the recovery scan.
+    await tx.$executeRawUnsafe(
+      `UPDATE public.pa_human_gate_continuations
+          SET status = 'closed', completed_at = $1, last_error = 'max_attempts_exhausted',
+              lease_token = NULL, lease_expires_at = NULL, updated_at = $1
+        WHERE attempt_count >= $2
+          AND (status = 'pending' OR (status = 'processing' AND lease_expires_at <= $1))`,
+      now, maxAttempts,
+    );
+    const rows = await tx.$queryRawUnsafe<ContinuationRow[]>(
+      CLAIM_SQL, token, maxAttempts, now, leaseMs,
+    );
+    return rows[0] ? mapClaim(rows[0]) : null;
+  });
+}
+
+export async function assertPaHumanGateContinuationLease(
+  db: TransactionalDatabase,
+  continuation: Pick<ClaimedHumanGateContinuation, 'id' | 'leaseToken'>,
+  now = new Date(),
+): Promise<boolean> {
+  const rows = await db.$queryRawUnsafe<Array<{ '?column?': number }>>(
+    LEASE_EXISTS_SQL, continuation.id, continuation.leaseToken, now,
+  );
+  return rows.length > 0;
+}
+
+async function finish(
+  db: TransactionalDatabase,
+  continuation: ClaimedHumanGateContinuation,
+  status: 'completed' | 'closed',
+  reason: string | null,
+  now: Date,
+): Promise<boolean> {
+  const changed = await db.$executeRawUnsafe(
+    COMPLETE_SQL, continuation.id, continuation.leaseToken, status, now, reason,
+  );
+  return changed === 1;
+}
+
+async function retry(
+  db: TransactionalDatabase,
+  continuation: ClaimedHumanGateContinuation,
+  error: unknown,
+  now: Date,
+): Promise<boolean> {
+  const delay = Math.min(5 * 60_000, 1_000 * (2 ** Math.min(continuation.attemptCount - 1, 8)));
+  const message = (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
+  const changed = await db.$executeRawUnsafe(
+    RETRY_SQL, continuation.id, continuation.leaseToken,
+    new Date(now.getTime() + delay), message, now,
+  );
+  return changed === 1;
+}
+
+/**
+ * Processes at most one durable continuation. PostgreSQL NOTIFY should only
+ * wake this function; startup/recovery callers must also invoke it by polling.
+ * No provider SDK is called here: the injected resume function must use the
+ * shared governed Comms dispatch service after revalidation.
+ */
+export async function processOnePaHumanGateContinuation(
+  options: HumanGateContinuationWorkerOptions,
+): Promise<HumanGateContinuationResult> {
+  const now = options.now ?? (() => new Date());
+  const continuation = await claimNextPaHumanGateContinuation(options.db, {
+    leaseMs: options.leaseMs, maxAttempts: options.maxAttempts, now,
+  });
+  if (!continuation) return { status: 'idle' };
+
+  const assertLease = () => assertPaHumanGateContinuationLease(
+    options.db, continuation, now(),
+  );
+
+  if (continuation.decision !== 'approve') {
+    const closed = await finish(options.db, continuation, 'closed', 'human_gate_rejected', now());
+    return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+  }
+
+  try {
+    if (!await assertLease()) return { status: 'lease_lost', continuationId: continuation.id };
+    const outcome = await options.resumeApprovedAction(continuation, assertLease);
+    if (outcome === 'blocked' || outcome === 'uncertain') {
+      const closed = await finish(
+        options.db, continuation, 'closed',
+        outcome === 'blocked' ? 'binding_revalidation_blocked' : 'provider_outcome_uncertain',
+        now(),
+      );
+      return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+    }
+    const completed = await finish(options.db, continuation, 'completed', null, now());
+    return { status: completed ? 'completed' : 'lease_lost', continuationId: continuation.id };
+  } catch (error) {
+    // Only explicitly classified failures known to precede provider I/O may retry.
+    // Unknown exceptions may follow provider acceptance: fail closed to prevent duplicates.
+    if (!await assertLease()) return { status: 'lease_lost', continuationId: continuation.id };
+    if (!(error instanceof RetryableHumanGateContinuationError)) {
+      const closed = await finish(options.db, continuation, 'closed', 'unclassified_or_uncertain_failure', now());
+      return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+    }
+    const scheduled = await retry(options.db, continuation, error, now());
+    return { status: scheduled ? 'retry_scheduled' : 'lease_lost', continuationId: continuation.id };
+  }
+}
