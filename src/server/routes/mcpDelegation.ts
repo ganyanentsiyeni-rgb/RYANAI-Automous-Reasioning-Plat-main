@@ -218,7 +218,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     // collection/index metadata; never read application documents or create structures.
     let mongoInspection = {
       connected: false,
-      schemaReady: false,
+      structureReady: false,
+      schemaReady: false as const,
       coverage: 'declared-collections-and-indexes-only' as const,
       missingCollections: [] as string[],
       missingIndexes: [] as string[],
@@ -230,6 +231,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     } catch {
       mongoInspection = {
         connected: false,
+        structureReady: false,
         schemaReady: false,
         coverage: 'declared-collections-and-indexes-only',
         missingCollections: [],
@@ -250,7 +252,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
         missingTables: audiobookSchema.missingTables,
       },
-      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, schema: mongoInspection.schemaReady ? 'declared_indexes_healthy' : (mongoReachable ? 'declared_indexes_incomplete' : 'unavailable'), coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
+      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, structure: mongoInspection.structureReady ? 'declared_collections_and_indexes_present' : (mongoReachable ? 'declared_structure_incomplete' : 'unavailable'), schema: mongoInspection.schemaReady ? 'application_contract_verified' : (mongoReachable && mongoInspection.structureReady ? 'application_contract_unverified' : 'not_ready'), schemaReady: mongoInspection.schemaReady, coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
     const audiobookRequired = audiobookConfig.required === true;
@@ -265,7 +267,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     return {
       status: requiredStoreFailed || configuredOptionalStoreFailed ? 'degraded' : 'healthy',
       environment: databaseEnvironment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
-      note: 'MongoDB coverage is limited to declared collection/index metadata; document validators, field schemas and CRUD ownership are not inferred. Docker CI evidence is reported separately.',
+      note: 'MongoDB collection/index metadata is structural evidence only. Application document ownership, producers/consumers and BSON validators are unverified, so MongoDB schema readiness remains false and the required store fails closed.',
     };
   });
   // MCP must present both its service identity and the short-lived user
