@@ -864,9 +864,8 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     if (!callSid || !/^[A-Za-z0-9_-]{1,80}$/.test(callSid) || !turnId || !/^[0-9a-f-]{36}$/i.test(turnId)) {
       return reply.code(400).send({ error: 'A valid call ID and signed voice turn ID are required.' });
     }
-    // A signed webhook may be acknowledged safely, but no durable work may be
-    // claimed or queued unless the owner explicitly authorizes communications tests.
-    if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
+    // Inbound PA responses may be persisted as evidence even while outbound
+    // communications tests are disabled. Ordinary voice work remains gated below.
     const ownerUserId = getOwnerInboundUserId();
     if (!ownerUserId) return reply.code(503).send({ error: 'Inbound voice processing requires the verified owner Supabase user ID.' });
     const providerTurnId = `voice:${callSid}:${turnId}`;
@@ -886,6 +885,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           return twimlSay('Your response has been recorded for owner review. It is not an approval and no PA action has been executed. Please use the authenticated RyanAI Human Approval Desk.', true);
         }
       }
+      if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
       if (!claim.claimed && claim.existing) {
         const metadata = claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
           ? claim.existing.metadata as Record<string, unknown> : {};
@@ -980,6 +980,12 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         }
       }
       if (!claim.claimed) {
+        const priorMetadata = claim.existing?.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+          ? claim.existing.metadata as Record<string, unknown> : {};
+        if (priorMetadata.humanGateResponse) {
+          reply.type('text/xml');
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+        }
         const previousReply = claim.existing?.metadata && typeof claim.existing.metadata === 'object'
           && !Array.isArray(claim.existing.metadata)
           ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
@@ -1294,6 +1300,11 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
       }
 
       if (!claim.claimed) {
+        const priorMetadata = claim.existing?.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+          ? claim.existing.metadata as Record<string, unknown> : {};
+        if (priorMetadata.humanGateResponse) {
+          return { received: true, duplicate: true, status: 'human_gate_response_received', decisionApplied: false };
+        }
         // A replayed inbound webhook must never issue a second provider request.
         // Recover only the persisted dispatch outcome for the original AgentRun.
         if (claim.existing?.agentRunId) {
