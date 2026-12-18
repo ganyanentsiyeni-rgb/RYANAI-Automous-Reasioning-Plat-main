@@ -535,7 +535,7 @@ model HumanGate {
 
   @@unique([ownerUserId, idempotencyKey], map: "human_gates_owner_idempotency_key")
   @@index([ownerUserId, status, createdAt(sort: Desc)], map: "human_gates_owner_status_created_idx")
-  @@index([requesterAgentRunId, createdAt(sort: Desc)], map: "human_gates_requester_run_created_idx")
+  // Prisma 6 cannot represent this PostgreSQL partial index; its authoritative definition remains in migration SQL.
   @@index([status, expiresAt], map: "human_gates_status_expiry_idx")
   @@map("human_gates")
   @@schema("public")

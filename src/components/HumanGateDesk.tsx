@@ -162,7 +162,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
         {gates.map((gate) => {
           const active = gate.status === 'pending_review' || gate.status === 'reviewed';
           const expired = new Date(gate.expiresAt).getTime() <= Date.now();
-          const reviewed = gate.reviews?.some((item) => item.decision === 'accept') === true;
+          const reviewed = gate.reviews?.some((item) => item.decision === 'accept_for_approval') === true;
           const inboundResponses = gate.events?.filter((event) => event.eventType === 'inbound_response_received') ?? [];
           return (
             <article key={gate.id} className="space-y-3 rounded-lg border border-white/10 bg-slate-900/70 p-3 sm:p-4">

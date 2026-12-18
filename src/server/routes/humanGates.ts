@@ -158,13 +158,16 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
           if (!current) throw new Error('not_found');
           if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_reviewable');
+          const persistedDecision = decision === 'accept' ? 'accept_for_approval' : 'request_changes';
+          // The database transition guard reads the immutable review row.
+          // Persist that row before moving the gate into the reviewed state.
+          await tx.humanGateReview.create({ data: {
+            humanGateId: current.id, actorUserId: actor.userId, decision: persistedDecision, note,
+            sessionProvenanceHash: actor.provenanceHash,
+          } });
           const updated = await tx.humanGate.update({
             where: { id: current.id }, data: { status: decision === 'accept' ? 'reviewed' : 'blocked' },
           });
-          await tx.humanGateReview.create({ data: {
-            humanGateId: current.id, actorUserId: actor.userId, decision, note,
-            sessionProvenanceHash: actor.provenanceHash,
-          } });
           await appendEvent(tx, current.id, actor.userId, 'review_decided', { decision, note });
           return updated;
         });
@@ -193,7 +196,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           const review = await tx.humanGateReview.findFirst({
             where: { humanGateId: current.id }, orderBy: { createdAt: 'desc' },
           });
-          if (!review || review.decision !== 'accept') throw new Error('review_required');
+          if (!review || review.decision !== 'accept_for_approval') throw new Error('review_required');
           await tx.humanGate.update({ where: { id: current.id }, data: { status: 'pending_approval' } });
           await tx.humanGateApproval.create({ data: {
             humanGateId: current.id, actorUserId: actor.userId, decision, note,
