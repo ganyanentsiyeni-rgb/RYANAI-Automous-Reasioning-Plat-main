@@ -12,6 +12,7 @@ const payload = buildCommsActionPayload({
 const binding = {
   kind: 'comms',
   comms_approval_id: '11111111-1111-4111-8111-111111111111',
+  delegation_id: '22222222-2222-4222-8222-222222222222',
   payload_hash: hashCommsActionPayload(payload),
   agent_run_id: 'run-1',
 };
@@ -45,7 +46,6 @@ function fakeDb(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
   const query = vi.fn(async (sql: string) => {
-    if (sql.includes('SELECT binding FROM public.human_gates')) return [{ binding }];
     if (sql.includes('FROM public.human_gates g')) return [gate];
     if (sql.includes('FROM public.comms_verified_destinations')) return [{ id: 'destination-1' }];
     return [];
@@ -64,7 +64,7 @@ describe('persisted PA HumanGate Comms revalidation', () => {
       delegationId: continuation.delegationId,
       approvalId: binding.comms_approval_id, payloadHash: binding.payload_hash,
     });
-    expect(db.query).toHaveBeenCalledTimes(3);
+    expect(db.query).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a gate whose owner differs from the claimed continuation', async () => {
@@ -92,7 +92,6 @@ describe('persisted PA HumanGate Comms revalidation', () => {
   it('rejects revoked or missing verified destinations', async () => {
     const db = fakeDb();
     db.query.mockImplementation(async (sql: string) => {
-      if (sql.includes('SELECT binding FROM public.human_gates')) return [{ binding }];
       if (sql.includes('FROM public.human_gates g')) return [{
         ...fakeDbRow(), // stable valid persisted record
       }];
