@@ -262,6 +262,8 @@ let redisClient: Awaited<ReturnType<typeof connectRedis>> | undefined;
 let redisClientManagedByFastify = false;
 let mongoClient: MongoRuntimeClient | null = null;
 let mongoReady = false;
+let mongoConnected = false;
+let mongoStructureReady = false;
 let audiobookReady = false;
 
 async function inspectAudiobookRuntime(timeoutMs = 5000): Promise<AudiobookStoreReadiness> {
@@ -340,7 +342,16 @@ function registerCoreRoutes() {
       studioWorkerBackgroundConfigured: serviceStatus.studioWorkerBackgroundConfigured,
     });
     const mongoConfigured = Boolean(mongoClient);
-    if (mongoClient) { const mongoInspection = await inspectMongoRuntime(mongoClient); mongoReady = mongoInspection.connected && mongoInspection.schemaReady; } else mongoReady = false;
+    if (mongoClient) {
+      const mongoInspection = await inspectMongoRuntime(mongoClient);
+      mongoConnected = mongoInspection.connected;
+      mongoStructureReady = mongoInspection.structureReady;
+      mongoReady = mongoConnected && mongoInspection.schemaReady;
+    } else {
+      mongoConnected = false;
+      mongoStructureReady = false;
+      mongoReady = false;
+    }
     const audiobookStatus = await inspectAudiobookRuntime();
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
       primaryConfigured: Boolean(config.database.url),
@@ -375,7 +386,7 @@ function registerCoreRoutes() {
       },
       optionalStores: {
         audiobook: audiobookStatus,
-        documents: { configured: mongoConfigured, connected: mongoReady, schemaManaged: false, schemaReady: null },
+        documents: { configured: mongoConfigured, connected: mongoConnected, structureReady: mongoStructureReady, schemaManaged: false, schemaReady: mongoReady },
       },
       databaseStores: {
         required: threeDatabaseStoresRequired,
@@ -1032,12 +1043,16 @@ async function initializeMongo() {
   try {
     mongoClient = createMongoRuntimeClient(databaseEnvironment);
     if (!mongoClient) {
+      mongoConnected = false;
+      mongoStructureReady = false;
       mongoReady = false;
       fastify.log.warn('Required MongoDB Atlas documents store is not configured; API liveness remains available but readiness will fail closed.');
       return false;
     }
     const inspection = await inspectMongoRuntime(mongoClient, 5000);
-    mongoReady = inspection.connected && inspection.schemaReady;
+    mongoConnected = inspection.connected;
+    mongoStructureReady = inspection.structureReady;
+    mongoReady = mongoConnected && inspection.schemaReady;
     if (!inspection.connected) {
       fastify.log.warn('Required MongoDB Atlas documents store is configured but unreachable; readiness remains degraded.');
     } else if (!inspection.structureReady) {
@@ -1053,6 +1068,8 @@ async function initializeMongo() {
     }
     return mongoReady;
   } catch {
+    mongoConnected = false;
+    mongoStructureReady = false;
     mongoReady = false;
     fastify.log.warn('Required MongoDB Atlas documents-store initialization failed; URI and credentials are omitted. Readiness remains degraded.');
     return false;
