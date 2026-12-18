@@ -437,6 +437,8 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
         payloadHash: item.payload_hash,
         message: typeof item.payload?.body === 'string' ? item.payload.body : '',
         subject: typeof item.payload?.subject === 'string' ? item.payload.subject : '',
+        contentSid: typeof item.payload?.contentSid === 'string' ? item.payload.contentSid : null,
+        contentVariables: typeof item.payload?.contentVariables === 'string' ? item.payload.contentVariables : null,
         idempotencyKey: typeof item.payload?.idempotencyKey === 'string' ? item.payload.idempotencyKey : '',
       })),
     };
