@@ -64,11 +64,23 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
 
     const binding = body.binding;
     if (binding.kind !== 'comms' || binding.agent_run_id !== run.id
-      || typeof binding.payload_hash !== 'string' || !/^[0-9a-f]{64}$/i.test(binding.payload_hash)) {
-      return reply.code(400).send({ error: 'Comms binding must match the trusted parent AgentRun and include a SHA-256 payload hash.' });
+      || typeof binding.payload_hash !== 'string' || !/^[0-9a-f]{64}$/i.test(binding.payload_hash)
+      || typeof binding.comms_approval_id !== 'string' || !UUID.test(binding.comms_approval_id)) {
+      return reply.code(400).send({ error: 'Comms binding must match the trusted parent AgentRun and include the exact Comms approval ID and payload hash.' });
+    }
+    const commsApproval = await fastify.prisma.$queryRawUnsafe<Array<{ id: string }>>(
+      `SELECT id FROM public.comms_send_approvals
+        WHERE id = $1::uuid AND owner_user_id = $2 AND payload_hash = $3
+          AND status = 'pending' AND expires_at > NOW()
+        LIMIT 1`,
+      binding.comms_approval_id, proof.ownerUserId, binding.payload_hash,
+    );
+    if (!commsApproval.length) {
+      return reply.code(409).send({ error: 'The exact owner-bound Comms approval is missing, changed, already decided, or expired.' });
     }
     const immutableBinding = {
       ...binding,
+      comms_approval_id: binding.comms_approval_id,
       delegation_id: parent.id,
       agent_run_id: run.id,
       kind: 'comms',
