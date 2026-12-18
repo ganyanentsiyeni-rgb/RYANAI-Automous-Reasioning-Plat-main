@@ -110,18 +110,19 @@ jobs:
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Install mobile dependencies from generated lock
         run: npm ci --legacy-peer-deps --no-audit --no-fund
-      - name: Validate Firebase Android client metadata for native FCM
-        if: github.event_name != 'pull_request'
+      - name: Resolve optional Firebase Android configuration
+        id: firebase_config
         env:
           FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
           FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
           set -euo pipefail
-          node ../../scripts/validate-firebase-android-config.mjs
-      - name: Use non-functional Firebase placeholder for pull-request compilation only
-        if: github.event_name == 'pull_request'
-        run: |
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]] && node ../../scripts/validate-firebase-android-config.mjs; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Valid Firebase Android configuration found; native FCM can be included in the release APK."
+            exit 0
+          fi
           node <<'NODE'
           const fs = require('node:fs');
           const config = {
@@ -141,8 +142,11 @@ jobs:
             configuration_version: '1'
           };
           fs.writeFileSync('google-services.json', JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-          console.log('Using non-functional Firebase placeholder for pull-request compilation only.');
+          console.log('Using non-functional Firebase placeholder for compilation only. FCM will not be advertised or released.');
           NODE
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::Firebase Android configuration is missing or invalid. Continuing compile/test validation, but release APK signing and publication are disabled."
+
       - name: Verify React Native dependency resolution
         run: |
           test -s package-lock.json
