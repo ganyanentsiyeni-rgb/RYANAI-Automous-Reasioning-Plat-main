@@ -593,6 +593,30 @@ model HumanGateEvent {
   @@schema("public")
 }
 
+model PaHumanGateContinuation {
+  id             String    @id @default(uuid())
+  humanGateId    String    @unique @map("human_gate_id")
+  ownerUserId    String    @map("owner_user_id")
+  agentRunId     String    @map("agent_run_id")
+  delegationId   String    @map("delegation_id") @db.Uuid
+  bindingHash    String    @map("binding_hash") @db.Char(64)
+  decision       String
+  status         String    @default("pending")
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  leaseToken     String?   @map("lease_token")
+  leaseExpiresAt DateTime? @map("lease_expires_at") @db.Timestamptz(6)
+  attemptCount   Int       @default(0) @map("attempt_count")
+  lastError      String?   @map("last_error") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+
+  @@index([status, availableAt, leaseExpiresAt], map: "pa_human_gate_continuations_claim_idx")
+  @@index([ownerUserId, createdAt], map: "pa_human_gate_continuations_owner_created_idx")
+  @@map("pa_human_gate_continuations")
+  @@schema("public")
+}
+
 model PaIdentityNonce {
   id String @id @default(uuid()) @db.Uuid
   nonce String @unique
