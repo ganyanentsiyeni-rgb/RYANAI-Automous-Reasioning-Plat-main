@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRightLeft, CheckCircle2, Clock3, LoaderCircle, RefreshCw, Send, ShieldCheck, XCircle } from 'lucide-react';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import { useRyanOperations } from '@/hooks/useRyanOperations';
+
 import { derivePADelegationDisplayState } from '@/agent/paDelegationPresentation';
 
 type Capability = 'repository.inspect' | 'diagnostics.run' | 'ai-inspector.inspect' | 'patch.propose' | 'tests.run' | 'evidence.record' | 'comms.task.create' | 'deployment.execute';
@@ -123,7 +124,31 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
       );
       createRequestRef.current = null;
       setObjective('');
-      setNotice(created.status === 'approved' ? 'Gen-X functional approval recorded. PA is queued; its internal Comms task will receive the result. Any Push Deploy still waits for exact-SHA CI/security checks.' : 'PA Agent received the handoff. This scope is waiting for a functional policy decision before execution.');
+      let dispatchNotice = 'Human approval request is visible in the RyanAI approval queue.';
+      try {
+        const dispatched = await api<{ queued: number; eventIds: string[] }>('/api/phonelink/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            type: 'comms.approval.requested',
+            title: 'RyanAI human review / approval required',
+            body: `PA Agent is requesting your review or approval: ${objective.trim().slice(0, 420)}. Open RyanAI → Human Approval UI to review the request.`,
+            metadata: {
+              requestType: 'pa_delegation_human_decision',
+              delegationId: created.delegationId,
+              agentRunId: created.taskId,
+              decisionPath: '/pa',
+              availableDecisions: ['approve', 'reject'],
+            },
+          }),
+        });
+        dispatchNotice = dispatched.queued > 0
+          ? `Dispatched to ${dispatched.queued} paired RyanAI device(s) through Comms / PhoneLink. Open Human Approval UI to review or approve.`
+          : 'PA request is queued in Human Approval UI. No paired PhoneLink device with Comms inbox permission is currently available.';
+      } catch (dispatchError) {
+        dispatchNotice = `PA request was created, but PhoneLink notification dispatch failed: ${dispatchError instanceof Error ? dispatchError.message : 'notification unavailable'}. The request remains in Human Approval UI.`;
+      }
+      setNotice(dispatchNotice);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'PA Agent could not accept this handoff.');
@@ -143,8 +168,8 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
         body: '{}',
       });
       setNotice(decision === 'approve'
-        ? 'Approved. The PA reasoning task and its new internal Comms task are queued. External messages and provider dispatch remain disabled.'
-        : 'Delegation rejected. No reasoning or Comms work was queued.');
+        ? 'Human approval recorded. The decision is returned to PA Agent and its Comms task is queued. External provider messages remain separately gated.'
+        : 'Request rejected. PA execution remains blocked and the decision is recorded.');
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The delegation decision could not be saved.');
@@ -167,8 +192,8 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-400">
         {canCreate
-          ? 'PA Agent and Darkside Copilot share this same owner-scoped capability surface. They can create and review delegations; Gen-X and the server enforce each capability at execution time.'
-          : 'Review incoming reasoning handoffs and approve or reject each proposal. The same capability set is available in PA Agent, Darkside Copilot and the Admin Console; privileged deployment and outbound communication remain separately gated.'}
+          ? 'PA Agent and Darkside Copilot dispatch owner-scoped review / approval requests through Comms. The human decision is captured here and returned to the originating PA Agent.'
+          : 'Human Approval UI: review incoming PA Agent requests and approve or reject them. Decisions return through the authenticated PA workflow; Comms dispatches the request to paired PhoneLink devices.'}
       </p>
 
       {canCreate && (
@@ -184,9 +209,9 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
             ))}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-slate-500">Available capabilities are enforced by the backend worker registry. Pending capabilities stay disabled here; deployment execution remains unavailable until the Netlify-specific release path is validated. Internal Comms tasks never send outbound messages.</p>
+            <p className="text-[10px] text-slate-500">Available capabilities are enforced by the backend worker registry. Pending capabilities stay disabled here; deployment execution remains unavailable until the Netlify-specific release path is validated. Approval requests are dispatched through the Comms inbox to paired PhoneLink devices; outbound provider messaging remains separately gated.</p>
             <button type="button" onClick={() => void submit()} disabled={busy !== null || objective.trim().length < 5 || capabilities.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-40">
-              {busy === 'create' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send to PA Agent
+              {busy === 'create' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Dispatch to PA Agent
             </button>
           </div>
         </div>
@@ -229,7 +254,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
                 )}
                 {pending && canApprove && (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void decide(delegation.id, 'approve')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300/20 bg-emerald-300/5 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"><ShieldCheck className="h-3.5 w-3.5" /> Approve & queue</button>
+                    <button type="button" onClick={() => void decide(delegation.id, 'approve')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300/20 bg-emerald-300/5 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"><ShieldCheck className="h-3.5 w-3.5" /> Approve & dispatch</button>
                     <button type="button" onClick={() => void decide(delegation.id, 'reject')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/20 bg-rose-300/5 px-3 py-2 text-xs font-semibold text-rose-100 disabled:opacity-40"><XCircle className="h-3.5 w-3.5" /> Reject</button>
                   </div>
                 )}
