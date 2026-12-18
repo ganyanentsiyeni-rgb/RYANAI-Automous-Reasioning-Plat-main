@@ -257,7 +257,6 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
         select: {
           id: true, action: true, status: true, bindingHash: true, createdAt: true, expiresAt: true,
           approvals: {
-            orderBy: { createdAt: 'desc' }, take: 1,
             select: { decision: true, note: true, actorUserId: true, createdAt: true },
           },
           reviews: {
@@ -269,7 +268,7 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
       const decisions = gates.map((gate) => ({
         humanGateId: gate.id, action: gate.action, status: gate.status, bindingHash: gate.bindingHash,
         createdAt: gate.createdAt, expiresAt: gate.expiresAt,
-        review: gate.reviews[0] ?? null, decision: gate.approvals[0] ?? null,
+        review: gate.reviews[0] ?? null, decision: gate.approvals ?? null,
       }));
       const approved = decisions.filter((gate) => gate.status === 'approved');
       const rejectedOrClosed = decisions.filter((gate) =>
