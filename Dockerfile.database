@@ -38,7 +38,7 @@ FROM neon-postgres AS audiobook
 # Local MongoDB documents-store target; hosted environments use MONGODB_URI.
 FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=5 CMD mongosh --quiet --eval "db.adminCommand('ping').ok"
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 CMD mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand('ping').ok"
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
