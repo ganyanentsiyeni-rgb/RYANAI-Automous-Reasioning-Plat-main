@@ -564,6 +564,7 @@ model HumanGateApproval {
   id                    String    @id @default(uuid())
   humanGateId           String    @unique(map: "human_gate_approvals_gate_unique") @map("human_gate_id")
   humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
   actorUserId           String    @map("actor_user_id")
   actor                 User      @relation("HumanGateApprover", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   decision              String
@@ -606,6 +607,13 @@ model PaHumanGateContinuation {
   agentRun       AgentRun    @relation(fields: [agentRunId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   delegationId   String      @map("delegation_id") @db.Uuid
   delegation     PaDelegation @relation(fields: [delegationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  humanGate      HumanGate   @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  ownerUserId    String      @map("owner_user_id")
+  owner          User        @relation("PaHumanGateContinuationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  agentRunId     String      @map("agent_run_id")
+  agentRun       AgentRun    @relation(fields: [agentRunId], references: [id], onDelete: Restrict)
+  delegationId   String      @map("delegation_id") @db.Uuid
+  delegation     PaDelegation @relation(fields: [delegationId], references: [id], onDelete: Restrict)
   bindingHash    String    @map("binding_hash") @db.Char(64)
   decision       String
   status         String    @default("pending")
