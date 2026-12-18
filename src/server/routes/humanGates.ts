@@ -3,6 +3,9 @@ import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
+import { createHash, randomUUID } from 'node:crypto';
+import type { FastifyPluginAsync } from 'fastify';
+import type { Prisma } from '@prisma/client';
 import { requireUser } from './auth.js';
 
 type Scope = 'engineering' | 'comms';
@@ -50,6 +53,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       const actor = humanSession(request, reply);
       if (!actor) return;
       const { scope, action, binding, idempotencyKey } = request.body ?? {};
+      const { scope, action, binding, idempotencyKey, requesterAgentRunId } = request.body ?? {};
       if ((scope !== 'engineering' && scope !== 'comms') || typeof action !== 'string' || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(action)
         || !isRecord(binding) || binding.kind !== scope || typeof idempotencyKey !== 'string'
         || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
@@ -66,6 +70,9 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         || typeof binding.agent_run_id !== 'string' || !UUID.test(binding.agent_run_id))) {
         return reply.code(400).send({ error: 'Comms binding must include a payload hash and an AgentRun ID.' });
       }
+      if (requesterAgentRunId && (!UUID.test(requesterAgentRunId) || !await fastify.prisma.agentRun.findFirst({
+        where: { id: requesterAgentRunId, userId: actor.userId }, select: { id: true },
+      }))) return reply.code(404).send({ error: 'The owner-scoped requesting AgentRun was not found.' });
       if (scope === 'comms' && !await fastify.prisma.agentRun.findFirst({
         where: { id: String(binding.agent_run_id), userId: actor.userId }, select: { id: true },
       })) return reply.code(404).send({ error: 'The owner-scoped Comms AgentRun was not found.' });
@@ -82,6 +89,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           }
           const gate = await tx.humanGate.create({ data: {
             ownerUserId: actor.userId, requesterKind: 'human',
+            ownerUserId: actor.userId, requesterKind: 'human', requesterAgentRunId: requesterAgentRunId ?? null,
             scope, action, status: 'pending_review', binding: binding as Prisma.InputJsonValue, bindingHash, idempotencyKey,
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           } });
@@ -134,6 +142,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     if (decision !== 'accept' && decision !== 'request_changes') return reply.code(400).send({ error: 'Choose accept or request_changes.' });
     try {
       const result = await fastify.prisma.$transaction(async (tx) => {
+      const gate = await fastify.prisma.$transaction(async (tx) => {
         const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
         if (!current) throw new Error('not_found');
         if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_reviewable');
@@ -146,6 +155,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         return updated;
       });
       return { gate: result };
+      return { gate };
     } catch (error) {
       const code = error instanceof Error && error.message === 'not_found' ? 404 : 409;
       return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : 'HumanGate is expired, already reviewed, or no longer reviewable.' });
@@ -161,6 +171,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     if (decision !== 'approve' && decision !== 'reject') return reply.code(400).send({ error: 'Choose approve or reject.' });
     try {
       const result = await fastify.prisma.$transaction(async (tx) => {
+      const gate = await fastify.prisma.$transaction(async (tx) => {
         const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
         if (!current) throw new Error('not_found');
         if (current.status !== 'reviewed' || current.expiresAt <= new Date()) throw new Error('not_approvable');
@@ -245,6 +256,14 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           ? 'The originating PA AgentRun changed concurrently; reload before retrying. No decision was committed.'
           : 'HumanGate must have an accepted review, remain unexpired and be undecided before approval.';
       return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : message });
+        const updated = await tx.humanGate.update({ where: { id: current.id }, data: { status: decision === 'approve' ? 'approved' : 'rejected' } });
+        await appendEvent(tx, current.id, actor.userId, 'approval_decided', { decision, note });
+        return updated;
+      });
+      return { gate };
+    } catch (error) {
+      const code = error instanceof Error && error.message === 'not_found' ? 404 : 409;
+      return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : 'HumanGate must have an accepted review, remain unexpired and be undecided before approval.' });
     }
   });
 };
