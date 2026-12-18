@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const evidence = vi.hoisted(() => ({ append: vi.fn() }));
 vi.mock('../../agent/engineeringEvidence.js', () => ({ appendRunEvidence: evidence.append }));
@@ -42,10 +42,13 @@ function database(options: {
     $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
     query,
     execute,
+    tx,
   };
 }
 
 describe('PA HumanGate continuation lease worker', () => {
+  beforeEach(() => evidence.append.mockClear());
+
   it('claims one row in a transaction with SKIP LOCKED and maps its owner/run binding', async () => {
     const db = database();
     const claimed = await claimNextPaHumanGateContinuation(db, { now: () => new Date('2026-12-18T10:00:00Z') });
@@ -77,7 +80,7 @@ describe('PA HumanGate continuation lease worker', () => {
       expect.stringContaining("last_error = 'max_attempts_exhausted'"),
       expect.any(Date), 8,
     );
-    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    expect(evidence.append).toHaveBeenCalledWith(db.tx, expect.objectContaining({
       runId: 'run-exhausted',
       eventType: 'human_gate.continuation.closed',
       payload: expect.objectContaining({
@@ -112,6 +115,7 @@ describe('PA HumanGate continuation lease worker', () => {
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('lease_lost');
     expect(resume).not.toHaveBeenCalled();
+    expect(evidence.append).not.toHaveBeenCalled();
   });
 
   it('marks an approved continuation complete only after the resume callback succeeds', async () => {
