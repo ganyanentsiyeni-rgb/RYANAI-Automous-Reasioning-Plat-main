@@ -45,6 +45,21 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
 });
 
+test('local Compose API cannot be redirected from the disposable primary database', () => {
+  const apiService = composeServiceBlock('api');
+  assert.ok(
+    apiService.includes('DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db'),
+    'Local API must use the disposable Compose PostgreSQL service.',
+  );
+  assert.doesNotMatch(
+    apiService,
+    /RYANAI_PRIMARY_DATABASE_URL|\$\{DATABASE_URL:/,
+    'Local Compose must not allow .env overrides to redirect primary database access to a hosted target.',
+  );
+  assert.ok(apiService.includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'), 'Neon-compatible audiobook store must remain independently configured.');
+  assert.ok(apiService.includes('MONGODB_URI: mongodb://'), 'MongoDB documents store must remain independently configured.');
+});
+
 test('dedicated Studio worker image includes the canonical database manifest required at runtime', () => {
   const workerDockerfile = readFileSync(new URL('Dockerfile.studio-worker', root), 'utf8');
   const workerRuntimeStart = workerDockerfile.indexOf('FROM node:24-alpine AS studio-worker');
