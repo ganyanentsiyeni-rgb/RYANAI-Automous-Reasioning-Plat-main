@@ -6,7 +6,7 @@ type InboundResponseResult =
   | { matched: false }
   | { matched: true; gateId: string; status: string };
 
-const RESPONSE = /^PA\\s+RESPONSE\\s+([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\\s+([\\s\\S]{1,3800})$/i;
+const RESPONSE = /^PA\s+RESPONSE\s+([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\s+([\s\S]{1,3800})$/i;
 
 /**
  * Link an inbound owner-channel response to a PA HumanGate as evidence only.
