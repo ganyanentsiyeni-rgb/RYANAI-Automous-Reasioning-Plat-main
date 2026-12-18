@@ -10,6 +10,8 @@ on:
 permissions:
   contents: read
   pull-requests: read
+  checks: read
+  actions: read
 
 concurrency:
   group: human-approval-${{ github.event.pull_request.number }}
@@ -20,8 +22,23 @@ jobs:
     name: Human approval gate
     if: ${{ github.event.pull_request.base.ref == 'main' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 35
     steps:
+      - name: Resolve and verify the current exact pull request head
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EVENT_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid pull request head SHA"; exit 1; }
+          current_sha="$(gh api "repos/${REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          [[ "$current_sha" == "$EVENT_HEAD_SHA" ]] || { echo "::error::Pull request head changed during gate evaluation; rerun required"; exit 1; }
+          printf 'sha=%s\n' "$current_sha" >> "$GITHUB_OUTPUT"
+
       - name: Require a current-head approval from another human
         if: ${{ !github.event.pull_request.draft }}
         env:
@@ -29,11 +46,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_SHA: ${{ steps.candidate.outputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
-
           reviews="$(gh api --paginate "repos/${REPOSITORY}/pulls/${PR_NUMBER}/reviews" | jq -s 'add')"
           approved="$(jq -r \
             --arg author "${PR_AUTHOR}" \
@@ -55,16 +71,34 @@ jobs:
                   and .user.login != $author
                 )
             ' <<< "$reviews")"
-
           if [[ "$approved" != "true" ]]; then
             echo "::error::A non-author human must approve the exact current PR head commit before this gate passes."
             exit 1
           fi
-
           echo "Independent human approval verified for exact head ${PR_HEAD_SHA}."
+
       - name: Fail closed for draft pull requests
         if: ${{ github.event.pull_request.draft }}
         shell: bash
         run: |
-          echo "::error::Draft pull requests are not eligible for approval or merge. Mark the PR ready and obtain an independent human approval for its exact current head commit."
+          echo "::error::Draft pull requests are not eligible for approval or merge."
           exit 1
+
+      - name: Check out the exact approved candidate
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.candidate.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Require every staging/merge check and trusted producer on this exact SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node scripts/ci/verify-ci-execution.mjs scripts/ci/required-staging-checks.json "${{ steps.candidate.outputs.sha }}" 1800
