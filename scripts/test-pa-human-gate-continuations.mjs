@@ -11,10 +11,12 @@ import {
   processOnePaHumanGateContinuation,
   RetryableHumanGateContinuationError,
 } from '../dist/server/server/comms/paHumanGateContinuationWorker.js';
+import { appendCommsDeliveryReceipt } from '../dist/server/server/comms/deliveryReceipts.js';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
 const ids = [];
+const commsIds = [];
 const userId = randomUUID();
 const evidenceRunId = randomUUID();
 async function insert(overrides = {}) {
@@ -139,18 +141,67 @@ try {
     exhaustedId,
   ))[0].human_gate_id);
 
+  // Provider receipt correlation is derived from the dispatch row, not callback input.
+  const conversationId = randomUUID();
+  const messageId = randomUUID();
+  const dispatchId = randomUUID();
+  const providerMessageId = 'ci-provider-' + randomUUID();
+  commsIds.push(conversationId, messageId, dispatchId);
+  await prisma.$executeRawUnsafe(
+    'INSERT INTO public.communication_conversations (id, channel, external_address, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())',
+    conversationId, 'sms', '+27000000000',
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.communication_messages
+      (id, conversation_id, direction, body, provider_message_id, status, created_at)
+     VALUES ($1, $2, 'outbound', 'CI receipt correlation', $3, 'accepted', NOW())`,
+    messageId, conversationId, providerMessageId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.outbound_comms_dispatches
+      (id, communication_message_id, agent_run_id, channel, recipient, idempotency_key,
+       provider, provider_message_id, state, created_at, updated_at)
+     VALUES ($1, $2, $3, 'sms', '+27000000000', $4, 'twilio', $5, 'accepted', NOW(), NOW())`,
+    dispatchId, messageId, evidenceRunId, 'ci-receipt-' + randomUUID(), providerMessageId,
+  );
+  const receiptInput = {
+    dispatchId,
+    communicationMessageId: messageId,
+    providerMessageId,
+    providerStatus: 'delivered',
+    deliveryState: 'delivered',
+  };
+  const receiptOne = await appendCommsDeliveryReceipt(prisma, receiptInput);
+  const receiptReplay = await appendCommsDeliveryReceipt(prisma, receiptInput);
+  assert.equal(receiptOne.receiptId, receiptReplay.receiptId);
+  const linkedReceiptEvidence = await prisma.$queryRawUnsafe(
+    `SELECT id, payload FROM public.agent_run_evidence
+      WHERE run_id = $1 AND event_type = 'comms.delivery.receipt'
+        AND payload->>'receiptId' = $2`,
+    evidenceRunId, receiptOne.receiptId,
+  );
+  assert.equal(linkedReceiptEvidence.length, 1);
+  assert.equal(linkedReceiptEvidence[0].payload.dispatchId, dispatchId);
+  assert.equal(linkedReceiptEvidence[0].payload.providerMessageId, providerMessageId);
+
   // Durable polling discovers pending work without relying on NOTIFY delivery.
   const polledId = await insert();
   const polled = await claimNextPaHumanGateContinuation(prisma);
   assert.equal(polled?.id, polledId);
 
-  console.log('PA HumanGate continuation PostgreSQL lease/recovery integration passed.');
+  console.log('PA HumanGate continuation, AgentRun evidence and Comms receipt PostgreSQL integration passed.');
 } finally {
   if (ids.length) {
     await prisma.$executeRawUnsafe(
       'DELETE FROM public.pa_human_gate_continuations WHERE id = ANY($1::text[])',
       ids,
     );
+  }
+  if (commsIds.length) {
+    await prisma.$executeRawUnsafe('DELETE FROM public.comms_delivery_receipts WHERE dispatch_id = $1', commsIds[2]);
+    await prisma.$executeRawUnsafe('DELETE FROM public.outbound_comms_dispatches WHERE id = $1', commsIds[2]);
+    await prisma.$executeRawUnsafe('DELETE FROM public.communication_messages WHERE id = $1', commsIds[1]);
+    await prisma.$executeRawUnsafe('DELETE FROM public.communication_conversations WHERE id = $1', commsIds[0]);
   }
   await prisma.$executeRawUnsafe('DELETE FROM public.agent_runs WHERE id = $1', evidenceRunId);
   await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', userId);
