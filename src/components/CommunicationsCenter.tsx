@@ -1,4 +1,5 @@
 import type { PhoneLinkSettings } from '@/lib/settingsPreferences';
+import HumanGateDesk from './HumanGateDesk';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Activity, BrainCircuit, Download, Mail, MessageCircle, Paperclip, Phone, RefreshCw, Send, ShieldCheck, Smartphone } from 'lucide-react';
 import {
@@ -497,6 +498,8 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
           <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
+
+      <HumanGateDesk userId={userId} />
 
       {loading && !status && !error && (
         <div role="status" aria-live="polite" className="rounded-xl border border-cyan-300/15 bg-cyan-300/[0.04] p-4 text-sm text-cyan-100">

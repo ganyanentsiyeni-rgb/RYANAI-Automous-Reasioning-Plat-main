@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { requireUser } from './auth.js';
@@ -47,7 +47,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     '/api/human-gates', async (request, reply) => {
       const actor = humanSession(request, reply);
       if (!actor) return;
-      const { scope, action, binding, idempotencyKey, requesterAgentRunId } = request.body ?? {};
+      const { scope, action, binding, idempotencyKey } = request.body ?? {};
       if ((scope !== 'engineering' && scope !== 'comms') || typeof action !== 'string' || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(action)
         || !isRecord(binding) || binding.kind !== scope || typeof idempotencyKey !== 'string'
         || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
@@ -64,9 +64,6 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         || typeof binding.agent_run_id !== 'string' || !UUID.test(binding.agent_run_id))) {
         return reply.code(400).send({ error: 'Comms binding must include a payload hash and an AgentRun ID.' });
       }
-      if (requesterAgentRunId && (!UUID.test(requesterAgentRunId) || !await fastify.prisma.agentRun.findFirst({
-        where: { id: requesterAgentRunId, userId: actor.userId }, select: { id: true },
-      }))) return reply.code(404).send({ error: 'The owner-scoped requesting AgentRun was not found.' });
       if (scope === 'comms' && !await fastify.prisma.agentRun.findFirst({
         where: { id: String(binding.agent_run_id), userId: actor.userId }, select: { id: true },
       })) return reply.code(404).send({ error: 'The owner-scoped Comms AgentRun was not found.' });
@@ -82,7 +79,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             return { gate: existing, replayed: true };
           }
           const gate = await tx.humanGate.create({ data: {
-            ownerUserId: actor.userId, requesterKind: 'human', requesterAgentRunId: requesterAgentRunId ?? null,
+            ownerUserId: actor.userId, requesterKind: 'human',
             scope, action, status: 'pending_review', binding: binding as Prisma.InputJsonValue, bindingHash, idempotencyKey,
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           } });

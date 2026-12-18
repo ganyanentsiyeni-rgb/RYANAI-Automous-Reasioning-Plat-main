@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useState } from 'react';
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import { RefreshCw, ShieldCheck, XCircle, CheckCircle2, Clock3 } from 'lucide-react';
+
+type HumanGate = {
+  id: string;
+  scope: string;
+  action: string;
+  status: string;
+  binding: Record<string, unknown>;
+  bindingHash: string;
+  createdAt: string;
+  expiresAt: string;
+  requesterKind: string;
+  requesterAgentRunId?: string | null;
+  reviews?: Array<{ decision: string; note?: string | null; createdAt: string }>;
+  approvals?: Array<{ decision: string; note?: string | null; createdAt: string }>;
+  events?: Array<{ eventType: string; createdAt: string }>;
+};
+type GateFilter = 'all' | 'pending_review' | 'reviewed' | 'pending_approval' | 'approved' | 'rejected' | 'blocked' | 'expired' | 'invalidated' | 'completed' | 'failed';
+
+function label(value: string) {
+  return value.replaceAll('_', ' ');
+}
+function safeBinding(binding: Record<string, unknown>) {
+  return Object.entries(binding).filter(([key, value]) =>
+    !/token|secret|password|authorization|credential/i.test(key) &&
+    (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+  );
+}
+
+export default function HumanGateDesk({ userId }: { userId: string }) {
+  const [gates, setGates] = useState<HumanGate[]>([]);
+  const [filter, setFilter] = useState<GateFilter>('all');
+  const [busyId, setBusyId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const query = filter === 'all' ? '' : `?status=${encodeURIComponent(filter)}`;
+      const response = await authenticatedFetch('/api/human-gates' + query, { headers: { Accept: 'application/json' } });
+      const payload = await response.json() as { gates?: HumanGate[]; error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Human Approval queue is unavailable.');
+      setGates(Array.isArray(payload.gates) ? payload.gates : []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Human Approval queue is unavailable.');
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    setGates([]);
+    setNotice('');
+    void refresh();
+  }, [userId, refresh]);
+
+  async function decide(gate: HumanGate, phase: 'review' | 'approval', decision: 'accept' | 'request_changes' | 'approve' | 'reject') {
+    if (busyId) return;
+    setBusyId(gate.id);
+    setError('');
+    setNotice('');
+    try {
+      const response = await authenticatedFetch(`/api/human-gates/${encodeURIComponent(gate.id)}/${phase}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ decision }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'The decision was not saved.');
+      setNotice(phase === 'review'
+        ? decision === 'accept' ? 'Review accepted. A separate approval decision is still required.' : 'Changes requested. No action was approved or dispatched.'
+        : decision === 'approve' ? 'Human approval recorded. Execution remains a separate gated step.' : 'Request rejected. No action was dispatched.');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The decision was not saved.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  return (
+    <section aria-label="Human Approval desk" className="space-y-4 rounded-xl border border-amber-300/20 bg-slate-950/70 p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-200">Governance · Human Approval</p>
+          <h2 className="mt-1 text-lg font-semibold text-white">Human review and approval queue</h2>
+          <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">Review and approval are separate recorded decisions. A notification or provider delivery receipt is never a human decision, and approval alone does not dispatch a message or deploy code.</p>
+        </div>
+        <button type="button" onClick={() => void refresh()} disabled={loading || Boolean(busyId)} className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-200 hover:bg-white/5 disabled:opacity-50"><RefreshCw className="h-3.5 w-3.5" />{loading ? 'Refreshing…' : 'Refresh queue'}</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="text-xs text-slate-400" htmlFor="human-gate-filter">Queue status</label>
+        <select id="human-gate-filter" value={filter} onChange={(event) => setFilter(event.target.value as GateFilter)} className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white">
+          {(['all','pending_review','reviewed','pending_approval','approved','rejected','blocked','expired','invalidated','completed','failed'] as GateFilter[]).map((item) => <option key={item} value={item}>{item === 'all' ? 'All requests' : label(item)}</option>)}
+        </select>
+        <span className="text-[11px] text-slate-500">{gates.length} owner-scoped request{gates.length === 1 ? '' : 's'}</span>
+      </div>
+      {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-xs text-rose-200">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-3 text-xs text-emerald-100">{notice}</p>}
+      {loading && <p role="status" className="text-xs text-slate-400">Loading authenticated Human Approval requests…</p>}
+      {!loading && !error && gates.length === 0 && <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs text-slate-500">No requests in this queue. PA Agent requests and outbound Comms approvals will appear here when their request adapters are connected.</p>}
+      <div className="grid gap-3">
+        {gates.map((gate) => {
+          const active = gate.status === 'pending_review' || gate.status === 'reviewed';
+          const expired = new Date(gate.expiresAt).getTime() <= Date.now();
+          const reviewed = gate.reviews?.some((item) => item.decision === 'accept') === true;
+          return (
+            <article key={gate.id} className="space-y-3 rounded-lg border border-white/10 bg-slate-900/70 p-3 sm:p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-amber-200" /><h3 className="text-sm font-semibold text-white">{gate.action}</h3></div>
+                <span className="rounded-full border border-white/15 px-2.5 py-1 text-[10px] uppercase tracking-wide text-slate-200">{label(gate.status)}</span>
+              </div>
+              <div className="grid gap-2 text-xs sm:grid-cols-3">
+                <p className="text-slate-400">Scope <strong className="ml-1 capitalize text-slate-200">{gate.scope}</strong></p>
+                <p className="text-slate-400">Requester <strong className="ml-1 text-slate-200">{gate.requesterKind === 'agent' ? 'PA Agent' : 'Human'}</strong></p>
+                <p className="text-slate-400">Expires <strong className={`ml-1 ${expired ? 'text-rose-200' : 'text-slate-200'}`}>{new Date(gate.expiresAt).toLocaleString()}</strong></p>
+              </div>
+              <div className="rounded-md bg-slate-950/70 p-3">
+                <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Immutable request binding</p>
+                <dl className="grid gap-x-4 gap-y-1 text-[11px] sm:grid-cols-2">
+                  {safeBinding(gate.binding ?? {}).map(([key, value]) => <div key={key} className="min-w-0"><dt className="inline text-slate-500">{label(key)}: </dt><dd className="inline break-all text-slate-200">{String(value)}</dd></div>)}
+                </dl>
+                <p className="mt-2 break-all font-mono text-[10px] text-slate-500">Binding SHA-256 · {gate.bindingHash}</p>
+                {gate.requesterAgentRunId && <p className="mt-1 break-all text-[10px] text-cyan-200">Originating AgentRun · {gate.requesterAgentRunId}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2 text-[11px] text-slate-400">
+                <span className="inline-flex items-center gap-1"><Clock3 className="h-3 w-3" />Created {new Date(gate.createdAt).toLocaleString()}</span>
+                <span>Reviews: {gate.reviews?.length ?? 0}</span>
+                <span>Approvals: {gate.approvals?.length ?? 0}</span>
+              </div>
+              {active && !expired && gate.status === 'pending_review' && <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void decide(gate, 'review', 'accept')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 px-3 py-2 text-xs text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Accept for approval</button>
+                <button type="button" onClick={() => void decide(gate, 'review', 'request_changes')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Request changes</button>
+              </div>}
+              {active && !expired && gate.status === 'reviewed' && reviewed && <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void decide(gate, 'approval', 'approve')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
+                <button type="button" onClick={() => void decide(gate, 'approval', 'reject')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
+              </div>}
+              {(expired || !active) && <p className="text-[11px] text-slate-500">{expired ? 'Expired request — decision controls are disabled.' : 'No decision controls are available for this state.'}</p>}
+              {gate.approvals?.map((decision, index) => <p key={index} className="text-[11px] text-slate-400">Approval decision: {label(decision.decision)} · {new Date(decision.createdAt).toLocaleString()}</p>)}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
