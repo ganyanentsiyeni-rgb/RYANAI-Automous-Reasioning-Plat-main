@@ -81,6 +81,21 @@
       "network": "ryanai-net"
     },
     {
+      "name": "ui-validation",
+      "runtime": "docker",
+      "dockerfile": "Dockerfile.UI",
+      "target": "ui",
+      "port": 8080,
+      "healthPath": "/health",
+      "dependsOn": [
+        "api"
+      ],
+      "profiles": [
+        "ui-validation"
+      ],
+      "network": "ryanai-net"
+    },
+    {
       "name": "postgres",
       "runtime": "container",
       "dockerfile": "Dockerfile.database",
