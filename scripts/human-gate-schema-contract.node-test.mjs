@@ -27,8 +27,8 @@ test('review and approval are distinct append-only human decisions with session 
   assert.match(approval, /decision\s+String/);
   assert.match(review, /sessionProvenanceHash/);
   assert.match(approval, /sessionProvenanceHash/);
-  assert.match(approval, /humanGateId\\s+String\\s+@unique\\(map: \\\"human_gate_approvals_gate_unique\\\"\\)/);
-  assert.match(gate, /approvals\\s+HumanGateApproval\\?/);
+  assert.match(approval, /humanGateId\s+String\s+@unique\(map: \"human_gate_approvals_gate_unique\"\)/);
+  assert.match(gate, /approvals\s+HumanGateApproval\?/);
   assert.match(migration, /human_gate_reviews_immutable/);
   assert.match(migration, /human_gate_approvals_immutable/);
 });
