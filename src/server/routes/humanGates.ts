@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
+import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
 import { requireUser } from './auth.js';
 
 type Scope = 'engineering' | 'comms';
@@ -170,6 +171,23 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           humanGateId: current.id, actorUserId: actor.userId, decision, note,
           sessionProvenanceHash: actor.provenanceHash,
         } });
+
+        // A Comms HumanGate must also resolve its exact pre-existing Comms
+        // approval in this same transaction. A mismatch rolls back both decisions.
+        let commsApprovalDecision: { approvalId: string; status: 'approved' | 'rejected' } | null = null;
+        if (current.scope === 'comms') {
+          const binding = isRecord(current.binding) ? current.binding : {};
+          if (typeof binding.comms_approval_id !== 'string' || typeof binding.payload_hash !== 'string') {
+            throw new Error('comms_human_gate_binding_missing');
+          }
+          commsApprovalDecision = await decideCommsApprovalFromHumanGate(
+            tx,
+            actor.userId,
+            binding.comms_approval_id,
+            binding.payload_hash,
+            decision,
+          );
+        }
         const updated = await tx.humanGate.update({ where: { id: current.id }, data: { status: decision === 'approve' ? 'approved' : 'rejected' } });
 
         // Append a lease-safe, hash-chained callback event to the exact PA run.
@@ -215,7 +233,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             requesterAgentRunId: parentRun.id, decision, bindingHash: current.bindingHash,
           });
         }
-        await appendEvent(tx, current.id, actor.userId, 'approval_decided', { decision, note, decisionCallback });
+        await appendEvent(tx, current.id, actor.userId, 'approval_decided', { decision, note, decisionCallback, commsApprovalDecision });
         return { gate: updated, decisionCallback };
       });
       return result;
