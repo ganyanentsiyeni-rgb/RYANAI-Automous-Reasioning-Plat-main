@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const workflow = readFileSync(new URL('../.github/workflows/mobile-app.yml', import.meta.url), 'utf8');
+
+function step(name) {
+  const marker = `      - name: ${name}\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `Missing workflow step: ${name}`);
+  const next = workflow.indexOf('\n      - name:', start + marker.length);
+  return workflow.slice(start, next === -1 ? workflow.length : next);
+}
+
+const signing = step('Sign and verify standalone APK bundle');
+const upload = step('Upload standalone RyanAI Android APK and checksum');
+
+assert.match(signing, /if: steps\.firebase_config\.outputs\.available == 'true'/,
+  'APK signing must be disabled unless real Firebase Android configuration validated');
+assert.match(upload, /if: steps\.firebase_config\.outputs\.available == 'true'/,
+  'APK artifact publication must be disabled unless real Firebase Android configuration validated');
+assert.match(upload, /github\.event_name != 'pull_request'.*github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
+  'APK publication must retain the same-repository pull-request restriction');
+
+console.log('Android Firebase release artifact gates: PASS');
