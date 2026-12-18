@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { buildCommsProviderEventKey } from './outboundDispatch.js';
+import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 
 export interface AppendCommsDeliveryReceiptInput {
   dispatchId: string;
@@ -26,7 +27,7 @@ export async function appendCommsDeliveryReceipt(
 
   const dispatch = await prisma.outboundCommsDispatch.findUnique({
     where: { id: input.dispatchId },
-    select: { communicationMessageId: true, providerMessageId: true },
+    select: { communicationMessageId: true, providerMessageId: true, agentRunId: true },
   });
   if (!dispatch
     || dispatch.communicationMessageId !== input.communicationMessageId
@@ -45,7 +46,10 @@ export async function appendCommsDeliveryReceipt(
     where: { providerEventKey },
     select: { id: true },
   });
-  if (existing) return { receiptId: existing.id, replayed: true };
+  if (existing) {
+    await linkReceiptToAgentRun(prisma, dispatch.agentRunId, input, existing.id);
+    return { receiptId: existing.id, replayed: true };
+  }
 
   const inserted = await prisma.commsDeliveryReceipt.createMany({
     data: [{
@@ -66,7 +70,48 @@ export async function appendCommsDeliveryReceipt(
     select: { id: true },
   });
   if (!persisted) throw new Error('Delivery receipt could not be read after insert.');
+  await linkReceiptToAgentRun(prisma, dispatch.agentRunId, input, persisted.id);
   return { receiptId: persisted.id, replayed: inserted.count === 0 };
+}
+
+
+/**
+ * Add the immutable receipt ID to the originating AgentRun's hash-chained
+ * evidence. The dispatch is the trusted join: provider callbacks cannot choose
+ * an AgentRun. Locking the run before checking the evidence makes retries
+ * idempotent even when duplicate callbacks arrive concurrently.
+ */
+async function linkReceiptToAgentRun(
+  prisma: PrismaClient,
+  agentRunId: string | null,
+  input: AppendCommsDeliveryReceiptInput,
+  receiptId: string,
+): Promise<void> {
+  if (!agentRunId) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM public.agent_runs WHERE id = ${agentRunId} FOR UPDATE`;
+    const prior = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM public.agent_run_evidence
+       WHERE run_id = ${agentRunId}
+         AND event_type = 'comms.delivery.receipt'
+         AND payload->>'receiptId' = ${receiptId}
+       LIMIT 1
+    `;
+    if (prior.length) return;
+    await appendRunEvidence(tx, {
+      runId: agentRunId,
+      eventType: 'comms.delivery.receipt',
+      payload: {
+        receiptId,
+        dispatchId: input.dispatchId,
+        communicationMessageId: input.communicationMessageId,
+        providerMessageId: input.providerMessageId,
+        providerStatus: input.providerStatus,
+        deliveryState: input.deliveryState,
+        ...(input.occurredAt ? { occurredAt: input.occurredAt.toISOString() } : {}),
+      },
+    });
+  });
 }
 
 /**
