@@ -83,6 +83,8 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
           recipient: item.recipient,
           message: item.message,
           subject: item.subject,
+          contentSid: null,
+          contentVariables: null,
           idempotencyKey: item.idempotencyKey,
           attachmentIds: [],
           approvalId: item.approvalId,
