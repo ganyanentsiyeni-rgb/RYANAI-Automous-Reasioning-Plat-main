@@ -51,7 +51,7 @@ test('review decision storage satisfies the database transition guard and Prisma
   assert.match(migration, /decision IN \('accept_for_approval','request_changes'\)/);
   assert.match(migration, /ON public\.human_gates\(requester_agent_run_id, created_at DESC\)\s+WHERE requester_agent_run_id IS NOT NULL/);
   assert.doesNotMatch(gate, /@@index\(\[requesterAgentRunId, createdAt/);
-  assert.match(schema, /Prisma 6 does not model partial indexes; see migration SQL/);
+  assert.match(schema, /Prisma 6 cannot represent this PostgreSQL partial index/);
 });
 
 test('approval cannot be reached without accepted review and matching immutable decision', () => {
