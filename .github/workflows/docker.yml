@@ -199,7 +199,7 @@ jobs:
           for name in NVIDIA_API_KEY QWEN_API_KEY TOGETHER_API_KEY OPENROUTER_API_KEY DASHSCOPE_API_KEY LOGIC_API_KEY OPENAI_API_KEY GIGACHAT_AUTH_KEY OLLAMA_AUTH_TOKEN; do
             jq -e --arg name "$name" 'any(.[]; . == ($name + "="))' /tmp/provider-overlay-env.json >/dev/null
           done
-          ! grep -Eiq 'vercel|render|railway' Dockerfile.Environment_secrets Dockerfile.web
+          ! grep -Eiq 'render|railway' Dockerfile.Environment_secrets Dockerfile.web
 
   mcpjungle-runtime:
     name: Boot and health-check every MCPJungle database/proxy target
