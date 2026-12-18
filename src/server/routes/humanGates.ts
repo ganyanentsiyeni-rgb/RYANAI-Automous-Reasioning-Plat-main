@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
+import type { Prisma } from '@prisma/client';
 import { requireUser } from './auth.js';
 
 type Scope = 'engineering' | 'comms';
@@ -26,7 +27,7 @@ async function appendEvent(tx: any, gateId: string, actorUserId: string | null, 
   const createdAt = new Date();
   const envelope = { gateId, actorUserId, eventType, payload, previousHash: previous?.hash ?? null, createdAt: createdAt.toISOString() };
   await tx.humanGateEvent.create({
-    data: { humanGateId: gateId, actorUserId, eventType, payload: payload as object, previousHash: previous?.hash ?? null, hash: digest(canonical(envelope)), createdAt },
+    data: { humanGateId: gateId, actorUserId, eventType, payload: payload as Prisma.InputJsonValue, previousHash: previous?.hash ?? null, hash: digest(canonical(envelope)), createdAt },
   });
 }
 
@@ -82,7 +83,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           }
           const gate = await tx.humanGate.create({ data: {
             ownerUserId: actor.userId, requesterKind: 'human', requesterAgentRunId: requesterAgentRunId ?? null,
-            scope, action, status: 'pending_review', binding: binding as object, bindingHash, idempotencyKey,
+            scope, action, status: 'pending_review', binding: binding as Prisma.InputJsonValue, bindingHash, idempotencyKey,
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           } });
           await appendEvent(tx, gate.id, actor.userId, 'created', { scope, action, bindingHash, requesterKind: 'human' });
