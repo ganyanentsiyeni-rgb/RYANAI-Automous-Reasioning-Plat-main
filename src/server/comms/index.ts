@@ -579,7 +579,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
           return { providerMessageId: sent.data.id, providerStatus: 'sent' };
         });
-        return reply.code(202).send({ success: true, channel, provider: 'resend', providerId: lifecycle.providerMessageId, status: 'accepted_by_provider', dispatchId: dispatch.id, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: 'resend', ...(lifecycle.status === 'accepted' ? { providerId: lifecycle.providerMessageId, status: 'accepted_by_provider' } : { status: 'unknown' }), dispatchId: dispatch.id, replayed: false });
       }
       if (channel === 'sms' && smsProvider === 'httpsms') {
         const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
@@ -588,7 +588,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           const sent = await httpSms!.send({ from, to: target, body: deliveryBody, requestId: key });
           return { providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus };
         });
-        return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, ...(lifecycle.status === 'accepted' ? { providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus } : { status: 'unknown' }), replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
         const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
@@ -605,7 +605,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
           });
           return { providerMessageId: sent.sid, providerStatus: sent.status };
         });
-        return reply.code(202).send({ success: true, channel, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, ...(lifecycle.status === 'accepted' ? { providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus } : { status: 'unknown' }), replayed: false });
       }
       const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
         communicationMessageId: reservation.id, dispatchId: dispatch.id, approvalId,

@@ -71,6 +71,7 @@ model User {
   humanGateReviews HumanGateReview[] @relation("HumanGateReviewer")
   humanGateApprovals HumanGateApproval[] @relation("HumanGateApprover")
   humanGateEvents HumanGateEvent[] @relation("HumanGateEventActor")
+  paHumanGateContinuations PaHumanGateContinuation[] @relation("PaHumanGateContinuationOwner")
 
   @@map("users")
   @@schema("public")
@@ -496,6 +497,7 @@ model AgentRun {
   communicationMessage CommunicationMessage?
   outboundDispatches OutboundCommsDispatch[]
   requestedHumanGates HumanGate[]
+  paHumanGateContinuations PaHumanGateContinuation[]
   queueType String @default("reasoning") @map("queue_type")
   @@index([queueType, status, createdAt], map: "agent_runs_queue_type_status_created_idx")
   @@index([userId, createdAt])
@@ -527,7 +529,8 @@ model HumanGate {
   consumedAt            DateTime?          @map("consumed_at") @db.Timestamptz(6)
   updatedAt             DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   reviews               HumanGateReview[]
-  approvals             HumanGateApproval[]
+  approvals             HumanGateApproval?
+  continuation          PaHumanGateContinuation?
   events                HumanGateEvent[]
 
   @@unique([ownerUserId, idempotencyKey], map: "human_gates_owner_idempotency_key")
@@ -559,7 +562,7 @@ model HumanGateReview {
 
 model HumanGateApproval {
   id                    String    @id @default(uuid())
-  humanGateId           String    @map("human_gate_id")
+  humanGateId           String    @unique(map: "human_gate_approvals_gate_unique") @map("human_gate_id")
   humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
   actorUserId           String    @map("actor_user_id")
   actor                 User      @relation("HumanGateApprover", fields: [actorUserId], references: [id], onDelete: Restrict)
@@ -594,11 +597,15 @@ model HumanGateEvent {
 }
 
 model PaHumanGateContinuation {
-  id             String    @id @default(uuid())
-  humanGateId    String    @unique @map("human_gate_id")
-  ownerUserId    String    @map("owner_user_id")
-  agentRunId     String    @map("agent_run_id")
-  delegationId   String    @map("delegation_id") @db.Uuid
+  id             String      @id @default(uuid())
+  humanGateId    String      @unique @map("human_gate_id")
+  humanGate      HumanGate   @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  ownerUserId    String      @map("owner_user_id")
+  owner          User        @relation("PaHumanGateContinuationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  agentRunId     String      @map("agent_run_id")
+  agentRun       AgentRun    @relation(fields: [agentRunId], references: [id], onDelete: Restrict)
+  delegationId   String      @map("delegation_id") @db.Uuid
+  delegation     PaDelegation @relation(fields: [delegationId], references: [id], onDelete: Restrict)
   bindingHash    String    @map("binding_hash") @db.Char(64)
   decision       String
   status         String    @default("pending")
@@ -640,6 +647,7 @@ model PaDelegation {
   commsRunId String? @unique @map("comms_run_id")
   commsRun AgentRun? @relation("PaCommsRun", fields: [commsRunId], references: [id], onDelete: SetNull)
   receipt PaExecutionReceipt?
+  humanGateContinuations PaHumanGateContinuation[]
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
   @@index([ownerUserId, createdAt])
