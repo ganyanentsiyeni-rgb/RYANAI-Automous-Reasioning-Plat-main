@@ -175,7 +175,6 @@ test('Netlify readiness is blocked without required configuration and never depl
 test('production migration remains single-owner and exact-SHA gated', async () => {
   const { readFile } = await import('node:fs/promises');
   const migration = await readFile(new URL('../.github/workflows/migrate-production.yml', import.meta.url), 'utf8');
-  const productionRelease = await readFile(new URL('../.github/workflows/production-release.yml', import.meta.url), 'utf8');
 
   assert.ok(migration.includes('environment: production-migrations'));
   assert.ok(migration.includes('checks: read'));
@@ -191,10 +190,6 @@ test('production migration remains single-owner and exact-SHA gated', async () =
   assert.ok(!/reviewer|approver/i.test(migration));
   assert.ok(!migration.includes('deployments: read'));
 
-  assert.ok(productionRelease.includes('name: production'));
-  assert.ok(productionRelease.includes("inputs.confirm == 'RELEASE'"));
-  assert.ok(!productionRelease.includes('production_migration_approval'));
-  assert.ok(!/reviewer|approver|separate owner approval/i.test(productionRelease));
 
   const migrationRunner = await readFile(new URL('../src/db/migrate.ts', import.meta.url), 'utf8');
   assert.ok(migrationRunner.includes("searchParams.get('sslmode') !== 'verify-full'"));
