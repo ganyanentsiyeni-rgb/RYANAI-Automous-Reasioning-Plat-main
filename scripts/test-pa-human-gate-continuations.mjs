@@ -15,6 +15,8 @@ import {
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
 const ids = [];
+const userId = randomUUID();
+const evidenceRunId = randomUUID();
 async function insert(overrides = {}) {
   const id = randomUUID();
   ids.push(id);
@@ -23,7 +25,7 @@ async function insert(overrides = {}) {
       (id, human_gate_id, owner_user_id, agent_run_id, delegation_id, binding_hash,
        decision, status, available_at, attempt_count, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5, $6, 'approve', 'pending', $7, $8, NOW(), NOW())`,
-    id, randomUUID(), 'ci-owner-' + id, randomUUID(), randomUUID(), 'a'.repeat(64),
+    id, randomUUID(), 'ci-owner-' + id, evidenceRunId, randomUUID(), 'a'.repeat(64),
     overrides.availableAt ?? new Date(Date.now() - 1_000), overrides.attemptCount ?? 0,
   );
   return id;
@@ -37,6 +39,15 @@ async function state(id) {
 }
 
 try {
+  await prisma.$executeRawUnsafe(
+    'INSERT INTO public.users (id, email) VALUES ($1, $2)',
+    userId, 'pa-continuation-ci-' + userId + '@example.invalid',
+  );
+  await prisma.$executeRawUnsafe(
+    "INSERT INTO public.agent_runs (id, user_id, objective, status) VALUES ($1, $2, 'PA continuation integration fixture', 'queued')",
+    evidenceRunId, userId,
+  );
+
   // Two transactions contend for one row. SKIP LOCKED must yield one winner.
   const concurrentId = await insert();
   const claims = await Promise.all([
@@ -128,5 +139,7 @@ try {
       ids,
     );
   }
+  await prisma.$executeRawUnsafe('DELETE FROM public.agent_runs WHERE id = $1', evidenceRunId);
+  await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', userId);
   await prisma.$disconnect();
 }
