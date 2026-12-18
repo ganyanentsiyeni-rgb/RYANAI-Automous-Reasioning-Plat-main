@@ -245,7 +245,7 @@ export async function sendCommsMessage(input: {
 }
 
 export async function publishPhoneLinkEvent(input: {
-  type: 'comms.dispatch.accepted' | 'comms.delivery.updated' | 'studio.task.updated' | 'file.ready';
+  type: 'comms.dispatch.accepted' | 'comms.delivery.updated' | 'comms.approval.requested' | 'studio.task.updated' | 'file.ready';
   title: string;
   body?: string;
   metadata?: Record<string, unknown>;
