@@ -233,11 +233,12 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             const delegation = await tx.paDelegation.findFirst({
               where: { ownerUserId: actor.userId, agentRunId: parentRun.id }, select: { id: true },
             });
+            if (!delegation?.id) throw new Error('requester_delegation_missing');
             const notification = JSON.stringify({
-              delegationId: delegation?.id ?? null, agentRunId: parentRun.id, humanGateId: current.id,
+              delegationId: delegation.id, agentRunId: parentRun.id, humanGateId: current.id,
               decision, status: callback.status, bindingHash: current.bindingHash,
             });
-            if (delegation?.id) {
+            {
               // Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up.
               // Rejected decisions are terminal and cannot be claimed.
               await tx.paHumanGateContinuation.create({
