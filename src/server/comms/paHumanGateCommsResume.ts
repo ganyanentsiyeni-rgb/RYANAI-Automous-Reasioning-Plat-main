@@ -6,12 +6,12 @@ import {
   processOnePaHumanGateContinuation,
   type ClaimedHumanGateContinuation,
   type HumanGateContinuationResult,
-  type TransactionalDatabase,
 } from './paHumanGateContinuationWorker.js';
 
 type ProviderResult = { providerMessageId: string; providerStatus: string };
 type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
   $transaction<T>(work: (tx: any) => Promise<T>): Promise<T>;
+  $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
 };
 
 export type PaHumanGateCommsResumeDependencies = {
@@ -83,13 +83,13 @@ export async function resumeApprovedPaHumanGateComms(
  * another explicitly invoked runtime. Durable polling remains authoritative;
  * PostgreSQL NOTIFY is only a wake-up optimization. */
 export async function processOnePaHumanGateCommsContinuation(input: {
-  db: Db & TransactionalDatabase;
+  db: Db;
   sendProvider: PaHumanGateCommsResumeDependencies['sendProvider'];
   leaseMs?: number;
   maxAttempts?: number;
 }): Promise<HumanGateContinuationResult> {
   return processOnePaHumanGateContinuation({
-    db: input.db,
+    db: input.db as never,
     leaseMs: input.leaseMs,
     maxAttempts: input.maxAttempts,
     resumeApprovedAction: (continuation, assertLease) =>
