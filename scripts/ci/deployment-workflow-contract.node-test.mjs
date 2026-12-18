@@ -95,6 +95,8 @@ test("Firebase Android config validator rejects wrong project, package, and miss
 test("Android workflow delegates Firebase validation to the tested script", () => {
   assert.ok(mobile.includes('node ../../scripts/validate-firebase-android-config.mjs'));
   assert.ok(!mobile.includes('const decodeBase64'), 'do not embed a second, YAML-escaped base64 decoder in the workflow');
-  assert.ok(mobile.includes("JSON.stringify(config, null, 2) + '\\n'") === false,
-    'the pull-request placeholder must end with a real newline, not a literal backslash-n');
+  assert.ok(mobile.includes("JSON.stringify(config, null, 2) + '\\n'"),
+    'the pull-request placeholder must end with a real newline');
+  assert.ok(!mobile.includes("JSON.stringify(config, null, 2) + '\\\\n'"),
+    'the pull-request placeholder must not write a literal backslash-n');
 });
