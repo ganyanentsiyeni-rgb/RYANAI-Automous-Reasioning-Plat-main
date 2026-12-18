@@ -1,4 +1,7 @@
 # Unified RyanAI local U2EB runtime build.
+# Firebase is deliberately not a database-image dependency: Admin credentials are injected
+# into the API/Netlify Functions runtime, while google-services.json is supplied only to the
+# Android build. Never COPY Firebase credentials or pass them as Docker build arguments here.
 ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # Build targets share this file and source revision; Compose runs each process in
 # its own container. Local volumes are isolated and are never hosted U2EB,
