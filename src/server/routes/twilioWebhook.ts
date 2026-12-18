@@ -202,15 +202,6 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
         });
         if (gateResponse.matched) {
           request.log.info({ humanGateId: gateResponse.gateId, providerMessageId: body.MessageSid }, 'Inbound WhatsApp response linked to HumanGate; owner decision remains pending');
-          await fastify.prisma.communicationMessage.update({
-            where: { id: claim.messageId },
-            data: { status: 'human_gate_response_received', metadata: {
-              humanGateResponse: {
-                gateId: gateResponse.gateId, channel: 'whatsapp', providerMessageId: body.MessageSid,
-                authenticatedOwnerDecision: false, decisionApplied: false, requiresAuthenticatedHumanGateDesk: true,
-              },
-            } },
-          });
           reply.type('text/xml');
           if (!isCommunicationsTestAuthorized()) return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
           return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml('Your response has been recorded for owner review. It is not an approval and no PA action has been executed. Please use the authenticated RyanAI Human Approval Desk to make the decision.')}</Message></Response>`;
