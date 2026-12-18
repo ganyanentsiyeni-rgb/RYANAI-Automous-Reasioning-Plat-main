@@ -125,6 +125,19 @@ try {
   const exhausted = await state(exhaustedId);
   assert.equal(exhausted.status, 'closed');
   assert.equal(exhausted.last_error, 'max_attempts_exhausted');
+  const exhaustedEvidence = await prisma.$queryRawUnsafe(
+    `SELECT event_type, payload
+       FROM public.agent_run_evidence
+      WHERE run_id = $1 AND event_type = 'human_gate.continuation.closed'
+        AND payload->>'continuationId' = $2`,
+    evidenceRunId, exhaustedId,
+  );
+  assert.equal(exhaustedEvidence.length, 1);
+  assert.equal(exhaustedEvidence[0].payload.reason, 'max_attempts_exhausted');
+  assert.equal(exhaustedEvidence[0].payload.humanGateId, (await prisma.$queryRawUnsafe(
+    'SELECT human_gate_id FROM public.pa_human_gate_continuations WHERE id = $1',
+    exhaustedId,
+  ))[0].human_gate_id);
 
   // Durable polling discovers pending work without relying on NOTIFY delivery.
   const polledId = await insert();
