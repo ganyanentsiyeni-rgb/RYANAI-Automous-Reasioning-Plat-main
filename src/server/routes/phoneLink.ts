@@ -337,7 +337,7 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   fastify.post<{ Body: { type?: string; title?: string; body?: string; metadata?: Record<string, unknown> } }>('/api/phonelink/events', async (request, reply) => {
-    const allowedTypes = new Set(['comms.dispatch.accepted', 'comms.delivery.updated', 'comms.approval.requested', 'studio.task.updated', 'file.ready']);
+    const allowedTypes = new Set(['comms.dispatch.accepted', 'comms.delivery.updated', 'studio.task.updated', 'file.ready']);
     const type = typeof request.body?.type === 'string' ? request.body.type : '';
     const title = typeof request.body?.title === 'string' ? request.body.title.trim().slice(0, 120) : '';
     const body = typeof request.body?.body === 'string' ? request.body.body.trim().slice(0, 1000) : '';
