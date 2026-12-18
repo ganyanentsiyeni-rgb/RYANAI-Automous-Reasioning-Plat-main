@@ -131,7 +131,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     const note = typeof request.body?.note === 'string' ? request.body.note.slice(0, 4000) : null;
     if (decision !== 'accept' && decision !== 'request_changes') return reply.code(400).send({ error: 'Choose accept or request_changes.' });
     try {
-      const gate = await fastify.prisma.$transaction(async (tx) => {
+      const result = await fastify.prisma.$transaction(async (tx) => {
         const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
         if (!current) throw new Error('not_found');
         if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_reviewable');
@@ -170,13 +170,51 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           sessionProvenanceHash: actor.provenanceHash,
         } });
         const updated = await tx.humanGate.update({ where: { id: current.id }, data: { status: decision === 'approve' ? 'approved' : 'rejected' } });
-        await appendEvent(tx, current.id, actor.userId, 'approval_decided', { decision, note });
-        return updated;
+
+        // Persist the final human decision back to the exact originating PA AgentRun.
+        // This is a durable callback record, not a Comms dispatch or execution trigger.
+        let decisionCallback: { status: 'persisted'; agentRunId: string } | { status: 'not_applicable' } = { status: 'not_applicable' };
+        if (current.requesterKind === 'agent' && current.requesterAgentRunId) {
+          const parentRun = await tx.agentRun.findFirst({
+            where: { id: current.requesterAgentRunId, userId: actor.userId },
+            select: { id: true, result: true, updatedAt: true },
+          });
+          if (!parentRun) throw new Error('requester_run_missing');
+          const priorResult = parentRun.result && typeof parentRun.result === 'object' && !Array.isArray(parentRun.result)
+            ? parentRun.result as Record<string, unknown>
+            : {};
+          const callback = {
+            kind: 'human_gate.decision',
+            humanGateId: current.id,
+            decision,
+            status: decision === 'approve' ? 'approved' : 'rejected',
+            bindingHash: current.bindingHash,
+            decidedBy: actor.userId,
+            decidedAt: new Date().toISOString(),
+            note,
+          };
+          const runUpdate = await tx.agentRun.updateMany({
+            where: { id: parentRun.id, userId: actor.userId, updatedAt: parentRun.updatedAt },
+            data: { result: { ...priorResult, humanGateDecision: callback } as Prisma.InputJsonValue },
+          });
+          if (runUpdate.count !== 1) throw new Error('requester_run_changed');
+          decisionCallback = { status: 'persisted', agentRunId: parentRun.id };
+          await appendEvent(tx, current.id, actor.userId, 'pa_decision_callback_persisted', {
+            requesterAgentRunId: parentRun.id, decision, bindingHash: current.bindingHash,
+          });
+        }
+        await appendEvent(tx, current.id, actor.userId, 'approval_decided', { decision, note, decisionCallback });
+        return { gate: updated, decisionCallback };
       });
-      return { gate };
+      return result;
     } catch (error) {
       const code = error instanceof Error && error.message === 'not_found' ? 404 : 409;
-      return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : 'HumanGate must have an accepted review, remain unexpired and be undecided before approval.' });
+      const message = error instanceof Error && error.message === 'requester_run_missing'
+        ? 'The originating PA AgentRun no longer exists for this owner; no decision was committed.'
+        : error instanceof Error && error.message === 'requester_run_changed'
+          ? 'The originating PA AgentRun changed concurrently; reload before retrying. No decision was committed.'
+          : 'HumanGate must have an accepted review, remain unexpired and be undecided before approval.';
+      return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : message });
     }
   });
 };
