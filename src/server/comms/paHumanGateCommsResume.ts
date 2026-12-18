@@ -36,6 +36,12 @@ export async function resumeApprovedPaHumanGateComms(
 ): Promise<'dispatched' | 'replayed' | 'uncertain' | 'blocked'> {
   if (continuation.decision !== 'approve') return 'blocked';
   const action = await revalidateApprovedPaCommsContinuation(dependencies.db, continuation);
+  // Until the worker has the same malware-scan and clean-download pipeline as
+  // the HTTP route, attachment-bearing actions must fail closed before the
+  // approval is consumed or any dispatch reservation is created.
+  if (action.payload.attachmentIds.length > 0) {
+    throw new Error('human_gate_comms_attachments_not_supported_by_worker');
+  }
   if (!await dependencies.assertLease()) throw new Error('human_gate_continuation_lease_lost');
 
   const provider = action.payload.channel === 'email'
