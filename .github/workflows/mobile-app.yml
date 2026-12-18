@@ -139,11 +139,21 @@ jobs:
             return parsed;
           };
           const decodeBase64 = (value) => {
-            const compact = value.replace(/\\s+/g, '');
-            if (!compact || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact)) {
-              throw new Error('Firebase base64 value is not valid standard base64.');
+            let compact = value.trim();
+            // Accept common secret-storage wrappers without weakening JSON validation.
+            compact = compact.replace(/^["']|["']$/g, '');
+            compact = compact.replace(/^data:application\\/json;base64,/i, '');
+            compact = compact.replace(/\\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+            if (!compact || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact) || compact.length % 4 === 1) {
+              throw new Error('Firebase value is neither JSON nor valid base64/base64url. Store the complete google-services.json or its base64 encoding.');
             }
-            return Buffer.from(compact, 'base64').toString('utf8');
+            compact = compact.replace(/=+$/, '');
+            compact += '='.repeat((4 - (compact.length % 4)) % 4);
+            const decoded = Buffer.from(compact, 'base64').toString('utf8');
+            if (!decoded.trim().startsWith('{')) {
+              throw new Error('Decoded Firebase value is not a JSON object. Store the complete google-services.json, not a Firebase API key or project ID.');
+            }
+            return decoded;
           };
           let config;
           if (raw) {
