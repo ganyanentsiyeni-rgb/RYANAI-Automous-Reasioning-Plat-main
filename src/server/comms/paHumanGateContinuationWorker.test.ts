@@ -3,6 +3,7 @@ import {
   assertPaHumanGateContinuationLease,
   claimNextPaHumanGateContinuation,
   processOnePaHumanGateContinuation,
+  RetryableHumanGateContinuationError,
 } from './paHumanGateContinuationWorker.js';
 
 const row = {
