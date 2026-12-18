@@ -19,6 +19,7 @@ import { TwilioSmsProvider } from './twilioSmsProvider.js';
 import type { SmsProvider } from './smsProvider.js';
 import { parseSmsProviderWebhook } from './smsWebhookBoundary.js';
 import { getSupabaseAdminKey } from '../supabaseAdmin.js';
+import { captureHumanGateInboundResponse } from './humanGateInboundResponse.js';
 
 async function reconcileReplayApproval(
   prisma: Parameters<typeof finishCommsAction>[0],
@@ -874,9 +875,21 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         channel: 'voice', externalAddress: sender, direction: 'inbound', body: speech,
         providerMessageId: providerTurnId, status: 'processing', metadata: { callSid, turnId }, ownerUserId,
       });
+      if (claim.claimed && claim.messageId) {
+        const gateResponse = await captureHumanGateInboundResponse(fastify.prisma, {
+          ownerUserId, messageId: claim.messageId, channel: 'voice',
+          providerMessageId: providerTurnId, text: speech,
+        });
+        if (gateResponse.matched) {
+          reply.type('text/xml');
+          if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
+          return twimlSay('Your response has been recorded for owner review. It is not an approval and no PA action has been executed. Please use the authenticated RyanAI Human Approval Desk.', true);
+        }
+      }
       if (!claim.claimed && claim.existing) {
         const metadata = claim.existing.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
           ? claim.existing.metadata as Record<string, unknown> : {};
+        if (metadata.humanGateResponse) return '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
         if (typeof metadata.reply === 'string' && metadata.reply) {
           return outboundReplyAllowed ? twimlSay(metadata.reply, true) : '<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>';
         }
@@ -955,6 +968,17 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         ownerUserId,
         ...(media.length ? { metadata: { mediaCount: media.length } } : {}),
       });
+      if (claim.claimed && claim.messageId) {
+        const gateResponse = await captureHumanGateInboundResponse(fastify.prisma, {
+          ownerUserId, messageId: claim.messageId, channel: 'sms',
+          providerMessageId: body.MessageSid, text,
+        });
+        if (gateResponse.matched) {
+          reply.type('text/xml');
+          if (!outboundReplyAllowed) return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+          return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml('Your response has been recorded for owner review. It is not an approval and no PA action has been executed. Please use the authenticated RyanAI Human Approval Desk.')}</Message></Response>`;
+        }
+      }
       if (!claim.claimed) {
         const previousReply = claim.existing?.metadata && typeof claim.existing.metadata === 'object'
           && !Array.isArray(claim.existing.metadata)
@@ -1259,6 +1283,15 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         metadata: { httpSmsEventId: event.id, httpSmsEventType: event.type },
         ownerUserId,
       });
+      if (claim.claimed && claim.messageId) {
+        const gateResponse = await captureHumanGateInboundResponse(fastify.prisma, {
+          ownerUserId, messageId: claim.messageId, channel: 'sms',
+          providerMessageId: inboundMessageId, text,
+        });
+        if (gateResponse.matched) {
+          return { received: true, status: 'human_gate_response_received', gateId: gateResponse.gateId, decisionApplied: false };
+        }
+      }
 
       if (!claim.claimed) {
         // A replayed inbound webhook must never issue a second provider request.
