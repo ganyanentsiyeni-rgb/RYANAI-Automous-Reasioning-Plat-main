@@ -67,6 +67,10 @@ model User {
   studioTasks StudioTask[]
   studioArtifacts StudioArtifact[]
   studioEvents StudioEvent[]
+  humanGates HumanGate[]
+  humanGateReviews HumanGateReview[] @relation("HumanGateReviewer")
+  humanGateApprovals HumanGateApproval[] @relation("HumanGateApprover")
+  humanGateEvents HumanGateEvent[] @relation("HumanGateEventActor")
 
   @@map("users")
   @@schema("public")
@@ -491,6 +495,7 @@ model AgentRun {
   paCommsDelegation PaDelegation? @relation("PaCommsRun")
   communicationMessage CommunicationMessage?
   outboundDispatches OutboundCommsDispatch[]
+  requestedHumanGates HumanGate[]
   queueType String @default("reasoning") @map("queue_type")
   @@index([queueType, status, createdAt], map: "agent_runs_queue_type_status_created_idx")
   @@index([userId, createdAt])
@@ -503,6 +508,91 @@ model AgentRun {
   @@map("agent_runs")
   @@schema("public")
 }
+model HumanGate {
+  id                    String             @id @default(uuid())
+  ownerUserId           String             @map("owner_user_id")
+  owner                 User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  requesterKind         String             @map("requester_kind")
+  requesterAgentRunId   String?            @map("requester_agent_run_id")
+  requesterAgentRun     AgentRun?          @relation(fields: [requesterAgentRunId], references: [id], onDelete: Restrict)
+  scope                 String
+  action                String
+  status                String             @default("pending_review")
+  binding               Json
+  bindingHash           String             @map("binding_hash") @db.Char(64)
+  idempotencyKey        String             @map("idempotency_key")
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt             DateTime           @map("expires_at") @db.Timestamptz(6)
+  invalidatedAt         DateTime?          @map("invalidated_at") @db.Timestamptz(6)
+  consumedAt            DateTime?          @map("consumed_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  reviews               HumanGateReview[]
+  approvals             HumanGateApproval[]
+  events                HumanGateEvent[]
+
+  @@unique([ownerUserId, idempotencyKey], map: "human_gates_owner_idempotency_key")
+  @@index([ownerUserId, status, createdAt], map: "human_gates_owner_status_created_idx")
+  @@index([requesterAgentRunId, createdAt], map: "human_gates_requester_run_created_idx")
+  @@index([status, expiresAt], map: "human_gates_status_expiry_idx")
+  @@map("human_gates")
+  @@schema("public")
+}
+
+model HumanGateReview {
+  id                    String    @id @default(uuid())
+  humanGateId           String    @map("human_gate_id")
+  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  actorUserId           String    @map("actor_user_id")
+  actor                 User      @relation("HumanGateReviewer", fields: [actorUserId], references: [id], onDelete: Restrict)
+  decision              String
+  note                  String?   @db.Text
+  evidence               Json?
+  policyRuleId          String?   @map("policy_rule_id")
+  sessionProvenanceHash String    @map("session_provenance_hash") @db.Char(64)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([humanGateId, createdAt], map: "human_gate_reviews_gate_created_idx")
+  @@index([actorUserId, createdAt], map: "human_gate_reviews_actor_created_idx")
+  @@map("human_gate_reviews")
+  @@schema("public")
+}
+
+model HumanGateApproval {
+  id                    String    @id @default(uuid())
+  humanGateId           String    @map("human_gate_id")
+  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  actorUserId           String    @map("actor_user_id")
+  actor                 User      @relation("HumanGateApprover", fields: [actorUserId], references: [id], onDelete: Restrict)
+  decision              String
+  note                  String?   @db.Text
+  evidence               Json?
+  policyRuleId          String?   @map("policy_rule_id")
+  sessionProvenanceHash String    @map("session_provenance_hash") @db.Char(64)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([humanGateId, createdAt], map: "human_gate_approvals_gate_created_idx")
+  @@index([actorUserId, createdAt], map: "human_gate_approvals_actor_created_idx")
+  @@map("human_gate_approvals")
+  @@schema("public")
+}
+
+model HumanGateEvent {
+  id          String    @id @default(uuid())
+  humanGateId String    @map("human_gate_id")
+  humanGate   HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  actorUserId String?   @map("actor_user_id")
+  actor       User?     @relation("HumanGateEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  eventType   String    @map("event_type")
+  payload     Json
+  previousHash String?  @map("previous_hash") @db.Char(64)
+  hash        String    @unique @db.Char(64)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([humanGateId, createdAt], map: "human_gate_events_gate_created_idx")
+  @@map("human_gate_events")
+  @@schema("public")
+}
+
 model PaIdentityNonce {
   id String @id @default(uuid()) @db.Uuid
   nonce String @unique
