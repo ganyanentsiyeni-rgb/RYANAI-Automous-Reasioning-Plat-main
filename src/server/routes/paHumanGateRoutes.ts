@@ -169,13 +169,24 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }
         if (notificationApprovals.length) {
+          const notificationCreatedAt = new Date();
+          const notificationPayload = { approvals: notificationApprovals };
+          const notificationEnvelope = {
+            gateId: gate.id,
+            actorUserId: null,
+            eventType: 'comms_notification_approvals_created',
+            payload: notificationPayload,
+            previousHash: digest(canonical(envelope)),
+            createdAt: notificationCreatedAt.toISOString(),
+          };
           await tx.humanGateEvent.create({ data: {
-            humanGateId: gate.id, actorUserId: null, eventType: 'comms_notification_approvals_created',
-            payload: { approvals: notificationApprovals } as Prisma.InputJsonValue,
-            previousHash: digest(canonical(envelope)), hash: digest(canonical({
-              gateId: gate.id, eventType: 'comms_notification_approvals_created',
-              approvals: notificationApprovals, createdAt: new Date().toISOString(),
-            })),
+            humanGateId: gate.id,
+            actorUserId: null,
+            eventType: 'comms_notification_approvals_created',
+            payload: notificationPayload as Prisma.InputJsonValue,
+            previousHash: notificationEnvelope.previousHash,
+            hash: digest(canonical(notificationEnvelope)),
+            createdAt: notificationCreatedAt,
           } });
         }
         return { gate, replayed: false, notificationApprovals };
