@@ -91,6 +91,7 @@ UPDATE public.pa_human_gate_continuations
    SET status = $3, completed_at = $4, lease_token = NULL,
        lease_expires_at = NULL, last_error = $5, updated_at = $4
  WHERE id = $1 AND status = 'processing' AND lease_token = $2
+   AND lease_expires_at > $4
 `;
 
 const RETRY_SQL = `
@@ -98,6 +99,7 @@ UPDATE public.pa_human_gate_continuations
    SET status = 'pending', available_at = $3, last_error = $4,
        lease_token = NULL, lease_expires_at = NULL, updated_at = $5
  WHERE id = $1 AND status = 'processing' AND lease_token = $2
+   AND lease_expires_at > $5
 `;
 
 function mapClaim(row: ContinuationRow): ClaimedHumanGateContinuation {
