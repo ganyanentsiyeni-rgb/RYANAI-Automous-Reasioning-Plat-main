@@ -78,6 +78,17 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     }));
   });
 
+  it('fails closed on attachments until the worker uses the malware-scan pipeline', async () => {
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, attachmentIds: ['attachment-1'] },
+    });
+    await expect(resumeApprovedPaHumanGateComms(continuation, dependencies))
+      .rejects.toThrow('human_gate_comms_attachments_not_supported_by_worker');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
   it('does not reserve or call a provider when the worker lease is lost before reservation', async () => {
     dependencies.assertLease.mockResolvedValue(false);
     await expect(resumeApprovedPaHumanGateComms(continuation, dependencies))
