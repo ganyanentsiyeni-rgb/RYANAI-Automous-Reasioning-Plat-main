@@ -2,6 +2,14 @@
 
 Status: proposed implementation contract. This document does not enable approvals, dispatch, merge, migrations, or deployment.
 
+## Channel boundaries
+
+Human review and approval are RyanAI application functions. PA Agents create a decision request; RyanAI Comms dispatches the request to the intended human and returns that human's response to the originating PA Agent.
+
+- **Comms** is the external human communication path: SMS, WhatsApp, and voice calls (plus existing supported email where configured). Use the existing Comms provider adapters, verified destinations, owner authorization, payload-bound approvals, idempotency keys, and provider delivery receipts.
+- **PhoneLink** is separate: QR-based pairing between RyanAI and a paired Android APK, followed by scoped communication with that paired device. It is not the transport for human review/approval requests and must not be used as a substitute for SMS, WhatsApp, or voice.
+- A Comms provider acceptance or delivery receipt is only evidence that a notification was sent/delivered. It is never the human's review or approval. The human's authenticated decision must be returned through the Human Approval API to the originating PA Agent.
+
 ## Decision
 
 Use one durable `HumanGate` lifecycle with a discriminated binding profile. Engineering and outbound communications share identity, review, approval, policy, expiry, audit, and invalidation semantics. They do not share action payload fields.
