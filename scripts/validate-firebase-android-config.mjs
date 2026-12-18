@@ -27,6 +27,17 @@ export function decodeFirebaseAndroidConfigBase64(value) {
   return decoded;
 }
 
+function parseJsonConfig(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('Firebase configuration is empty.');
+  }
+  try {
+    return JSON.parse(value.replace(/^\uFEFF/, '').trim());
+  } catch {
+    throw new Error('Firebase configuration is not valid JSON.');
+  }
+}
+
 function validateParsedConfig(parsed) {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Firebase configuration must be a JSON object.');
@@ -50,34 +61,27 @@ function validateParsedConfig(parsed) {
   return parsed;
 }
 
-function parseJsonConfig(value) {
-  let parsed;
-  try {
-    parsed = JSON.parse(value.replace(/^\uFEFF/, '').trim());
-  } catch {
-    throw new Error('Firebase configuration is not valid JSON.');
-  }
-  return validateParsedConfig(parsed);
-}
-
 export function validateFirebaseAndroidConfig({ raw = '', encoded = '' } = {}) {
+  let parsed;
   if (typeof raw === 'string' && raw.trim()) {
     try {
-      return parseJsonConfig(raw);
-    } catch (jsonError) {
+      parsed = parseJsonConfig(raw);
+    } catch {
       try {
-        return parseJsonConfig(decodeFirebaseAndroidConfigBase64(raw));
+        parsed = parseJsonConfig(decodeFirebaseAndroidConfigBase64(raw));
       } catch (decodeError) {
         throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is invalid: ' + (decodeError instanceof Error ? decodeError.message : 'invalid configuration.'));
       }
     }
+    return validateParsedConfig(parsed);
   }
   if (typeof encoded === 'string' && encoded.trim()) {
     try {
-      return parseJsonConfig(decodeFirebaseAndroidConfigBase64(encoded));
+      parsed = parseJsonConfig(decodeFirebaseAndroidConfigBase64(encoded));
     } catch (error) {
       throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid: ' + (error instanceof Error ? error.message : 'invalid configuration.'));
     }
+    return validateParsedConfig(parsed);
   }
   throw new Error('No Firebase Android app configuration was supplied. Register Android package ' + EXPECTED_ANDROID_PACKAGE + ' in Firebase project ' + EXPECTED_PROJECT_ID + ' and supply its generated google-services.json.');
 }
