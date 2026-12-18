@@ -513,10 +513,10 @@ model AgentRun {
 model HumanGate {
   id                    String             @id @default(uuid())
   ownerUserId           String             @map("owner_user_id")
-  owner                 User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  owner                 User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   requesterKind         String             @map("requester_kind")
   requesterAgentRunId   String?            @map("requester_agent_run_id")
-  requesterAgentRun     AgentRun?          @relation(fields: [requesterAgentRunId], references: [id], onDelete: Restrict)
+  requesterAgentRun     AgentRun?          @relation(fields: [requesterAgentRunId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   scope                 String
   action                String
   status                String             @default("pending_review")
@@ -534,8 +534,8 @@ model HumanGate {
   events                HumanGateEvent[]
 
   @@unique([ownerUserId, idempotencyKey], map: "human_gates_owner_idempotency_key")
-  @@index([ownerUserId, status, createdAt], map: "human_gates_owner_status_created_idx")
-  @@index([requesterAgentRunId, createdAt], map: "human_gates_requester_run_created_idx")
+  @@index([ownerUserId, status, createdAt(sort: Desc)], map: "human_gates_owner_status_created_idx")
+  @@index([requesterAgentRunId, createdAt(sort: Desc)], map: "human_gates_requester_run_created_idx")
   @@index([status, expiresAt], map: "human_gates_status_expiry_idx")
   @@map("human_gates")
   @@schema("public")
@@ -544,9 +544,9 @@ model HumanGate {
 model HumanGateReview {
   id                    String    @id @default(uuid())
   humanGateId           String    @map("human_gate_id")
-  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   actorUserId           String    @map("actor_user_id")
-  actor                 User      @relation("HumanGateReviewer", fields: [actorUserId], references: [id], onDelete: Restrict)
+  actor                 User      @relation("HumanGateReviewer", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   decision              String
   note                  String?   @db.Text
   evidence               Json?
@@ -563,9 +563,9 @@ model HumanGateReview {
 model HumanGateApproval {
   id                    String    @id @default(uuid())
   humanGateId           String    @unique(map: "human_gate_approvals_gate_unique") @map("human_gate_id")
-  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  humanGate             HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   actorUserId           String    @map("actor_user_id")
-  actor                 User      @relation("HumanGateApprover", fields: [actorUserId], references: [id], onDelete: Restrict)
+  actor                 User      @relation("HumanGateApprover", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   decision              String
   note                  String?   @db.Text
   evidence               Json?
@@ -582,9 +582,9 @@ model HumanGateApproval {
 model HumanGateEvent {
   id          String    @id @default(uuid())
   humanGateId String    @map("human_gate_id")
-  humanGate   HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  humanGate   HumanGate @relation(fields: [humanGateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   actorUserId String?   @map("actor_user_id")
-  actor       User?     @relation("HumanGateEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actor       User?     @relation("HumanGateEventActor", fields: [actorUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   eventType   String    @map("event_type")
   payload     Json
   previousHash String?  @map("previous_hash") @db.Char(64)
@@ -599,13 +599,13 @@ model HumanGateEvent {
 model PaHumanGateContinuation {
   id             String      @id @default(uuid())
   humanGateId    String      @unique @map("human_gate_id")
-  humanGate      HumanGate   @relation(fields: [humanGateId], references: [id], onDelete: Restrict)
+  humanGate      HumanGate   @relation(fields: [humanGateId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   ownerUserId    String      @map("owner_user_id")
-  owner          User        @relation("PaHumanGateContinuationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict)
+  owner          User        @relation("PaHumanGateContinuationOwner", fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   agentRunId     String      @map("agent_run_id")
-  agentRun       AgentRun    @relation(fields: [agentRunId], references: [id], onDelete: Restrict)
+  agentRun       AgentRun    @relation(fields: [agentRunId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   delegationId   String      @map("delegation_id") @db.Uuid
-  delegation     PaDelegation @relation(fields: [delegationId], references: [id], onDelete: Restrict)
+  delegation     PaDelegation @relation(fields: [delegationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   bindingHash    String    @map("binding_hash") @db.Char(64)
   decision       String
   status         String    @default("pending")
