@@ -130,7 +130,8 @@ export async function revalidateApprovedPaCommsContinuation(
      LEFT JOIN public.agent_runs r ON r.id = $3 AND r.user_id = g.owner_user_id
      LEFT JOIN public.pa_delegations d ON d.id = $4::uuid
        AND d.owner_user_id = g.owner_user_id AND d.agent_run_id = r.id
-     LEFT JOIN public.comms_send_approvals a ON a.id = $5::uuid
+     LEFT JOIN public.comms_send_approvals a
+       ON a.id = (g.binding->>'comms_approval_id')::uuid
        AND a.owner_user_id = g.owner_user_id
      WHERE g.id = $1 AND g.owner_user_id = $2
      LIMIT 1`,
@@ -138,19 +139,6 @@ export async function revalidateApprovedPaCommsContinuation(
     continuation.ownerUserId,
     continuation.agentRunId,
     continuation.delegationId,
-    // Approval ID is read from the persisted gate binding below, never supplied
-    // by the NOTIFY payload or an untrusted worker message.
-    await (async () => {
-      const bindingRows = await db.$queryRawUnsafe<Array<{ binding: unknown }>>(
-        'SELECT binding FROM public.human_gates WHERE id = $1 AND owner_user_id = $2 LIMIT 1',
-        continuation.humanGateId, continuation.ownerUserId,
-      );
-      const binding = bindingRows[0]?.binding;
-      if (!isRecord(binding) || typeof binding.comms_approval_id !== 'string') {
-        throw new Error('human_gate_comms_approval_binding_missing');
-      }
-      return binding.comms_approval_id;
-    })(),
   );
   const row = rows[0];
   if (!row) throw new Error('human_gate_not_found_for_owner');
@@ -159,6 +147,7 @@ export async function revalidateApprovedPaCommsContinuation(
   if (!isRecord(binding) || binding.kind !== 'comms'
     || binding.comms_approval_id !== row.approval_id
     || binding.agent_run_id !== continuation.agentRunId
+    || binding.delegation_id !== continuation.delegationId
     || typeof binding.payload_hash !== 'string'
     || !/^[0-9a-f]{64}$/i.test(binding.payload_hash)) {
     throw new Error('human_gate_binding_mismatch');
