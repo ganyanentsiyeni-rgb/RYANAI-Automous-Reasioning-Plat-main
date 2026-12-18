@@ -75,6 +75,8 @@ CREATE TABLE public.human_gate_approvals (
     CHECK (session_provenance_hash ~ '^[0-9a-f]{64}$'),
   created_at TIMESTAMPTZ(6) NOT NULL DEFAULT NOW()
 );
+CREATE UNIQUE INDEX human_gate_approvals_gate_unique
+  ON public.human_gate_approvals(human_gate_id);
 CREATE INDEX human_gate_approvals_gate_created_idx
   ON public.human_gate_approvals(human_gate_id, created_at);
 CREATE INDEX human_gate_approvals_actor_created_idx
@@ -151,10 +153,16 @@ BEGIN
     RAISE EXCEPTION 'HumanGate requires an accepted human review before approval progression'
       USING ERRCODE = '23514';
   END IF;
-  IF NEW.status IN ('approved','rejected','executing','completed','failed')
+  IF NEW.status IN ('approved','executing','completed','failed')
      AND NOT EXISTS (SELECT 1 FROM public.human_gate_approvals a
-                     WHERE a.human_gate_id = OLD.id) THEN
-    RAISE EXCEPTION 'HumanGate approval transition requires an immutable human approval decision'
+                     WHERE a.human_gate_id = OLD.id AND a.decision = 'approve') THEN
+    RAISE EXCEPTION 'HumanGate approval transition requires an immutable approve decision'
+      USING ERRCODE = '23514';
+  END IF;
+  IF NEW.status = 'rejected'
+     AND NOT EXISTS (SELECT 1 FROM public.human_gate_approvals a
+                     WHERE a.human_gate_id = OLD.id AND a.decision = 'reject') THEN
+    RAISE EXCEPTION 'HumanGate rejection transition requires an immutable reject decision'
       USING ERRCODE = '23514';
   END IF;
   RETURN NEW;
