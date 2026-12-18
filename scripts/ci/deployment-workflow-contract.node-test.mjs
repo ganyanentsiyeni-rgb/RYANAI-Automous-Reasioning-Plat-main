@@ -64,3 +64,27 @@ test("reusable CI/CD workflow validates the exact requested commit", () => {
   assert.ok(ciCd.includes("git rev-parse HEAD"));
   assert.ok(ciCd.includes("npm run validate"));
 });
+
+test("Netlify wires all Comms channels while preserving the outbound owner-authorization gate", () => {
+  const netlify = jobBlock("netlify");
+  const example = readFileSync(".env.example", "utf8");
+  const channelVariables = [
+    "COMMUNICATIONS_ENABLED", "RYANAI_COMMS_TEST_AUTHORIZED", "RYANAI_OWNER_PHONE",
+    "RYANAI_OWNER_AUTH_USER_ID", "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN",
+    "TWILIO_PHONE_NUMBER", "TWILIO_WHATSAPP_NUMBER", "TWILIO_VERIFY_SERVICE_SID",
+    "TWILIO_WHATSAPP_WEBHOOK_URL", "TWILIO_SMS_WEBHOOK_URL", "TWILIO_VOICE_WEBHOOK_URL",
+    "TWILIO_VOICE_ACTION_URL", "TWILIO_STATUS_CALLBACK_URL", "TWILIO_STATUS_WEBHOOK_URL",
+  ];
+  for (const name of channelVariables) {
+    assert.ok(example.includes(name + "="), ".env.example must document " + name);
+    assert.ok(netlify.includes(name), "Netlify runtime must receive " + name);
+  }
+  assert.ok(netlify.includes("COMMUNICATIONS_ENABLED: 'true'"), "Netlify must expose inbound Comms APIs");
+  assert.ok(netlify.includes("RYANAI_COMMS_TEST_AUTHORIZED: 'false'"), "deployment must not silently authorize outbound messages");
+  assert.ok(netlify.includes("https://ryanai.netlify.app/api/webhooks/twilio/whatsapp"));
+  assert.ok(netlify.includes("https://ryanai.netlify.app/api/webhooks/twilio/sms"));
+  assert.ok(netlify.includes("https://ryanai.netlify.app/api/webhooks/twilio/voice"));
+  assert.ok(netlify.includes("https://ryanai.netlify.app/api/webhooks/twilio/voice/respond"));
+  assert.ok(netlify.includes("TWILIO_STATUS_CALLBACK_URL: https://ryanai.netlify.app/api/webhooks/twilio/status"));
+  assert.ok(netlify.includes("TWILIO_STATUS_WEBHOOK_URL: https://ryanai.netlify.app/api/webhooks/twilio/status"));
+});
