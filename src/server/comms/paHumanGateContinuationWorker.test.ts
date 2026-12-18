@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const evidence = vi.hoisted(() => ({ append: vi.fn() }));
+vi.mock('../../agent/engineeringEvidence.js', () => ({ appendRunEvidence: evidence.append }));
 import {
   assertPaHumanGateContinuationLease,
   claimNextPaHumanGateContinuation,
@@ -64,6 +67,10 @@ describe('PA HumanGate continuation lease worker', () => {
       expect.stringContaining("SET status = $3"), 'continuation-1', 'lease-1',
       'closed', expect.any(Date), 'human_gate_rejected',
     );
+    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-1', eventType: 'human_gate.continuation.closed',
+      payload: expect.objectContaining({ continuationId: 'continuation-1', reason: 'human_gate_rejected' }),
+    }));
   });
 
   it('requires a live lease before invoking the governed resume callback', async () => {
@@ -83,6 +90,10 @@ describe('PA HumanGate continuation lease worker', () => {
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('completed');
     expect(resume).toHaveBeenCalledTimes(1);
+    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-1', eventType: 'human_gate.continuation.completed',
+      payload: expect.objectContaining({ continuationId: 'continuation-1' }),
+    }));
   });
 
   it('closes an uncertain provider outcome instead of retrying and resending', async () => {
@@ -108,6 +119,10 @@ describe('PA HumanGate continuation lease worker', () => {
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('retry_scheduled');
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(true);
+    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-1', eventType: 'human_gate.continuation.retry_scheduled',
+      payload: expect.objectContaining({ continuationId: 'continuation-1' }),
+    }));
   });
 
   it('fails closed on an unclassified exception because provider acceptance may be uncertain', async () => {
