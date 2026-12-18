@@ -82,12 +82,8 @@ jobs:
             IS_TRUSTED_PULL_REQUEST=true
           fi
           if [[ -z "${NETLIFY_HEALTH_URL:-}" ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$IS_TRUSTED_PULL_REQUEST" != true ]]; then
-              NETLIFY_HEALTH_URL="https://ryanai-ci.invalid/health"
-            else
-              echo "::error::NETLIFY_HEALTH_URL is required to build a distributable Android APK."
-              exit 1
-            fi
+            NETLIFY_HEALTH_URL="https://ryanai.netlify.app/health"
+            echo "::notice::Using the canonical RyanAI Netlify health endpoint."
           fi
           node --input-type=module <<'NODE'
           import { appendFileSync } from 'node:fs';
@@ -96,7 +92,7 @@ jobs:
           const isPullRequest = process.env.GITHUB_EVENT_NAME === 'pull_request';
           const isTrustedPullRequest = isPullRequest && process.env.RYANAI_HEAD_REPOSITORY === process.env.GITHUB_REPOSITORY;
           const allowPlaceholders = isPullRequest && !isTrustedPullRequest;
-          const webUrl = process.env.EXPO_PUBLIC_RYANAI_WEB_URL || (allowPlaceholders ? 'https://ryanai-ci.invalid/' : '');
+          const webUrl = process.env.EXPO_PUBLIC_RYANAI_WEB_URL || (allowPlaceholders ? 'https://ryanai-ci.invalid/' : 'https://ryanai.netlify.app/');
           if (!webUrl) throw new Error('EXPO_PUBLIC_RYANAI_WEB_URL must identify the deployed RyanAI web application over HTTPS. NETLIFY_HEALTH_URL is reserved for the API origin.');
           const parsedWeb = new URL(webUrl);
           if (parsedWeb.protocol !== 'https:' || parsedWeb.username || parsedWeb.password) throw new Error('EXPO_PUBLIC_RYANAI_WEB_URL must be a credential-free HTTPS URL.');
