@@ -121,4 +121,80 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(503).send({ error: 'PA human review request could not be persisted.' });
     }
   });
+
+  // Read-only PA continuation contract. A fresh, one-use identity proof binds
+  // the query to the delegation owner and its exact originating AgentRun.
+  // Reading a decision does not consume it or start a provider dispatch.
+  fastify.post<{ Body: { identityProof?: string } }>(
+    '/api/jarvis/internal/pa/human-gates/decisions',
+    {
+      schema: {
+        body: {
+          type: 'object', required: ['identityProof'], additionalProperties: false,
+          properties: { identityProof: { type: 'string', minLength: 40, maxLength: 4096 } },
+        },
+      },
+    },
+    async (request, reply) => {
+      const token = request.body?.identityProof;
+      if (!token) return reply.code(400).send({ error: 'A fresh PA identity proof is required.' });
+      let proof;
+      try {
+        proof = await verifyPAHandshake(token);
+      } catch (error) {
+        request.log.warn({ reason: error instanceof Error ? error.message : 'unknown' }, 'PA HumanGate decision read rejected');
+        return reply.code(401).send({ error: 'PA identity proof is invalid, expired, or replayed.' });
+      }
+      if (!proof.capabilities.includes('comms.task.create')) {
+        return reply.code(403).send({ error: 'The PA identity proof does not grant Comms task access.' });
+      }
+      const delegation = await fastify.prisma.paDelegation.findFirst({
+        where: { id: proof.delegationId, ownerUserId: proof.ownerUserId },
+        select: { id: true, ownerUserId: true, agentRunId: true },
+      });
+      if (!delegation?.agentRunId) {
+        return reply.code(404).send({ error: 'The owner-bound PA delegation has no originating AgentRun.' });
+      }
+      const parentRun = await fastify.prisma.agentRun.findFirst({
+        where: { id: delegation.agentRunId, userId: proof.ownerUserId },
+        select: { id: true },
+      });
+      if (!parentRun) return reply.code(404).send({ error: 'The owner-bound PA AgentRun was not found.' });
+
+      const gates = await fastify.prisma.humanGate.findMany({
+        where: {
+          ownerUserId: proof.ownerUserId,
+          requesterKind: 'agent',
+          requesterAgentRunId: parentRun.id,
+          scope: 'comms',
+          status: { in: ['approved', 'rejected', 'blocked', 'expired', 'invalidated'] },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 50,
+        select: {
+          id: true, action: true, status: true, bindingHash: true, createdAt: true, expiresAt: true,
+          approvals: {
+            orderBy: { createdAt: 'desc' }, take: 1,
+            select: { decision: true, note: true, actorUserId: true, createdAt: true },
+          },
+          reviews: {
+            orderBy: { createdAt: 'desc' }, take: 1,
+            select: { decision: true, createdAt: true },
+          },
+        },
+      });
+      return {
+        delegationId: delegation.id,
+        agentRunId: parentRun.id,
+        decisions: gates.map((gate) => ({
+          humanGateId: gate.id, action: gate.action, status: gate.status, bindingHash: gate.bindingHash,
+          createdAt: gate.createdAt, expiresAt: gate.expiresAt,
+          review: gate.reviews[0] ?? null, decision: gate.approvals[0] ?? null,
+        })),
+        continuation: 'decision_available',
+        dispatch: 'not_started',
+      };
+    },
+  );
+
 };
