@@ -180,6 +180,7 @@ jobs:
           # Keep API, web and MCP alive for every test that probes their
           # endpoints. The EXIT trap above cleans them up after this block.
           npm test
+          npm run test:pa-human-gate-continuations:integration
           npm run test:integration
           npm run test:e2e
 
