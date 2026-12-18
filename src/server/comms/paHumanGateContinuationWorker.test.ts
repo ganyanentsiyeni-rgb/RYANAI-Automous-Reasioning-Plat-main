@@ -101,9 +101,9 @@ describe('PA HumanGate continuation lease worker', () => {
     expect(result.status).toBe('lease_lost');
   });
 
-  it('retries a transient pre-dispatch error with bounded backoff under the same lease', async () => {
+  it('retries only an explicitly classified pre-dispatch error with bounded backoff', async () => {
     const db = database();
-    const resume = vi.fn(async () => { throw new Error('temporary database outage'); });
+    const resume = vi.fn(async () => { throw new RetryableHumanGateContinuationError('temporary database outage before provider I/O'); });
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('retry_scheduled');
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(true);
