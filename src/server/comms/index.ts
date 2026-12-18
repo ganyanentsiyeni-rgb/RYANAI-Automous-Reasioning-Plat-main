@@ -616,7 +616,7 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
         });
         return { providerMessageId: call.sid, providerStatus: call.status };
       });
-      return reply.code(202).send({ success: true, channel, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
+      return reply.code(202).send({ success: true, channel, ...(lifecycle.status === 'accepted' ? { providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus } : { status: 'unknown' }), replayed: false });
     } catch (error) {
       try { await finishCommsAction(fastify.prisma, approvalId, { status: 'unknown' }); }
       catch (approvalPersistenceError) { request.log.error({ err: approvalPersistenceError, channel }, 'Unable to mark communications approval outcome as unknown'); }
