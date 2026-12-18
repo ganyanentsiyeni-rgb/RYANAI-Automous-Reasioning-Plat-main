@@ -45,6 +45,31 @@ test('docker:up applies committed migrations to the isolated Compose database be
   assert.ok(dockerfile.includes('dist/migrate/db/migrate.js'));
 });
 
+test('local Compose API cannot be redirected from the disposable primary database', () => {
+  const databaseDockerfile = readFileSync(new URL('Dockerfile.database', root), 'utf8');
+  assert.ok(databaseDockerfile.includes('FROM pgvector/pgvector:pg16 AS supabase-postgres'));
+  assert.match(databaseDockerfile, /FROM postgres:16 AS neon-postgres/);
+  assert.match(databaseDockerfile, /FROM mongo:9 AS mongodb/);
+  assert.ok(databaseDockerfile.includes('--username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'),
+    'MongoDB image health must authenticate using runtime credentials.');
+  const mongoService = composeServiceBlock('mongodb');
+  assert.ok(mongoService.includes('--username "$$MONGO_INITDB_ROOT_USERNAME"') && mongoService.includes('--password "$$MONGO_INITDB_ROOT_PASSWORD"') && mongoService.includes('--authenticationDatabase admin'),
+    'Compose MongoDB health must authenticate using container runtime credentials.');
+
+  const apiService = composeServiceBlock('api');
+  assert.ok(
+    apiService.includes('DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db'),
+    'Local API must use the disposable Compose PostgreSQL service.',
+  );
+  assert.doesNotMatch(
+    apiService,
+    /RYANAI_PRIMARY_DATABASE_URL|\$\{DATABASE_URL:/,
+    'Local Compose must not allow .env overrides to redirect primary database access to a hosted target.',
+  );
+  assert.ok(apiService.includes('AUDIOBOOK_DATABASE_URL: postgresql://audiobook:'), 'Neon-compatible audiobook store must remain independently configured.');
+  assert.ok(apiService.includes('MONGODB_URI: mongodb://'), 'MongoDB documents store must remain independently configured.');
+});
+
 test('dedicated Studio worker image includes the canonical database manifest required at runtime', () => {
   const workerDockerfile = readFileSync(new URL('Dockerfile.studio-worker', root), 'utf8');
   const workerRuntimeStart = workerDockerfile.indexOf('FROM node:24-alpine AS studio-worker');

@@ -68,7 +68,13 @@ services:
     volumes:
       - mongodb_data:/data/db
     healthcheck:
-      test: [CMD, mongosh, --quiet, --eval, "db.adminCommand('ping').ok"]
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME"
+          --password "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin
+          --eval "db.adminCommand('ping').ok"
       interval: 10s
       timeout: 5s
       retries: 5
@@ -176,7 +182,7 @@ services:
       SECONDARY_REASONING_PROVIDER: ${SECONDARY_REASONING_PROVIDER:-qwen}
       LOGIC_REASONING_PROVIDER: ${LOGIC_REASONING_PROVIDER:-openai}
       # Explicit primary URL wins; DATABASE_URL is the compatibility fallback; local Compose Postgres is the safe local default.
-      DATABASE_URL: ${RYANAI_PRIMARY_DATABASE_URL:-${DATABASE_URL:-postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db}}
+      DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db
       RYANAI_MCP_HEALTH_URL: ${RYANAI_MCP_HEALTH_URL:-http://mcp-server:8765/health}
       # Full local topology: all three stores are required and point only at Compose services.
       RYANAI_REQUIRE_THREE_DATABASES: "true"
