@@ -71,8 +71,8 @@ services:
       test:
         - CMD-SHELL
         - >-
-          mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME"
-          --password "$MONGO_INITDB_ROOT_PASSWORD"
+          mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME"
+          --password "$$MONGO_INITDB_ROOT_PASSWORD"
           --authenticationDatabase admin
           --eval "db.adminCommand('ping').ok"
       interval: 10s
