@@ -20,6 +20,20 @@ test('Netlify is the only active production deployment provider', () => {
   assert.ok(config.includes('directory = "netlify/functions"'));
 });
 
+test('Netlify production, deploy-preview and branch-deploy contexts share the full-stack host contract', () => {
+  const config = read('netlify.toml');
+  for (const context of ['deploy-preview', 'branch-deploy', 'production']) {
+    assert.ok(config.includes('[context.' + context + '.environment]'), 'missing Netlify ' + context + ' context');
+    const start = config.indexOf('[context.' + context + '.environment]');
+    const tail = config.slice(start).split('\n\n')[0];
+    assert.ok(tail.includes('VITE_API_BASE_URL = "/api"'));
+    assert.ok(tail.includes('VITE_COMMS_BASE_URL = "/api/comms"'));
+    assert.ok(tail.includes('VITE_RYANAI_PHONE_LINK_HOST = "ryanai.netlify.app"'));
+  }
+  assert.ok(config.includes('VITE_APP_ENV = "preview"'));
+  assert.ok(config.includes('VITE_APP_ENV = "production"'));
+});
+
 test('new release-control writes are restricted to Netlify while historical audit rows remain readable', () => {
   const migration = read('prisma/migrations/20261211190000_enforce_netlify_only_release_providers/migration.sql');
   const readiness = read('scripts/audit-deployment-readiness.mjs');
