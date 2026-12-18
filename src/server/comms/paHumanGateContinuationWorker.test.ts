@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const evidence = vi.hoisted(() => ({ append: vi.fn() }));
 vi.mock('../../agent/engineeringEvidence.js', () => ({ appendRunEvidence: evidence.append }));
@@ -26,8 +26,10 @@ function database(options: {
   claimed?: typeof row | null;
   leaseValid?: boolean;
   executeCount?: number;
+  exhaustedRows?: Array<{ id: string; human_gate_id: string; agent_run_id: string; decision: string; attempt_count: number }>;
 } = {}) {
   const query = vi.fn(async (sql: string) => {
+    if (sql.includes('RETURNING id, human_gate_id, agent_run_id')) return options.exhaustedRows ?? [];
     if (sql.includes('RETURNING continuation.id')) return options.claimed === null ? [] : [options.claimed ?? row];
     if (sql.includes('SELECT 1')) return options.leaseValid === false ? [] : [{ '?column?': 1 }];
     return [];
@@ -40,10 +42,13 @@ function database(options: {
     $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
     query,
     execute,
+    tx,
   };
 }
 
 describe('PA HumanGate continuation lease worker', () => {
+  beforeEach(() => evidence.append.mockClear());
+
   it('claims one row in a transaction with SKIP LOCKED and maps its owner/run binding', async () => {
     const db = database();
     const claimed = await claimNextPaHumanGateContinuation(db, { now: () => new Date('2026-12-18T10:00:00Z') });
@@ -54,6 +59,37 @@ describe('PA HumanGate continuation lease worker', () => {
     });
     expect(db.query.mock.calls.some(([sql]) => String(sql).includes('FOR UPDATE SKIP LOCKED'))).toBe(true);
     expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('records terminal evidence for exhausted rows atomically during recovery', async () => {
+    const exhaustedRow = {
+      id: 'continuation-exhausted',
+      human_gate_id: 'gate-exhausted',
+      agent_run_id: 'run-exhausted',
+      decision: 'approve',
+      attempt_count: 8,
+    };
+    const db = database({ claimed: null, exhaustedRows: [exhaustedRow] });
+    const result = await claimNextPaHumanGateContinuation(db, {
+      maxAttempts: 8,
+      now: () => new Date('2026-12-18T10:00:00Z'),
+    });
+    expect(result).toBeNull();
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("last_error = 'max_attempts_exhausted'"),
+      expect.any(Date), 8,
+    );
+    expect(evidence.append).toHaveBeenCalledWith(db.tx, expect.objectContaining({
+      runId: 'run-exhausted',
+      eventType: 'human_gate.continuation.closed',
+      payload: expect.objectContaining({
+        continuationId: 'continuation-exhausted',
+        humanGateId: 'gate-exhausted',
+        attemptCount: 8,
+        reason: 'max_attempts_exhausted',
+      }),
+    }));
   });
 
   it('does not resume a rejected continuation and closes it under the lease token', async () => {
@@ -79,6 +115,7 @@ describe('PA HumanGate continuation lease worker', () => {
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('lease_lost');
     expect(resume).not.toHaveBeenCalled();
+    expect(evidence.append).not.toHaveBeenCalled();
   });
 
   it('marks an approved continuation complete only after the resume callback succeeds', async () => {
