@@ -132,7 +132,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
 
   
   // Independent, bounded, read-only probes. PostgreSQL table contracts are
-  // checked against database.yml; MongoDB reachability is a read-only admin ping.
+  // checked against database.yml; MongoDB readiness is a read-only collection/index metadata inspection.
   fastify.get('/api/internal/mcp/database-health', {
     preHandler: requireMcpService,
     config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
