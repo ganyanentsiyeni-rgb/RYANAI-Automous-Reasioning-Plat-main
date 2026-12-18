@@ -21,7 +21,7 @@ import { connectRedis, getRedisLastErrorCode, isRedisReady } from './connectRedi
 import { PostgresRuntimeStateStore, createPostgresRateLimitStore } from './runtimeStateStore.js';
 import { assessRedisCredentialConsistency, describeRedisCredentialConsistency } from './redisCredentialConsistency.js';
 import { registerRedisDiagnosticProbe } from '../agent/diagnosticsRuntime.js';
-import { createMongoRuntimeClient, pingMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
+import { createMongoRuntimeClient, inspectMongoRuntime, type MongoRuntimeClient } from './mongoRuntime.js';
 import { getDatabaseStore, resolveDatabaseEnvironment } from '../config/databaseConfig.js';
 import { prisma } from '../lib/prisma.js';
 import { databaseFailureDiagnostic, safeDatabaseTargetSummary } from './startupDiagnostics.js';
@@ -1036,9 +1036,19 @@ async function initializeMongo() {
       fastify.log.warn('Required MongoDB Atlas documents store is not configured; API liveness remains available but readiness will fail closed.');
       return false;
     }
-    mongoReady = await pingMongoRuntime(mongoClient, 5000);
-    if (mongoReady) fastify.log.info('Required MongoDB Atlas documents store connected (read-only ping verified).');
-    else fastify.log.warn('Required MongoDB Atlas documents store is configured but unavailable; readiness remains degraded.');
+    const inspection = await inspectMongoRuntime(mongoClient, 5000);
+    mongoReady = inspection.connected && inspection.schemaReady;
+    if (mongoReady) {
+      fastify.log.info('Required MongoDB Atlas documents store connected; declared collection and index inventory verified (validator/field-schema coverage remains partial).');
+    } else if (!inspection.connected) {
+      fastify.log.warn('Required MongoDB Atlas documents store is configured but unreachable; readiness remains degraded.');
+    } else {
+      fastify.log.warn({
+        missingCollections: inspection.missingCollections,
+        missingIndexes: inspection.missingIndexes,
+        coverage: inspection.coverage,
+      }, 'MongoDB documents-store structural contract is incomplete; no collections or indexes were created.');
+    }
     return mongoReady;
   } catch {
     mongoReady = false;
