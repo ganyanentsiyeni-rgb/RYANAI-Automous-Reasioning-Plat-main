@@ -12,7 +12,7 @@ function fixture(gate: { id: string; status: string } | null = { id: gateId, sta
     },
     communicationMessage: { update: vi.fn().mockResolvedValue({}) },
   };
-  const prisma = { $transaction: vi.fn(async (callback: (value: any) => Promise<unknown>) => callback(tx)) };
+  const prisma = { $transaction: vi.fn(async (callback: (transactionClient: typeof tx) => Promise<unknown>) => callback(tx)) };
   return { prisma, tx };
 }
 
