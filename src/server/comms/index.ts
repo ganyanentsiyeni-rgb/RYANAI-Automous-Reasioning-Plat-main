@@ -15,6 +15,7 @@ import { assertCommsActionAuthorized, buildCommsActionPayload, finishCommsAction
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
 import { reserveGovernedCommsDispatch } from './governedDispatch.js';
+import { executeGovernedProviderLifecycle } from './governedProviderLifecycle.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
 import type { SmsProvider } from './smsProvider.js';
@@ -564,58 +565,58 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     try {
       if (channel === 'email') {
         const resend = new Resend(process.env.RESEND_API_KEY!.trim());
-        const sent = await resend.emails.send({
-          from,
-          to: [target],
-          subject: emailSubject,
-          text: deliveryBody,
-          ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
-          tags: [
-            { name: 'ryanai_dispatch_id', value: dispatch.id },
-            { name: 'ryanai_message_id', value: reservation.id },
-          ],
-        }, { idempotencyKey: key });
-        if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
-        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.data.id, status: 'sent' });
-        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.data.id });
-        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.data.id, providerStatus: 'sent' });
-        return reply.code(202).send({ success: true, channel, provider: 'resend', providerId: sent.data.id, status: 'accepted_by_provider', dispatchId: dispatch.id, replayed: false });
+        const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
+          communicationMessageId: reservation.id, dispatchId: dispatch.id, approvalId,
+        }, async () => {
+          const sent = await resend.emails.send({
+            from, to: [target], subject: emailSubject, text: deliveryBody,
+            ...(emailAttachments.length ? { attachments: emailAttachments } : {}),
+            tags: [
+              { name: 'ryanai_dispatch_id', value: dispatch.id },
+              { name: 'ryanai_message_id', value: reservation.id },
+            ],
+          }, { idempotencyKey: key });
+          if (sent.error || !sent.data?.id) throw new Error(sent.error?.message || 'Resend did not return a provider email ID.');
+          return { providerMessageId: sent.data.id, providerStatus: 'sent' };
+        });
+        return reply.code(202).send({ success: true, channel, provider: 'resend', providerId: lifecycle.providerMessageId, status: 'accepted_by_provider', dispatchId: dispatch.id, replayed: false });
       }
       if (channel === 'sms' && smsProvider === 'httpsms') {
-        const sent = await httpSms!.send({
-          from,
-          to: target,
-          body: deliveryBody,
-          requestId: key,
+        const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
+          communicationMessageId: reservation.id, dispatchId: dispatch.id, approvalId,
+        }, async () => {
+          const sent = await httpSms!.send({ from, to: target, body: deliveryBody, requestId: key });
+          return { providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus };
         });
-        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.providerMessageId, status: sent.providerStatus });
-        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.providerMessageId });
-        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.providerMessageId, providerStatus: sent.providerStatus });
-        return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: sent.providerMessageId, status: sent.providerStatus, replayed: false });
+        return reply.code(202).send({ success: true, channel, provider: httpSms!.providerId, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
       }
       if (channel === 'whatsapp' || channel === 'sms') {
-        const sent = await client!.messages.create({
-          from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
-          to: channel === 'whatsapp' ? `whatsapp:${target}` : target,
-          ...(channel === 'whatsapp' && approvedTemplateSid
-            ? { contentSid: approvedTemplateSid, ...(typeof contentVariables === 'string' ? { contentVariables } : {}) }
-            : { body: deliveryBody }),
-          ...(attachmentUrls.length ? { mediaUrl: attachmentUrls } : {}),
+        const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
+          communicationMessageId: reservation.id, dispatchId: dispatch.id, approvalId,
+        }, async () => {
+          const sent = await client!.messages.create({
+            from: channel === 'whatsapp' && !from.startsWith('whatsapp:') ? `whatsapp:${from}` : from,
+            to: channel === 'whatsapp' ? `whatsapp:${target}` : target,
+            ...(channel === 'whatsapp' && approvedTemplateSid
+              ? { contentSid: approvedTemplateSid, ...(typeof contentVariables === 'string' ? { contentVariables } : {}) }
+              : { body: deliveryBody }),
+            ...(attachmentUrls.length ? { mediaUrl: attachmentUrls } : {}),
+            statusCallback: statusCallbackUrl!,
+          });
+          return { providerMessageId: sent.sid, providerStatus: sent.status };
+        });
+        return reply.code(202).send({ success: true, channel, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
+      }
+      const lifecycle = await executeGovernedProviderLifecycle(fastify.prisma, {
+        communicationMessageId: reservation.id, dispatchId: dispatch.id, approvalId,
+      }, async () => {
+        const call = await client!.calls.create({
+          to: target, from, twiml: twimlSay(deliveryBody),
           statusCallback: statusCallbackUrl!,
         });
-        await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: sent.sid, status: sent.status });
-        await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: sent.sid });
-        await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: sent.sid, providerStatus: sent.status });
-        return reply.code(202).send({ success: true, channel, providerId: sent.sid, status: sent.status, replayed: false });
-      }
-      const call = await client!.calls.create({
-        to: target, from, twiml: twimlSay(deliveryBody),
-        statusCallback: statusCallbackUrl!,
+        return { providerMessageId: call.sid, providerStatus: call.status };
       });
-      await completeOutboundCommunication(fastify.prisma, { id: reservation.id, providerMessageId: call.sid, status: call.status });
-      await markOutboundCommsDispatchAccepted(fastify.prisma, { dispatchId: dispatch.id, providerMessageId: call.sid });
-      await finishCommsAction(fastify.prisma, approvalId, { status: 'accepted', providerMessageId: call.sid, providerStatus: call.status });
-      return reply.code(202).send({ success: true, channel, providerId: call.sid, status: call.status, replayed: false });
+      return reply.code(202).send({ success: true, channel, providerId: lifecycle.providerMessageId, status: lifecycle.providerStatus, replayed: false });
     } catch (error) {
       try { await finishCommsAction(fastify.prisma, approvalId, { status: 'unknown' }); }
       catch (approvalPersistenceError) { request.log.error({ err: approvalPersistenceError, channel }, 'Unable to mark communications approval outcome as unknown'); }
