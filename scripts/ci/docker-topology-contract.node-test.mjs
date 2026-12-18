@@ -126,6 +126,8 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   assert.equal(stack.services.find((service) => service.name === "mcp-server")?.dockerfile, "Dockerfile.mcp");
   assert.equal(stack.services.find((service) => service.name === "web")?.dockerfile, "Dockerfile.web");
   assert.equal(stack.services.find((service) => service.name === "studio-worker")?.dockerfile, "Dockerfile.studio-worker");
+  assert.equal(stack.services.find((service) => service.name === "ui-validation")?.dockerfile, "Dockerfile.UI");
+  assert.deepEqual(stack.services.find((service) => service.name === "ui-validation")?.profiles, ["ui-validation"]);
   assert.equal(stack.jobs.find((job) => job.name === "migrate")?.dockerfile, "Dockerfile");
   assert.equal(stack.jobs.find((job) => job.name === "migrate")?.databaseScope, "local-compose-only");
   const audiobookMigration = stack.jobs.find((job) => job.name === "migrate-audiobook");
@@ -143,7 +145,7 @@ test("standalone MCP image contains the canonical tool registry and exposes its 
   }
   assert.deepEqual(
     stack.services.map((service) => service.name).sort(),
-    ["api", "audiobook-postgres", "cloudflared", "comms", "mcp-proxy", "mcp-server", "mcpjungle", "mcpjungle-db", "mongodb", "postgres", "redis", "studio-worker", "web"].sort(),
+    ["api", "audiobook-postgres", "cloudflared", "comms", "mcp-proxy", "mcp-server", "mcpjungle", "mcpjungle-db", "mongodb", "postgres", "redis", "studio-worker", "ui-validation", "web"].sort(),
   );
 });
 
