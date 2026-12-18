@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { startPostgresNotificationListener, type PostgresNotificationListenerStatus } from './postgresNotificationListener.js';
 import { prisma } from '../lib/prisma.js';
-import { executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
+import { assertVerifiedThreeBrainPlan, executeThreeBrainPlan, type BrainId, type BrainOutput } from './operationsCore.js';
 import { isLocalInferenceEndpoint, resolveBrainProviderConfig } from './providerConfig.js';
 import { providerIdentityForAttempt } from './providerIdentity.js';
 import { resolveSelectedReasoningModel } from './modelSelection.js';
@@ -887,6 +887,9 @@ async function processAgentRun(
           (telemetryError instanceof Error ? telemetryError.message : String(telemetryError)));
       }
     }
+    // Never mark a PA AgentRun completed on a partial/fallback brain result.
+    // Degraded output remains in append-only evidence, then the worker retry/failure path handles it.
+    assertVerifiedThreeBrainPlan(plan);
     await recordRegion('reasoning', 'completed', {
       brains: plan.outputs.map((item) => item.brain),
       degraded: plan.degraded,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { executeThreeBrainPlan, verifyThreeBrainResult, type BrainId } from './operationsCore.js';
+import { assertVerifiedThreeBrainPlan, executeThreeBrainPlan, verifyThreeBrainResult, type BrainId } from './operationsCore.js';
 
 describe('executeThreeBrainPlan', () => {
   it('runs primary and secondary in parallel before logic synthesis', async () => {
@@ -48,6 +48,39 @@ describe('executeThreeBrainPlan', () => {
     expect(result.fallbackStrategy).toBe('partial_specialist_synthesis');
     expect(result.verification.verified).toBe(false);
     expect(result.outputs.map((item) => item.brain)).toEqual(['primary', 'logic']);
+  });
+});
+
+describe('strict AgentRun three-brain completion gate', () => {
+  const complete = {
+    outputs: [
+      { brain: 'primary' as const, output: 'primary analysis', latencyMs: 1 },
+      { brain: 'secondary' as const, output: 'secondary analysis', latencyMs: 1 },
+      { brain: 'logic' as const, output: 'logic synthesis', latencyMs: 1 },
+    ],
+    synthesis: 'verified synthesis',
+    degraded: false,
+    verification: { verified: true, reason: null },
+  };
+
+  it('accepts only a complete verified primary, secondary and logic result', () => {
+    expect(() => assertVerifiedThreeBrainPlan(complete)).not.toThrow();
+  });
+
+  it('blocks a degraded fallback even when a usable synthesis exists', () => {
+    expect(() => assertVerifiedThreeBrainPlan({
+      ...complete,
+      outputs: complete.outputs.filter((item) => item.brain !== 'secondary'),
+      degraded: true,
+      verification: { verified: false, reason: 'Degraded execution.' },
+    })).toThrow(/cannot complete without all three verified brains.*Missing: secondary/i);
+  });
+
+  it('blocks any result whose verification receipt is false', () => {
+    expect(() => assertVerifiedThreeBrainPlan({
+      ...complete,
+      verification: { verified: false, reason: 'Provider verification failed.' },
+    })).toThrow(/Provider verification failed/);
   });
 });
 
