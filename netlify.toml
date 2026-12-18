@@ -11,6 +11,7 @@
   VITE_APP_ENV = "production"
   VITE_API_BASE_URL = "/api"
   VITE_COMMS_BASE_URL = "/api/comms"
+  VITE_RYANAI_PHONE_LINK_HOST = "ryanai.netlify.app"
 
 # Public browser configuration only. Secrets belong in Netlify runtime settings.
 # VITE_API_BASE_URL and VITE_COMMS_BASE_URL should use same-site relative API paths.
@@ -93,3 +94,24 @@
     "package.json",
     "package-lock.json"
   ]
+
+# Netlify GitHub Deploy Previews and branch deploys use the same full-stack
+# build contract and same-site API routes as production. PhoneLink QR links stay
+# pinned to the canonical RyanAI host; preview builds never invent a preview host.
+[context.deploy-preview.environment]
+  VITE_APP_ENV = "preview"
+  VITE_API_BASE_URL = "/api"
+  VITE_COMMS_BASE_URL = "/api/comms"
+  VITE_RYANAI_PHONE_LINK_HOST = "ryanai.netlify.app"
+
+[context.branch-deploy.environment]
+  VITE_APP_ENV = "preview"
+  VITE_API_BASE_URL = "/api"
+  VITE_COMMS_BASE_URL = "/api/comms"
+  VITE_RYANAI_PHONE_LINK_HOST = "ryanai.netlify.app"
+
+[context.production.environment]
+  VITE_APP_ENV = "production"
+  VITE_API_BASE_URL = "/api"
+  VITE_COMMS_BASE_URL = "/api/comms"
+  VITE_RYANAI_PHONE_LINK_HOST = "ryanai.netlify.app"
