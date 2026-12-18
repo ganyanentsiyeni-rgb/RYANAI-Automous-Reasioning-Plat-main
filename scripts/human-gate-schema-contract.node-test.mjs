@@ -41,6 +41,19 @@ test('audit evidence is append-only and state changes cannot rewrite the request
   assert.match(migration, /Illegal HumanGate transition/);
 });
 
+test('review decision storage satisfies the database transition guard and Prisma index remains migration-owned', () => {
+  const reviewCreate = humanGateRoutes.indexOf('tx.humanGateReview.create');
+  const gateUpdate = humanGateRoutes.indexOf("data: { status: decision === 'accept' ? 'reviewed' : 'blocked' }");
+  assert.ok(reviewCreate >= 0 && gateUpdate > reviewCreate, 'immutable accepted review must exist before status becomes reviewed');
+  assert.match(humanGateRoutes, /decision: persistedDecision/);
+  assert.match(humanGateRoutes, /review\.decision !== 'accept_for_approval'/);
+  assert.match(humanGateRoutes, /persistedDecision = decision === 'accept' \? 'accept_for_approval' : 'request_changes'/);
+  assert.match(migration, /decision IN \('accept_for_approval','request_changes'\)/);
+  assert.match(migration, /ON public\.human_gates\(requester_agent_run_id, created_at DESC\)\s+WHERE requester_agent_run_id IS NOT NULL/);
+  assert.doesNotMatch(gate, /@@index\(\[requesterAgentRunId, createdAt/);
+  assert.match(schema, /Prisma 6 does not model partial indexes; see migration SQL/);
+});
+
 test('approval cannot be reached without accepted review and matching immutable decision', () => {
   assert.match(migration, /accepted human review/);
   assert.match(migration, /immutable approve decision/);
