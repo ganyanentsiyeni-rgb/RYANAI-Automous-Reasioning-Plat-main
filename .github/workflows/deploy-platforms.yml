@@ -443,6 +443,26 @@ jobs:
           } >> "$GITHUB_ENV"
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@$NETLIFY_CLI_VERSION"
+          # FCM is optional. Never enable delivery unless both server-only credentials are present and valid.
+          # Android google-services.json is a separate client build input and is never sent to Netlify Functions.
+          PHONELINK_FCM_ENABLED="${PHONELINK_FCM_ENABLED:-false}"
+          case "$PHONELINK_FCM_ENABLED" in
+            true|false) ;;
+            *) echo "::error::PHONELINK_FCM_ENABLED must be exactly true or false."; exit 1 ;;
+          esac
+          if [[ "$PHONELINK_FCM_ENABLED" == "true" ]]; then
+            [[ -n "${FIREBASE_SERVICE_ACCOUNT_JSON:-}" ]] || { echo "::error::FCM is enabled but FIREBASE_SERVICE_ACCOUNT_JSON is missing."; exit 1; }
+            [[ -n "${PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY:-}" ]] || { echo "::error::FCM is enabled but PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY is missing."; exit 1; }
+            node <<'NODE'
+            const account = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+            if (account.project_id !== 'ryanai-5f5fc' || !account.client_email || !account.private_key) {
+              throw new Error('Firebase Admin service account must be valid and belong to RyanAI project ryanai-5f5fc.');
+            }
+            const key = Buffer.from(process.env.PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY, 'base64');
+            if (key.length !== 32) throw new Error('PhoneLink push-token encryption key must decode to exactly 32 bytes.');
+            NODE
+          fi
+          netlify env:set PHONELINK_FCM_ENABLED "$PHONELINK_FCM_ENABLED" --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           # Synchronize only the explicit production runtime allowlist. Values are never echoed.
           for key in DATABASE_URL SUPABASE_URL SUPABASE_PUBLISHABLE_KEY SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI; do
             netlify env:set "$key" "${!key}" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
