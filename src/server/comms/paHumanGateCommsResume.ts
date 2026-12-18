@@ -49,6 +49,9 @@ async function prepareApprovedAttachments(
   if (payload.channel === 'voice') {
     throw new Error('human_gate_comms_voice_attachments_unsupported');
   }
+  if (payload.channel === 'whatsapp' && payload.contentSid) {
+    throw new Error('human_gate_comms_whatsapp_template_attachments_unsupported');
+  }
   const states = await getCommsAttachmentStatuses(db as never, ownerUserId, ids);
   if (states.length !== ids.length) {
     throw new Error('human_gate_comms_attachment_owner_or_binding_mismatch');
