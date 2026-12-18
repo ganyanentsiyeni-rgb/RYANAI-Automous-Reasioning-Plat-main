@@ -86,6 +86,9 @@ test('Compose web and API ports match their container listeners and health probe
   const apiDockerfile = read('Dockerfile.api');
   const nginxTemplate = read('nginx.conf.template');
   assert.ok(read('Dockerfile.ryanai_artifact').includes('COPY Dockerfile.UI /bundle/topology/Dockerfile.UI'));
+  const mcpjungleDockerfile = read('Dockerfile.database');
+  assert.match(mcpjungleDockerfile, /FROM ghcr\\.io\\/mcpjungle\\/mcpjungle:[^\\s]+ AS mcpjungle[\\s\\S]*?HEALTHCHECK[^\\n]+CMD \\\[\\\"\\/mcpjungle\\\", \\\"version\\\"\\]/,
+    'The distroless MCPJungle image must use its bundled CLI for health checks; wget is not installed in the image.');
   const dockerWorkflow = read('.github/workflows/docker.yml');
 
   const web = compose.match(/^  web:\n([\s\S]*?)(?=^  [A-Za-z0-9_-]+:\s*$|^networks:)/m)?.[1] ?? '';
