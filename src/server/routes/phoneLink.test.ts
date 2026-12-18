@@ -179,6 +179,28 @@ describe('RyanAI PhoneLink native device sessions', () => {
     expect(store.execute.mock.calls[1]?.[0]).toContain('push_token_ciphertext = NULL');
   });
 
+  it('dispatches PA human review requests to paired Comms inbox devices', async () => {
+    store.query.mockResolvedValueOnce([{ id: 'approval-event-1' }]);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/phonelink/events',
+      headers: { 'x-test-user': 'user-a', 'content-type': 'application/json' },
+      payload: {
+        type: 'comms.approval.requested',
+        title: 'RyanAI human review / approval required',
+        body: 'PA Agent is requesting a decision. Open Human Approval UI.',
+        metadata: { requestType: 'pa_delegation_human_decision', delegationId: 'delegation-1', agentRunId: 'run-1' },
+      },
+    });
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toEqual({ queued: 1, eventIds: ['approval-event-1'] });
+    expect(store.query.mock.calls[0]?.[0]).toContain('INSERT INTO phonelink_events');
+    expect(store.query.mock.calls[0]?.[1]).toBe('user-a');
+    expect(store.query.mock.calls[0]?.[2]).toBe('comms.approval.requested');
+    expect(store.query.mock.calls[0]?.[8]).toBe(JSON.stringify(['comms.receive']));
+  });
+
   it('requires a valid device bearer token for the mobile inbox', async () => {
     const app = await createApp();
     const response = await app.inject({ method: 'GET', url: '/api/phonelink/mobile/events' });
