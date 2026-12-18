@@ -47,24 +47,25 @@ test('approval cannot be reached without accepted review and matching immutable 
 
 
 
+ 
 test('PA HumanGate decisions create a durable owner/run/delegation-bound continuation in the decision transaction', () => {
-  assert.match(continuation, /humanGateId\s+String\s+@unique/);
-  assert.match(continuation, /ownerUserId\s+String/);
-  assert.match(continuation, /agentRunId\s+String/);
-  assert.match(continuation, /delegationId\s+String/);
-  assert.match(continuation, /bindingHash\s+String/);
-  assert.match(continuationMigration, /UNIQUE REFERENCES public\.human_gates/);
-  assert.match(continuationMigration, /REFERENCES public\.pa_delegations/);
-  assert.match(continuationMigration, /decision = 'reject' AND status = 'closed'/);
-  assert.match(humanGateRoutes, /tx\.paHumanGateContinuation\.create/);
-  assert.match(humanGateRoutes, /status: decision === 'approve' \? 'pending' : 'closed'/);
-  assert.match(humanGateRoutes, /pg_notify\('pa_human_gate_continuation'/);
-  assert.match(humanGateRoutes, /requester_delegation_missing/);
+  assert.ok(continuation.includes('humanGateId    String    @unique'));
+  assert.ok(continuation.includes('ownerUserId    String'));
+  assert.ok(continuation.includes('agentRunId     String'));
+  assert.ok(continuation.includes('delegationId   String'));
+  assert.ok(continuation.includes('bindingHash    String'));
+  assert.ok(continuationMigration.includes('UNIQUE REFERENCES public.human_gates'));
+  assert.ok(continuationMigration.includes('REFERENCES public.pa_delegations'));
+  assert.ok(continuationMigration.includes("decision = 'reject' AND status = 'closed'"));
+  assert.ok(humanGateRoutes.includes('tx.paHumanGateContinuation.create'));
+  assert.ok(humanGateRoutes.includes("status: decision === 'approve' ? 'pending' : 'closed'"));
+  assert.ok(humanGateRoutes.includes("pg_notify('pa_human_gate_continuation'"));
+  assert.ok(humanGateRoutes.includes('requester_delegation_missing'));
 });
 
 test('HumanGate continuation wake-ups are supplementary to durable rows', () => {
-  assert.match(humanGateRoutes, /Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up/);
-  assert.match(continuationMigration, /pa_human_gate_continuations_claim_idx/);
-  assert.match(continuationMigration, /lease_token/);
-  assert.match(continuationMigration, /lease_expires_at/);
+  assert.ok(humanGateRoutes.includes('Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up'));
+  assert.ok(continuationMigration.includes('pa_human_gate_continuations_claim_idx'));
+  assert.ok(continuationMigration.includes('lease_token'));
+  assert.ok(continuationMigration.includes('lease_expires_at'));
 });
