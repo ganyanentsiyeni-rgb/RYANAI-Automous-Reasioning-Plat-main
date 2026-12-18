@@ -112,6 +112,75 @@ async function verifiedDestination(
   return rows.length === 1;
 }
 
+/**
+ * Apply a separately authenticated HumanGate owner decision to the exact
+ * pre-existing Comms approval. The payload digest and verified destination
+ * must still match; this never contacts a provider.
+ */
+export async function decideCommsApprovalFromHumanGate(
+  prisma: {
+    $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
+    $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
+  },
+  ownerUserId: string,
+  approvalId: string,
+  payloadHash: string,
+  decision: 'approve' | 'reject',
+): Promise<{ approvalId: string; status: 'approved' | 'rejected' }> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(approvalId)
+    || !/^[0-9a-f]{64}$/i.test(payloadHash)) {
+    throw new Error('invalid_comms_human_gate_binding');
+  }
+  const rows = await prisma.$queryRawUnsafe<Array<{
+    channel: CommsChannel; recipient: string; status: string; unexpired: boolean; destination_verified: boolean;
+  }>>(
+    `SELECT a.channel, a.recipient, a.status, (a.expires_at > NOW()) AS unexpired,
+       EXISTS (
+         SELECT 1 FROM public.comms_verified_destinations d
+          WHERE d.owner_user_id = a.owner_user_id
+            AND d.channel = CASE WHEN a.channel = 'email' THEN 'email' ELSE 'phone' END
+            AND d.normalized_address = CASE
+              WHEN a.channel = 'email' THEN lower(a.recipient)
+              ELSE regexp_replace(regexp_replace(a.recipient, '^whatsapp:', '', 'i'), '[^+0-9]', '', 'g')
+            END
+            AND d.revoked_at IS NULL AND d.verified_at <= NOW()
+       ) AS destination_verified
+      FROM public.comms_send_approvals a
+     WHERE a.id = $1::uuid AND a.owner_user_id = $2 AND a.payload_hash = $3
+       AND a.status = 'pending' AND a.expires_at > NOW()
+     LIMIT 1`,
+    approvalId, ownerUserId, payloadHash,
+  );
+  const approval = rows[0];
+  if (!approval) throw new Error('comms_approval_not_found_changed_or_expired');
+  if (decision === 'approve' && !approval.destination_verified) {
+    throw new Error('comms_destination_not_verified');
+  }
+  const policy = evaluateRyanAICommsAuthorization({
+    action: decision,
+    ownerId: ownerUserId,
+    ownerAuthenticated: true,
+    ownerConfirmed: true,
+    destinationVerified: approval.destination_verified,
+    payloadMatches: true,
+    approvalStatus: approval.status,
+    approvalUnexpired: approval.unexpired,
+  });
+  if (policy.decision !== 'ALLOW') throw new Error('ryanai_comms_denied:' + policy.ruleId);
+  const status = decision === 'approve' ? 'approved' : 'rejected';
+  const updated = await prisma.$executeRawUnsafe(
+    `UPDATE public.comms_send_approvals
+        SET status = $4,
+            approved_at = CASE WHEN $4 = 'approved' THEN NOW() ELSE NULL END,
+            policy_rule_id = $5, updated_at = NOW()
+      WHERE id = $1::uuid AND owner_user_id = $2 AND payload_hash = $3
+        AND status = 'pending' AND expires_at > NOW()`,
+    approvalId, ownerUserId, payloadHash, status, policy.ruleId,
+  );
+  if (updated !== 1) throw new Error('comms_approval_already_decided_or_expired');
+  return { approvalId, status };
+}
+
 export async function assertCommsActionAuthorized(
   prisma: {
     $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T>;
