@@ -29,6 +29,7 @@ type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
 export type PaHumanGateCommsResumeDependencies = {
   db: Db;
   assertLease: () => Promise<boolean>;
+  /** The provider adapter must not decide or infer approval. */
   sendProvider?: (input: {
     channel: string;
     recipient: string;
@@ -76,11 +77,14 @@ async function prepareApprovedAttachments(
 
 /** Revalidate durable authority, prepare only clean attachments, atomically
  * reserve/consume approval, then invoke the shared provider lifecycle. */
+/** Revalidate durable authority, atomically reserve/consume approval, then
+ * invoke the provider and persist acceptance through the shared lifecycle. */
 export async function resumeApprovedPaHumanGateComms(
   continuation: ClaimedHumanGateContinuation,
   dependencies: PaHumanGateCommsResumeDependencies,
 ): Promise<'dispatched' | 'replayed' | 'uncertain' | 'blocked'> {
   if (continuation.decision !== 'approve') return 'blocked';
+
   const action = await revalidateApprovedPaCommsContinuation(dependencies.db, continuation);
   if (!await dependencies.assertLease()) {
     throw new Error('human_gate_continuation_lease_lost');
@@ -91,6 +95,16 @@ export async function resumeApprovedPaHumanGateComms(
   const attachments = await prepareApprovedAttachments(
     dependencies.db, action.ownerUserId, action.payload,
   );
+  if (!await dependencies.assertLease()) {
+    throw new Error('human_gate_continuation_lease_lost');
+  }
+
+  // Until the worker uses the same malware-scan and clean-download pipeline as
+  // the HTTP route, attachment-bearing actions fail closed before reservation
+  // or approval consumption.
+  if (action.payload.attachmentIds.length > 0) {
+    throw new Error('human_gate_comms_attachments_not_supported_by_worker');
+  }
   if (!await dependencies.assertLease()) {
     throw new Error('human_gate_continuation_lease_lost');
   }
@@ -112,6 +126,7 @@ export async function resumeApprovedPaHumanGateComms(
     payload: action.payload,
     provider,
   });
+
   if (governed.dispatch.replayed) {
     return governed.dispatch.state === 'uncertain' ? 'uncertain' : 'replayed';
   }
@@ -156,6 +171,7 @@ export async function resumeApprovedPaHumanGateComms(
     dispatchId: governed.dispatch.id,
     attachments,
   }));
+
   return result.status === 'accepted' ? 'dispatched' : 'uncertain';
 }
 
