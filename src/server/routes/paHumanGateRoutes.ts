@@ -1,4 +1,6 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { buildCommsActionPayload, hashCommsActionPayload } from '../comms/authorization.js';
+import { evaluateRyanAICommsAuthorization } from '../comms/authorizationPolicy.js';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { verifyPAHandshake } from '../../agent/paDelegationService.js';
@@ -119,7 +121,64 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
           payload: envelope.payload as Prisma.InputJsonValue, previousHash: null,
           hash: digest(canonical(envelope)), createdAt,
         } });
-        return { gate, replayed: false };
+
+        // PA may request owner notification drafts, never provider dispatch.
+        // Only the owner's already-verified phone destinations are eligible.
+        const requestedChannels = Array.isArray(binding.notification_channels)
+          ? [...new Set(binding.notification_channels.filter((value): value is 'whatsapp' | 'sms' | 'voice' =>
+              value === 'whatsapp' || value === 'sms' || value === 'voice'))]
+          : [];
+        const destinations = requestedChannels.length
+          ? await tx.$queryRawUnsafe<Array<{ normalized_address: string }>>(
+              `SELECT normalized_address FROM public.comms_verified_destinations
+                WHERE owner_user_id = $1 AND channel = 'phone'
+                  AND revoked_at IS NULL AND verified_at <= NOW()
+                ORDER BY verified_at DESC LIMIT 5`,
+              proof.ownerUserId,
+            )
+          : [];
+        const notificationApprovals: Array<{ approvalId: string; channel: string; status: 'pending' }> = [];
+        for (const channel of requestedChannels) {
+          for (const destination of destinations.slice(0, 1)) {
+            const message = `RyanAI needs your review for a PA request. Request: ${gate.id}. Open the Communications Center to review; this notification is not an approval and no action has been executed.`;
+            const idempotencyKey = `hg-${gate.id}-notify-${channel}`;
+            const payload = buildCommsActionPayload({
+              channel,
+              recipient: destination.normalized_address,
+              body: message,
+              subject: 'RyanAI human review requested',
+              contentSid: null,
+              contentVariables: null,
+              idempotencyKey,
+              attachmentIds: [],
+            });
+            const payloadHash = hashCommsActionPayload(payload);
+            const policy = evaluateRyanAICommsAuthorization({
+              action: 'request', ownerId: proof.ownerUserId, ownerAuthenticated: true, destinationVerified: true,
+            });
+            if (policy.decision !== 'REQUIRE_APPROVAL') continue;
+            const approvalId = randomUUID();
+            await tx.$executeRawUnsafe(
+              `INSERT INTO public.comms_send_approvals
+                (id, owner_user_id, channel, recipient, payload_hash, payload, policy_rule_id, status, expires_at)
+               VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7, 'pending', NOW() + INTERVAL '10 minutes')
+               ON CONFLICT DO NOTHING`,
+              approvalId, proof.ownerUserId, channel, payload.recipient, payloadHash, JSON.stringify(payload), policy.ruleId,
+            );
+            notificationApprovals.push({ approvalId, channel, status: 'pending' });
+          }
+        }
+        if (notificationApprovals.length) {
+          await tx.humanGateEvent.create({ data: {
+            humanGateId: gate.id, actorUserId: null, eventType: 'comms_notification_approvals_created',
+            payload: { approvals: notificationApprovals } as Prisma.InputJsonValue,
+            previousHash: digest(canonical(envelope)), hash: digest(canonical({
+              gateId: gate.id, eventType: 'comms_notification_approvals_created',
+              approvals: notificationApprovals, createdAt: new Date().toISOString(),
+            })),
+          } });
+        }
+        return { gate, replayed: false, notificationApprovals };
       });
       return reply.code(result.replayed ? 200 : 201).send({
         gate: result.gate, replayed: result.replayed,
