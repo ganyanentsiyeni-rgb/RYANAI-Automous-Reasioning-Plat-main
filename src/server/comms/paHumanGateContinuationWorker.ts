@@ -37,7 +37,11 @@ export type ClaimedHumanGateContinuation = {
 export type HumanGateContinuationResult =
   | { status: 'completed' | 'closed' | 'retry_scheduled' | 'lease_lost' | 'idle'; continuationId?: string };
 
-export class RetryableHumanGateContinuationError extends Error {\n  constructor(message: string) { super(message); this.name = 'RetryableHumanGateContinuationError'; }\n}\n\nexport type HumanGateContinuationWorkerOptions = {
+export class RetryableHumanGateContinuationError extends Error {
+  constructor(message: string) { super(message); this.name = 'RetryableHumanGateContinuationError'; }
+}
+
+export type HumanGateContinuationWorkerOptions = {
   db: TransactionalDatabase;
   /** Re-load and validate the HumanGate, owner, originating run, delegation,
    * Comms approval ID, payload hash, expiry and destination from persisted rows.
@@ -219,9 +223,13 @@ export async function processOnePaHumanGateContinuation(
     const completed = await finish(options.db, continuation, 'completed', null, now());
     return { status: completed ? 'completed' : 'lease_lost', continuationId: continuation.id };
   } catch (error) {
-    // A lost lease cannot be used to reschedule work. An uncertain provider
-    // result must be returned as 'uncertain', never thrown for automatic retry.
+    // Only explicitly classified failures known to precede provider I/O may retry.
+    // Unknown exceptions may follow provider acceptance: fail closed to prevent duplicates.
     if (!await assertLease()) return { status: 'lease_lost', continuationId: continuation.id };
+    if (!(error instanceof RetryableHumanGateContinuationError)) {
+      const closed = await finish(options.db, continuation, 'closed', 'unclassified_or_uncertain_failure', now());
+      return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+    }
     const scheduled = await retry(options.db, continuation, error, now());
     return { status: scheduled ? 'retry_scheduled' : 'lease_lost', continuationId: continuation.id };
   }
