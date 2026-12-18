@@ -972,12 +972,32 @@ jobs:
           set -euo pipefail
           eval "$(supabase status --env)"
           test -n "${DB_URL:-}"
-          # The Comms callback integration runs against the disposable Supabase
-          # stack. The outbound dispatch schema is owned by Prisma migrations,
-          # not by supabase db reset. Create only the referenced AgentRun key
-          # target needed by the migration; this test never creates an AgentRun.
-          psql "$DB_URL" -v ON_ERROR_STOP=1 -c \
-            "CREATE TABLE IF NOT EXISTS public.agent_runs (id text PRIMARY KEY)"
+          # The Comms and PA continuation integration tests run only against
+          # this disposable Supabase stack. Provision the minimal AgentRun
+          # evidence target needed by the dispatch migration and the real
+          # evidence writer; never point this fixture at staging or production.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE IF NOT EXISTS public.users (
+            id text PRIMARY KEY,
+            email text UNIQUE NOT NULL
+          );
+          CREATE TABLE IF NOT EXISTS public.agent_runs (id text PRIMARY KEY);
+          ALTER TABLE public.agent_runs ADD COLUMN IF NOT EXISTS user_id text;
+          ALTER TABLE public.agent_runs ADD COLUMN IF NOT EXISTS objective text;
+          ALTER TABLE public.agent_runs ADD COLUMN IF NOT EXISTS status text DEFAULT 'queued';
+          CREATE TABLE IF NOT EXISTS public.agent_run_evidence (
+            id text PRIMARY KEY,
+            run_id text NOT NULL REFERENCES public.agent_runs(id) ON DELETE CASCADE,
+            sequence integer NOT NULL,
+            event_type text NOT NULL,
+            actor_id text,
+            payload jsonb NOT NULL,
+            previous_hash text,
+            hash text NOT NULL UNIQUE,
+            created_at timestamptz NOT NULL DEFAULT NOW(),
+            UNIQUE (run_id, sequence)
+          );
+          SQL
           # Apply the canonical committed DDL without touching the Prisma ledger.
           # This is a disposable CI database, never a staging or production DB.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
@@ -1022,9 +1042,11 @@ jobs:
           # The disposable Supabase stack already applies the committed SQL migrations.
           # Prisma migration history is not the authority for this local integration database;
           # do not baseline or mutate it again before the Comms tests.
+          npm run build:server
           npm run test:comms-callback:integration
           npm run test:comms-attachments:integration
           node scripts/test-comms-attachment-leases.integration.mjs
+          npm run test:pa-human-gate-continuations:integration
       - name: Stop isolated Supabase stack
         if: always() && steps.setup_supabase_cli.outcome == 'success'
         run: supabase stop

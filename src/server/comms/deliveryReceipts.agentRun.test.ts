@@ -7,11 +7,14 @@ vi.mock('../../agent/engineeringEvidence.js', () => ({
 
 import { appendCommsDeliveryReceipt } from './deliveryReceipts.js';
 
-function database(priorEvidence: Array<{ id: string }> = []) {
+function database(options: {
+  priorEvidence?: Array<{ id: string }>;
+  receiptExists?: boolean;
+} = {}) {
   const tx = {
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
       const sql = strings.join('');
-      return sql.includes('agent_run_evidence') ? priorEvidence : [{ id: 'run-1' }];
+      return sql.includes('agent_run_evidence') ? (options.priorEvidence ?? []) : [{ id: 'run-1' }];
     }),
   };
   const db = {
@@ -24,7 +27,7 @@ function database(priorEvidence: Array<{ id: string }> = []) {
     },
     commsDeliveryReceipt: {
       findUnique: vi.fn()
-        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(options.receiptExists ? { id: 'receipt-1' } : null)
         .mockResolvedValueOnce({ id: 'receipt-1' }),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -71,9 +74,19 @@ describe('Comms delivery receipt AgentRun evidence linkage', () => {
   });
 
   it('does not append duplicate AgentRun evidence for a replayed receipt', async () => {
-    const { db } = database([{ id: 'evidence-1' }]);
+    const { db } = database({ receiptExists: true, priorEvidence: [{ id: 'evidence-1' }] });
     await appendCommsDeliveryReceipt(db as never, receipt);
     expect(mocks.appendEvidence).not.toHaveBeenCalled();
+  });
+
+  it('repairs a receipt/evidence partial failure when a provider callback is replayed', async () => {
+    const { db } = database({ receiptExists: true });
+    await appendCommsDeliveryReceipt(db as never, receipt);
+    expect(db.commsDeliveryReceipt.createMany).not.toHaveBeenCalled();
+    expect(mocks.appendEvidence).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-1', eventType: 'comms.delivery.receipt',
+      payload: expect.objectContaining({ receiptId: 'receipt-1' }),
+    }));
   });
 
   it('does not create AgentRun evidence for dispatches without an originating run', async () => {
