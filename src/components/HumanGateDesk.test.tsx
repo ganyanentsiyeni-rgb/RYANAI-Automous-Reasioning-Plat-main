@@ -1,0 +1,144 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import HumanGateDesk from './HumanGateDesk';
+
+const api = vi.hoisted(() => ({ authenticatedFetch: vi.fn() }));
+vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: api.authenticatedFetch }));
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const pending = {
+  id: 'gate-0001',
+  scope: 'comms',
+  action: 'comms.outbound.send',
+  status: 'pending_review',
+  binding: { kind: 'comms', channel: 'whatsapp', recipient: '+27110000000', payload_hash: 'a'.repeat(64), agent_run_id: 'run-0001' },
+  bindingHash: 'b'.repeat(64),
+  createdAt: '2026-12-18T10:00:00.000Z',
+  expiresAt: '2027-01-18T10:00:00.000Z',
+  requesterKind: 'agent',
+  requesterAgentRunId: 'run-0001',
+  reviews: [],
+  approvals: [],
+  events: [],
+};
+
+function response(body: unknown, ok = true) {
+  return { ok, json: async () => body };
+}
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  api.authenticatedFetch.mockResolvedValue(response({ gates: [pending] }));
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+});
+
+async function render() {
+  await act(async () => root.render(<HumanGateDesk userId="owner-1" />));
+  await act(async () => vi.waitFor(() => expect(container.textContent).toContain('comms.outbound.send')));
+}
+
+describe('Human Approval desk', () => {
+  it('loads owner-scoped requests and keeps review separate from approval', async () => {
+    await render();
+    expect(container.textContent).toContain('Accept for approval');
+    expect(container.textContent).not.toContain('Approve</button>');
+    api.authenticatedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/review')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ decision: 'accept' });
+        return response({ gate: { ...pending, status: 'reviewed' } });
+      }
+      return response({ gates: [{ ...pending, status: 'reviewed', reviews: [{ decision: 'accept', createdAt: pending.createdAt }] }] });
+    });
+    const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
+    expect(accept).toBeTruthy();
+    await act(async () => accept?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Approve')));
+    expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/human-gates/gate-0001/review', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('does not display success or mutate the queue when the server rejects a decision', async () => {
+    await render();
+    api.authenticatedFetch.mockResolvedValue(response({ error: 'HumanGate is expired.' }, false));
+    const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
+    await act(async () => accept?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(container.textContent).toContain('HumanGate is expired.');
+    expect(container.textContent).not.toContain('Review accepted.');
+    expect(container.textContent).toContain('pending review');
+  });
+
+  it('does not show decision controls for expired requests', async () => {
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [{ ...pending, expiresAt: '2020-01-01T00:00:00.000Z' }] }));
+    await render();
+    expect(container.textContent).toContain('Expired request');
+    expect(container.textContent).not.toContain('Accept for approval');
+  });
+
+  it('dispatches an approved Comms gate only through the authenticated Comms route', async () => {
+    const approved = {
+      ...pending,
+      status: 'approved',
+      binding: {
+        ...pending.binding,
+        comms_approval_id: 'approval-0001',
+        message: 'Owner-approved message',
+        idempotency_key: 'human-gate-dispatch-0001',
+        attachment_ids: [],
+      },
+      approvals: [{ decision: 'approve', createdAt: pending.createdAt }],
+    };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [approved] }));
+    await render();
+    expect(container.textContent).toContain('Dispatch through Comms');
+    api.authenticatedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === '/api/comms/send') {
+        const body = JSON.parse(String(init?.body));
+        expect(body).toMatchObject({
+          channel: 'whatsapp',
+          recipient: '+27110000000',
+          message: 'Owner-approved message',
+          approvalId: 'approval-0001',
+          agentRunId: 'run-0001',
+          idempotencyKey: 'human-gate-dispatch-0001',
+        });
+        return response({ success: true, status: 'accepted_by_provider' });
+      }
+      return response({ gates: [approved] });
+    });
+    const dispatch = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Dispatch through Comms'));
+    expect(dispatch).toBeTruthy();
+    await act(async () => dispatch?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Comms dispatch accepted')));
+    expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/comms/send', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('does not claim a Comms dispatch succeeded when the Comms route rejects it', async () => {
+    const approved = {
+      ...pending,
+      status: 'approved',
+      binding: {
+        ...pending.binding,
+        comms_approval_id: 'approval-0001',
+        message: 'Owner-approved message',
+        idempotency_key: 'human-gate-dispatch-0001',
+        attachment_ids: [],
+      },
+    };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [approved] }));
+    await render();
+    api.authenticatedFetch.mockResolvedValue(response({ success: false, error: 'Verified destination revoked.' }, false));
+    const dispatch = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Dispatch through Comms'));
+    await act(async () => dispatch?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    expect(container.textContent).toContain('Verified destination revoked.');
+    expect(container.textContent).not.toContain('Comms dispatch accepted');
+  });
+});
