@@ -48,6 +48,7 @@ import { commsAuthorizationRoutes } from './comms/authorization.js';
 import { githubIntegrationRoutes } from './routes/githubIntegration.js';
 import { approvalRoutes } from './routes/approvalRoutes.js';
 import { humanGateRoutes } from './routes/humanGates.js';
+import { paHumanGateRoutes } from './routes/paHumanGateRoutes.js';
 import { engineeringEvidenceRoutes } from './routes/engineeringEvidenceRoutes.js';
 import { slackInteractionsPlugin } from './routes/slackInteractions.js';
 import { twilioWebhookPlugin } from './routes/twilioWebhook.js';
@@ -1193,6 +1194,7 @@ async function registerPlugins() {
   await fastify.register(commsAuthorizationRoutes);
   await fastify.register(approvalRoutes);
   await fastify.register(humanGateRoutes);
+  await fastify.register(paHumanGateRoutes);
   await fastify.register(engineeringEvidenceRoutes);
   await fastify.register(slackInteractionsPlugin);
   await fastify.register(twilioWebhookPlugin);
