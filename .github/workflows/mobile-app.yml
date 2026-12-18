@@ -142,8 +142,8 @@ jobs:
             let compact = value.trim();
             // Accept common secret-storage wrappers without weakening JSON validation.
             compact = compact.replace(/^["']|["']$/g, '');
-            compact = compact.replace(/^data:application\\/json;base64,/i, '');
-            compact = compact.replace(/\\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+            compact = compact.replace(/^data:application\/json;base64,/i, '');
+            compact = compact.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
             if (!compact || !/^[A-Za-z0-9+/]*={0,2}$/.test(compact) || compact.length % 4 === 1) {
               throw new Error('Firebase value is neither JSON nor valid base64/base64url. Store the complete google-services.json or its base64 encoding.');
             }
