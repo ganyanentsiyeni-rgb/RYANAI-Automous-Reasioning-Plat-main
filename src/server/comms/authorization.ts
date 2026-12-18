@@ -412,6 +412,36 @@ export const commsAuthorizationRoutes: FastifyPluginAsync = async (fastify) => {
     return { destinationId: request.params.id, status: 'revoked' };
   });
 
+  fastify.get('/api/comms/notification-approvals', async (request, reply) => {
+    const userId = ownerId(request);
+    if (!userId) return reply.code(403).send({ error: 'Owner access is required.' });
+    const rows = await fastify.prisma.$queryRawUnsafe<Array<{
+      id: string; channel: string; recipient: string; status: string; expires_at: Date;
+      payload: Record<string, unknown>; payload_hash: string;
+    }>>(
+      `SELECT id, channel, recipient, status, expires_at, payload, payload_hash
+         FROM public.comms_send_approvals
+        WHERE owner_user_id = $1
+          AND payload->>'idempotencyKey' LIKE 'hg-%'
+        ORDER BY created_at DESC
+        LIMIT 50`,
+      userId,
+    );
+    return {
+      approvals: rows.map((item) => ({
+        approvalId: item.id,
+        channel: item.channel,
+        recipient: item.recipient,
+        status: resolveCommsApprovalStatus(item.status, item.expires_at),
+        expiresAt: item.expires_at.toISOString(),
+        payloadHash: item.payload_hash,
+        message: typeof item.payload?.body === 'string' ? item.payload.body : '',
+        subject: typeof item.payload?.subject === 'string' ? item.payload.subject : '',
+        idempotencyKey: typeof item.payload?.idempotencyKey === 'string' ? item.payload.idempotencyKey : '',
+      })),
+    };
+  });
+
   fastify.post<{ Body: AuthorizationBody }>('/api/comms/approvals', async (request, reply) => {
     const userId = ownerId(request);
     if (!userId) return reply.code(403).send({ error: 'Owner access is required.' });
