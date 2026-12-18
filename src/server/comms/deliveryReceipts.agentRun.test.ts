@@ -28,7 +28,6 @@ function database(options: {
     commsDeliveryReceipt: {
       findUnique: vi.fn()
         .mockResolvedValueOnce(options.receiptExists ? { id: 'receipt-1' } : null)
-        .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 'receipt-1' }),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
