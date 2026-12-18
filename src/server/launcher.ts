@@ -1038,16 +1038,18 @@ async function initializeMongo() {
     }
     const inspection = await inspectMongoRuntime(mongoClient, 5000);
     mongoReady = inspection.connected && inspection.schemaReady;
-    if (mongoReady) {
-      fastify.log.info('Required MongoDB Atlas documents store connected; declared collection and index inventory verified (validator/field-schema coverage remains partial).');
-    } else if (!inspection.connected) {
+    if (!inspection.connected) {
       fastify.log.warn('Required MongoDB Atlas documents store is configured but unreachable; readiness remains degraded.');
-    } else {
+    } else if (!inspection.structureReady) {
       fastify.log.warn({
         missingCollections: inspection.missingCollections,
         missingIndexes: inspection.missingIndexes,
         coverage: inspection.coverage,
-      }, 'MongoDB documents-store structural contract is incomplete; no collections or indexes were created.');
+      }, 'MongoDB declared collection/index inventory is incomplete; no collections or indexes were created.');
+    } else {
+      fastify.log.warn({
+        coverage: inspection.coverage,
+      }, 'MongoDB declared structure is present, but the application document contract is unverified; AgentRun readiness remains degraded.');
     }
     return mongoReady;
   } catch {
