@@ -53,12 +53,30 @@ export async function sendGovernedCommsProvider(input: {
   payload: CommsActionPayload;
   dispatchId: string;
   communicationMessageId: string;
+  attachments?: {
+    emailAttachments?: Array<{ filename: string; content: Buffer; contentType: string }>;
+    mediaUrls?: string[];
+  };
 }): Promise<GovernedProviderResult> {
   if (!isCommunicationsEnabled() || !isCommunicationsTestAuthorized()) {
     throw new Error('comms_provider_dispatch_disabled');
   }
   const { payload } = input;
-  if (payload.attachmentIds.length) throw new Error('human_gate_comms_attachments_not_supported_by_worker');
+  const attachmentIds = payload.attachmentIds ?? [];
+  if (attachmentIds.length && !input.attachments) {
+    throw new Error('human_gate_comms_attachments_not_prepared');
+  }
+  if (payload.channel === 'email' && attachmentIds.length
+    && input.attachments?.emailAttachments?.length !== attachmentIds.length) {
+    throw new Error('human_gate_comms_email_attachment_count_mismatch');
+  }
+  if ((payload.channel === 'sms' || payload.channel === 'whatsapp') && attachmentIds.length
+    && input.attachments?.mediaUrls?.length !== attachmentIds.length) {
+    throw new Error('human_gate_comms_media_url_count_mismatch');
+  }
+  if (payload.channel === 'voice' && attachmentIds.length) {
+    throw new Error('human_gate_comms_voice_attachments_unsupported');
+  }
   const recipient = payload.recipient;
   const body = payload.body;
   const key = payload.idempotencyKey;
@@ -75,6 +93,13 @@ export async function sendGovernedCommsProvider(input: {
       to: [recipient],
       subject: payload.subject || 'RyanAI notification',
       text: body,
+      ...(input.attachments?.emailAttachments?.length ? {
+        attachments: input.attachments.emailAttachments.map(item => ({
+          filename: item.filename,
+          content: item.content,
+          contentType: item.contentType,
+        })),
+      } : {}),
       tags: [
         { name: 'ryanai_dispatch_id', value: input.dispatchId },
         { name: 'ryanai_message_id', value: input.communicationMessageId },
@@ -111,6 +136,7 @@ export async function sendGovernedCommsProvider(input: {
         ? { contentSid: payload.contentSid, ...(payload.contentVariables ? { contentVariables: payload.contentVariables } : {}) }
         : { body }),
       statusCallback,
+      ...(input.attachments?.mediaUrls?.length ? { mediaUrl: input.attachments.mediaUrls } : {}),
     });
     return { providerMessageId: sent.sid, providerStatus: sent.status };
   }
@@ -120,6 +146,7 @@ export async function sendGovernedCommsProvider(input: {
       to: recipient,
       body,
       statusCallback,
+      ...(input.attachments?.mediaUrls?.length ? { mediaUrl: input.attachments.mediaUrls } : {}),
     });
     return { providerMessageId: sent.sid, providerStatus: sent.status };
   }

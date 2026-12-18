@@ -5,6 +5,9 @@ const mocks = vi.hoisted(() => ({
   reserve: vi.fn(),
   lifecycle: vi.fn(),
   uncertain: vi.fn(),
+  attachmentStatuses: vi.fn(),
+  cleanUrls: vi.fn(),
+  cleanDownloads: vi.fn(),
 }));
 vi.mock('./paHumanGateRevalidation.js', () => ({
   revalidateApprovedPaCommsContinuation: mocks.revalidate,
@@ -17,6 +20,11 @@ vi.mock('./governedProviderLifecycle.js', () => ({
 }));
 vi.mock('./outboundDispatch.js', () => ({
   markOutboundCommsDispatchUncertain: mocks.uncertain,
+}));
+vi.mock('./attachments.js', () => ({
+  getCommsAttachmentStatuses: mocks.attachmentStatuses,
+  cleanCommsAttachmentUrls: mocks.cleanUrls,
+  downloadCleanCommsAttachments: mocks.cleanDownloads,
 }));
 
 import { resumeApprovedPaHumanGateComms } from './paHumanGateCommsResume.js';
@@ -53,6 +61,9 @@ describe('approved PA HumanGate Comms resume bridge', () => {
       providerMessageId: 'provider-1', providerStatus: 'queued',
     });
     mocks.revalidate.mockResolvedValue(action);
+    mocks.attachmentStatuses.mockResolvedValue([]);
+    mocks.cleanUrls.mockResolvedValue(new Map());
+    mocks.cleanDownloads.mockResolvedValue([]);
     mocks.reserve.mockResolvedValue({
       reservation: { id: 'message-1' },
       dispatch: { id: 'dispatch-1', state: 'reserved', replayed: false },
@@ -78,15 +89,48 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     }));
   });
 
-  it('fails closed on attachments until the worker uses the malware-scan pipeline', async () => {
+  it('waits for malware scanning before consuming approval, then sends clean media URLs', async () => {
     mocks.revalidate.mockResolvedValue({
       ...action,
       payload: { ...action.payload, attachmentIds: ['attachment-1'] },
     });
+    mocks.attachmentStatuses.mockResolvedValue([{ id: 'attachment-1', status: 'clean' }]);
+    mocks.cleanUrls.mockResolvedValue(new Map([['attachment-1', 'https://private.example/short-lived']]));
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('dispatched');
+    expect(mocks.attachmentStatuses).toHaveBeenCalledWith(db, 'owner-1', ['attachment-1']);
+    expect(mocks.cleanUrls).toHaveBeenCalledWith(db, 'owner-1', ['attachment-1'], 900);
+    expect(dependencies.sendProvider).toHaveBeenCalledWith(expect.objectContaining({
+      attachments: { mediaUrls: ['https://private.example/short-lived'] },
+    }));
+  });
+
+  it('does not reserve or consume approval while an attachment scan is pending', async () => {
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, attachmentIds: ['attachment-1'] },
+    });
+    mocks.attachmentStatuses.mockResolvedValue([{ id: 'attachment-1', status: 'uploaded_pending_scan' }]);
     await expect(resumeApprovedPaHumanGateComms(continuation, dependencies))
-      .rejects.toThrow('human_gate_comms_attachments_not_supported_by_worker');
+      .rejects.toThrow('human_gate_comms_attachments_pending_clean_scan');
     expect(mocks.reserve).not.toHaveBeenCalled();
     expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
+  it('downloads email bytes only after the owner-bound attachment scan is clean', async () => {
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, channel: 'email', attachmentIds: ['attachment-1'] },
+    });
+    const cleanFile = { filename: 'report.pdf', content: Buffer.from('clean'), contentType: 'application/pdf' };
+    mocks.attachmentStatuses.mockResolvedValue([{ id: 'attachment-1', status: 'clean' }]);
+    mocks.cleanDownloads.mockResolvedValue([cleanFile]);
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('dispatched');
+    expect(mocks.cleanDownloads).toHaveBeenCalledWith(db, 'owner-1', ['attachment-1']);
+    expect(dependencies.sendProvider).toHaveBeenCalledWith(expect.objectContaining({
+      attachments: { emailAttachments: [cleanFile] },
+    }));
   });
 
   it('does not reserve or call a provider when the worker lease is lost before reservation', async () => {
