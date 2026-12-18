@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent, type GenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from './auth.js';
-import { createMongoRuntimeClient, pingMongoRuntime } from '../mongoRuntime.js';
+import { createMongoRuntimeClient, inspectMongoRuntime } from '../mongoRuntime.js';
 import { getDatabaseStore, getDatabaseUrl } from '../../config/databaseConfig.js';
 import { hasValidMcpServiceToken, issueMcpDelegationToken, MCP_DELEGATED_SCOPES, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 
@@ -214,19 +214,31 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     ]);
     const primaryReachable = primarySchema.reachable;
     const audiobookReachable = audiobookSchema.reachable;
-    // MongoDB is a required documents store in database.yml. Probe it with a read-only ping,
-    // using the same database.yml environment resolution as the other stores.
-    // Always close the short-lived client; never create or mutate collections.
-    let mongoReachable = false;
+    // MongoDB is a required documents store in database.yml. Inspect only declared
+    // collection/index metadata; never read application documents or create structures.
+    let mongoInspection = {
+      connected: false,
+      schemaReady: false,
+      coverage: 'declared-collections-and-indexes-only' as const,
+      missingCollections: [] as string[],
+      missingIndexes: [] as string[],
+    };
     let mongoClient: ReturnType<typeof createMongoRuntimeClient> = null;
     try {
       mongoClient = mongoConfigured ? createMongoRuntimeClient(databaseEnvironment) : null;
-      if (mongoClient) mongoReachable = await pingMongoRuntime(mongoClient);
+      if (mongoClient) mongoInspection = await inspectMongoRuntime(mongoClient);
     } catch {
-      mongoReachable = false;
+      mongoInspection = {
+        connected: false,
+        schemaReady: false,
+        coverage: 'declared-collections-and-indexes-only',
+        missingCollections: [],
+        missingIndexes: [],
+      };
     } finally {
       if (mongoClient) await mongoClient.close().catch(() => undefined);
     }
+    const mongoReachable = mongoInspection.connected;
     const stores = {
       supabase: {
         configured: primaryConfigured, reachable: primaryReachable,
@@ -238,22 +250,22 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
         missingTables: audiobookSchema.missingTables,
       },
-      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, schema: 'not_checked' },
+      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, schema: mongoInspection.schemaReady ? 'declared_indexes_healthy' : (mongoReachable ? 'declared_indexes_incomplete' : 'unavailable'), coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
     const audiobookRequired = audiobookConfig.required === true;
     const documentsRequired = documentsConfig.required === true;
     const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0
       || (audiobookRequired && (!audiobookConfigured || !audiobookReachable || audiobookSchema.missingTables.length > 0))
-      || (documentsRequired && (!mongoConfigured || !mongoReachable));
+      || (documentsRequired && (!mongoConfigured || !mongoReachable || !mongoInspection.schemaReady));
     const configuredOptionalStoreFailed = (!audiobookRequired && audiobookConfigured
       && (!audiobookReachable || audiobookSchema.missingTables.length > 0))
-      || (!documentsRequired && mongoConfigured && !mongoReachable);
+      || (!documentsRequired && mongoConfigured && (!mongoReachable || !mongoInspection.schemaReady));
     reply.header('cache-control', 'no-store');
     return {
       status: requiredStoreFailed || configuredOptionalStoreFailed ? 'degraded' : 'healthy',
       environment: databaseEnvironment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
-      note: 'Connectivity only; schema parity and Docker CI evidence are reported separately and are not inferred.',
+      note: 'MongoDB coverage is limited to declared collection/index metadata; document validators, field schemas and CRUD ownership are not inferred. Docker CI evidence is reported separately.',
     };
   });
   // MCP must present both its service identity and the short-lived user
