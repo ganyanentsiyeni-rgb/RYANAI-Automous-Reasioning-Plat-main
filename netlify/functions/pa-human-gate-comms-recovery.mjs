@@ -27,6 +27,7 @@ export default async function paHumanGateCommsRecovery() {
         payload: input.payload,
         dispatchId: input.dispatchId,
         communicationMessageId: input.communicationMessageId,
+        attachments: input.attachments,
       }),
       leaseMs: 60_000,
       maxAttempts: 8,

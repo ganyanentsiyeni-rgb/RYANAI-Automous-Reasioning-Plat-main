@@ -99,16 +99,6 @@ export async function resumeApprovedPaHumanGateComms(
     throw new Error('human_gate_continuation_lease_lost');
   }
 
-  // Until the worker uses the same malware-scan and clean-download pipeline as
-  // the HTTP route, attachment-bearing actions fail closed before reservation
-  // or approval consumption.
-  if (action.payload.attachmentIds.length > 0) {
-    throw new Error('human_gate_comms_attachments_not_supported_by_worker');
-  }
-  if (!await dependencies.assertLease()) {
-    throw new Error('human_gate_continuation_lease_lost');
-  }
-
   const provider = action.payload.channel === 'email'
     ? 'resend'
     : action.payload.channel === 'sms'
