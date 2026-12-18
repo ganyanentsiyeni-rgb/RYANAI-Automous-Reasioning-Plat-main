@@ -160,15 +160,15 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           <span className="grid h-9 w-9 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200"><ArrowRightLeft className="h-4 w-4" /></span>
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">RyanAI ↔ PA Agent</p>
-            <h2 id={`pa-handoff-${mode}-title`} className="text-base font-semibold text-white">{mode === 'shared' ? 'Shared PA & Copilot delegation desk' : canCreate ? 'Delegate work to PA Agent' : 'PA Agent delegation desk'}</h2>
+            <h2 id={`pa-handoff-${mode}-title`} className="text-base font-semibold text-white">{mode === 'shared' ? 'Shared Human Approval & PA desk' : canCreate ? 'Dispatch work to PA Agent' : 'Human Approval UI'}</h2>
           </div>
         </div>
         <button type="button" onClick={() => void refresh()} className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white" aria-label="Refresh PA Agent handoffs"><RefreshCw className="h-4 w-4" /></button>
       </div>
       <p className="mt-3 text-xs leading-5 text-slate-400">
         {canCreate
-          ? 'PA Agent and Darkside Copilot share this same owner-scoped capability surface. They can create and review delegations; Gen-X and the server enforce each capability at execution time.'
-          : 'Review incoming reasoning handoffs and approve or reject each proposal. The same capability set is available in PA Agent, Darkside Copilot and the Admin Console; privileged deployment and outbound communication remain separately gated.'}
+          ? 'PA Agent creates owner-scoped human review requests. The decision is recorded by the Human Approval UI and returned to the originating PA Agent.'
+          : 'Review incoming PA Agent requests and record the human decision. PA Agent execution remains blocked until an authenticated human approves.'}
       </p>
 
       {canCreate && (
@@ -186,7 +186,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[10px] text-slate-500">Available capabilities are enforced by the backend worker registry. Pending capabilities stay disabled here; deployment execution remains unavailable until the Netlify-specific release path is validated. Internal Comms tasks never send outbound messages.</p>
             <button type="button" onClick={() => void submit()} disabled={busy !== null || objective.trim().length < 5 || capabilities.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/15 disabled:cursor-not-allowed disabled:opacity-40">
-              {busy === 'create' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Send to PA Agent
+              {busy === 'create' ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />} Dispatch to PA Agent
             </button>
           </div>
         </div>
@@ -229,7 +229,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
                 )}
                 {pending && canApprove && (
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={() => void decide(delegation.id, 'approve')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300/20 bg-emerald-300/5 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"><ShieldCheck className="h-3.5 w-3.5" /> Approve & queue</button>
+                    <button type="button" onClick={() => void decide(delegation.id, 'approve')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300/20 bg-emerald-300/5 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-40"><ShieldCheck className="h-3.5 w-3.5" /> Approve & dispatch</button>
                     <button type="button" onClick={() => void decide(delegation.id, 'reject')} disabled={busy !== null} className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300/20 bg-rose-300/5 px-3 py-2 text-xs font-semibold text-rose-100 disabled:opacity-40"><XCircle className="h-3.5 w-3.5" /> Reject</button>
                   </div>
                 )}
