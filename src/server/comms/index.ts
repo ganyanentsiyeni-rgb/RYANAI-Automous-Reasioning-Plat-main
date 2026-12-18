@@ -11,9 +11,10 @@ import { waitForAutonomousTask } from '../../agent/operations.js';
 import { createCommsUploadIntents, createCommsStorageAdmin, cleanCommsAttachmentUrls, downloadCleanCommsAttachments, downloadResendMedia, getCommsAttachmentScanStates, getCommsAttachmentStatuses, getOwnerInboundUserId, storeInboundCommsAttachment, storeTwilioMediaForCommunication } from './attachments.js';
 import { addressOwnerResponse, RYANAI_LOCALE } from '../../shared/ryanIdentity.js';
 import { areCommunicationAttachmentsEnabled, isCommunicationsEnabled, isCommunicationsTestAuthorized } from './featureFlags.js';
-import { assertCommsActionAuthorized, buildCommsActionPayload, claimCommsAction, finishCommsAction } from './authorization.js';
+import { assertCommsActionAuthorized, buildCommsActionPayload, finishCommsAction } from './authorization.js';
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch, markOutboundCommsDispatchAccepted, markOutboundCommsDispatchUncertain, advanceOutboundCommsDispatchFromReceipt, reconcileOutboundCommsDispatchFromReceipts } from './outboundDispatch.js';
 import { appendCommsDeliveryReceiptIdempotent } from './deliveryReceipts.js';
+import { reserveGovernedCommsDispatch } from './governedDispatch.js';
 import { HttpSmsProvider } from './httpSmsProvider.js';
 import { TwilioSmsProvider } from './twilioSmsProvider.js';
 import type { SmsProvider } from './smsProvider.js';
@@ -472,42 +473,14 @@ export const commsPlugin: FastifyPluginAsync = async (fastify) => {
     let dispatch;
     let dispatchClaim;
     try {
-      // Reserve the message, bind the dispatch to this approval, claim the
-      // dispatch, and consume the one-time approval in one PostgreSQL transaction.
-      // Provider I/O deliberately starts only after this transaction commits.
-      const governed = await fastify.prisma.$transaction(async (tx) => {
-        const messageReservation = await beginOutboundCommunication(tx, {
-          channel,
-          externalAddress: target,
-          body: outboundBody,
-          idempotencyKey: key,
-          ownerUserId: ownerUserId,
-        });
-        const dispatchReservation = await reserveOutboundCommsDispatch(tx, {
-          communicationMessageId: messageReservation.id,
-          agentRunId: typeof request.body?.agentRunId === 'string' ? request.body.agentRunId.trim() || null : null,
-          approvalId,
-          channel,
-          recipient: target,
-          idempotencyKey: key,
-          provider: channel === 'email' ? 'resend' : channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
-        });
-
-        // A previously completed/in-flight/uncertain dispatch is a replay, not
-        // permission to claim the approval again or issue another provider call.
-        if (dispatchReservation.replayed && dispatchReservation.state !== 'reserved') {
-          return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: null };
-        }
-
-        const claim = await claimOutboundCommsDispatch(tx, dispatchReservation.id);
-        if (claim.state !== 'dispatching' || claim.replayed) {
-          return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: claim };
-        }
-
-        // This conditional UPDATE is the one-winner owner-approval boundary.
-        // Any failure rolls back both new reservations and the dispatch claim.
-        await claimCommsAction(tx, ownerUserId, approvalId, actionPayload);
-        return { reservation: messageReservation, dispatch: dispatchReservation, dispatchClaim: claim };
+      // Shared HTTP/worker reservation boundary. Provider I/O starts only
+      // after the atomic reservation and one-time approval claim commit.
+      const governed = await reserveGovernedCommsDispatch(fastify.prisma, {
+        ownerUserId,
+        agentRunId: requestedAgentRunId || null,
+        approvalId,
+        payload: actionPayload,
+        provider: channel === 'email' ? 'resend' : channel === 'sms' && smsProvider === 'httpsms' ? 'httpsms' : 'twilio',
       });
       reservation = governed.reservation;
       dispatch = governed.dispatch;

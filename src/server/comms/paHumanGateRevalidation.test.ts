@@ -12,6 +12,7 @@ const payload = buildCommsActionPayload({
 const binding = {
   kind: 'comms',
   comms_approval_id: '11111111-1111-4111-8111-111111111111',
+  delegation_id: '22222222-2222-4222-8222-222222222222',
   payload_hash: hashCommsActionPayload(payload),
   agent_run_id: 'run-1',
 };
@@ -64,6 +65,7 @@ describe('persisted PA HumanGate Comms revalidation', () => {
       delegationId: continuation.delegationId,
       approvalId: binding.comms_approval_id, payloadHash: binding.payload_hash,
     });
+    expect(db.query).toHaveBeenCalledTimes(2);
     expect(db.query).toHaveBeenCalledTimes(3);
   });
 
@@ -79,6 +81,7 @@ describe('persisted PA HumanGate Comms revalidation', () => {
     await expect(revalidateApprovedPaCommsContinuation(
       db, continuation, new Date('2026-12-18T10:00:00Z'),
     )).rejects.toThrow('human_gate_expired_or_invalidated');
+    expect(db.query).toHaveBeenCalledTimes(1);
     expect(db.query).toHaveBeenCalledTimes(2);
   });
 
