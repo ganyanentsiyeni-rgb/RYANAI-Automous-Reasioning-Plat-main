@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, ArrowDownToLine, ArrowUpFromLine, Camera, Check, Clipboard, Copy, LoaderCircle, MessageSquare, QrCode, RefreshCw, ShieldCheck, Smartphone, Trash2, Wifi, X } from 'lucide-react';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import type { PhoneLinkSettings } from '@/lib/settingsPreferences';
-import { createPhoneLinkQr } from '@/lib/phoneLinkQr';
+import { buildPhoneLinkPairingUrl, createPhoneLinkQr } from '@/lib/phoneLinkQr';
 
 type Device = { id: string; deviceName: string; platform: string; capabilities: string[]; status: string; lastSeenAt?: string | null; createdAt?: string };
 type Capability = { id: string; label: string; state: string; approval: string };
@@ -207,8 +207,8 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
 
   const pairingUrl = useMemo(() => {
     if (!pairingCode) return '';
-    // Keep the QR payload below the fixed version-5 byte capacity. Long deployment domains can push the full hash route beyond 106 bytes. The short alias resolves to the same authenticated claim screen.
-    return `${window.location.origin}/#/p?code=${encodeURIComponent(pairingCode)}`;
+    // The Android companion pins this same canonical host; QR pairing must not drift to a preview origin.
+    return buildPhoneLinkPairingUrl(pairingCode, import.meta.env.VITE_RYANAI_PHONE_LINK_HOST);
   }, [pairingCode]);
   const qrResult = useMemo(() => {
     if (!pairingUrl) return { matrix: [] as boolean[][], error: '' };
