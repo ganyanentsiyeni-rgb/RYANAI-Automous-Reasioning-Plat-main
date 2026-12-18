@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { createPhoneLinkQr } from './phoneLinkQr';
+import { buildPhoneLinkPairingUrl, createPhoneLinkQr } from './phoneLinkQr';
 
 // Golden digest of the module matrix for a canonical pairing URL. The matrix
 // was independently decoded (OpenCV QRCodeDetector, re-verified 2026-12-12) back
@@ -34,6 +34,18 @@ describe('PhoneLink QR encoder', () => {
     const url = 'https://ryanai.example.test/#/p?code=abcdefghijklmnopqrstuvwx';
     expect(new TextEncoder().encode(url).length).toBeLessThanOrEqual(106);
     expect(createPhoneLinkQr(url)).toHaveLength(37);
+  });
+
+  it('builds a visible, scannable QR payload on the same canonical host pinned by the Android APK', () => {
+    const url = buildPhoneLinkPairingUrl('AbCdEfGhIjKlMnOpQrStUvWx', 'ryanai.netlify.app');
+    expect(url).toBe('https://ryanai.netlify.app/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx');
+    expect(new TextEncoder().encode(url).length).toBeLessThanOrEqual(106);
+    expect(createPhoneLinkQr(url)).toHaveLength(37);
+  });
+
+  it('defaults pairing QR generation to the canonical Netlify host and rejects URL-shaped host overrides', () => {
+    expect(buildPhoneLinkPairingUrl('AbCdEfGhIjKlMnOpQrStUvWx')).toBe('https://ryanai.netlify.app/#/p?code=AbCdEfGhIjKlMnOpQrStUvWx');
+    expect(() => buildPhoneLinkPairingUrl('AbCdEfGhIjKlMnOpQrStUvWx', 'https://ryanai.netlify.app')).toThrow(/hostname only/i);
   });
 
   it('rejects payloads that exceed the supported QR version', () => {

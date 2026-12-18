@@ -16,7 +16,7 @@ android {
         versionName = "0.1.0"
         val configuredPhoneLinkHost = (project.findProperty("phonelinkRyanaiHost") as String?)
             ?: System.getenv("RYANAI_PHONE_LINK_HOST")
-            ?: throw GradleException("Set phonelinkRyanaiHost or RYANAI_PHONE_LINK_HOST to the approved RyanAI Netlify hostname.")
+            ?: "ryanai.netlify.app"
         val phoneLinkHost = configuredPhoneLinkHost.trim().lowercase()
         if (!phoneLinkHost.matches(Regex("^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$")) || ".." in phoneLinkHost) {
             throw GradleException("RyanAI PhoneLink host must be a hostname only (no scheme, path, port, or whitespace).")

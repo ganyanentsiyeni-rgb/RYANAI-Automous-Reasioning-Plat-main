@@ -10,6 +10,7 @@ declare module '*.html?raw' {
 interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string;
   readonly VITE_API_URL?: string;
+  readonly VITE_RYANAI_PHONE_LINK_HOST?: string;
   readonly VITE_TELEMETRY_WS_URL?: string;
   readonly VITE_SENTRY_DSN?: string;
 }

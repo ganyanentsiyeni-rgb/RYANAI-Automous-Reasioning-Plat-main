@@ -5,6 +5,11 @@ import { validateFirebaseAndroidConfig } from '../validate-firebase-android-conf
 
 const deploy = readFileSync(".github/workflows/deploy-platforms.yml", "utf8");
 const mobile = readFileSync(".github/workflows/mobile-app.yml", "utf8");
+const phoneLinkAndroid = readFileSync(".github/workflows/phonelink-android.yml", "utf8");
+const phoneLinkGradle = readFileSync("android/phonelink/build.gradle.kts", "utf8");
+const phoneLinkWorkspace = readFileSync("src/pages/PhoneLinkWorkspace.tsx", "utf8");
+const phoneLinkEnv = readFileSync(".env.example", "utf8");
+const phoneLinkProductionEnv = readFileSync(".env.production.example", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const ciCd = readFileSync(".github/workflows/ci-cd.yml", "utf8");
 const requiredExternalStatuses = JSON.parse(readFileSync("scripts/ci/required-release-status-contexts.json", "utf8"));
@@ -121,4 +126,18 @@ test("Android workflow delegates Firebase validation to the tested script", () =
     'the pull-request placeholder must end with a real newline');
   assert.ok(!mobile.includes("JSON.stringify(config, null, 2) + '\\\\n'"),
     'the pull-request placeholder must not write a literal backslash-n');
+});
+
+test("PhoneLink QR, API and Android APK share the canonical Netlify host", () => {
+  const netlify = jobBlock("netlify");
+  for (const source of [deploy, netlify, phoneLinkAndroid, phoneLinkGradle, phoneLinkWorkspace, phoneLinkEnv, phoneLinkProductionEnv]) {
+    assert.ok(source.includes("ryanai.netlify.app"), "every PhoneLink surface must use the canonical Netlify hostname");
+  }
+  assert.ok(netlify.includes("RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
+  assert.ok(netlify.includes("VITE_RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
+  assert.ok(phoneLinkAndroid.includes("RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
+  assert.ok(phoneLinkGradle.includes('?: "ryanai.netlify.app"'));
+  assert.ok(phoneLinkWorkspace.includes("buildPhoneLinkPairingUrl"));
+  assert.ok(phoneLinkEnv.includes("VITE_RYANAI_PHONE_LINK_HOST=ryanai.netlify.app"));
+  assert.ok(phoneLinkProductionEnv.includes("VITE_RYANAI_PHONE_LINK_HOST=ryanai.netlify.app"));
 });
