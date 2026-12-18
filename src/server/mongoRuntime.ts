@@ -3,6 +3,16 @@ import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type MongoRuntimeClient = MongoClient;
 
+export const MONGO_REQUIRED_INDEXES = [
+  { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', key: { owner_id: 1, updated_at: -1 } },
+  { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', key: { owner_id: 1, template_key: 1 } },
+  { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', key: { ownerUserId: 1, updatedAt: -1 } },
+  { database: 'music', collection: 'music_scan_manifests', name: 'music_scan_owner_created_idx', key: { ownerUserId: 1, createdAt: -1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'owner_created', key: { owner_id: 1, created_at: -1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'status_created', key: { status: 1, created_at: -1 } },
+  { database: 'ryanai', collection: 'attachments', name: 'storage_ref', key: { storage_ref: 1 } },
+] as const;
+
 export function isMongoConnectionUri(uri: string): boolean {
   try {
     const parsed = new URL(uri);
@@ -30,23 +40,89 @@ export function createMongoRuntimeClient(environment: string): MongoRuntimeClien
   });
 }
 
-/** A bounded ping only: this must never create, update, or delete collections/documents. */
+export interface MongoRuntimeInspection {
+  connected: boolean;
+  schemaReady: boolean;
+  coverage: 'declared-collections-and-indexes-only';
+  missingCollections: string[];
+  missingIndexes: string[];
+}
+
+/**
+ * Read-only structural readiness. It verifies only the repository's declared
+ * collection/index inventory; it does not claim document-validator or field
+ * schema parity, and it never creates collections or indexes.
+ */
+export async function inspectMongoRuntime(
+  client: MongoRuntimeClient,
+  timeoutMs = 1500,
+): Promise<MongoRuntimeInspection> {
+  const result: MongoRuntimeInspection = {
+    connected: false,
+    schemaReady: false,
+    coverage: 'declared-collections-and-indexes-only',
+    missingCollections: [],
+    missingIndexes: [],
+  };
+  try {
+    await client.db('admin').command({ ping: 1, maxTimeMS: timeoutMs });
+    result.connected = true;
+
+    const collectionsByDatabase = new Map<string, Set<string>>();
+    for (const database of ['comms', 'music', 'ryanai']) {
+      const response = await client.db(database).command({
+        listCollections: 1,
+        nameOnly: true,
+        maxTimeMS: timeoutMs,
+      });
+      const names = new Set<string>(
+        (response.cursor?.firstBatch ?? []).map((item: { name: string }) => item.name),
+      );
+      collectionsByDatabase.set(database, names);
+    }
+
+    const indexesByCollection = new Map<string, Set<string>>();
+    for (const database of ['comms', 'music', 'ryanai']) {
+      for (const collection of new Set(
+        MONGO_REQUIRED_INDEXES.filter((item) => item.database === database).map((item) => item.collection),
+      )) {
+        if (!collectionsByDatabase.get(database)?.has(collection)) {
+          result.missingCollections.push(database + '.' + collection);
+          continue;
+        }
+        const response = await client.db(database).command({
+          listIndexes: collection,
+          maxTimeMS: timeoutMs,
+        });
+        indexesByCollection.set(database + '.' + collection, new Set(
+          (response.cursor?.firstBatch ?? []).map((item: { name: string }) => item.name),
+        ));
+      }
+    }
+
+    for (const required of MONGO_REQUIRED_INDEXES) {
+      const key = required.database + '.' + required.collection;
+      if (collectionsByDatabase.get(required.database)?.has(required.collection)
+        && !indexesByCollection.get(key)?.has(required.name)) {
+        result.missingIndexes.push(key + '.' + required.name);
+      }
+    }
+    result.schemaReady = result.missingCollections.length === 0 && result.missingIndexes.length === 0;
+    return result;
+  } catch {
+    return result;
+  }
+}
+
+/** Compatibility probe for callers that need connectivity only, not schema readiness. */
 export async function pingMongoRuntime(
   client: MongoRuntimeClient,
   timeoutMs = 1500,
 ): Promise<boolean> {
-  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    await Promise.race([
-      client.db('admin').command({ ping: 1 }),
-      new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => reject(new Error('MongoDB ping timeout')), timeoutMs);
-      }),
-    ]);
+    await client.db('admin').command({ ping: 1, maxTimeMS: timeoutMs });
     return true;
   } catch {
     return false;
-  } finally {
-    if (timeout) clearTimeout(timeout);
   }
 }
