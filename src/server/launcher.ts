@@ -379,9 +379,10 @@ function registerCoreRoutes() {
         audiobook: audiobookStatus,
         documents: {
           configured: mongoConfigured,
-          connected: mongoReady,
+          connected: mongoConnected,
+          structureReady: mongoStructureReady,
           schemaManaged: false,
-          schemaReady: null,
+          schemaReady: mongoReady,
         },
       },
       optionalStores: {
