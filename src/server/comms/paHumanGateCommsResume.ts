@@ -22,6 +22,7 @@ export type PaHumanGateCommsResumeDependencies = {
   /** Provider adapter must implement the approved channel and prepare/scan
    * attachments before invocation. It must not decide or infer approval. */
   sendProvider?: (input: {
+  sendProvider: (input: {
     channel: string;
     recipient: string;
     payload: unknown;
@@ -84,6 +85,7 @@ export async function resumeApprovedPaHumanGateComms(
     dispatchId: governed.dispatch.id,
     approvalId: action.approvalId,
   }, () => sendProvider({
+  }, () => dependencies.sendProvider({
     channel: action.payload.channel,
     recipient: action.payload.recipient,
     payload: action.payload,
@@ -99,6 +101,7 @@ export async function resumeApprovedPaHumanGateComms(
 export async function processOnePaHumanGateCommsContinuation(input: {
   db: Db;
   sendProvider?: PaHumanGateCommsResumeDependencies['sendProvider'];
+  sendProvider: PaHumanGateCommsResumeDependencies['sendProvider'];
   leaseMs?: number;
   maxAttempts?: number;
 }): Promise<HumanGateContinuationResult> {
