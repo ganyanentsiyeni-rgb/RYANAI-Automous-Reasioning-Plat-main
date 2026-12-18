@@ -56,6 +56,16 @@
     "netlify.toml"
   ]
 
+[functions."pa-human-gate-comms-recovery"]
+  included_files = [
+    "database.yml",
+    "dist/server/**",
+    "netlify/runtime-bootstrap.mjs",
+    "prisma/**",
+    "package.json",
+    "package-lock.json"
+  ]
+
 [functions."studio-task-background"]
   included_files = [
     "src/**",

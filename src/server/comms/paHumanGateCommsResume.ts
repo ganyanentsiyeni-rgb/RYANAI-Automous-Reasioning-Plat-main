@@ -1,4 +1,6 @@
 import { reserveGovernedCommsDispatch } from './governedDispatch.js';
+import { sendGovernedCommsProvider } from './governedProviderAdapters.js';
+import type { CommsActionPayload } from './authorization.js';
 import { executeGovernedProviderLifecycle } from './governedProviderLifecycle.js';
 import { revalidateApprovedPaCommsContinuation } from './paHumanGateRevalidation.js';
 import { markOutboundCommsDispatchUncertain } from './outboundDispatch.js';
@@ -19,6 +21,7 @@ export type PaHumanGateCommsResumeDependencies = {
   assertLease: () => Promise<boolean>;
   /** Provider adapter must implement the approved channel and prepare/scan
    * attachments before invocation. It must not decide or infer approval. */
+  sendProvider?: (input: {
   sendProvider: (input: {
     channel: string;
     recipient: string;
@@ -71,10 +74,17 @@ export async function resumeApprovedPaHumanGateComms(
     return 'uncertain';
   }
 
+  const sendProvider = dependencies.sendProvider ?? ((input: { channel: string; recipient: string; payload: unknown; communicationMessageId: string; dispatchId: string }) =>
+    sendGovernedCommsProvider({
+      payload: input.payload as CommsActionPayload,
+      dispatchId: input.dispatchId,
+      communicationMessageId: input.communicationMessageId,
+    }));
   const result = await executeGovernedProviderLifecycle(dependencies.db as never, {
     communicationMessageId: governed.reservation.id,
     dispatchId: governed.dispatch.id,
     approvalId: action.approvalId,
+  }, () => sendProvider({
   }, () => dependencies.sendProvider({
     channel: action.payload.channel,
     recipient: action.payload.recipient,
@@ -90,6 +100,7 @@ export async function resumeApprovedPaHumanGateComms(
  * PostgreSQL NOTIFY is only a wake-up optimization. */
 export async function processOnePaHumanGateCommsContinuation(input: {
   db: Db;
+  sendProvider?: PaHumanGateCommsResumeDependencies['sendProvider'];
   sendProvider: PaHumanGateCommsResumeDependencies['sendProvider'];
   leaseMs?: number;
   maxAttempts?: number;
