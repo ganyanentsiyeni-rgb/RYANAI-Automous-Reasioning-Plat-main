@@ -75,7 +75,6 @@ File                                                                            
 .github\workflows\phonelink-android.yml                                                       workflow      
 .github\workflows\prisma-breaking-changes-check.yml                                           mission       
 .github\workflows\prisma-pgvector-upgrade.yml                                                 agent         
-.github\workflows\production-release.yml                                                      workflow      
 .github\workflows\provider-verification.yml                                                   workflow      
 .github\workflows\python-package-conda.yml                                                    workflow      
 .github\workflows\quant-paper-reconciliation-db.yml                                           workflow      
