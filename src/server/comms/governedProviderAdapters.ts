@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import twilio from 'twilio';
 import { Resend } from 'resend';
 import { HttpSmsProvider } from './httpSmsProvider.js';
@@ -37,7 +38,7 @@ function voiceTwiML(message: string): string {
     '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;',
   })[char] ?? char);
   const turnUrl = new URL(parsed);
-  turnUrl.searchParams.set('turnId', crypto.randomUUID());
+  turnUrl.searchParams.set('turnId', randomUUID());
   const say = (text: string) => `<Say language="${RYANAI_LOCALE}" voice="${voice}">${escape(text)}</Say>`;
   return `<?xml version="1.0" encoding="UTF-8"?><Response>${say(message)}<Gather input="speech" language="${RYANAI_LOCALE}" action="${escape(turnUrl.toString())}" method="POST" speechTimeout="auto" timeout="5">${say('Please speak after the tone.')}</Gather>${say('I did not hear a response. Goodbye.')}<Hangup/></Response>`;
 }
