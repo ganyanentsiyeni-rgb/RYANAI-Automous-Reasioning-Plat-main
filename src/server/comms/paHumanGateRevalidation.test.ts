@@ -50,7 +50,7 @@ function fakeDb(overrides: Record<string, unknown> = {}) {
     if (sql.includes('FROM public.comms_verified_destinations')) return [{ id: 'destination-1' }];
     return [];
   });
-  return { $queryRawUnsafe: query, query };
+  return { $queryRawUnsafe: query, query } as unknown as Parameters<typeof revalidateApprovedPaCommsContinuation>[0];
 }
 
 describe('persisted PA HumanGate Comms revalidation', () => {
