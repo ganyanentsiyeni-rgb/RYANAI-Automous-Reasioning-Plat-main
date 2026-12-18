@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const [
   netlifyToml, bootstrap, agentBackground, studioBackground,
-  agentRecovery, studioRecovery, humanGateRecovery, providerAdapters, packageJson,
+  agentRecovery, studioRecovery, humanGateRecovery, humanGateResume, providerAdapters, packageJson,
 ] = await Promise.all([
   read('netlify.toml'),
   read('netlify/runtime-bootstrap.mjs'),
@@ -14,6 +14,7 @@ const [
   read('netlify/functions/agent-run-recovery.mjs'),
   read('netlify/functions/studio-task-recovery.mjs'),
   read('netlify/functions/pa-human-gate-comms-recovery.mjs'),
+  read('src/server/comms/paHumanGateCommsResume.ts'),
   read('src/server/comms/governedProviderAdapters.ts'),
   read('package.json').then(JSON.parse),
 ]);
@@ -54,6 +55,12 @@ test('PA HumanGate Comms continuations use a scheduled Netlify worker and govern
   assert.ok(humanGateRecovery.includes("export const config = { schedule: '* * * * *' }"));
   assert.ok(humanGateRecovery.includes('processOnePaHumanGateCommsContinuation'));
   assert.ok(humanGateRecovery.includes('sendGovernedCommsProvider'));
+  assert.match(humanGateRecovery, /attachments:\s*input\.attachments/,
+    'the scheduled worker must forward clean prepared attachment material to the provider adapter');
+  assert.match(humanGateResume, /prepareApprovedAttachments\(/,
+    'the resume service must use the owner-bound clean-scan preparation pipeline');
+  assert.doesNotMatch(humanGateResume, /human_gate_comms_attachments_not_supported_by_worker/,
+    'the stale blanket rejection must not block attachments after clean-scan preparation');
   assert.ok(humanGateRecovery.includes('../../dist/server/lib/prisma.js'));
   assert.ok(humanGateRecovery.includes('../../dist/server/server/comms/paHumanGateCommsResume.js'));
   assert.ok(humanGateRecovery.includes("RYANAI_NETLIFY_WORKERS_ENABLED !== 'true'"));
