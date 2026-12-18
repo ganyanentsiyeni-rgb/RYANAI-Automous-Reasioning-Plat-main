@@ -83,6 +83,60 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
     }
   }
 
+  async function dispatchApprovedComms(gate: HumanGate) {
+    if (busyId || gate.scope !== 'comms' || gate.status !== 'approved') return;
+    const binding = gate.binding ?? {};
+    const channel = binding.channel;
+    const recipient = binding.recipient;
+    const message = binding.message ?? binding.body;
+    const idempotencyKey = binding.idempotency_key ?? binding.idempotencyKey;
+    const approvalId = binding.comms_approval_id;
+    const attachmentIds = Array.isArray(binding.attachment_ids)
+      ? binding.attachment_ids
+      : Array.isArray(binding.attachmentIds) ? binding.attachmentIds : [];
+    if (!['whatsapp', 'sms', 'voice', 'email'].includes(String(channel))
+      || typeof recipient !== 'string' || typeof message !== 'string'
+      || typeof idempotencyKey !== 'string' || typeof approvalId !== 'string'
+      || !gate.requesterAgentRunId
+      || !attachmentIds.every((item) => typeof item === 'string')) {
+      setError('This approved Comms request is missing its exact dispatch binding. No message was sent.');
+      return;
+    }
+    setBusyId(gate.id);
+    setError('');
+    setNotice('');
+    try {
+      const response = await authenticatedFetch('/api/comms/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          channel,
+          recipient,
+          message,
+          subject: typeof binding.subject === 'string' ? binding.subject : undefined,
+          contentSid: typeof binding.content_sid === 'string' ? binding.content_sid
+            : typeof binding.contentSid === 'string' ? binding.contentSid : undefined,
+          contentVariables: typeof binding.content_variables === 'string' ? binding.content_variables
+            : typeof binding.contentVariables === 'string' ? binding.contentVariables : undefined,
+          idempotencyKey,
+          attachmentIds,
+          approvalId,
+          agentRunId: gate.requesterAgentRunId,
+        }),
+      });
+      const payload = await response.json() as { success?: boolean; status?: string; error?: string; replayed?: boolean };
+      if (!response.ok || payload.success !== true) {
+        throw new Error(payload.error || 'Comms did not accept the approved dispatch.');
+      }
+      setNotice(`Comms dispatch accepted: ${payload.status || 'provider accepted'}${payload.replayed ? ' (idempotent replay)' : ''}. Delivery receipts will update the final delivery state.`);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Comms dispatch failed or has an unknown outcome. Check dispatch history before retrying.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   return (
     <section aria-label="Human Approval desk" className="space-y-4 rounded-xl border border-amber-300/20 bg-slate-950/70 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -140,6 +194,10 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
               {active && !expired && gate.status === 'reviewed' && reviewed && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void decide(gate, 'approval', 'approve')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
                 <button type="button" onClick={() => void decide(gate, 'approval', 'reject')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
+              </div>}
+              {gate.scope === 'comms' && gate.status === 'approved' && <div className="space-y-2">
+                <p className="text-[11px] text-slate-400">Human approval is recorded. Dispatch now goes through the existing owner-authenticated Comms route, which rechecks the exact payload, verified destination, feature flags, idempotency and provider state.</p>
+                <button type="button" onClick={() => void dispatchApprovedComms(gate)} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">Dispatch through Comms</button>
               </div>}
               {(expired || !active) && <p className="text-[11px] text-slate-500">{expired ? 'Expired request — decision controls are disabled.' : 'No decision controls are available for this state.'}</p>}
               {gate.approvals?.map((decision, index) => <p key={index} className="text-[11px] text-slate-400">Approval decision: {label(decision.decision)} · {new Date(decision.createdAt).toLocaleString()}</p>)}
