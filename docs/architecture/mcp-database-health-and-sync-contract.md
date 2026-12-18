@@ -25,11 +25,11 @@ The route:
 - re-evaluates the Gen-X read policy at execution time;
 - resolves stores from `database.yml` for the active deployment environment;
 - checks required-table presence independently for the primary and audiobook PostgreSQL clients;
-- performs a bounded, read-only MongoDB admin ping and closes its short-lived client;
+- performs a bounded, read-only MongoDB ping plus metadata inspection of the declared collections/indexes, then closes its short-lived client;
 - sets `cache-control: no-store`;
 - does not return connection strings or raw database exceptions.
 
-This is an **active-environment connectivity and required-table probe**, not a multi-environment synchronizer.
+This is an **active-environment connectivity probe plus partial declared-structure check**, not full Mongo document-schema parity or a multi-environment synchronizer.
 
 ### Existing offline and CI structural evidence
 
