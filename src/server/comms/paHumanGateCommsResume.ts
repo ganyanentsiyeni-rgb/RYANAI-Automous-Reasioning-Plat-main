@@ -19,10 +19,8 @@ type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
 export type PaHumanGateCommsResumeDependencies = {
   db: Db;
   assertLease: () => Promise<boolean>;
-  /** Provider adapter must implement the approved channel and prepare/scan
-   * attachments before invocation. It must not decide or infer approval. */
+  /** The provider adapter must not decide or infer approval. */
   sendProvider?: (input: {
-  sendProvider: (input: {
     channel: string;
     recipient: string;
     payload: unknown;
@@ -32,24 +30,29 @@ export type PaHumanGateCommsResumeDependencies = {
 };
 
 /** Revalidate durable authority, atomically reserve/consume approval, then
- * invoke provider and persist acceptance through the shared lifecycle. */
+ * invoke the provider and persist acceptance through the shared lifecycle. */
 export async function resumeApprovedPaHumanGateComms(
   continuation: ClaimedHumanGateContinuation,
   dependencies: PaHumanGateCommsResumeDependencies,
 ): Promise<'dispatched' | 'replayed' | 'uncertain' | 'blocked'> {
   if (continuation.decision !== 'approve') return 'blocked';
+
   const action = await revalidateApprovedPaCommsContinuation(dependencies.db, continuation);
-  // Until the worker has the same malware-scan and clean-download pipeline as
-  // the HTTP route, attachment-bearing actions must fail closed before the
-  // approval is consumed or any dispatch reservation is created.
+
+  // Until the worker uses the same malware-scan and clean-download pipeline as
+  // the HTTP route, attachment-bearing actions fail closed before reservation
+  // or approval consumption.
   if (action.payload.attachmentIds.length > 0) {
     throw new Error('human_gate_comms_attachments_not_supported_by_worker');
   }
-  if (!await dependencies.assertLease()) throw new Error('human_gate_continuation_lease_lost');
+  if (!await dependencies.assertLease()) {
+    throw new Error('human_gate_continuation_lease_lost');
+  }
 
   const provider = action.payload.channel === 'email'
     ? 'resend'
-    : action.payload.channel === 'sms' && process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() === 'httpsms'
+    : action.payload.channel === 'sms'
+      && process.env.RYANAI_SMS_PROVIDER?.trim().toLowerCase() === 'httpsms'
       ? 'httpsms'
       : 'twilio';
 
@@ -60,48 +63,57 @@ export async function resumeApprovedPaHumanGateComms(
     payload: action.payload,
     provider,
   });
+
   if (governed.dispatch.replayed) {
     return governed.dispatch.state === 'uncertain' ? 'uncertain' : 'replayed';
   }
-  if (!governed.dispatchClaim || governed.dispatchClaim.state !== 'dispatching'
-    || governed.dispatchClaim.replayed) return 'replayed';
+  if (!governed.dispatchClaim
+    || governed.dispatchClaim.state !== 'dispatching'
+    || governed.dispatchClaim.replayed) {
+    return 'replayed';
+  }
 
   if (!await dependencies.assertLease()) {
     await markOutboundCommsDispatchUncertain(
-      dependencies.db as never, governed.dispatch.id,
+      dependencies.db as never,
+      governed.dispatch.id,
       'continuation_lease_lost_before_provider_call',
     );
     return 'uncertain';
   }
 
-  const sendProvider = dependencies.sendProvider ?? ((input: { channel: string; recipient: string; payload: unknown; communicationMessageId: string; dispatchId: string }) =>
-    sendGovernedCommsProvider({
-      payload: input.payload as CommsActionPayload,
-      dispatchId: input.dispatchId,
-      communicationMessageId: input.communicationMessageId,
-    }));
+  const sendProvider = dependencies.sendProvider ?? ((input: {
+    channel: string;
+    recipient: string;
+    payload: unknown;
+    communicationMessageId: string;
+    dispatchId: string;
+  }) => sendGovernedCommsProvider({
+    payload: input.payload as CommsActionPayload,
+    dispatchId: input.dispatchId,
+    communicationMessageId: input.communicationMessageId,
+  }));
+
   const result = await executeGovernedProviderLifecycle(dependencies.db as never, {
     communicationMessageId: governed.reservation.id,
     dispatchId: governed.dispatch.id,
     approvalId: action.approvalId,
   }, () => sendProvider({
-  }, () => dependencies.sendProvider({
     channel: action.payload.channel,
     recipient: action.payload.recipient,
     payload: action.payload,
     communicationMessageId: governed.reservation.id,
     dispatchId: governed.dispatch.id,
   }));
+
   return result.status === 'accepted' ? 'dispatched' : 'uncertain';
 }
 
-/** One bounded worker invocation; safe for a Netlify Background Function or
- * another explicitly invoked runtime. Durable polling remains authoritative;
+/** One bounded worker invocation. Durable polling remains authoritative;
  * PostgreSQL NOTIFY is only a wake-up optimization. */
 export async function processOnePaHumanGateCommsContinuation(input: {
   db: Db;
   sendProvider?: PaHumanGateCommsResumeDependencies['sendProvider'];
-  sendProvider: PaHumanGateCommsResumeDependencies['sendProvider'];
   leaseMs?: number;
   maxAttempts?: number;
 }): Promise<HumanGateContinuationResult> {
