@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
+import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { requireUser } from './auth.js';
 
 type Scope = 'engineering' | 'comms';
@@ -171,18 +172,17 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         } });
         const updated = await tx.humanGate.update({ where: { id: current.id }, data: { status: decision === 'approve' ? 'approved' : 'rejected' } });
 
-        // Persist the final human decision back to the exact originating PA AgentRun.
-        // This is a durable callback record, not a Comms dispatch or execution trigger.
-        let decisionCallback: { status: 'persisted'; agentRunId: string } | { status: 'not_applicable' } = { status: 'not_applicable' };
+        // Append a lease-safe, hash-chained callback event to the exact PA run.
+        // The evidence helper serializes on the AgentRun row without changing its
+        // status, workerId, heartbeat, or lease timestamps. The NOTIFY is emitted
+        // inside this transaction, so listeners wake only after the decision commits.
+        let decisionCallback: { status: 'persisted'; agentRunId: string; wakeup: 'published_on_commit' } | { status: 'not_applicable' } = { status: 'not_applicable' };
         if (current.requesterKind === 'agent' && current.requesterAgentRunId) {
           const parentRun = await tx.agentRun.findFirst({
             where: { id: current.requesterAgentRunId, userId: actor.userId },
-            select: { id: true, result: true, updatedAt: true },
+            select: { id: true },
           });
           if (!parentRun) throw new Error('requester_run_missing');
-          const priorResult = parentRun.result && typeof parentRun.result === 'object' && !Array.isArray(parentRun.result)
-            ? parentRun.result as Record<string, unknown>
-            : {};
           const callback = {
             kind: 'human_gate.decision',
             humanGateId: current.id,
@@ -191,14 +191,26 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             bindingHash: current.bindingHash,
             decidedBy: actor.userId,
             decidedAt: new Date().toISOString(),
-            note,
           };
-          const runUpdate = await tx.agentRun.updateMany({
-            where: { id: parentRun.id, userId: actor.userId, updatedAt: parentRun.updatedAt },
-            data: { result: { ...priorResult, humanGateDecision: callback } as Prisma.InputJsonValue },
+          await appendRunEvidence(tx, {
+            runId: parentRun.id,
+            eventType: 'human_gate.decision',
+            actorId: actor.userId,
+            payload: callback,
           });
-          if (runUpdate.count !== 1) throw new Error('requester_run_changed');
-          decisionCallback = { status: 'persisted', agentRunId: parentRun.id };
+          const notification = JSON.stringify({
+            delegationId: (await tx.paDelegation.findFirst({
+              where: { ownerUserId: actor.userId, agentRunId: parentRun.id },
+              select: { id: true },
+            }))?.id ?? null,
+            agentRunId: parentRun.id,
+            humanGateId: current.id,
+            decision,
+            status: callback.status,
+            bindingHash: current.bindingHash,
+          });
+          await tx.$queryRaw`SELECT pg_notify('pa_human_gate_decision', ${notification})::text`;
+          decisionCallback = { status: 'persisted', agentRunId: parentRun.id, wakeup: 'published_on_commit' };
           await appendEvent(tx, current.id, actor.userId, 'pa_decision_callback_persisted', {
             requesterAgentRunId: parentRun.id, decision, bindingHash: current.bindingHash,
           });
