@@ -8,7 +8,7 @@ This contract covers independent stores and must not collapse them into one data
 
 - **Supabase PostgreSQL** — primary RyanAI application database. The primary Prisma schema and committed Prisma migrations define application-owned structures. Supabase-owned Auth, Storage, RLS and platform objects retain their Supabase SQL ownership.
 - **Neon PostgreSQL** — separate audiobook database. `prisma/audiobook/schema.prisma` and its migration directory are authoritative. It must never fall back to the primary `DATABASE_URL`.
-- **MongoDB Atlas** — required documents store for runtime readiness, resolved through the `documents` entry in `database.yml`. Runtime health is connectivity-only. `scripts/mongodb-index-migrations.mjs` provides a narrow, explicit index-only migration for seven declared indexes, with dry-run default, environment/host allowlists, a migration ledger and index read-back. This does not establish complete collection ownership, validators, data migrations or application CRUD coverage.
+- **MongoDB Atlas** — required documents store for runtime readiness, resolved through the `documents` entry in `database.yml`. Startup readiness now performs a read-only ping plus metadata inspection of the four repository-declared collections and seven declared indexes. Missing collections/indexes fail readiness; health checks never create collections or indexes. This is deliberately partial structural coverage: it does not establish document validators, required BSON fields, data migrations or application CRUD coverage. The separate `scripts/mongodb-index-migrations.mjs` remains an explicit, dry-run-by-default index-only operation with environment/host allowlists, a migration ledger and read-back; it refuses missing collections.
 - **Dockerfile.database** — disposable local PostgreSQL compatibility target used by CI. It is not a hosted database, replication target, or replacement for Supabase, Neon, or Atlas.
 
 Runtime secrets remain environment variables; they must never be written to this contract or emitted in health responses.
@@ -25,11 +25,11 @@ The route:
 - re-evaluates the Gen-X read policy at execution time;
 - resolves stores from `database.yml` for the active deployment environment;
 - checks required-table presence independently for the primary and audiobook PostgreSQL clients;
-- performs a bounded, read-only MongoDB admin ping and closes its short-lived client;
+- performs a bounded, read-only MongoDB ping plus metadata inspection of the declared collections/indexes, then closes its short-lived client;
 - sets `cache-control: no-store`;
 - does not return connection strings or raw database exceptions.
 
-This is an **active-environment connectivity and required-table probe**, not a multi-environment synchronizer.
+This is an **active-environment connectivity probe plus partial declared-structure check**, not full Mongo document-schema parity or a multi-environment synchronizer.
 
 ### Existing offline and CI structural evidence
 
@@ -46,7 +46,7 @@ These tools and CI jobs do **not** prove that live U2EB, staging, and production
 |---|---|---|
 | Supabase | Runtime required-table presence; offline structural contract for a limited core-table set; migration audit and disposable CI | A comprehensive live comparison covering all repository-owned columns, defaults, indexes, constraints, policies, grants, triggers and migration state |
 | Neon audiobook | Dedicated Prisma client; required-table presence; disposable schema/migration validation in CI | A bounded live comparison of the full audiobook schema and migration ledger |
-| MongoDB Atlas | Required bounded read-only ping; explicit seven-index migration with dry-run default, host/environment allowlists, ledger and read-back tests | Verified ownership for every collection, validator contracts, data migration/upsert coverage and a comprehensive read-only structural comparison |
+| MongoDB Atlas | Required bounded read-only ping plus declared collection/index metadata check at API startup; explicit seven-index migration with dry-run default, host/environment allowlists, ledger and read-back tests | Full document validator/field contracts, data migration/upsert coverage and comprehensive read-only structural comparison |
 | Dockerfile.database | Disposable PostgreSQL build and smoke test in database CI | A durable CI evidence artifact linked to the exact commit and surfaced separately from runtime health |
 | Environments | Each API instance resolves one configured environment | Independent U2EB, staging and production evidence; no cross-environment credential sharing or implicit fan-out |
 

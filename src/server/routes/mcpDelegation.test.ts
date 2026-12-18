@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 
-const { getUser, createContextClient, createMongoRuntimeClient, pingMongoRuntime } = vi.hoisted(() => ({
+const { getUser, createContextClient, createMongoRuntimeClient, inspectMongoRuntime } = vi.hoisted(() => ({
   getUser: vi.fn(), createContextClient: vi.fn(),
-  createMongoRuntimeClient: vi.fn(), pingMongoRuntime: vi.fn(),
+  createMongoRuntimeClient: vi.fn(), inspectMongoRuntime: vi.fn(),
 }));
-vi.mock('../mongoRuntime.js', () => ({ createMongoRuntimeClient, pingMongoRuntime }));
+vi.mock('../mongoRuntime.js', () => ({ createMongoRuntimeClient, inspectMongoRuntime }));
 vi.mock('@supabase/server/core', () => ({ createContextClient }));
 
 import { mcpDelegationRoutes } from './mcpDelegation.js';
@@ -28,7 +28,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
     vi.stubEnv('MONGODB_URI', '');
     createMongoRuntimeClient.mockReturnValue(null);
-    pingMongoRuntime.mockResolvedValue(false);
+    inspectMongoRuntime.mockResolvedValue({ connected: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
     getUser.mockResolvedValue({
       data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: {}, user_metadata: {}, is_anonymous: false } },
@@ -202,7 +202,7 @@ describe('API MCP delegation endpoint', () => {
       stores: {
         supabase: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
         neonAudiobook: { configured: true, required: true, reachable: true, schema: 'healthy', missingTables: [] },
-        mongoAtlas: { configured: false, required: true, reachable: false, schema: 'not_checked' },
+        mongoAtlas: { configured: false, required: true, reachable: false, schema: 'unavailable' },
         dockerDatabase: { applicable: false, ciContract: 'not_reported' },
       },
     });
@@ -228,11 +228,11 @@ describe('API MCP delegation endpoint', () => {
     expect(response.json().stores.mongoAtlas).toMatchObject({ configured: false, required: true });
   });
 
-  it('pings configured MongoDB read-only and closes its client', async () => {
+  it('inspects configured MongoDB structural metadata read-only and closes its client', async () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://mongo-health.invalid:27017/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close });
-    pingMongoRuntime.mockResolvedValue(true);
+    inspectMongoRuntime.mockResolvedValue({ connected: true, schemaReady: true, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
       scopes: ['database_health'], secret: signingSecret,
@@ -246,18 +246,18 @@ describe('API MCP delegation endpoint', () => {
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
-    expect(pingMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
+    expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, required: true, reachable: true, schema: 'not_checked',
+      configured: true, required: true, reachable: true, schema: 'declared_indexes_healthy', coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
     });
   });
 
-  it('pings configured MongoDB Atlas read-only and closes the client', async () => {
+  it('inspects configured MongoDB Atlas structural metadata read-only and closes the client', async () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://health-test.invalid/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close } as never);
-    pingMongoRuntime.mockResolvedValue(true);
+    inspectMongoRuntime.mockResolvedValue({ connected: true, schemaReady: true, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
       scopes: ['database_health'], secret: signingSecret,
@@ -271,10 +271,10 @@ describe('API MCP delegation endpoint', () => {
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
-    expect(pingMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
+    expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, reachable: true, schema: 'not_checked',
+      configured: true, required: true, reachable: true, schema: 'declared_indexes_healthy', coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
     });
     expect(response.json().status).toBe('healthy');
   });
