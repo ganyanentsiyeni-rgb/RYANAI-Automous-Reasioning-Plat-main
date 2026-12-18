@@ -46,6 +46,16 @@ test('docker:up applies committed migrations to the isolated Compose database be
 });
 
 test('local Compose API cannot be redirected from the disposable primary database', () => {
+  const databaseDockerfile = readFileSync(new URL('Dockerfile.database', root), 'utf8');
+  assert.match(databaseDockerfile, /FROM pgvector\\/pgvector:pg16 AS supabase-postgres/);
+  assert.match(databaseDockerfile, /FROM postgres:16 AS neon-postgres/);
+  assert.match(databaseDockerfile, /FROM mongo:9 AS mongodb/);
+  assert.ok(databaseDockerfile.includes('--username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'),
+    'MongoDB image health must authenticate using runtime credentials.');
+  const mongoService = composeServiceBlock('mongodb');
+  assert.ok(mongoService.includes('--username "$MONGO_INITDB_ROOT_USERNAME"') && mongoService.includes('--password "$MONGO_INITDB_ROOT_PASSWORD"') && mongoService.includes('--authenticationDatabase admin'),
+    'Compose MongoDB health must authenticate using container runtime credentials.');
+
   const apiService = composeServiceBlock('api');
   assert.ok(
     apiService.includes('DATABASE_URL: postgresql://ryanai:${DB_PASSWORD:?Set DB_PASSWORD in .env}@postgres:5432/ryanai_db'),
