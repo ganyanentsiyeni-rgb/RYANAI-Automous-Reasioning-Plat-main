@@ -240,7 +240,7 @@ export function installAuthentication(fastify: FastifyInstance) {
       return;
     }
 
-    // Agent operations routes enforce their own user/admin boundary. Keep ordinary
+    // HumanGate routes authenticate a Supabase session here; their handlers additionally reject agent/service actors.\n    if (path.startsWith('/api/human-gates')) return requireUser(request, reply);\n\n    // Agent operations routes enforce their own user/admin boundary. Keep ordinary
     // authenticated users out of the global admin-only fallback; privileged
     // knowledge and live-probe handlers perform explicit role checks themselves.
     if (path.startsWith('/api/agent/ops/')) {
