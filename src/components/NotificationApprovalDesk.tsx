@@ -11,6 +11,8 @@ type NotificationApproval = {
   payloadHash: string;
   message: string;
   subject: string;
+  contentSid: string | null;
+  contentVariables: string | null;
   idempotencyKey: string;
 };
 
@@ -83,8 +85,8 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
           recipient: item.recipient,
           message: item.message,
           subject: item.subject,
-          contentSid: null,
-          contentVariables: null,
+          contentSid: item.contentSid,
+          contentVariables: item.contentVariables,
           idempotencyKey: item.idempotencyKey,
           attachmentIds: [],
           approvalId: item.approvalId,
