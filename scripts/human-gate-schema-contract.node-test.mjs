@@ -4,6 +4,10 @@ import { readFile } from 'node:fs/promises';
 
 const schema = await readFile(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../prisma/migrations/20261218150000_durable_human_gate/migration.sql', import.meta.url), 'utf8');
+const continuationMigration = await readFile(new URL('../prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql', import.meta.url), 'utf8');
+const humanGateRoutes = await readFile(new URL('../src/server/routes/humanGates.ts', import.meta.url), 'utf8');
+const continuationStart = schema.indexOf('model PaHumanGateContinuation {');
+const continuation = continuationStart < 0 ? '' : schema.slice(continuationStart, schema.indexOf('\n}', continuationStart) + 2);
 const gate = schema.match(/^model HumanGate \{[\s\S]*?^\}/m)?.[0] ?? '';
 const review = schema.match(/^model HumanGateReview \{[\s\S]*?^\}/m)?.[0] ?? '';
 const approval = schema.match(/^model HumanGateApproval \{[\s\S]*?^\}/m)?.[0] ?? '';
@@ -40,4 +44,29 @@ test('approval cannot be reached without accepted review and matching immutable 
   assert.match(migration, /immutable approve decision/);
   assert.match(migration, /immutable reject decision/);
   assert.match(migration, /human_gate_approvals_gate_unique/);
+});
+
+
+
+ 
+test('PA HumanGate decisions create a durable owner/run/delegation-bound continuation in the decision transaction', () => {
+  assert.ok(continuation.includes('humanGateId    String    @unique'));
+  assert.ok(continuation.includes('ownerUserId    String'));
+  assert.ok(continuation.includes('agentRunId     String'));
+  assert.ok(continuation.includes('delegationId   String'));
+  assert.ok(continuation.includes('bindingHash    String'));
+  assert.ok(continuationMigration.includes('UNIQUE REFERENCES public.human_gates'));
+  assert.ok(continuationMigration.includes('REFERENCES public.pa_delegations'));
+  assert.ok(continuationMigration.includes("decision = 'reject' AND status = 'closed'"));
+  assert.ok(humanGateRoutes.includes('tx.paHumanGateContinuation.create'));
+  assert.ok(humanGateRoutes.includes("status: decision === 'approve' ? 'pending' : 'closed'"));
+  assert.ok(humanGateRoutes.includes("pg_notify('pa_human_gate_continuation'"));
+  assert.ok(humanGateRoutes.includes('requester_delegation_missing'));
+});
+
+test('HumanGate continuation wake-ups are supplementary to durable rows', () => {
+  assert.ok(humanGateRoutes.includes('Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up'));
+  assert.ok(continuationMigration.includes('pa_human_gate_continuations_claim_idx'));
+  assert.ok(continuationMigration.includes('lease_token'));
+  assert.ok(continuationMigration.includes('lease_expires_at'));
 });
