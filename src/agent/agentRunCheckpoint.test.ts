@@ -16,10 +16,23 @@ const run = {
 };
 const context = 'memory and approved execution prompt snapshot';
 const reasoningPlan = {
-  outputs: [{ brain: 'logic', output: 'Analysis', latencyMs: 10 }],
-  synthesis: 'Analysis',
-  degraded: true,
+  outputs: [
+    { brain: 'primary', output: 'Primary analysis', latencyMs: 10 },
+    { brain: 'secondary', output: 'Secondary analysis', latencyMs: 12 },
+    { brain: 'logic', output: 'Verified synthesis', latencyMs: 8 },
+  ],
+  synthesis: 'Verified synthesis',
+  degraded: false,
   failures: [],
+  fallbackStrategy: null,
+  verification: { verified: true, reason: null },
+  handoffs: [],
+};
+const degradedReasoningPlan = {
+  outputs: [{ brain: 'logic', output: 'Standalone fallback', latencyMs: 10 }],
+  synthesis: 'Standalone fallback',
+  degraded: true,
+  failures: [{ brain: 'primary', reason: 'unavailable' }, { brain: 'secondary', reason: 'unavailable' }],
   fallbackStrategy: 'standalone_logic',
   verification: { verified: false, reason: 'Specialists unavailable.' },
   handoffs: [],
@@ -29,6 +42,10 @@ describe('AgentRun resumable checkpoint', () => {
   it('round-trips a completed reasoning phase for the exact approved inputs', () => {
     const checkpoint = createAgentRunCheckpoint(run, reasoningPlan, context);
     expect(readAgentRunCheckpoint(run, checkpoint, context)).toEqual(reasoningPlan);
+  });
+
+  it('rejects degraded or partial brain output before checkpoint persistence', () => {
+    expect(() => createAgentRunCheckpoint(run, degradedReasoningPlan, context)).toThrow(/complete, verified three-brain result/i);
   });
 
   it('rejects a checkpoint when the objective or approval binding changes', () => {
