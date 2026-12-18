@@ -61,6 +61,7 @@ test('PA HumanGate decisions create a durable owner/run/delegation-bound continu
   assert.ok(humanGateRoutes.includes('tx.paHumanGateContinuation.create'));
   assert.ok(humanGateRoutes.includes("status: decision === 'approve' ? 'pending' : 'closed'"));
   assert.ok(humanGateRoutes.includes("pg_notify('pa_human_gate_continuation'"));
+  assert.ok(humanGateRoutes.includes('continuationId: continuation.id'));
   assert.ok(humanGateRoutes.includes('requester_delegation_missing'));
 });
 
