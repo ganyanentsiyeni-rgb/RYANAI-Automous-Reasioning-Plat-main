@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * Real PostgreSQL integration coverage for PA HumanGate continuation leases.
+ * Requires DATABASE_URL to point to a disposable CI database. No provider calls.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { prisma } from '../dist/server/lib/prisma.js';
+import {
+  claimNextPaHumanGateContinuation,
+  processOnePaHumanGateContinuation,
+  RetryableHumanGateContinuationError,
+} from '../dist/server/server/comms/paHumanGateContinuationWorker.js';
+
+if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
+
+const ids = [];
+async function insert(overrides = {}) {
+  const id = randomUUID();
+  ids.push(id);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.pa_human_gate_continuations
+      (id, human_gate_id, owner_user_id, agent_run_id, delegation_id, binding_hash,
+       decision, status, available_at, attempt_count, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, 'approve', 'pending', $7, $8, NOW(), NOW())`,
+    id, randomUUID(), 'ci-owner-' + id, randomUUID(), randomUUID(), 'a'.repeat(64),
+    overrides.availableAt ?? new Date(Date.now() - 1_000), overrides.attemptCount ?? 0,
+  );
+  return id;
+}
+async function state(id) {
+  const rows = await prisma.$queryRawUnsafe(
+    'SELECT status, attempt_count, lease_token, lease_expires_at, available_at, last_error FROM public.pa_human_gate_continuations WHERE id = $1',
+    id,
+  );
+  return rows[0];
+}
+
+try {
+  // Two transactions contend for one row. SKIP LOCKED must yield one winner.
+  const concurrentId = await insert();
+  const claims = await Promise.all([
+    claimNextPaHumanGateContinuation(prisma, { leaseMs: 30_000 }),
+    claimNextPaHumanGateContinuation(prisma, { leaseMs: 30_000 }),
+  ]);
+  assert.equal(claims.filter((item) => item?.id === concurrentId).length, 1);
+  assert.equal(claims.filter(Boolean).length, 1);
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.pa_human_gate_continuations SET status = 'closed', completed_at = NOW() WHERE id = $1",
+    concurrentId,
+  );
+
+  // Expired leases are reclaimed with a fresh fencing token.
+  const expiredId = await insert();
+  const first = await claimNextPaHumanGateContinuation(prisma, { leaseMs: 30_000 });
+  assert.equal(first?.id, expiredId);
+  await prisma.$executeRawUnsafe(
+    'UPDATE public.pa_human_gate_continuations SET lease_expires_at = $2 WHERE id = $1',
+    expiredId, new Date(Date.now() - 1_000),
+  );
+  const recovered = await claimNextPaHumanGateContinuation(prisma, { leaseMs: 30_000 });
+  assert.equal(recovered?.id, expiredId);
+  assert.notEqual(recovered?.leaseToken, first?.leaseToken);
+  assert.equal(recovered?.attemptCount, 2);
+
+  // A stale worker cannot complete after another worker takes over its lease.
+  const staleId = await insert();
+  let entered;
+  let release;
+  const enteredPromise = new Promise((resolve) => { entered = resolve; });
+  const releasePromise = new Promise((resolve) => { release = resolve; });
+  const staleWorker = processOnePaHumanGateContinuation({
+    db: prisma,
+    leaseMs: 30_000,
+    resumeApprovedAction: async () => {
+      entered();
+      await releasePromise;
+      return 'replayed';
+    },
+  });
+  await enteredPromise;
+  assert.equal((await state(staleId)).status, 'processing');
+  await prisma.$executeRawUnsafe(
+    'UPDATE public.pa_human_gate_continuations SET lease_expires_at = $2 WHERE id = $1',
+    staleId, new Date(Date.now() - 1_000),
+  );
+  const newOwner = await claimNextPaHumanGateContinuation(prisma, { leaseMs: 30_000 });
+  assert.equal(newOwner?.id, staleId);
+  release();
+  assert.equal((await staleWorker).status, 'lease_lost');
+  const afterStale = await state(staleId);
+  assert.equal(afterStale.status, 'processing');
+  assert.equal(afterStale.lease_token, newOwner.leaseToken);
+
+  // Only explicitly classified pre-provider errors may schedule a retry.
+  const retryId = await insert();
+  const retry = await processOnePaHumanGateContinuation({
+    db: prisma,
+    maxAttempts: 3,
+    resumeApprovedAction: async () => {
+      throw new RetryableHumanGateContinuationError('ci_pre_dispatch_retry');
+    },
+  });
+  assert.equal(retry.status, 'retry_scheduled');
+  const retryState = await state(retryId);
+  assert.equal(retryState.status, 'pending');
+  assert.equal(retryState.attempt_count, 1);
+  assert.ok(retryState.available_at > new Date());
+
+  // Exhausted pending work is terminally closed, not left in the poll queue.
+  const exhaustedId = await insert({ attemptCount: 8 });
+  const exhaustedClaim = await claimNextPaHumanGateContinuation(prisma, { maxAttempts: 8 });
+  assert.equal(exhaustedClaim, null);
+  const exhausted = await state(exhaustedId);
+  assert.equal(exhausted.status, 'closed');
+  assert.equal(exhausted.last_error, 'max_attempts_exhausted');
+
+  // Durable polling discovers pending work without relying on NOTIFY delivery.
+  const polledId = await insert();
+  const polled = await claimNextPaHumanGateContinuation(prisma);
+  assert.equal(polled?.id, polledId);
+
+  console.log('PA HumanGate continuation PostgreSQL lease/recovery integration passed.');
+} finally {
+  if (ids.length) {
+    await prisma.$executeRawUnsafe(
+      'DELETE FROM public.pa_human_gate_continuations WHERE id = ANY($1::text[])',
+      ids,
+    );
+  }
+  await prisma.$disconnect();
+}
