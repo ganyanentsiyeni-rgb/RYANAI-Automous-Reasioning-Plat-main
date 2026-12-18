@@ -46,18 +46,19 @@ test('approval cannot be reached without accepted review and matching immutable 
 });
 
 
+
 test('PA HumanGate decisions create a durable owner/run/delegation-bound continuation in the decision transaction', () => {
-  assert.match(continuation, /humanGateId\\s+String\\s+@unique/);
-  assert.match(continuation, /ownerUserId\\s+String/);
-  assert.match(continuation, /agentRunId\\s+String/);
-  assert.match(continuation, /delegationId\\s+String/);
-  assert.match(continuation, /bindingHash\\s+String/);
-  assert.match(continuationMigration, /UNIQUE REFERENCES public\\.human_gates/);
-  assert.match(continuationMigration, /REFERENCES public\\.pa_delegations/);
+  assert.match(continuation, /humanGateId\s+String\s+@unique/);
+  assert.match(continuation, /ownerUserId\s+String/);
+  assert.match(continuation, /agentRunId\s+String/);
+  assert.match(continuation, /delegationId\s+String/);
+  assert.match(continuation, /bindingHash\s+String/);
+  assert.match(continuationMigration, /UNIQUE REFERENCES public\.human_gates/);
+  assert.match(continuationMigration, /REFERENCES public\.pa_delegations/);
   assert.match(continuationMigration, /decision = 'reject' AND status = 'closed'/);
-  assert.match(humanGateRoutes, /tx\\.paHumanGateContinuation\\.create/);
-  assert.match(humanGateRoutes, /status: decision === 'approve' \\? 'pending' : 'closed'/);
-  assert.match(humanGateRoutes, /pg_notify\\('pa_human_gate_continuation'/);
+  assert.match(humanGateRoutes, /tx\.paHumanGateContinuation\.create/);
+  assert.match(humanGateRoutes, /status: decision === 'approve' \? 'pending' : 'closed'/);
+  assert.match(humanGateRoutes, /pg_notify\('pa_human_gate_continuation'/);
   assert.match(humanGateRoutes, /requester_delegation_missing/);
 });
 
