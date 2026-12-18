@@ -15,7 +15,7 @@ type HumanGate = {
   requesterAgentRunId?: string | null;
   reviews?: Array<{ decision: string; note?: string | null; createdAt: string }>;
   approvals?: Array<{ decision: string; note?: string | null; createdAt: string }>;
-  events?: Array<{ eventType: string; createdAt: string }>;
+  events?: Array<{ eventType: string; createdAt: string; payload?: Record<string, unknown> }>;
 };
 type GateFilter = 'all' | 'pending_review' | 'reviewed' | 'pending_approval' | 'approved' | 'rejected' | 'blocked' | 'expired' | 'invalidated' | 'completed' | 'failed';
 
@@ -163,6 +163,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
           const active = gate.status === 'pending_review' || gate.status === 'reviewed';
           const expired = new Date(gate.expiresAt).getTime() <= Date.now();
           const reviewed = gate.reviews?.some((item) => item.decision === 'accept') === true;
+          const inboundResponses = gate.events?.filter((event) => event.eventType === 'inbound_response_received') ?? [];
           return (
             <article key={gate.id} className="space-y-3 rounded-lg border border-white/10 bg-slate-900/70 p-3 sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -187,6 +188,17 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <span>Reviews: {gate.reviews?.length ?? 0}</span>
                 <span>Approvals: {gate.approvals?.length ?? 0}</span>
               </div>
+              {inboundResponses.length > 0 && <div className="space-y-2 rounded-md border border-cyan-300/15 bg-cyan-300/[0.03] p-3">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200">Inbound Comms responses · evidence only</p>
+                {inboundResponses.map((event, index) => {
+                  const payload = event.payload ?? {};
+                  return <div key={`${event.createdAt}-${index}`} className="space-y-1 border-t border-white/5 pt-2 first:border-0 first:pt-0">
+                    <p className="text-[10px] text-slate-500">{String(payload.channel ?? 'Comms')} · {new Date(event.createdAt).toLocaleString()}</p>
+                    <p className="whitespace-pre-wrap break-words text-xs text-slate-200">{typeof payload.response === 'string' ? payload.response : 'Response received.'}</p>
+                    <p className="text-[10px] text-amber-200">Not an approval. A signed-in owner must make the decision in this desk.</p>
+                  </div>;
+                })}
+              </div>}
               {active && !expired && gate.status === 'pending_review' && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void decide(gate, 'review', 'accept')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 px-3 py-2 text-xs text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Accept for approval</button>
                 <button type="button" onClick={() => void decide(gate, 'review', 'request_changes')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Request changes</button>

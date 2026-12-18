@@ -8,6 +8,7 @@ import { enqueueInboundCommunicationRun, waitForInboundCommunicationRun } from '
 import { isCommunicationsEnabled, isCommunicationsTestAuthorized } from '../comms/featureFlags.js';
 import { decideCommsApprovalFromOwner } from '../comms/authorization.js';
 import { recordOwnerGitHubPrReviewDecision } from '../githubPrReviewApproval.js';
+import { captureHumanGateInboundResponse } from '../comms/humanGateInboundResponse.js';
 
 function normalizePhone(value: string): string {
   return value.replace(/^whatsapp:/i, '').replace(/[^+\d]/g, '');
@@ -70,6 +71,12 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
         ...(media.length ? { metadata: { mediaCount: media.length } } : {}),
       });
       if (!claim.claimed) {
+        const priorMetadata = claim.existing?.metadata && typeof claim.existing.metadata === 'object' && !Array.isArray(claim.existing.metadata)
+          ? claim.existing.metadata as Record<string, unknown> : {};
+        if (priorMetadata.humanGateResponse) {
+          reply.type('text/xml');
+          return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+        }
         const previousReply = claim.existing?.metadata && typeof claim.existing.metadata === 'object'
           && !Array.isArray(claim.existing.metadata) ? (claim.existing.metadata as { reply?: unknown }).reply : undefined;
         if (typeof previousReply === 'string' && previousReply.length) {
@@ -184,6 +191,21 @@ export const twilioWebhookPlugin: FastifyPluginAsync = async (fastify) => {
         }
         reply.type('text/xml');
         return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+      }
+      if (claim.messageId) {
+        const gateResponse = await captureHumanGateInboundResponse(fastify.prisma, {
+          ownerUserId,
+          messageId: claim.messageId,
+          channel: 'whatsapp',
+          providerMessageId: body.MessageSid,
+          text: incomingText,
+        });
+        if (gateResponse.matched) {
+          request.log.info({ humanGateId: gateResponse.gateId, providerMessageId: body.MessageSid }, 'Inbound WhatsApp response linked to HumanGate; owner decision remains pending');
+          reply.type('text/xml');
+          if (!isCommunicationsTestAuthorized()) return '<?xml version="1.0" encoding="UTF-8"?><Response/>';
+          return `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml('Your response has been recorded for owner review. It is not an approval and no PA action has been executed. Please use the authenticated RyanAI Human Approval Desk to make the decision.')}</Message></Response>`;
+        }
       }
       if (media.length) {
         try { await storeTwilioMediaForCommunication(fastify.prisma, body.MessageSid, media); }
