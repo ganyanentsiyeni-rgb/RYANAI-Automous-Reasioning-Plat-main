@@ -250,7 +250,7 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
           requesterKind: 'agent',
           requesterAgentRunId: parentRun.id,
           scope: 'comms',
-          status: { in: ['approved', 'rejected', 'blocked', 'expired', 'invalidated'] },
+          status: { in: ['pending_review', 'reviewed', 'pending_approval', 'approved', 'rejected', 'blocked', 'expired', 'invalidated'] },
         },
         orderBy: { createdAt: 'asc' },
         take: 50,
@@ -266,15 +266,29 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
           },
         },
       });
+      const decisions = gates.map((gate) => ({
+        humanGateId: gate.id, action: gate.action, status: gate.status, bindingHash: gate.bindingHash,
+        createdAt: gate.createdAt, expiresAt: gate.expiresAt,
+        review: gate.reviews[0] ?? null, decision: gate.approvals[0] ?? null,
+      }));
+      const approved = decisions.filter((gate) => gate.status === 'approved');
+      const rejectedOrClosed = decisions.filter((gate) =>
+        gate.status === 'rejected' || gate.status === 'blocked'
+          || gate.status === 'expired' || gate.status === 'invalidated');
+      const waiting = decisions.filter((gate) =>
+        gate.status === 'pending_review' || gate.status === 'reviewed' || gate.status === 'pending_approval');
       return {
         delegationId: delegation.id,
         agentRunId: parentRun.id,
-        decisions: gates.map((gate) => ({
-          humanGateId: gate.id, action: gate.action, status: gate.status, bindingHash: gate.bindingHash,
-          createdAt: gate.createdAt, expiresAt: gate.expiresAt,
-          review: gate.reviews[0] ?? null, decision: gate.approvals[0] ?? null,
-        })),
-        continuation: 'decision_available',
+        decisions,
+        continuation: approved.length
+          ? 'approved_decision_available'
+          : waiting.length
+            ? 'waiting_for_human'
+            : rejectedOrClosed.length
+              ? 'no_approved_decision'
+              : 'no_human_gate_found',
+        counts: { approved: approved.length, waiting: waiting.length, rejectedOrClosed: rejectedOrClosed.length },
         dispatch: 'not_started',
       };
     },
