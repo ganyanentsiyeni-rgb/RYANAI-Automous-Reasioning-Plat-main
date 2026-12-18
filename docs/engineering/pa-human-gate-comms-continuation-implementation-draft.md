@@ -114,3 +114,68 @@ Add focused unit/integration coverage for:
 - New negative authorization tests prove no provider calls for all rejected paths.
 - CI evidence must be for the exact PR head SHA.
 - This draft does not authorize production database migration, provider dispatch, merge, or deployment. Netlify deploy remains separately gated by the project's exact-SHA release policy.
+
+
+## Source-level details confirmed for the implementation
+
+### Existing continuation and gate schema
+
+The existing `PaHumanGateContinuation` model already contains:
+
+- `humanGateId` (unique), `ownerUserId`, `agentRunId`, `delegationId`;
+- `bindingHash`, `decision`, `status`, `availableAt`;
+- `leaseToken`, `leaseExpiresAt`, `attemptCount`, `lastError`;
+- `createdAt`, `updatedAt`, `completedAt`;
+- claim index `pa_human_gate_continuations_claim_idx` on `(status, available_at, lease_expires_at)`.
+
+The existing `HumanGate` row contains `ownerUserId`, `requesterKind`, `requesterAgentRunId`, `scope`, `status`, JSON `binding`, `bindingHash`, `expiresAt`, `invalidatedAt`, and `consumedAt`. The existing `CommsSendApproval` row contains owner, channel, recipient, payload hash, JSON payload, status, expiry, approval/dispatch timestamps and provider message ID. These existing records are sufficient for the first worker implementation; do not add duplicate approval IDs or payload hashes to the continuation without a demonstrated schema need.
+
+### Exact current decision transaction
+
+In `src/server/routes/humanGates.ts`, the owner approval transaction:
+1. loads the HumanGate by both gate ID and authenticated owner;
+2. requires `status === 'reviewed'`, an unexpired gate, and a latest review decision of `accept`;
+3. records the separate HumanGate approval;
+4. for `scope === 'comms'`, reads `comms_approval_id` and `payload_hash` from the persisted gate binding and calls `decideCommsApprovalFromHumanGate(tx, owner, approvalId, payloadHash, decision)`;
+5. changes the HumanGate to `approved` or `rejected`;
+6. for agent-requested gates, verifies the originating AgentRun belongs to the same owner, resolves the owner's delegation, appends run evidence, inserts the continuation and publishes PostgreSQL NOTIFY in the same transaction.
+
+The current insert sets approved continuations to `pending`, rejected continuations to `closed` with `completedAt`, and uses the gate's immutable `bindingHash`. This is the correct durable enqueue point. The notification payload must remain a wake-up hint only.
+
+### Lease claim SQL shape
+
+Implement the claim as one atomic statement inside a short transaction. The following is the intended SQL shape; adapt selected columns and status names to the actual TypeScript row type, but preserve the row-lock and fencing semantics:
+
+```sql
+WITH candidate AS (
+  SELECT id
+    FROM public.pa_human_gate_continuations
+   WHERE attempt_count < $2
+     AND (
+       (status = 'pending' AND available_at <= NOW())
+       OR (status = 'processing' AND lease_expires_at <= NOW())
+     )
+   ORDER BY available_at ASC, created_at ASC, id ASC
+   FOR UPDATE SKIP LOCKED
+   LIMIT 1
+)
+UPDATE public.pa_human_gate_continuations AS continuation
+   SET status = 'processing',
+       lease_token = $1,
+       lease_expires_at = NOW() + ($3::int * INTERVAL '1 millisecond'),
+       attempt_count = continuation.attempt_count + 1,
+       updated_at = NOW()
+  FROM candidate
+ WHERE continuation.id = candidate.id
+RETURNING continuation.*;
+```
+
+Generate a fresh cryptographically random lease token for each claim. All completion, retry, close and evidence-finalization transitions must include `WHERE id = $id AND status = 'processing' AND lease_token = $token`; check that exactly one row was updated. If not, the worker lost its lease and must stop. The claim must also move max-attempt exhausted rows to a terminal `closed` state with a reason rather than leaving them permanently eligible.
+
+The current schema has no explicit `processing` enum, so statuses are strings. Add a migration only if a new persisted field is proven necessary; the lease columns and index already exist.
+
+### Important dispatch integration detail
+
+The current HTTP handler in `src/server/comms/index.ts` is not a thin wrapper: it owns provider selection/configuration, attachment scan/download, approval verification, transactional outbound message + dispatch reservation, one-time approval claim, replay/uncertain handling, provider invocation, and result persistence. The service extraction must move this complete sequence, not merely wrap `assertCommsActionAuthorized`. The service must preserve the existing `agentRunId` passed to `reserveOutboundCommsDispatch`; that field is already selected by the signed Twilio status callback, which logs the originating AgentRun when appending a provider receipt.
+
+The existing Twilio status callback already correlates a signed callback to `OutboundCommsDispatch` by provider message ID and reads `agentRunId` from that dispatch. Therefore receipt-to-AgentRun linkage is already structurally present for Twilio channels; the implementation must ensure the worker passes the originating run ID into the shared dispatch service and add tests proving the relation survives provider receipt processing. Do not duplicate receipt linkage in a second table.
