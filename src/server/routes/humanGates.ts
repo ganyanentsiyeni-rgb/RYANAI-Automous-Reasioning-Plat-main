@@ -255,6 +255,24 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
               select: { id: true },
             });
             await tx.$queryRaw`SELECT pg_notify('pa_human_gate_continuation', ${JSON.stringify({ continuationId: continuation.id })})::text`;
+            {
+              // Durable row is authoritative; PostgreSQL NOTIFY is only a wake-up.
+              // Rejected decisions are terminal and cannot be claimed.
+              await tx.paHumanGateContinuation.create({
+                data: {
+                  humanGateId: current.id,
+                  ownerUserId: actor.userId,
+                  agentRunId: parentRun.id,
+                  delegationId: delegation.id,
+                  bindingHash: current.bindingHash,
+                  decision,
+                  status: decision === 'approve' ? 'pending' : 'closed',
+                  availableAt: new Date(),
+                  completedAt: decision === 'reject' ? new Date() : null,
+                },
+              });
+              await tx.$queryRaw`SELECT pg_notify('pa_human_gate_continuation', ${JSON.stringify({ continuationId: current.id })})::text`;
+            }
             await tx.$queryRaw`SELECT pg_notify('pa_human_gate_decision', ${notification})::text`;
             decisionCallback = { status: 'persisted', agentRunId: parentRun.id, wakeup: 'published_on_commit' };
             await appendEvent(tx, current.id, actor.userId, 'pa_decision_callback_persisted', {
