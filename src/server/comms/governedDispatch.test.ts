@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  begin: vi.fn(),
+  reserve: vi.fn(),
+  claimDispatch: vi.fn(),
+  claimApproval: vi.fn(),
+}));
+vi.mock('./history.js', () => ({ beginOutboundCommunication: mocks.begin }));
+vi.mock('./outboundDispatch.js', () => ({
+  reserveOutboundCommsDispatch: mocks.reserve,
+  claimOutboundCommsDispatch: mocks.claimDispatch,
+}));
+vi.mock('./authorization.js', () => ({ claimCommsAction: mocks.claimApproval }));
+
+import { reserveGovernedCommsDispatch } from './governedDispatch.js';
+
+const input = {
+  ownerUserId: 'owner-1',
+  agentRunId: 'run-1',
+  approvalId: '11111111-1111-4111-8111-111111111111',
+  provider: 'twilio' as const,
+  payload: {
+    channel: 'sms' as const, recipient: '+27123456789', body: 'Approved',
+    subject: 'RyanAI', contentSid: null, contentVariables: null,
+    idempotencyKey: 'human-gate-idempotency-001', attachmentIds: [],
+  },
+};
+
+function prisma() {
+  const tx = { transactionClient: true };
+  return {
+    tx,
+    $transaction: vi.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
+  };
+}
+
+describe('shared governed Comms dispatch reservation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.begin.mockResolvedValue({ id: 'message-1' });
+    mocks.reserve.mockResolvedValue({ id: 'dispatch-1', state: 'reserved', replayed: false });
+    mocks.claimDispatch.mockResolvedValue({ state: 'dispatching', replayed: false });
+    mocks.claimApproval.mockResolvedValue(undefined);
+  });
+
+  it('reserves message, dispatch and one-time approval in the same transaction', async () => {
+    const db = prisma();
+    const result = await reserveGovernedCommsDispatch(db, input);
+    expect(db.$transaction).toHaveBeenCalledTimes(1);
+    expect(mocks.begin).toHaveBeenCalledWith(db.tx, expect.objectContaining({
+      ownerUserId: 'owner-1', externalAddress: input.payload.recipient,
+    }));
+    expect(mocks.reserve).toHaveBeenCalledWith(db.tx, expect.objectContaining({
+      communicationMessageId: 'message-1', agentRunId: 'run-1',
+      approvalId: input.approvalId, idempotencyKey: input.payload.idempotencyKey,
+    }));
+    expect(mocks.claimDispatch).toHaveBeenCalledWith(db.tx, 'dispatch-1');
+    expect(mocks.claimApproval).toHaveBeenCalledWith(
+      db.tx, 'owner-1', input.approvalId, input.payload,
+    );
+    expect(result.dispatchClaim.state).toBe('dispatching');
+  });
+
+  it('does not claim approval or create a provider-ready claim for a replay', async () => {
+    mocks.reserve.mockResolvedValue({ id: 'dispatch-1', state: 'accepted', replayed: true });
+    const result = await reserveGovernedCommsDispatch(prisma(), input);
+    expect(result.dispatchClaim).toBeNull();
+    expect(mocks.claimDispatch).not.toHaveBeenCalled();
+    expect(mocks.claimApproval).not.toHaveBeenCalled();
+  });
+
+  it('does not consume approval if the dispatch claim is not a fresh dispatching claim', async () => {
+    mocks.claimDispatch.mockResolvedValue({ state: 'dispatching', replayed: true });
+    const result = await reserveGovernedCommsDispatch(prisma(), input);
+    expect(result.dispatchClaim.replayed).toBe(true);
+    expect(mocks.claimApproval).not.toHaveBeenCalled();
+  });
+
+  it('propagates approval claim failure so the transaction rolls back reservations', async () => {
+    mocks.claimApproval.mockRejectedValue(new Error('approval already claimed'));
+    await expect(reserveGovernedCommsDispatch(prisma(), input)).rejects.toThrow('approval already claimed');
+  });
+});
