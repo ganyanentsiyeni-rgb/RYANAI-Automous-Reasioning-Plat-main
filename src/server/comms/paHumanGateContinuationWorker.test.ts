@@ -26,8 +26,10 @@ function database(options: {
   claimed?: typeof row | null;
   leaseValid?: boolean;
   executeCount?: number;
+  exhaustedRows?: Array<{ id: string; human_gate_id: string; agent_run_id: string; decision: string; attempt_count: number }>;
 } = {}) {
   const query = vi.fn(async (sql: string) => {
+    if (sql.includes('RETURNING id, human_gate_id, agent_run_id')) return options.exhaustedRows ?? [];
     if (sql.includes('RETURNING continuation.id')) return options.claimed === null ? [] : [options.claimed ?? row];
     if (sql.includes('SELECT 1')) return options.leaseValid === false ? [] : [{ '?column?': 1 }];
     return [];
@@ -54,6 +56,37 @@ describe('PA HumanGate continuation lease worker', () => {
     });
     expect(db.query.mock.calls.some(([sql]) => String(sql).includes('FOR UPDATE SKIP LOCKED'))).toBe(true);
     expect(db.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+
+  it('records terminal evidence for exhausted rows atomically during recovery', async () => {
+    const exhaustedRow = {
+      id: 'continuation-exhausted',
+      human_gate_id: 'gate-exhausted',
+      agent_run_id: 'run-exhausted',
+      decision: 'approve',
+      attempt_count: 8,
+    };
+    const db = database({ claimed: null, exhaustedRows: [exhaustedRow] });
+    const result = await claimNextPaHumanGateContinuation(db, {
+      maxAttempts: 8,
+      now: () => new Date('2026-12-18T10:00:00Z'),
+    });
+    expect(result).toBeNull();
+    expect(db.query).toHaveBeenCalledWith(
+      expect.stringContaining("last_error = 'max_attempts_exhausted'"),
+      expect.any(Date), 8,
+    );
+    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-exhausted',
+      eventType: 'human_gate.continuation.closed',
+      payload: expect.objectContaining({
+        continuationId: 'continuation-exhausted',
+        humanGateId: 'gate-exhausted',
+        attemptCount: 8,
+        reason: 'max_attempts_exhausted',
+      }),
+    }));
   });
 
   it('does not resume a rejected continuation and closes it under the lease token', async () => {
