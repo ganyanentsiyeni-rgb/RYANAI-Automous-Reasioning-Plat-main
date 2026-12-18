@@ -143,7 +143,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         await appendEvent(tx, current.id, actor.userId, 'review_decided', { decision, note });
         return updated;
       });
-      return { gate };
+      return { gate: result };
     } catch (error) {
       const code = error instanceof Error && error.message === 'not_found' ? 404 : 409;
       return reply.code(code).send({ error: code === 404 ? 'HumanGate not found.' : 'HumanGate is expired, already reviewed, or no longer reviewable.' });
@@ -158,7 +158,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     const note = typeof request.body?.note === 'string' ? request.body.note.slice(0, 4000) : null;
     if (decision !== 'approve' && decision !== 'reject') return reply.code(400).send({ error: 'Choose approve or reject.' });
     try {
-      const gate = await fastify.prisma.$transaction(async (tx) => {
+      const result = await fastify.prisma.$transaction(async (tx) => {
         const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
         if (!current) throw new Error('not_found');
         if (current.status !== 'reviewed' || current.expiresAt <= new Date()) throw new Error('not_approvable');
