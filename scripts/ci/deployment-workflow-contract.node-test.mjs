@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { validateFirebaseAndroidConfig } from '../validate-firebase-android-config.mjs';
 
 const deploy = readFileSync(".github/workflows/deploy-platforms.yml", "utf8");
+const mobile = readFileSync(".github/workflows/mobile-app.yml", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
 const ciCd = readFileSync(".github/workflows/ci-cd.yml", "utf8");
 const requiredExternalStatuses = JSON.parse(readFileSync("scripts/ci/required-release-status-contexts.json", "utf8"));
@@ -63,4 +65,36 @@ test("reusable CI/CD workflow validates the exact requested commit", () => {
   assert.ok(ciCd.includes("SOURCE_SHA: ${{ inputs.commit_sha || github.sha }}"));
   assert.ok(ciCd.includes("git rev-parse HEAD"));
   assert.ok(ciCd.includes("npm run validate"));
+});
+
+const firebaseAndroidFixture = {
+  project_info: { project_id: 'ryanai-5f5fc', project_number: '840424993373' },
+  client: [{
+    client_info: {
+      mobilesdk_app_id: '1:840424993373:android:0123456789abcdef',
+      android_client_info: { package_name: 'co.ryanganyane.ryanai' },
+    },
+  }],
+};
+
+test("Firebase Android config validator accepts raw JSON, base64, and base64url", () => {
+  const raw = JSON.stringify(firebaseAndroidFixture);
+  assert.deepEqual(validateFirebaseAndroidConfig({ raw }), firebaseAndroidFixture);
+  assert.deepEqual(validateFirebaseAndroidConfig({ encoded: Buffer.from(raw).toString('base64') }), firebaseAndroidFixture);
+  assert.deepEqual(validateFirebaseAndroidConfig({ encoded: 'data:application/json;base64,' + Buffer.from(raw).toString('base64url') }), firebaseAndroidFixture);
+});
+
+test("Firebase Android config validator rejects wrong project, package, and missing config", () => {
+  assert.throws(() => validateFirebaseAndroidConfig({ raw: JSON.stringify({ ...firebaseAndroidFixture, project_info: { ...firebaseAndroidFixture.project_info, project_id: 'wrong' } }) }), /project_id must be ryanai-5f5fc/);
+  const wrongPackage = structuredClone(firebaseAndroidFixture);
+  wrongPackage.client[0].client_info.android_client_info.package_name = 'wrong.package';
+  assert.throws(() => validateFirebaseAndroidConfig({ raw: JSON.stringify(wrongPackage) }), /does not contain Android package/);
+  assert.throws(() => validateFirebaseAndroidConfig({}), /No Firebase Android app configuration/);
+});
+
+test("Android workflow delegates Firebase validation to the tested script", () => {
+  assert.ok(mobile.includes('node ../../scripts/validate-firebase-android-config.mjs'));
+  assert.ok(!mobile.includes('const decodeBase64'), 'do not embed a second, YAML-escaped base64 decoder in the workflow');
+  assert.ok(mobile.includes("JSON.stringify(config, null, 2) + '\\n'") === false,
+    'the pull-request placeholder must end with a real newline, not a literal backslash-n');
 });
