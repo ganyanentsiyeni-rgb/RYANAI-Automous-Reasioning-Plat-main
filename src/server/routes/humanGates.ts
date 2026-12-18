@@ -121,7 +121,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       where, orderBy: { createdAt: 'desc' }, take: 100,
       include: {
         reviews: { orderBy: { createdAt: 'asc' } },
-        approvals: { orderBy: { createdAt: 'asc' } },
+        approvals: true,
         events: { orderBy: { createdAt: 'asc' } },
       },
     });
@@ -136,7 +136,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       where: { id: request.params.id, ownerUserId: actor.userId },
       include: {
         reviews: { orderBy: { createdAt: 'asc' } },
-        approvals: { orderBy: { createdAt: 'asc' } },
+        approvals: true,
         events: { orderBy: { createdAt: 'asc' } },
       },
     });
