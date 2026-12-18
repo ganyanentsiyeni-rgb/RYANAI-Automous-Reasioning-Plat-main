@@ -132,7 +132,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           body: JSON.stringify({
             type: 'comms.approval.requested',
             title: 'RyanAI human review / approval required',
-            body: `PA Agent is requesting your review or approval: ${objective.trim().slice(0, 420)}. Open RyanAI → Human Approval UI to review the request.`,
+            body: `PA Agent is requesting your review or approval: ${objective.trim().slice(0, 420)}. Open RyanAI → Human Approval UI to review or approve the request.`,
             metadata: {
               requestType: 'pa_delegation_human_decision',
               delegationId: created.delegationId,
@@ -185,7 +185,7 @@ export default function PADelegationPanel({ mode = 'copilot' }: { mode?: 'copilo
           <span className="grid h-9 w-9 place-items-center rounded-xl border border-cyan-300/20 bg-cyan-300/10 text-cyan-200"><ArrowRightLeft className="h-4 w-4" /></span>
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-300">RyanAI ↔ PA Agent</p>
-            <h2 id={`pa-handoff-${mode}-title`} className="text-base font-semibold text-white">{mode === 'shared' ? 'Shared PA & Copilot delegation desk' : canCreate ? 'Delegate work to PA Agent' : 'PA Agent delegation desk'}</h2>
+            <h2 id={`pa-handoff-${mode}-title`} className="text-base font-semibold text-white">{mode === 'shared' ? 'Shared Human Approval & PA desk' : canApprove ? 'Human Approval UI' : 'Delegate work to PA Agent'}</h2>
           </div>
         </div>
         <button type="button" onClick={() => void refresh()} className="rounded-lg border border-white/10 p-2 text-slate-400 hover:text-white" aria-label="Refresh PA Agent handoffs"><RefreshCw className="h-4 w-4" /></button>
