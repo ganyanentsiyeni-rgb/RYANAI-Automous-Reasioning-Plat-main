@@ -1,5 +1,6 @@
 import type { PhoneLinkSettings } from '@/lib/settingsPreferences';
 import HumanGateDesk from './HumanGateDesk';
+import NotificationApprovalDesk from './NotificationApprovalDesk';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Activity, BrainCircuit, Download, Mail, MessageCircle, Paperclip, Phone, RefreshCw, Send, ShieldCheck, Smartphone } from 'lucide-react';
 import {
@@ -500,6 +501,7 @@ export default function CommunicationsCenter({ userId, phoneLinkSettings }: { us
       </div>
 
       <HumanGateDesk userId={userId} />
+      <NotificationApprovalDesk userId={userId} />
 
       {loading && !status && !error && (
         <div role="status" aria-live="polite" className="rounded-xl border border-cyan-300/15 bg-cyan-300/[0.04] p-4 text-sm text-cyan-100">

@@ -4,6 +4,7 @@ import { evaluateRyanAICommsAuthorization } from '../comms/authorizationPolicy.j
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { verifyPAHandshake } from '../../agent/paDelegationService.js';
+import { addressOwnerMessage } from '../comms/personalization.js';
 
 const canonical = (value: unknown): string => {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -145,9 +146,9 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
             const payload = buildCommsActionPayload({
               channel,
               recipient: destination.normalized_address,
-              body: message,
+              body: addressOwnerMessage(message),
               subject: 'RyanAI human review requested',
-              contentSid: null,
+              contentSid: channel === 'whatsapp' ? process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim() || null : null,
               contentVariables: null,
               idempotencyKey,
               attachmentIds: [],
