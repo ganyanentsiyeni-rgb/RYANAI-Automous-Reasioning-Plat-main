@@ -37,7 +37,7 @@ export type ClaimedHumanGateContinuation = {
 export type HumanGateContinuationResult =
   | { status: 'completed' | 'closed' | 'retry_scheduled' | 'lease_lost' | 'idle'; continuationId?: string };
 
-export type HumanGateContinuationWorkerOptions = {
+export class RetryableHumanGateContinuationError extends Error {\n  constructor(message: string) { super(message); this.name = 'RetryableHumanGateContinuationError'; }\n}\n\nexport type HumanGateContinuationWorkerOptions = {
   db: TransactionalDatabase;
   /** Re-load and validate the HumanGate, owner, originating run, delegation,
    * Comms approval ID, payload hash, expiry and destination from persisted rows.
