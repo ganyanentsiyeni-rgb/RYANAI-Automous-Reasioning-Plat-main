@@ -3,15 +3,22 @@ import { captureHumanGateInboundResponse } from './humanGateInboundResponse.js';
 
 const gateId = '11111111-1111-4111-8111-111111111111';
 
-function fixture(status = 'pending_approval') {
-  const humanGate = { findFirst: vi.fn().mockResolvedValue({ id: gateId, status }) };
-  const communicationMessage = { update: vi.fn().mockResolvedValue({}) };
-  return { humanGate, communicationMessage };
+function fixture(gate: { id: string; status: string } | null = { id: gateId, status: 'pending_approval' }) {
+  const tx = {
+    humanGate: { findFirst: vi.fn().mockResolvedValue(gate) },
+    humanGateEvent: {
+      findFirst: vi.fn().mockResolvedValue({ hash: 'previous-event-hash' }),
+      create: vi.fn().mockResolvedValue({}),
+    },
+    communicationMessage: { update: vi.fn().mockResolvedValue({}) },
+  };
+  const prisma = { $transaction: vi.fn(async (callback: (tx: typeof tx) => Promise<unknown>) => callback(tx)) };
+  return { prisma, tx };
 }
 
 describe('captureHumanGateInboundResponse', () => {
-  it('links an explicit owner-channel response to the matching live owner HumanGate as evidence only', async () => {
-    const prisma = fixture();
+  it('appends hash-linked inbound response evidence without changing the HumanGate decision', async () => {
+    const { prisma, tx } = fixture();
     const result = await captureHumanGateInboundResponse(prisma as never, {
       ownerUserId: 'owner-1',
       messageId: 'message-1',
@@ -21,55 +28,57 @@ describe('captureHumanGateInboundResponse', () => {
     });
 
     expect(result).toEqual({ matched: true, gateId, status: 'pending_approval' });
-    expect(prisma.humanGate.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.humanGate.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({
-        id: gateId,
-        ownerUserId: 'owner-1',
-        scope: 'comms',
+        id: gateId, ownerUserId: 'owner-1', scope: 'comms',
         status: { in: ['pending_review', 'reviewed', 'pending_approval', 'approved'] },
       }),
     }));
-    expect(prisma.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.humanGateEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        humanGateId: gateId,
+        eventType: 'inbound_response_received',
+        previousHash: 'previous-event-hash',
+        payload: expect.objectContaining({
+          response: 'I have reviewed the requested details.',
+          authenticatedOwnerDecision: false,
+          decisionApplied: false,
+          requiresAuthenticatedHumanGateDesk: true,
+        }),
+      }),
+    }));
+    expect(tx.communicationMessage.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'message-1' },
       data: expect.objectContaining({
         status: 'human_gate_response_received',
         metadata: expect.objectContaining({
-          humanGateResponse: expect.objectContaining({
-            gateId,
-            channel: 'whatsapp',
-            providerMessageId: 'SM-provider-1',
-            response: 'I have reviewed the requested details.',
-            authenticatedOwnerDecision: false,
-            decisionApplied: false,
-            requiresAuthenticatedHumanGateDesk: true,
-          }),
+          humanGateResponse: expect.objectContaining({ gateId, channel: 'whatsapp', providerMessageId: 'SM-provider-1' }),
         }),
       }),
     }));
-    // The helper has no HumanGate update/approval delegate and cannot decide or execute.
-    expect(prisma.humanGate).not.toHaveProperty('update');
-    expect(prisma.humanGate).not.toHaveProperty('approval');
+    expect(tx.humanGate).not.toHaveProperty('update');
+    expect(tx.humanGate).not.toHaveProperty('approval');
   });
 
   it('does not link malformed or ordinary conversational messages', async () => {
-    const prisma = fixture();
+    const { prisma, tx } = fixture();
     const result = await captureHumanGateInboundResponse(prisma as never, {
       ownerUserId: 'owner-1', messageId: 'message-2', channel: 'sms',
       providerMessageId: 'SM-provider-2', text: 'Please check my system.',
     });
     expect(result).toEqual({ matched: false });
-    expect(prisma.humanGate.findFirst).not.toHaveBeenCalled();
-    expect(prisma.communicationMessage.update).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(tx.humanGate.findFirst).not.toHaveBeenCalled();
   });
 
   it('does not link a gate belonging to another owner, expired, or unavailable', async () => {
-    const prisma = fixture();
-    prisma.humanGate.findFirst.mockResolvedValueOnce(null);
+    const { prisma, tx } = fixture(null);
     const result = await captureHumanGateInboundResponse(prisma as never, {
       ownerUserId: 'owner-2', messageId: 'message-3', channel: 'voice',
       providerMessageId: 'voice:CA1:turn-1', text: `PA RESPONSE ${gateId} Noted.`,
     });
     expect(result).toEqual({ matched: false });
-    expect(prisma.communicationMessage.update).not.toHaveBeenCalled();
+    expect(tx.humanGateEvent.create).not.toHaveBeenCalled();
+    expect(tx.communicationMessage.update).not.toHaveBeenCalled();
   });
 });
