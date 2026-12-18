@@ -22,6 +22,7 @@ test('every Netlify worker entrypoint bootstraps the database contract before lo
     ['agent-run-recovery', agentRecovery],
     ['studio-task-recovery', studioRecovery],
     ['pa-human-gate-comms-recovery', humanGateRecovery],
+    ['pa-human-gate-comms-recovery', humanGateRecovery],
   ]) {
     assert.match(source, /^import ['"]\.\.\/runtime-bootstrap\.mjs['"];?/m, name + ' must load the runtime bootstrap first');
     assert.match(source, /export const config = \{ (?:background: true|schedule: '\* \* \* \* \*') \}/, name + ' must retain its Netlify invocation mode');
@@ -32,16 +33,17 @@ test('every Netlify worker entrypoint bootstraps the database contract before lo
   assert.match(bootstrap, /resolve\(projectRoot, 'database\.yml'\)/);
   assert.match(bootstrap, /process\.env\.RYANAI_REPOSITORY_ROOT\?\.trim\(\) \|\| projectRoot/);
   assert.match(bootstrap, /RYANAI_REPOSITORY_ROOT = process\.env\.RYANAI_REPOSITORY_ROOT\?\.trim\(\) \|\| projectRoot/);
-  assert.doesNotMatch(agentBackground + studioBackground + agentRecovery + studioRecovery, /process\.cwd\(\)/,
+  assert.doesNotMatch(agentBackground + studioBackground + agentRecovery + studioRecovery + humanGateRecovery, /process\.cwd\(\)/,
     'function handlers must not independently guess the repository root');
 });
 
-test('all four Netlify worker bundles include compiled runtime code and the database manifest', () => {
+test('all five Netlify worker bundles include compiled runtime code and the database manifest', () => {
   for (const name of [
     'agent-run-background',
     'studio-task-background',
     'agent-run-recovery',
     'studio-task-recovery',
+    'pa-human-gate-comms-recovery',
   ]) {
     const section = netlifyToml.match(new RegExp('\\[functions\\."' + name + '"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]'));
     assert.ok(section, name + ' must declare included_files');
@@ -67,6 +69,28 @@ test('PA HumanGate Comms continuations are recovered through a scheduled Netlify
   assert.match(providerAdapters, /payload\\.channel === 'voice'/);
   assert.match(providerAdapters, /isCommunicationsEnabled\\(\\).*isCommunicationsTestAuthorized\\(\\)/s);
   assert.match(providerAdapters, /payload\\.attachmentIds\\.length/);
+  const section = netlifyToml.match(/\\[functions\\."pa-human-gate-comms-recovery"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]/);
+  assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
+  assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
+  assert.match(section[1], /"database\\.yml"/);
+  assert.match(section[1], /"netlify\\/runtime-bootstrap\\.mjs"/);
+});
+
+test('PA HumanGate Comms continuations use a scheduled Netlify worker and governed provider adapters', () => {
+  assert.ok(humanGateRecovery.includes("export const config = { schedule: '* * * * *' }"));
+  assert.ok(humanGateRecovery.includes('processOnePaHumanGateCommsContinuation'));
+  assert.ok(humanGateRecovery.includes('sendGovernedCommsProvider'));
+  assert.ok(humanGateRecovery.includes('../../dist/server/lib/prisma.js'));
+  assert.ok(humanGateRecovery.includes('../../dist/server/server/comms/paHumanGateCommsResume.js'));
+  assert.ok(humanGateRecovery.includes("RYANAI_NETLIFY_WORKERS_ENABLED !== 'true'"));
+  assert.ok(humanGateRecovery.includes('prisma.$disconnect'));
+  assert.ok(providerAdapters.includes('new Resend'));
+  assert.ok(providerAdapters.includes('new HttpSmsProvider'));
+  assert.ok(providerAdapters.includes('twilio('));
+  assert.ok(providerAdapters.includes("payload.channel === 'whatsapp'"));
+  assert.ok(providerAdapters.includes("payload.channel === 'voice'"));
+  assert.ok(providerAdapters.includes('isCommunicationsEnabled() || !isCommunicationsTestAuthorized()'));
+  assert.ok(providerAdapters.includes('payload.attachmentIds.length'));
   const section = netlifyToml.match(/\\[functions\\."pa-human-gate-comms-recovery"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]/);
   assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
