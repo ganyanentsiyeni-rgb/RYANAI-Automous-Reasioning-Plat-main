@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 
 type ContinuationRow = {
   id: string;
@@ -164,10 +165,27 @@ async function finish(
   reason: string | null,
   now: Date,
 ): Promise<boolean> {
-  const changed = await db.$executeRawUnsafe(
-    COMPLETE_SQL, continuation.id, continuation.leaseToken, status, now, reason,
-  );
-  return changed === 1;
+  return db.$transaction(async (tx) => {
+    const changed = await tx.$executeRawUnsafe(
+      COMPLETE_SQL, continuation.id, continuation.leaseToken, status, now, reason,
+    );
+    if (changed !== 1) return false;
+    await appendRunEvidence(tx as never, {
+      runId: continuation.agentRunId,
+      eventType: status === 'completed'
+        ? 'human_gate.continuation.completed'
+        : 'human_gate.continuation.closed',
+      payload: {
+        continuationId: continuation.id,
+        humanGateId: continuation.humanGateId,
+        decision: continuation.decision,
+        attemptCount: continuation.attemptCount,
+        ...(reason ? { reason } : {}),
+        occurredAt: now.toISOString(),
+      },
+    });
+    return true;
+  });
 }
 
 async function retry(
@@ -178,11 +196,27 @@ async function retry(
 ): Promise<boolean> {
   const delay = Math.min(5 * 60_000, 1_000 * (2 ** Math.min(continuation.attemptCount - 1, 8)));
   const message = (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
-  const changed = await db.$executeRawUnsafe(
-    RETRY_SQL, continuation.id, continuation.leaseToken,
-    new Date(now.getTime() + delay), message, now,
-  );
-  return changed === 1;
+  return db.$transaction(async (tx) => {
+    const availableAt = new Date(now.getTime() + delay);
+    const changed = await tx.$executeRawUnsafe(
+      RETRY_SQL, continuation.id, continuation.leaseToken,
+      availableAt, message, now,
+    );
+    if (changed !== 1) return false;
+    await appendRunEvidence(tx as never, {
+      runId: continuation.agentRunId,
+      eventType: 'human_gate.continuation.retry_scheduled',
+      payload: {
+        continuationId: continuation.id,
+        humanGateId: continuation.humanGateId,
+        attemptCount: continuation.attemptCount,
+        availableAt: availableAt.toISOString(),
+        reason: message,
+        occurredAt: now.toISOString(),
+      },
+    });
+    return true;
+  });
 }
 
 /**
