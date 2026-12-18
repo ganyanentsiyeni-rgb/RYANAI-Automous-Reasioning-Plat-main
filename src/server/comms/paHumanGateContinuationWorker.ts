@@ -131,15 +131,37 @@ export async function claimNextPaHumanGateContinuation(
   const maxAttempts = Math.max(1, Math.min(options.maxAttempts ?? 8, 20));
 
   return db.$transaction(async (tx) => {
-    // Exhausted rows are terminal; they must not remain in the recovery scan.
-    await tx.$executeRawUnsafe(
+    // Close only pending or expired-lease rows. Return the exact rows changed so
+    // terminal evidence is appended atomically and only once per successful close.
+    const exhausted = await tx.$queryRawUnsafe<Array<{
+      id: string;
+      human_gate_id: string;
+      agent_run_id: string;
+      decision: string;
+      attempt_count: number;
+    }>>(
       `UPDATE public.pa_human_gate_continuations
           SET status = 'closed', completed_at = $1, last_error = 'max_attempts_exhausted',
               lease_token = NULL, lease_expires_at = NULL, updated_at = $1
         WHERE attempt_count >= $2
-          AND (status = 'pending' OR (status = 'processing' AND lease_expires_at <= $1))`,
+          AND (status = 'pending' OR (status = 'processing' AND lease_expires_at <= $1))
+      RETURNING id, human_gate_id, agent_run_id, decision, attempt_count`,
       now, maxAttempts,
     );
+    for (const row of exhausted) {
+      await appendRunEvidence(tx as never, {
+        runId: row.agent_run_id,
+        eventType: 'human_gate.continuation.closed',
+        payload: {
+          continuationId: row.id,
+          humanGateId: row.human_gate_id,
+          decision: row.decision,
+          attemptCount: row.attempt_count,
+          reason: 'max_attempts_exhausted',
+          occurredAt: now.toISOString(),
+        },
+      });
+    }
     const rows = await tx.$queryRawUnsafe<ContinuationRow[]>(
       CLAIM_SQL, token, maxAttempts, now, leaseMs,
     );
