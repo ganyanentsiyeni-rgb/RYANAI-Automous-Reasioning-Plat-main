@@ -2,7 +2,12 @@ import { reserveGovernedCommsDispatch } from './governedDispatch.js';
 import { executeGovernedProviderLifecycle } from './governedProviderLifecycle.js';
 import { revalidateApprovedPaCommsContinuation } from './paHumanGateRevalidation.js';
 import { markOutboundCommsDispatchUncertain } from './outboundDispatch.js';
-import type { ClaimedHumanGateContinuation } from './paHumanGateContinuationWorker.js';
+import {
+  processOnePaHumanGateContinuation,
+  type ClaimedHumanGateContinuation,
+  type HumanGateContinuationResult,
+  type TransactionalDatabase,
+} from './paHumanGateContinuationWorker.js';
 
 type ProviderResult = { providerMessageId: string; providerStatus: string };
 type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
@@ -72,4 +77,26 @@ export async function resumeApprovedPaHumanGateComms(
     dispatchId: governed.dispatch.id,
   }));
   return result.status === 'accepted' ? 'dispatched' : 'uncertain';
+}
+
+/** One bounded worker invocation; safe for a Netlify Background Function or
+ * another explicitly invoked runtime. Durable polling remains authoritative;
+ * PostgreSQL NOTIFY is only a wake-up optimization. */
+export async function processOnePaHumanGateCommsContinuation(input: {
+  db: Db & TransactionalDatabase;
+  sendProvider: PaHumanGateCommsResumeDependencies['sendProvider'];
+  leaseMs?: number;
+  maxAttempts?: number;
+}): Promise<HumanGateContinuationResult> {
+  return processOnePaHumanGateContinuation({
+    db: input.db,
+    leaseMs: input.leaseMs,
+    maxAttempts: input.maxAttempts,
+    resumeApprovedAction: (continuation, assertLease) =>
+      resumeApprovedPaHumanGateComms(continuation, {
+        db: input.db,
+        assertLease,
+        sendProvider: input.sendProvider,
+      }),
+  });
 }
