@@ -58,6 +58,7 @@ test('PA HumanGate decisions create a durable owner/run/delegation-bound continu
   assert.ok(continuationMigration.includes('UNIQUE REFERENCES public.human_gates'));
   assert.ok(continuationMigration.includes('REFERENCES public.pa_delegations'));
   assert.ok(continuationMigration.includes("decision = 'reject' AND status = 'closed'"));
+  assert.equal((humanGateRoutes.match(/tx\.paHumanGateContinuation\.create\(/g) ?? []).length, 1, 'one owner decision must create exactly one continuation row');
   assert.ok(humanGateRoutes.includes('tx.paHumanGateContinuation.create'));
   assert.ok(humanGateRoutes.includes("status: decision === 'approve' ? 'pending' : 'closed'"));
   assert.ok(humanGateRoutes.includes("pg_notify('pa_human_gate_continuation'"));
