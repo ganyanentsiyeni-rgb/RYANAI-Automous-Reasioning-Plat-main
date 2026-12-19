@@ -16,6 +16,7 @@ type PersistedBinding = {
   comms_approval_id?: unknown;
   payload_hash?: unknown;
   agent_run_id?: unknown;
+  delegation_id?: unknown;
 };
 
 type PersistedApprovalPayload = {
