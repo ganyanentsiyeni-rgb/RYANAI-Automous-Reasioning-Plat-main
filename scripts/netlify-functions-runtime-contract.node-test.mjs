@@ -71,7 +71,10 @@ test('PA HumanGate Comms continuations use a scheduled Netlify worker and govern
   assert.ok(providerAdapters.includes("payload.channel === 'whatsapp'"));
   assert.ok(providerAdapters.includes("payload.channel === 'voice'"));
   assert.ok(providerAdapters.includes('if (!isCommunicationsEnabled() || !isCommunicationsTestAuthorized())'));
-  assert.ok(providerAdapters.includes('payload.attachmentIds.length'));
+  assert.match(providerAdapters, /const attachmentIds = payload\\.attachmentIds \\?\\? \\[\\]/);
+  assert.match(providerAdapters, /attachmentIds\\.length && !input\\.attachments/);
+  assert.match(providerAdapters, /input\\.attachments\\?\\.emailAttachments\\?\\.length !== attachmentIds\\.length/);
+  assert.match(providerAdapters, /input\\.attachments\\?\\.mediaUrls\\?\\.length !== attachmentIds\\.length/);
   const section = netlifyToml.match(/\[functions\."pa-human-gate-comms-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\/server\/\*\*"/);

@@ -15,14 +15,12 @@
       ],
       "react/*": [
         "./node_modules/@types/react/*"
-      ],
-      "react-native": [
-        "./node_modules/react-native"
-      ],
-      "react-native/*": [
-        "./node_modules/react-native/*"
       ]
-    }
+    },
+    "moduleResolution": "bundler",
+    "customConditions": [
+      "react-native"
+    ]
   },
   "include": [
     "**/*.ts",
