@@ -9,7 +9,7 @@ import PhoneLinkWorkspace from './PhoneLinkWorkspace';
 vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: vi.fn() }));
 const qrFactory = vi.hoisted(() => vi.fn(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0))));
 
-vi.mock('@/lib/phoneLinkQr', () => ({ createPhoneLinkQr: qrFactory }));
+vi.mock('@/lib/phoneLinkQr', async (importOriginal) => ({\n  ...(await importOriginal<typeof import('@/lib/phoneLinkQr')>()),\n  createPhoneLinkQr: qrFactory,\n}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const apiFetch = vi.mocked(authenticatedFetch);
