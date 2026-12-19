@@ -110,10 +110,9 @@ jobs:
           - image: mcp-server-compat
             file: mcp-server/Dockerfile
             target: mcp-server-compat
-          # Independent workflow package; its Docker build context is its own directory.
+          # The Dockerfile consumes root package.json, lockfile and src, so keep the repository root context.
           - image: workflows-service
             file: workflows-ryanai/Dockerfile
-            context: workflows-ryanai
             target: runner
           # Build-only toolchain and artifact packager; neither is started as a service.
           - image: ci-toolchain
