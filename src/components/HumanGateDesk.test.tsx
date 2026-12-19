@@ -57,7 +57,7 @@ describe('Human Approval desk', () => {
         expect(JSON.parse(String(init?.body))).toEqual({ decision: 'accept' });
         return response({ gate: { ...pending, status: 'reviewed' } });
       }
-      return response({ gates: [{ ...pending, status: 'reviewed', reviews: [{ decision: 'accept', createdAt: pending.createdAt }] }] });
+      return response({ gates: [{ ...pending, status: 'reviewed', reviews: [{ decision: 'accept_for_approval', createdAt: pending.createdAt }] }] });
     });
     const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
     expect(accept).toBeTruthy();
