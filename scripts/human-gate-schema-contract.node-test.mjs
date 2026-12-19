@@ -65,7 +65,7 @@ test('approval cannot be reached without accepted review and matching immutable 
 
  
 test('PA HumanGate decisions create a durable owner/run/delegation-bound continuation in the decision transaction', () => {
-  assert.match(continuation, /humanGateId\\s+String\\s+@unique/);
+  assert.match(continuation, /humanGateId\s+String\s+@unique/);
   assert.match(continuation, /ownerUserId\\s+String/);
   assert.match(continuation, /owner\\s+User/);
   assert.match(continuation, /humanGate\\s+HumanGate/);
