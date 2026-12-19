@@ -42,7 +42,9 @@
   },
   "files": [
     "src/server/launcher.ts",
-    "src/server/engineering/studioWorker.ts"
+    "src/server/engineering/studioWorker.ts",
+    "src/server/comms/paHumanGateCommsResume.ts",
+    "src/server/comms/deliveryReceipts.ts"
   ],
   "include": [],
   "exclude": [
