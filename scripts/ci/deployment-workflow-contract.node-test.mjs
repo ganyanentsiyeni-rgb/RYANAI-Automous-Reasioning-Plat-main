@@ -94,6 +94,8 @@ test("Netlify wires all Comms channels while preserving the outbound owner-autho
   assert.ok(netlify.includes("https://ryanai.netlify.app/api/webhooks/twilio/voice/respond"));
   assert.ok(netlify.includes("TWILIO_STATUS_CALLBACK_URL: https://ryanai.netlify.app/api/webhooks/twilio/status"));
   assert.ok(netlify.includes("TWILIO_STATUS_WEBHOOK_URL: https://ryanai.netlify.app/api/webhooks/twilio/status"));
+});
+
 const firebaseAndroidFixture = {
   project_info: { project_id: 'ryanai-5f5fc', project_number: '840424993373' },
   client: [{
