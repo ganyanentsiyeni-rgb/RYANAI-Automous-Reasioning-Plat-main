@@ -104,7 +104,7 @@ const expectedTargets = [
   ["mcpjungle-db", "Dockerfile.database", "mcpjungle-db"],
   ["mcp-server", "Dockerfile.mcp", "mcp-server"],
   ["mcp-server-compat", "mcp-server/Dockerfile", "mcp-server-compat"],
-  ["workflows-service", "Dockerfile", "runner"],
+  ["workflows-service", "workflows-ryanai/Dockerfile", "runner"],
   ["ci-toolchain", "Dockerfile.CI", "ci-toolchain"],
   ["artifact-packager", "Dockerfile.ryanai_artifact", "artifact-packager"],
   ["artifact-export", "Dockerfile.ryanai_artifact", "artifact-export"],
