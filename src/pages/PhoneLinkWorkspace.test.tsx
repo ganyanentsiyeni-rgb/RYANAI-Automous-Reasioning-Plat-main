@@ -42,7 +42,7 @@ beforeEach(() => {
     if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
     if (path === '/api/phonelink/events') return response({ events: [] });
     if (path === '/api/phonelink/pairings' && init?.method === 'POST') {
-      return response({ pairingCode: 'PAIR-TEST-123', expiresAt: '2026-11-08T16:05:00.000Z' });
+      return response({ pairingCode: 'AbCdEf0123456789_-AbCd', expiresAt: '2026-11-08T16:05:00.000Z' });
     }
     throw new Error('Unexpected PhoneLink request: ' + path);
   });
@@ -190,7 +190,7 @@ describe('PhoneLink account-scoped requests', () => {
       throw new Error('Unexpected PhoneLink request: ' + path);
     });
 
-    window.location.hash = '#/phonelink/pair?code=PAIR-TEST-123';
+    window.location.hash = '#/phonelink/pair?code=AbCdEf0123456789_-AbCd';
     await mount('phone-owner-a');
     await vi.waitFor(() => expect(container.textContent).toContain('storage adapter required'));
 
@@ -278,7 +278,7 @@ describe('PhoneLink account-scoped requests', () => {
     await vi.waitFor(() => expect(container.textContent).toContain('QR code unavailable'));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('too long for the QR payload');
     expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).toBeNull();
-    expect(container.textContent).toContain('PAIR-TEST-123');
+    expect(container.textContent).toContain('AbCdEf0123456789_-AbCd');
     expect(container.textContent).toContain('Copy pairing link');
   });
 
@@ -307,7 +307,7 @@ describe('PhoneLink account-scoped requests', () => {
       expect.objectContaining({ method: 'POST' }),
       'phone-owner-a',
     ));
-    expect(container.textContent).toContain('PAIR-TEST-123');
+    expect(container.textContent).toContain('AbCdEf0123456789_-AbCd');
   });
   it('clears the previous account device and inbox snapshot before loading a new account', async () => {
     apiFetch.mockImplementation(async (input, _init, ownerId) => {
