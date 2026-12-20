@@ -16,7 +16,6 @@
     "types": [
       "node"
     ],
-    "baseUrl": ".",
     "paths": {
       "react-native": [
         "apps/mobile/node_modules/react-native"
