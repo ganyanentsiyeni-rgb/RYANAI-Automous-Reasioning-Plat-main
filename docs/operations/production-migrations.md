@@ -11,7 +11,7 @@ one-shot Docker image through a protected GitHub workflow.
    and all required CI/security checks.
 3. Dispatch **Production database migrations** from `main` and select
    `APPLY`.
-4. The protected `production-migrations` environment supplies secrets only; it must not require a reviewer, approver, or approval gate.
+4. The protected `production-migrations` environment must require at least one independent reviewer and prevent self-review. Do not dispatch a production migration until an administrator has verified those settings in GitHub.
 5. After migrations succeed, dispatch **Deploy Platforms via CI** from the same `main` commit and select `PUSH_DEPLOY`. Exact-SHA CI/security validation remains mandatory.
 
 Selecting `NO`, dispatching from a different branch, using a stale main
@@ -24,7 +24,7 @@ trigger a deployment.
 A repository administrator must configure these settings directly in GitHub.
 This PR does not create or modify secrets or environment settings:
 
-- Create the `production-migrations` environment for secret and variable scoping only. Configure no required reviewers, no self-review control, no wait timer, and no deployment branch restriction that would block the exact-main workflow.
+- Configure the `production-migrations` environment with at least one independent required reviewer and self-review prevention. Keep its deployment branch policy compatible with the exact-main workflow. Verify the settings directly in GitHub before any production migration.
 - Add `PRODUCTION_DATABASE_URL` as an environment secret. It must contain the
   current Supabase PostgreSQL connection URL. Do not put it in repository
   files, logs, pull requests, or chat.
