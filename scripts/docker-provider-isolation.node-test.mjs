@@ -150,16 +150,16 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     assert.ok(workflowTargets.every((targets) => targets.some((entry) => entry.dockerfile === dockerfile)),
       dockerfile + ' must be represented in both non-publishing Docker CI matrices.');
   }
-  // `file` is resolved from the repository root (the Docker CLI working directory),
-  // while `context` selects the build directory. The workflows-service Dockerfile
-  // therefore has to be named by its repo-root path; naming it bare as `Dockerfile`
-  // resolves to the root Dockerfile, which has no `runner` stage.
+  // `file` is resolved from the build context. This Dockerfile imports the
+  // root package.json, lockfile and src tree, so its context must remain the
+  // repository root (the default when no matrix.context is supplied).
   const workflowsServiceDockerfile = 'workflows-ryanai/Dockerfile';
   for (const targets of workflowTargets) {
     assert.ok(targets.some((entry) => entry.image === 'workflows-service'
-      && entry.dockerfile === workflowsServiceDockerfile && entry.context === 'workflows-ryanai'
+      && entry.dockerfile === workflowsServiceDockerfile
+      && (!entry.context || entry.context === '.')
       && entry.target === 'runner'),
-    'workflows-ryanai/Dockerfile must be represented through its dedicated build context.');
+    'workflows-ryanai/Dockerfile must use the repository-root build context for its shared source dependencies.');
   }
   assert.match(read(workflowsServiceDockerfile), /^FROM\s+\S+\s+AS\s+runner\s*$/m,
     workflowsServiceDockerfile + ' must declare the runner stage the workflows-service matrix entry requests.');
