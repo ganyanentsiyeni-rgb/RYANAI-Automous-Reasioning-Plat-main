@@ -1046,7 +1046,9 @@ jobs:
           npm run test:comms-callback:integration
           npm run test:comms-attachments:integration
           node scripts/test-comms-attachment-leases.integration.mjs
-          npm run test:pa-human-gate-continuations:integration
+          # The human-gate integration imports the production-mode Prisma runtime
+          # directly; provide the disposable job Redis endpoint explicitly here.
+          REDIS_URL=redis://127.0.0.1:6379 npm run test:pa-human-gate-continuations:integration
       - name: Stop isolated Supabase stack
         if: always() && steps.setup_supabase_cli.outcome == 'success'
         run: supabase stop
