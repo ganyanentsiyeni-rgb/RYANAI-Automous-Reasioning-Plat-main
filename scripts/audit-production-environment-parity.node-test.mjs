@@ -68,6 +68,10 @@ test('missing required production variable fails closed across all scopes', () =
   assert.ok(report.missing_required_variables.includes(config.required_variables[0]));
 });
 
+test('migration-only audiobook direct URL is excluded from runtime secret inventory', () => {
+  assert.equal((config.optional_runtime_secrets ?? []).includes('AUDIOBOOK_DATABASE_URL_UNPOOLED'), false);
+});
+
 test('optional runtime secrets are not simultaneously required by the Docker parity contract', () => {
   const required = new Set(config.docker_runtime_required_secrets);
   const contradictory = (config.optional_runtime_secrets ?? []).filter((name) => required.has(name));

@@ -46,8 +46,9 @@ test('Netlify sync maps and synchronizes the server Supabase key and the FCM run
   assert.ok(syncStep, 'the Netlify runtime synchronization step must exist');
   const lineWith = (needle) => syncStep.split('\n').find((line) => line.includes(needle)) ?? '';
   const requiredLoop = lineWith('for key in NETLIFY_AUTH_TOKEN');
-  const optionalLoop = lineWith('for key in AUDIOBOOK_DATABASE_URL_UNPOOLED');
+  const optionalLoop = lineWith('for key in REDIS_URL SUPABASE_SECRET_KEY');
   assert.ok(requiredLoop && optionalLoop, 'the required and optional synchronization loops must exist');
+  assert.doesNotMatch(syncStep, /AUDIOBOOK_DATABASE_URL_UNPOOLED/, 'the direct audiobook migration URL must never enter Netlify runtime synchronization');
   assert.match(syncStep, /^\s+SUPABASE_PUBLISHABLE_KEY: \$\{\{ secrets\.SUPABASE_PUBLISHABLE_KEY/m, 'SUPABASE_PUBLISHABLE_KEY must be mapped from GitHub configuration');
   assert.match(requiredLoop, /\bSUPABASE_PUBLISHABLE_KEY\b/, 'SUPABASE_PUBLISHABLE_KEY must be verified as a required Netlify runtime value');
   assert.match(lineWith('for key in DATABASE_URL SUPABASE_URL'), /\bSUPABASE_PUBLISHABLE_KEY\b/, 'SUPABASE_PUBLISHABLE_KEY must be written to Netlify Functions scope, not only checked');
