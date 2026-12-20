@@ -184,12 +184,16 @@ test('production migration remains single-owner and exact-SHA gated', async () =
   assert.ok(migration.includes('require-latest-exact-sha-checks.mjs'));
   assert.ok(migration.includes('PRODUCTION_DATABASE_URL'));
   assert.ok(migration.includes('SUPABASE_SESSION_POOLER_HOST'));
-  assert.ok(!migration.includes('required_reviewers'));
-  assert.ok(!migration.includes('prevent_self_review'));
-  assert.ok(!migration.includes('independently reviewed'));
-  assert.ok(!/reviewer|approver/i.test(migration));
   assert.ok(!migration.includes('deployments: read'));
 
+  const policy = await readFile(new URL('../docs/governed-production-release.md', import.meta.url), 'utf8');
+  assert.match(policy, /independent required reviewer/i);
+  assert.match(policy, /self-review prevention/i);
+  assert.match(policy, /Until an administrator verifies those settings/i);
+
+  const legacyRunner = await readFile(new URL('./deploy_production.py', import.meta.url), 'utf8');
+  assert.match(legacyRunner, /Direct production release execution is disabled/);
+  assert.match(legacyRunner, /Direct database migration execution is disabled/);
 
   const migrationRunner = await readFile(new URL('../src/db/migrate.ts', import.meta.url), 'utf8');
   assert.ok(migrationRunner.includes("searchParams.get('sslmode') !== 'verify-full'"));

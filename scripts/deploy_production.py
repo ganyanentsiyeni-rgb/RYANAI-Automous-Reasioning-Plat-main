@@ -110,11 +110,11 @@ def run_command(command: list[str], phase: str) -> None:
 
 
 def run_database_migration() -> None:
-    """Use the production allowlist wrapper for production; isolate staging."""
-    if DEPLOYMENT_ENVIRONMENT == "production":
-        run_command(["npm", "run", "db:migrate"], "db_migration")
-    else:
-        run_command(["npx", "prisma", "migrate", "deploy"], "staging_db_migration")
+    """Refuse direct database migrations outside the protected GitHub workflows."""
+    raise RuntimeError(
+        "Direct database migration execution is disabled. Use the protected "
+        "GitHub migration workflow with exact-SHA checks and explicit APPLY."
+    )
 
 
 def run_rollout() -> None:
@@ -197,71 +197,12 @@ def verify_post_deployment_health(
 
 
 def main() -> None:
-    if os.getenv("RYANAI_RELEASE_EXECUTION_AUTHORIZED") != "true":
-        raise RuntimeError(
-            "Production release is locked. Set RYANAI_RELEASE_EXECUTION_AUTHORIZED=true "
-            "only from the explicitly requested production workflow."
-        )
-
-    if not os.getenv("DATABASE_URL"):
-        raise RuntimeError("DATABASE_URL is not set for production deployment.")
-
-    health_url = os.getenv("PRODUCTION_HEALTH_URL", "").strip()
-    if not health_url:
-        raise RuntimeError("PRODUCTION_HEALTH_URL is required.")
-
-    start = time.monotonic()
-    log_deployment_event("START", "orchestrator", "Starting governed production release.")
-
-    try:
-        with pagerduty_maintenance_block(
-            duration_minutes=45,
-            description=f"RyanAI {DEPLOYMENT_ENVIRONMENT} release and migration",
-        ):
-            run_command(
-                ["bash", "scripts/run-ephemeral-postgres-integration.sh"],
-                "db_dry_run",
-            )
-            run_command(["npx", "prisma", "generate"], "prisma_generate")
-            run_database_migration()
-            run_rollout()
-            verify_post_deployment_health(
-                health_url,
-                expected_status=200,
-                max_attempts=6,
-                delay_sec=10,
-                require_database_health=True,
-            )
-
-        duration = time.monotonic() - start
-        log_deployment_event(
-            "SUCCESS",
-            "orchestrator",
-            f"{DEPLOYMENT_ENVIRONMENT.capitalize()} release completed and health was certified.",
-            {"duration_seconds": round(duration, 2)},
-        )
-        resolve_incident(
-            DEPLOYMENT_DEDUP_KEY,
-            summary=f"RyanAI {DEPLOYMENT_ENVIRONMENT} deployment completed successfully and health checks passed.",
-        )
-    except Exception as exc:
-        duration = time.monotonic() - start
-        log_deployment_event(
-            "FAILURE",
-            "orchestrator",
-            f"{DEPLOYMENT_ENVIRONMENT.capitalize()} release failed: {exc}",
-            {"duration_seconds": round(duration, 2), "error": str(exc)},
-        )
-        try:
-            trigger_incident(DEPLOYMENT_DEDUP_KEY, str(exc))
-        except Exception as incident_error:
-            log_deployment_event(
-                "WARNING",
-                "pagerduty",
-                f"Deployment failed and PagerDuty incident trigger also failed: {incident_error}",
-            )
-        raise
-
+    # This legacy orchestrator has no enforceable workflow/environment approval
+    # context. A caller-controlled environment variable is not release approval.
+    raise RuntimeError(
+        "Direct production release execution is disabled. Use the protected "
+        "Netlify release and database-migration GitHub workflows."
+    )
 
 if __name__ == "__main__":
     try:

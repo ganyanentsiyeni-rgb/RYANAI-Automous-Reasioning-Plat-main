@@ -1,79 +1,68 @@
-# Governed production release
+# Governed database migration and application release
 
-This repository now contains a manually invoked release orchestrator and workflow. It is intentionally not self-triggering.
+## Authoritative execution paths
 
-## Release order
+The legacy `scripts/deploy_production.py` orchestrator is disabled. It is not
+called by an active GitHub Actions workflow, and its caller-controlled
+`RYANAI_RELEASE_EXECUTION_AUTHORIZED` environment variable is not sufficient
+authorization for database writes or application deployment. Direct calls to
+its entrypoint or migration helper fail closed.
 
-1. GitHub Actions starts only through workflow_dispatch.
-2. The operator must enter RELEASE.
-3. The selected GitHub Environment (production or staging) applies its configured protection rules before the job can access environment secrets.
-4. Offline PagerDuty/deployment contract tests run.
-5. The disposable PostgreSQL integration dry-run runs before any live migration.
-6. Prisma generates the client and applies the committed migration chain to the selected target database.
-7. A provider-specific rollout command is executed from the protected environment variable PRODUCTION_ROLLOUT_COMMAND or STAGING_ROLLOUT_COMMAND.
-8. The configured health endpoint is polled until HTTP 200 and, for this workflow, a JSON database: "ok" state are observed.
-9. PagerDuty maintenance is closed by the context manager.
-10. A successful deployment resolves the same PagerDuty Events API v2 dedup_key. A failed deployment triggers/updates the same key.
+Use only these repository workflows:
 
-## Required protected configuration
+- **Supabase production:** `.github/workflows/migrate-production.yml`.
+- **Neon audiobook and MongoDB Atlas indexes:** `.github/workflows/database-sync.yml`.
+- **Supabase U2EB staging:** `.github/workflows/supabase-agent-run-staging.yml`.
+- **Application production:** `.github/workflows/deploy-platforms.yml` (Netlify only).
 
-The repository does **not** create secrets or infrastructure. Configure these only in the appropriate GitHub Environment.
+## Production database controls
 
-### Production secrets
+Production migration workflows must be dispatched from the current `main`
+commit and require the explicit `APPLY` input, successful exact-SHA
+CI/security checks, the relevant migration allowlist or target-host allowlist,
+and the `production-migrations` GitHub Environment.
 
-- PRODUCTION_DATABASE_URL
-- PAGERDUTY_TOKEN
-- PAGERDUTY_USER_EMAIL
-- PAGERDUTY_SERVICE_IDS
-- PAGERDUTY_ROUTING_KEY
-- SLACK_WEBHOOK_URL (optional)
+The production environment must be configured in GitHub with at least one
+independent required reviewer and self-review prevention. Those protection
+settings are managed outside repository source; a workflow's `environment:`
+declaration alone does not prove that reviewers are configured. Until an
+administrator verifies those settings in GitHub, independent human approval
+must be treated as unverified and production migration remains blocked.
 
-### Production environment variables
+Supabase production migrations additionally validate the protected connection
+target, verified TLS, migration ledger, applied checksums, and the single
+reviewed migration allowlist. The explicitly excluded coding-task migration
+must remain excluded until its production data-impact evidence and separate
+review are complete.
 
-- PRODUCTION_HEALTH_URL
-- PRODUCTION_ROLLOUT_COMMAND
+Neon audiobook and MongoDB jobs are separately scoped. MongoDB's migration
+script is index-only, dry-run by default, requires `--apply`, checks an
+explicit environment and host allowlist, refuses missing collections, and
+verifies index and ledger read-back. These operations do not replicate
+documents or synchronize environments.
 
-Use equivalent STAGING_* names in the staging environment.
+## Application release
 
-The production environment is used to scope production secrets and variables. Do not configure required reviewers, approval gates, or wait timers. Release execution is authorized solely by the operator's explicit workflow dispatch after exact-main-SHA CI/security validation.
+The only application production deployment workflow is the manual Netlify
+release workflow. It requires the exact current `main` SHA, explicit
+`PUSH DEPLOY`, successful exact-SHA release checks, and the production
+release manifest. Application deployment does not run database migrations.
 
-## Rollout command boundary
+## CI and disposable databases
 
-The orchestrator deliberately refuses to invent a provider-specific rollout command. Netlify is the sole application hosting target, and the governed release workflow supplies the deployment command after exact-SHA authorization.
+Pull-request, push, and regression workflows may apply migrations only to
+ephemeral PostgreSQL, MongoDB, Redis, or local Supabase services created for
+that job. They must not receive hosted production database credentials.
+Local replay and synthetic fixtures are not evidence that a hosted production
+database is safe to migrate.
 
-The configured command should be the smallest reviewed provider command required for the selected environment.
+## Operator boundaries
 
-## PagerDuty safety
-
-pagerduty_manager.py uses:
-
-- 10-second HTTP request timeout.
-- Three attempts for transient 5xx and network timeout/connection failures.
-- Exponential backoff with jitter.
-- Immediate failure for 403 and other non-transient client responses.
-- Exception-preserving maintenance cleanup.
-- A stable incident deduplication key for trigger/resolve.
-
-No live PagerDuty call occurs in the offline contract tests.
-
-## Slack
-
-The workflow sends success/failure notifications only when SLACK_WEBHOOK_URL is configured. The webhook value is read from a GitHub secret and is never stored in source.
-
-## Grafana Alloy
-
-observability/grafana/alloy/config.alloy is a configuration example for a persistent deployment/observability host. GitHub-hosted runners are ephemeral; the workflow therefore emits structured JSON logs and uploads the release log as an artifact. A persistent Alloy installation can tail the configured log path and forward telemetry to Grafana Cloud.
-
-The provisioning files use placeholders for the Grafana Cloud Loki datasource UID and PagerDuty integration key. They contain no credentials.
-
-## Explicit non-actions
-
-This PR does not:
-
-- create or modify GitHub secrets;
-- execute a production deployment;
-- execute a production database migration;
-- create a PagerDuty maintenance window or incident during CI tests;
-- change paid plans;
-- bypass exact-main-SHA CI/security validation;
-- enable an automatic push-to-production trigger.
+- Never run migrations from API startup.
+- Never use `prisma db push`, destructive reset, or unreviewed hosted
+  migration commands as production repairs.
+- Never deploy through Vercel, Render, Railway, or a non-Netlify provider.
+- Do not dispatch production migration or release workflows until all
+  required checks and independent environment protection are verified.
+- Keep database credentials and provider secrets in protected runtime
+  settings; never place them in source, logs, pull requests, or chat.

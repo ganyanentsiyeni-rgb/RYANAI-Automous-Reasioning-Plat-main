@@ -120,31 +120,24 @@ class DeploymentHealthTests(unittest.TestCase):
                 )
         self.assertEqual(get.call_count, 3)
 
-    def test_production_migration_uses_allowlisted_wrapper(self) -> None:
-        with patch.object(deploy, "DEPLOYMENT_ENVIRONMENT", "production"), patch.object(
-            deploy, "run_command"
-        ) as run:
-            deploy.run_database_migration()
-        run.assert_called_once_with(["npm", "run", "db:migrate"], "db_migration")
+    def test_direct_production_migration_is_blocked(self) -> None:
+        with patch.object(deploy, "DEPLOYMENT_ENVIRONMENT", "production"):
+            with self.assertRaisesRegex(RuntimeError, "protected GitHub migration workflow"):
+                deploy.run_database_migration()
 
-    def test_staging_migration_uses_staging_database_command(self) -> None:
-        with patch.object(deploy, "DEPLOYMENT_ENVIRONMENT", "staging"), patch.object(
-            deploy, "run_command"
-        ) as run:
-            deploy.run_database_migration()
-        run.assert_called_once_with(
-            ["npx", "prisma", "migrate", "deploy"],
-            "staging_db_migration",
-        )
+    def test_direct_staging_migration_is_also_blocked(self) -> None:
+        with patch.object(deploy, "DEPLOYMENT_ENVIRONMENT", "staging"):
+            with self.assertRaisesRegex(RuntimeError, "protected GitHub migration workflow"):
+                deploy.run_database_migration()
 
     def test_rollout_command_is_required(self) -> None:
         with patch.dict(os.environ, {"PRODUCTION_ROLLOUT_COMMAND": ""}, clear=False):
             with self.assertRaisesRegex(RuntimeError, "PRODUCTION_ROLLOUT_COMMAND"):
                 deploy.run_rollout()
 
-    def test_release_requires_operator_execution_authorization(self) -> None:
-        with patch.dict(os.environ, {"RYANAI_RELEASE_EXECUTION_AUTHORIZED": "false"}, clear=False):
-            with self.assertRaisesRegex(RuntimeError, "Production release is locked"):
+    def test_legacy_release_entrypoint_is_disabled_even_with_operator_marker(self) -> None:
+        with patch.dict(os.environ, {"RYANAI_RELEASE_EXECUTION_AUTHORIZED": "true"}, clear=False):
+            with self.assertRaisesRegex(RuntimeError, "Direct production release execution is disabled"):
                 deploy.main()
 
 
