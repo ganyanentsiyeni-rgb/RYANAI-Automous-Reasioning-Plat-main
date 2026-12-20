@@ -191,6 +191,17 @@ test('production migration remains single-owner and exact-SHA gated', async () =
   assert.match(policy, /self-review prevention/i);
   assert.match(policy, /Until an administrator verifies those settings/i);
 
+  for (const relativePath of [
+    '../docs/operations/production-migrations.md',
+    '../docs/CI-CD_githubworkflows/production-migrations.md',
+  ]) {
+    const operatorGuide = await readFile(new URL(relativePath, import.meta.url), 'utf8');
+    assert.match(operatorGuide, /at least one independent reviewer/i);
+    assert.match(operatorGuide, /self-review prevention/i);
+    assert.doesNotMatch(operatorGuide, /must not require a reviewer/i);
+    assert.doesNotMatch(operatorGuide, /Configure no required reviewers/i);
+  }
+
   const legacyRunner = await readFile(new URL('./deploy_production.py', import.meta.url), 'utf8');
   assert.match(legacyRunner, /Direct production release execution is disabled/);
   assert.match(legacyRunner, /Direct database migration execution is disabled/);
