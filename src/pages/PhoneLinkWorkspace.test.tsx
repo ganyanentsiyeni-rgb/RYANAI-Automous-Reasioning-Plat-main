@@ -9,7 +9,10 @@ import PhoneLinkWorkspace from './PhoneLinkWorkspace';
 vi.mock('@/lib/authenticatedFetch', () => ({ authenticatedFetch: vi.fn() }));
 const qrFactory = vi.hoisted(() => vi.fn(() => Array.from({ length: 37 }, (_, y) => Array.from({ length: 37 }, (_, x) => (x + y) % 2 === 0))));
 
-vi.mock('@/lib/phoneLinkQr', async (importOriginal) => ({\n  ...(await importOriginal<typeof import('@/lib/phoneLinkQr')>()),\n  createPhoneLinkQr: qrFactory,\n}));
+vi.mock('@/lib/phoneLinkQr', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/phoneLinkQr')>()),
+  createPhoneLinkQr: qrFactory,
+}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const apiFetch = vi.mocked(authenticatedFetch);
@@ -39,7 +42,7 @@ beforeEach(() => {
     if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
     if (path === '/api/phonelink/events') return response({ events: [] });
     if (path === '/api/phonelink/pairings' && init?.method === 'POST') {
-      return response({ pairingCode: 'PAIR-TEST-123', expiresAt: '2026-11-08T16:05:00.000Z' });
+      return response({ pairingCode: 'AbCdEf0123456789_-AbCdEf', expiresAt: '2026-11-08T16:05:00.000Z' });
     }
     throw new Error('Unexpected PhoneLink request: ' + path);
   });
@@ -187,7 +190,7 @@ describe('PhoneLink account-scoped requests', () => {
       throw new Error('Unexpected PhoneLink request: ' + path);
     });
 
-    window.location.hash = '#/phonelink/pair?code=PAIR-TEST-123';
+    window.location.hash = '#/phonelink/pair?code=AbCdEf0123456789_-AbCdEf';
     await mount('phone-owner-a');
     await vi.waitFor(() => expect(container.textContent).toContain('storage adapter required'));
 
@@ -224,11 +227,11 @@ describe('PhoneLink account-scoped requests', () => {
     const scan = messages.map(message => JSON.parse(message)).find(message => message.type === 'phonelink.scan.request');
     expect(scan).toMatchObject({ channel: 'ryanai-native', version: 1, requestId: '12345678123442348234123456789abc' });
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:scan-result', {
-      detail: { requestId: scan.requestId, success: true, code: 'AbCdEf0123456789_-AbCd' },
+      detail: { requestId: scan.requestId, success: true, code: 'AbCdEf0123456789_-AbCdEf' },
     })));
-    expect(window.location.hash).toContain('/p?code=AbCdEf0123456789_-AbCd');
+    expect(window.location.hash).toContain('/p?code=AbCdEf0123456789_-AbCdEf');
     expect(window.location.hash).toContain('nativeRequestId=');
-    expect((container.querySelector('input') as HTMLInputElement)?.value).toBe('AbCdEf0123456789_-AbCd');
+    expect((container.querySelector('input') as HTMLInputElement)?.value).toBe('AbCdEf0123456789_-AbCdEf');
     delete (window as Window & { ReactNativeWebView?: unknown }).ReactNativeWebView;
   });
 
@@ -244,12 +247,12 @@ describe('PhoneLink account-scoped requests', () => {
       if (path === '/api/phonelink/capabilities') return response({ capabilities: [] });
       if (path === '/api/phonelink/events') return response({ events: [] });
       if (path === '/api/phonelink/pairings/claim' && init?.method === 'POST') return response({
-        exchangeCode: 'AbCdEf0123456789_-AbCdEf0123456789',
+        exchangeCode: 'AbCdEf0123456789_-AbCdEfEf0123456789',
         device: { id: '123e4567-e89b-42d3-a456-426614174000' },
       });
       throw new Error('Unexpected PhoneLink request: ' + path);
     });
-    window.location.hash = '#/p?code=AbCdEf0123456789_-AbCd&nativeRequestId=request_12345678';
+    window.location.hash = '#/p?code=AbCdEf0123456789_-AbCdEf&nativeRequestId=request_12345678';
     await mount();
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:native-bridge-ready', { detail: { version: 1 } })));
     const form = container.querySelector('form');
@@ -259,7 +262,7 @@ describe('PhoneLink account-scoped requests', () => {
     expect(complete).toMatchObject({
       requestId: 'request_12345678',
       deviceId: '123e4567-e89b-42d3-a456-426614174000',
-      exchangeCode: 'AbCdEf0123456789_-AbCdEf0123456789',
+      exchangeCode: 'AbCdEf0123456789_-AbCdEfEf0123456789',
     });
     await act(async () => window.dispatchEvent(new CustomEvent('ryanai:phonelink:paired', {
       detail: { requestId: complete.requestId, deviceId: complete.deviceId, success: true },
@@ -275,7 +278,7 @@ describe('PhoneLink account-scoped requests', () => {
     await vi.waitFor(() => expect(container.textContent).toContain('QR code unavailable'));
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('too long for the QR payload');
     expect(container.querySelector('svg[aria-label="PhoneLink pairing QR code"]')).toBeNull();
-    expect(container.textContent).toContain('PAIR-TEST-123');
+    expect(container.textContent).toContain('AbCdEf0123456789_-AbCdEf');
     expect(container.textContent).toContain('Copy pairing link');
   });
 
@@ -304,7 +307,7 @@ describe('PhoneLink account-scoped requests', () => {
       expect.objectContaining({ method: 'POST' }),
       'phone-owner-a',
     ));
-    expect(container.textContent).toContain('PAIR-TEST-123');
+    expect(container.textContent).toContain('AbCdEf0123456789_-AbCdEf');
   });
   it('clears the previous account device and inbox snapshot before loading a new account', async () => {
     apiFetch.mockImplementation(async (input, _init, ownerId) => {
