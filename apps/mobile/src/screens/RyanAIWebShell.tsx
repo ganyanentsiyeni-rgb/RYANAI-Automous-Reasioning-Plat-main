@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, type AppStateStatus, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Linking, Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import {
@@ -92,7 +92,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
         void refreshRegisteredPushToken(token.data).catch(() => undefined);
       }
     });
-    const subscription = AppState.addEventListener("change", (state: AppStateStatus) => {
+    const subscription = AppState.addEventListener("change", state => {
       if (state === "active") {
         refreshPushRegistration();
         void syncDeviceInbox();
@@ -189,30 +189,28 @@ export function RyanAIWebShell({ trustedShell }: Props) {
 
   return (
     <View style={styles.root}>
-      {/* The WebView typings do not accept a style prop; the flex container owns layout. */}
-      <View style={styles.web}>
-        <WebView<object>
-          ref={webViewRef}
-          source={{ uri: trustedShell.url }}
-          originWhitelist={["https://*"]}
-          onShouldStartLoadWithRequest={handleNavigation}
-          onMessage={handleMessage}
-          onError={() => setFailed(true)}
-          onHttpError={(event: { nativeEvent: { statusCode: number } }) => { if (event.nativeEvent.statusCode >= 500) setFailed(true); }}
-          startInLoadingState
-          renderLoading={() => loadingView}
-          javaScriptEnabled
-          domStorageEnabled
-          sharedCookiesEnabled
-          thirdPartyCookiesEnabled={false}
-          allowsBackForwardNavigationGestures
-          setSupportMultipleWindows={false}
-          javaScriptCanOpenWindowsAutomatically={false}
-          mixedContentMode="never"
-          allowsInlineMediaPlayback
-          mediaPlaybackRequiresUserAction
-        />
-      </View>
+      <WebView<object>
+        ref={webViewRef}
+        source={{ uri: trustedShell.url }}
+        originWhitelist={["https://*"]}
+        onShouldStartLoadWithRequest={handleNavigation}
+        onMessage={handleMessage}
+        onError={() => setFailed(true)}
+        onHttpError={(event: { nativeEvent: { statusCode: number } }) => { if (event.nativeEvent.statusCode >= 500) setFailed(true); }}
+        startInLoadingState
+        renderLoading={() => loadingView}
+        javaScriptEnabled
+        domStorageEnabled
+        sharedCookiesEnabled
+        thirdPartyCookiesEnabled={false}
+        allowsBackForwardNavigationGestures
+        setSupportMultipleWindows={false}
+        javaScriptCanOpenWindowsAutomatically={false}
+        mixedContentMode="never"
+        allowsInlineMediaPlayback
+        mediaPlaybackRequiresUserAction
+        style={styles.web}
+      />
       <Modal visible={scanning} animationType="slide" onRequestClose={closeScanner}>
         <View style={styles.scanner}>
           <Text style={styles.title}>Scan RyanAI PhoneLink</Text>
