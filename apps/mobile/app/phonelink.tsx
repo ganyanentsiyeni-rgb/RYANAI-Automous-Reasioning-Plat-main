@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, type AppStateStatus, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect } from 'expo-router';
 import { acknowledgeMobileEvent, disablePushNotifications, fetchMobileEvents, pairCurrentAndroid, pairingCodeFromQr, readPairedDevice, readPushNotificationStatus, refreshRegisteredPushToken, registerPushNotifications } from '../src/lib/phoneLink';
@@ -68,7 +68,7 @@ export default function PhoneLinkRoute() {
         });
       }
     });
-    const subscription = AppState.addEventListener('change', (state: AppStateStatus) => {
+    const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void sync();
     });
     return () => { clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); pushTokenSubscription.remove(); };
@@ -169,7 +169,7 @@ export default function PhoneLinkRoute() {
           </Pressable>
         ) : (
           <View style={s.cameraFrame}>
-            <CameraView style={s.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={({ data }: { data: string }) => void onQrScanned(data)} />
+            <CameraView style={s.camera} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={({ data }) => void onQrScanned(data)} />
             <Pressable style={s.cancel} onPress={() => setScanning(false)}><Text style={s.cancelText}>Cancel scan</Text></Pressable>
           </View>
         )}
