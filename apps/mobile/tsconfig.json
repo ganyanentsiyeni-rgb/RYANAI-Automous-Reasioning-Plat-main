@@ -16,12 +16,6 @@
       "react/*": [
         "./node_modules/@types/react/*"
       ],
-      "react-native": [
-        "./node_modules/react-native"
-      ],
-      "react-native/*": [
-        "./node_modules/react-native/*"
-      ],
       "react-native-webview": [
         "./node_modules/react-native-webview"
       ],
