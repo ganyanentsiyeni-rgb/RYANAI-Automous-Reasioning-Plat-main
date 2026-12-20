@@ -31,6 +31,8 @@
 !scripts/script-syntax.node-test.mjs
 # Dated evidence note for the 15 December release-blocker repair (docs/status convention).
 !docs/status/ryanai-ci-verification-2026-12-15.md
+# Dated evidence note for the 20 December CI fixture repair (docs/status convention).
+!docs/status/ryanai-ci-verification-2026-12-20.md
 # DOM-free shared UI-awareness types, imported by server code. Re-including src/ and src/lib/
 # is narrow: every other file under them stays ignored by the * rule.
 !src/

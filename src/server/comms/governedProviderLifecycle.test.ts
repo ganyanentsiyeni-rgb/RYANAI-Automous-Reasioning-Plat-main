@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The production helpers are async and the lifecycle awaits them, including in
+// the catch path (`finishCommsAction(...).catch(...)`). Mocks must therefore
+// return Promises; a bare vi.fn() returns undefined and masks the real error.
 const mocks = vi.hoisted(() => ({
-  complete: vi.fn(),
-  accepted: vi.fn(),
-  uncertain: vi.fn(),
-  finish: vi.fn(),
+  complete: vi.fn().mockResolvedValue(undefined),
+  accepted: vi.fn().mockResolvedValue(undefined),
+  uncertain: vi.fn().mockResolvedValue(undefined),
+  finish: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./history.js', () => ({ completeOutboundCommunication: mocks.complete }));
 vi.mock('./outboundDispatch.js', () => ({

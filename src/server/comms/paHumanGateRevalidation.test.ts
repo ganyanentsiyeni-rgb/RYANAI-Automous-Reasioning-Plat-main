@@ -65,8 +65,8 @@ describe('persisted PA HumanGate Comms revalidation', () => {
       delegationId: continuation.delegationId,
       approvalId: binding.comms_approval_id, payloadHash: binding.payload_hash,
     });
+    // Binding lookup plus verified-destination lookup: exactly two queries on the success path.
     expect(db.query).toHaveBeenCalledTimes(2);
-    expect(db.query).toHaveBeenCalledTimes(3);
   });
 
   it('rejects a gate whose owner differs from the claimed continuation', async () => {
@@ -81,8 +81,8 @@ describe('persisted PA HumanGate Comms revalidation', () => {
     await expect(revalidateApprovedPaCommsContinuation(
       db, continuation, new Date('2026-12-18T10:00:00Z'),
     )).rejects.toThrow('human_gate_expired_or_invalidated');
+    // Rejected before the destination lookup: only the binding query ran.
     expect(db.query).toHaveBeenCalledTimes(1);
-    expect(db.query).toHaveBeenCalledTimes(2);
   });
 
   it('rejects changed approval payload hashes and never treats notification data as approval', async () => {

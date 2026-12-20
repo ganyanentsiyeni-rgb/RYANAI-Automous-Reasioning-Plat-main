@@ -138,7 +138,8 @@ describe('PA HumanGate continuation lease worker', () => {
     const resume = vi.fn(async () => 'uncertain' as const);
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('closed');
-    expect(db.execute.mock.calls.some(([, , , , reason]) => reason === 'provider_outcome_uncertain')).toBe(true);
+    // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): reason is the sixth argument.
+    expect(db.execute.mock.calls.some(([, , , , , reason]) => reason === 'provider_outcome_uncertain')).toBe(true);
   });
 
   it('uses lease-token compare-and-set so a stale worker cannot complete', async () => {
@@ -167,7 +168,8 @@ describe('PA HumanGate continuation lease worker', () => {
     const resume = vi.fn(async () => { throw new Error('unknown provider transport outcome'); });
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('closed');
-    expect(db.execute.mock.calls.some(([, , , , reason]) => reason === 'unclassified_or_uncertain_failure')).toBe(true);
+    // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): reason is the sixth argument.
+    expect(db.execute.mock.calls.some(([, , , , , reason]) => reason === 'unclassified_or_uncertain_failure')).toBe(true);
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(false);
   });
 
