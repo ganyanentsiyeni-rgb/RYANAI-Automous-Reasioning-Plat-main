@@ -154,7 +154,9 @@ describe('approved PA HumanGate Comms resume bridge', () => {
   });
 
   it('parks a claimed dispatch if the lease is lost before provider invocation', async () => {
-    dependencies.assertLease.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    // The bridge checks the lease before revalidated preparation (1), after attachment
+    // preparation (2) and immediately before provider invocation (3). Only (3) may fail here.
+    dependencies.assertLease.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
     expect(result).toBe('uncertain');
     expect(mocks.uncertain).toHaveBeenCalledWith(db, 'dispatch-1', 'continuation_lease_lost_before_provider_call');

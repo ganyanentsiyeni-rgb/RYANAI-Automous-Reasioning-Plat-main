@@ -10,6 +10,13 @@ const sid = 'SM' + 'a'.repeat(32);
 const commitSha = 'b'.repeat(40);
 const receiptId = '11111111-1111-4111-8111-111111111111';
 const apps: FastifyInstance[] = [];
+const agentRunTransaction = {
+  $queryRaw: vi.fn().mockResolvedValue([]),
+  agentRunEvidence: {
+    findFirst: vi.fn().mockResolvedValue(null),
+    create: vi.fn().mockResolvedValue({}),
+  },
+};
 const prisma = {
   outboundCommsDispatch: {
     findUnique: vi.fn().mockResolvedValue({
@@ -32,6 +39,11 @@ const prisma = {
     findUnique: vi.fn().mockResolvedValue({ conversation: { ownerUserId: '22222222-2222-4222-8222-222222222222' } }),
   },
   $executeRawUnsafe: vi.fn().mockResolvedValue(1),
+  // A receipt linked to an AgentRun is appended inside prisma.$transaction
+  // (linkReceiptToAgentRun -> appendRunEvidence). Provide the transaction client
+  // those helpers use; raw SQL here stays on $queryRaw, so the $executeRawUnsafe
+  // assertions above still see only the approval and PhoneLink statements.
+  $transaction: vi.fn(async (callback: (tx: unknown) => Promise<unknown>) => callback(agentRunTransaction)),
 };
 
 async function post(body: Record<string, string>, overrides: { signature?: string; configuredUrl?: string; authToken?: string | null } = {}) {
