@@ -773,7 +773,7 @@ describe('Twilio conversational voice webhooks', () => {
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
   });
 
-  it('hangs up before persistence or AgentRun work without explicit communications test authorization', async () => {
+  it('records inbound voice evidence without starting an AgentRun when communications test authorization is disabled', async () => {
     vi.stubEnv('RYANAI_COMMS_TEST_AUTHORIZED', 'false');
     const turnId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
     const payload = { CallSid: 'CA-DISABLED', From: '+15555550123', SpeechResult: 'Please do not reply' };
@@ -781,8 +781,11 @@ describe('Twilio conversational voice webhooks', () => {
     const response = await send('/api/webhooks/twilio/voice/respond?turnId=' + turnId, signedActionUrl, payload);
     expect(response.statusCode, response.body).toBe(200);
     expect(response.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>');
-    expect(prismaMock.communicationConversation.upsert).not.toHaveBeenCalled();
-    expect(prismaMock.communicationMessage.create).not.toHaveBeenCalled();
+    // Inbound voice evidence is retained for the owner/human-gate audit path even
+    // when outbound communications testing is disabled. No AgentRun or reply work
+    // may be started until that authorization is explicitly enabled.
+    expect(prismaMock.communicationConversation.upsert).toHaveBeenCalledOnce();
+    expect(prismaMock.communicationMessage.create).toHaveBeenCalledOnce();
     expect(enqueueInboundCommunicationRun).not.toHaveBeenCalled();
     expect(waitForInboundCommunicationRun).not.toHaveBeenCalled();
   });
