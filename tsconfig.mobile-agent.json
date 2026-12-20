@@ -1,7 +1,10 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM"],
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
@@ -10,7 +13,18 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "noEmit": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ],
+    "baseUrl": ".",
+    "paths": {
+      "react-native": [
+        "apps/mobile/node_modules/react-native"
+      ],
+      "react-native/*": [
+        "apps/mobile/node_modules/react-native/*"
+      ]
+    }
   },
   "include": [
     "src/screens/AgentConsoleScreen.tsx",
