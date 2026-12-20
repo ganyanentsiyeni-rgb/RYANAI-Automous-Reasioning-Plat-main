@@ -22,7 +22,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
   const syncInFlight = useRef(false);
   const webReady = useRef(false);
   const trustedOrigin = trustedShell.origin;
-  const webViewRef = useRef<WebView | null>(null);
+  const webViewRef = useRef<WebView<object> | null>(null);
 
   const dispatchToWeb = useCallback((eventName: string, detail: Record<string, unknown>) => {
     const payload = JSON.stringify(detail);
@@ -189,7 +189,7 @@ export function RyanAIWebShell({ trustedShell }: Props) {
 
   return (
     <View style={styles.root}>
-      <WebView
+      <WebView<object>
         ref={webViewRef}
         source={{ uri: trustedShell.url }}
         originWhitelist={["https://*"]}
