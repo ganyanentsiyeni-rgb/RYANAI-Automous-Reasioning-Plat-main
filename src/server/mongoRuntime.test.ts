@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inspectMongoRuntime, isMongoConnectionUri, MONGO_DECLARED_INDEX_INVENTORY, type MongoRuntimeClient } from './mongoRuntime.js';
+import { inspectMongoRuntime, isMongoConnectionUri, type MongoRuntimeClient } from './mongoRuntime.js';
 
 describe('MongoDB runtime URI contract', () => {
   it('accepts standard and SRV MongoDB URIs without embedding credentials', () => {
