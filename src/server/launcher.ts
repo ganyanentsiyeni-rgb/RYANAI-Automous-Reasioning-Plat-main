@@ -261,7 +261,7 @@ const serviceStatus = {
 let redisClient: Awaited<ReturnType<typeof connectRedis>> | undefined;
 let redisClientManagedByFastify = false;
 let mongoClient: MongoRuntimeClient | null = null;
-let mongoReady = false;
+let mongoSchemaReady = false;
 let mongoConnected = false;
 let mongoStructureReady = false;
 let audiobookReady = false;
@@ -346,11 +346,11 @@ function registerCoreRoutes() {
       const mongoInspection = await inspectMongoRuntime(mongoClient);
       mongoConnected = mongoInspection.connected;
       mongoStructureReady = mongoInspection.structureReady;
-      mongoReady = mongoConnected && mongoInspection.schemaReady;
+      mongoSchemaReady = mongoConnected && mongoInspection.schemaReady;
     } else {
       mongoConnected = false;
       mongoStructureReady = false;
-      mongoReady = false;
+      mongoSchemaReady = false;
     }
     const audiobookStatus = await inspectAudiobookRuntime();
     const threeDatabaseStoresReady = areThreeDatabaseStoresReady({
@@ -361,7 +361,7 @@ function registerCoreRoutes() {
       audiobookConnected: audiobookStatus.connected,
       audiobookSchemaReady: audiobookStatus.schemaReady,
       documentsConfigured: mongoConfigured,
-      documentsConnected: mongoReady,
+      documentsConnected: mongoConnected,
     });
     const fullyReady = readiness.ready
       && serviceStatus.agentQueueContract
@@ -382,12 +382,12 @@ function registerCoreRoutes() {
           connected: mongoConnected,
           structureReady: mongoStructureReady,
           schemaManaged: false,
-          schemaReady: mongoReady,
+          schemaReady: mongoSchemaReady,
         },
       },
       optionalStores: {
         audiobook: audiobookStatus,
-        documents: { configured: mongoConfigured, connected: mongoConnected, structureReady: mongoStructureReady, schemaManaged: false, schemaReady: mongoReady },
+        documents: { configured: mongoConfigured, connected: mongoConnected, structureReady: mongoStructureReady, schemaManaged: false, schemaReady: mongoSchemaReady },
       },
       databaseStores: {
         required: threeDatabaseStoresRequired,
@@ -451,7 +451,7 @@ function registerCoreRoutes() {
       approvalThreadBinding: serviceStatus.approvalThreadBinding,
       studioArtifactIdempotency: serviceStatus.studioArtifactIdempotency,
       releaseControlPlane: serviceStatus.releaseControlPlane,
-      mongo: mongoReady,
+      mongo: mongoConnected,
     },
   });
   fastify.get('/livez', livenessCheck);
@@ -1046,14 +1046,14 @@ async function initializeMongo() {
     if (!mongoClient) {
       mongoConnected = false;
       mongoStructureReady = false;
-      mongoReady = false;
+      mongoSchemaReady = false;
       fastify.log.warn('Required MongoDB Atlas documents store is not configured; API liveness remains available but readiness will fail closed.');
       return false;
     }
     const inspection = await inspectMongoRuntime(mongoClient, 5000);
     mongoConnected = inspection.connected;
     mongoStructureReady = inspection.structureReady;
-    mongoReady = mongoConnected && inspection.schemaReady;
+    mongoSchemaReady = mongoConnected && inspection.schemaReady;
     if (!inspection.connected) {
       fastify.log.warn('Required MongoDB Atlas documents store is configured but unreachable; readiness remains degraded.');
     } else if (!inspection.structureReady) {
@@ -1067,11 +1067,11 @@ async function initializeMongo() {
         coverage: inspection.coverage,
       }, 'MongoDB declared structure is present, but the application document contract is unverified; AgentRun readiness remains degraded.');
     }
-    return mongoReady;
+    return mongoSchemaReady;
   } catch {
     mongoConnected = false;
     mongoStructureReady = false;
-    mongoReady = false;
+    mongoSchemaReady = false;
     fastify.log.warn('Required MongoDB Atlas documents-store initialization failed; URI and credentials are omitted. Readiness remains degraded.');
     return false;
   }
@@ -1356,7 +1356,7 @@ async function start() {
         && serviceStatus.paRuntime
         && audiobookReady
         && Boolean(audiobookPrisma)
-        && mongoReady
+        && mongoConnected
         && Boolean(mongoClient);
       if (canRun && !stopAgentWorker) {
         stopAgentWorker = startAgentTaskWorker({
