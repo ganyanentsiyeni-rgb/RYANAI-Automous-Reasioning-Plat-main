@@ -17,8 +17,9 @@ assert.match(mongoRuntime, /validatorsReady:\s*false/);
 assert.match(mongoRuntime, /applicationContractReady:\s*false/);
 assert.match(mongoRuntime, /schemaReady:\s*false/);
 assert.match(mongoRuntime, /schemaReady:\s*false,[\s\S]*?coverage:\s*'declared-collections-and-indexes-only'/);
-assert.match(launcher, /mongoReady\s*=\s*mongoConnected\s*&&\s*mongoInspection\.schemaReady/);
-assert.match(launcher, /&&\s*mongoReady/);
+assert.match(launcher, /mongoSchemaReady\s*=\s*mongoConnected\s*&&\s*mongoInspection\.schemaReady/);
+assert.match(launcher, /documentsConnected:\s*mongoConnected/);
+assert.match(launcher, /&&\s*mongoConnected\s*&&\s*Boolean\(mongoClient\)/);
 
 const client = new MongoClient(process.env.MONGODB_URI, {
   serverSelectionTimeoutMS: 5000,

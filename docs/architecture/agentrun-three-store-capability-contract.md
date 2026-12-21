@@ -74,9 +74,11 @@ Current enforcement:
 
 - `inspectMongoRuntime` performs read-only ping, collection-name and index-name inspection only. It never creates collections or indexes.
 - `MongoRuntimeInspection.schemaReady` is intentionally the literal `false`; `structureReady` is not application-schema readiness.
-- The launcher computes `mongoReady` only from `mongoConnected && mongoInspection.schemaReady`, and the worker synchronization path requires `mongoReady`. Thus Mongo connectivity or index presence alone cannot make the AgentRun worker ready.
+- The launcher separates MongoDB infrastructure connectivity from application-schema readiness. The three-store readiness gate and AgentRun worker require the configured Mongo client to pass its bounded connectivity probe; they do not require an application CRUD schema for that probe.
+- The worker's MongoDB use is limited to the bounded, read-only startup round trip in `probeAgentRunDatabaseStores`. It does not read or write application collections.
+- `MongoRuntimeInspection.schemaReady` remains false until authoritative producers/consumers, ownership rules and BSON validators are verified. This flag continues to block Mongo application CRUD capabilities; transport connectivity never promotes it.
 - No model-directed Mongo writes; no arbitrary filter, projection, sort, update document, aggregation pipeline, collection name or database name.
-- Read operations remain disabled until the authoritative document shape and ownership checks are verified.
+- Read/write operations against application collections remain disabled until the authoritative document shape and ownership checks are verified.
 - The temporary `ryanai.agent_run_integration_fixtures` collection is test-only and is not a production data contract.
 - The active Comms attachment workflow is PostgreSQL/Supabase-backed and is not the Mongo `ryanai.attachments` collection. Do not redirect it or migrate its records into Mongo as part of AgentRun enablement.
 - `comms.message_templates`, `music.music_metadata_documents`, and `music.music_scan_manifests` still have no authoritative application producer/consumer identified in the current source search; their index declarations alone do not establish that they are active collections.

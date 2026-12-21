@@ -53,6 +53,9 @@ describe('three independent database stores readiness', () => {
 
   it('requires all three stores and the relational schemas to be ready', () => {
     expect(areThreeDatabaseStoresReady(allHealthy)).toBe(true);
+    // Mongo application CRUD schema readiness is a separate capability gate;
+    // the three-store infrastructure gate requires Mongo connectivity only.
+    expect(areThreeDatabaseStoresReady({ ...allHealthy, documentsConnected: true })).toBe(true);
     expect(areThreeDatabaseStoresReady({ ...allHealthy, primaryConfigured: false })).toBe(false);
     expect(areThreeDatabaseStoresReady({ ...allHealthy, primaryConnected: false })).toBe(false);
     expect(areThreeDatabaseStoresReady({ ...allHealthy, primarySchemaReady: false })).toBe(false);
