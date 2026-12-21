@@ -42,7 +42,7 @@ async function state(id) {
 
 try {
   await prisma.$executeRawUnsafe(
-    'INSERT INTO public.users (id, email) VALUES ($1, $2)',
+    'INSERT INTO public.users (id, email, created_at, updated_at) VALUES ($1, $2, NOW(), NOW())',
     userId, 'pa-continuation-ci-' + userId + '@example.invalid',
   );
   await prisma.$executeRawUnsafe(
