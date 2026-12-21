@@ -47,8 +47,8 @@ test('docker:up applies committed migrations to the isolated Compose database be
 
 test('local Compose API cannot be redirected from the disposable primary database', () => {
   const databaseDockerfile = readFileSync(new URL('Dockerfile.database', root), 'utf8');
-  assert.ok(databaseDockerfile.includes('FROM pgvector/pgvector:pg16 AS supabase-postgres'));
-  assert.match(databaseDockerfile, /FROM postgres:16 AS neon-postgres/);
+  assert.ok(databaseDockerfile.includes('FROM pgvector/pgvector:pg17 AS supabase-postgres'));
+  assert.match(databaseDockerfile, /FROM postgres:18 AS neon-postgres/);
   assert.match(databaseDockerfile, /FROM mongo:9 AS mongodb/);
   assert.ok(databaseDockerfile.includes('--username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'),
     'MongoDB image health must authenticate using runtime credentials.');
