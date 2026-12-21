@@ -1,6 +1,6 @@
 # AgentRun three-store capability contract
 
-Status: proposed design; no runtime database capability is enabled by this document.
+Status: proposed design; no runtime MongoDB application-data capability is enabled by this document.
 
 ## Purpose
 
@@ -10,7 +10,7 @@ Define the authorization boundary for AgentRun access to the three configured st
 - Neon PostgreSQL (`AUDIOBOOK_DATABASE_URL`): audiobook domain data.
 - MongoDB Atlas (`MONGODB_URI`): document collections.
 
-The worker's existing `probeAgentRunDatabaseStores` call proves only that all three injected clients can perform a read-only connectivity round trip. It does not authorize or perform application-data CRUD.
+The worker's `probeAgentRunDatabaseStores` call proves only that all three injected clients can perform a read-only connectivity round trip. It does not authorize or perform application-data CRUD.
 
 ## Non-negotiable execution invariants
 
@@ -53,24 +53,30 @@ The `SupabaseIdentity` anchor must already exist for the authenticated owner; no
 
 ### MongoDB Atlas — documents store
 
-Existing index migration inventory identifies these collections and owner-index conventions:
+The current repository evidence is an index inventory in `src/server/mongoRuntime.ts` and `scripts/mongodb-index-migrations.mjs`, not application document schemas.
 
-| Database.collection | Existing owner field | Current evidence |
+| Database.collection | Indexed owner convention | Verified producer/consumer contract |
 |---|---|---|
-| `music.music_metadata_documents` | `ownerUserId` | owner + updatedAt index |
-| `music.music_scan_manifests` | `ownerUserId` | owner + createdAt index |
-| `comms.message_templates` | `owner_id` | owner + updated_at and owner + template_key indexes |
-| `ryanai.attachments` | `owner_id` | owner + created_at index; status and storage_ref indexes |
+| `music.music_metadata_documents` | `ownerUserId` | Not located in current source inventory |
+| `music.music_scan_manifests` | `ownerUserId` | Not located in current source inventory |
+| `comms.message_templates` | `owner_id` | Not located in current source inventory |
+| `ryanai.attachments` | `owner_id` | Not located in current source inventory |
 
-These index definitions are not complete document schemas. Before enabling any Mongo operation, inspect the authoritative producers/consumers and define for each collection: required fields, BSON types, immutable owner field, unique/idempotency key, allowed projections, updateable fields, lifecycle/state machine, retention/TTL, and validator/migration policy.
+The owner names and timestamp fields above are inferred only from index keys. They are not proof that producers persist those fields, that consumers enforce owner predicates, or that any complete BSON shape exists. No production validator or application-schema migration is approved by this inventory. Before specifying production validators, inspect and link the authoritative producer and every consumer for each collection.
 
-Initial policy:
+For each collection, the evidence package must define required fields and BSON types, immutable owner identity, parent/run relationship, unique idempotency key, allowed projections, updateable fields, lifecycle/state machine, retention/TTL, and validator/migration policy. Each item must be backed by source paths and positive/negative tests; unknown fields remain unsupported.
 
-- No model-directed Mongo writes.
-- No arbitrary filter, projection, sort, update document, aggregation pipeline, collection name or database name.
+Current enforcement:
+
+- `inspectMongoRuntime` performs read-only ping, collection-name and index-name inspection only. It never creates collections or indexes.
+- `MongoRuntimeInspection.schemaReady` is intentionally the literal `false`; `structureReady` is not application-schema readiness.
+- The launcher computes `mongoReady` only from `mongoConnected && mongoInspection.schemaReady`, and the worker synchronization path requires `mongoReady`. Thus Mongo connectivity or index presence alone cannot make the AgentRun worker ready.
+- No model-directed Mongo writes; no arbitrary filter, projection, sort, update document, aggregation pipeline, collection name or database name.
 - Read operations remain disabled until the authoritative document shape and ownership checks are verified.
 - The temporary `ryanai.agent_run_integration_fixtures` collection is test-only and is not a production data contract.
-- Comms message templates and attachments are not automatically included in general AgentRun document access; they have separate workflow/authorization boundaries.
+- Comms message templates and attachments are not automatically included in general AgentRun document access; they retain separate workflow/authorization boundaries.
+
+The CI fixture added as `scripts/mongodb-agent-contract-fixture.mjs` creates a uniquely named disposable database on the local GitHub Actions MongoDB service. It tests strict BSON validation, required owner fields, owner-scoped reads, cross-owner denial and owner-scoped idempotency uniqueness, then drops the entire fixture database. It does not create or mutate any of the four application collections and does not promote the application schema to ready. Its fixture schema is a test harness contract, not a proposed production document schema.
 
 ## Capability and handler registration
 
@@ -93,18 +99,20 @@ Do not add these names to the active allowlist until their handlers, delegation 
 - One store outage does not cause reads/writes to fall back to another store; affected operation fails closed.
 - Driver/server-side timeout actually terminates or bounds the database operation; record latency.
 - Comms receipt transitions remain independent from AgentRun execution status.
-- Docker CI builds all local database images, starts all three services, applies only disposable local schema setup, and exercises the same operation handlers used by the worker.
+- The isolated Mongo fixture passes against the disposable CI service; it must never point at a hosted or non-loopback MongoDB URI.
+- Docker CI builds all local database images, starts all three services, applies only disposable local schema setup, and exercises the same operation handlers used by the worker before any Mongo capability is enabled.
 
 ## Rollout sequence
 
-1. Complete Mongo schema/producer inventory; no writes while the contract is unknown.
-2. Implement and unit-test the fixed Neon audiobook operation registry.
-3. Implement Mongo read operations only for collections with verified schemas and owner predicates.
-4. Add the capability names and worker handlers atomically with delegation/approval/lease checks.
-5. Extend disposable three-store Docker integration to invoke the real worker operation registry, including cross-owner denial and idempotency tests.
-6. Require all exact-candidate SHA CI/security checks and human review before merge.
-7. Keep Netlify production deployment and production migrations separate; neither is authorized by this design.
+1. Inventory authoritative Mongo producers and consumers; do not infer application schemas from indexes.
+2. Define and review a production BSON validator and migration only after that source inventory is complete.
+3. Implement and unit-test the fixed Neon audiobook operation registry.
+4. Implement Mongo operations only for collections with verified schemas and owner predicates.
+5. Add capability names and worker handlers atomically with delegation/approval/lease checks.
+6. Extend disposable three-store integration to invoke the real worker operation registry, including cross-owner denial and idempotency tests.
+7. Require all exact-candidate SHA CI/security checks and human review before merge.
+8. Keep Netlify production deployment and production migrations separate; neither is authorized by this design.
 
 ## Current evidence boundary
 
-Merged Docker CI coverage verifies local store startup/readiness, a parallel read-only worker connectivity probe, and separate disposable owner-bound CRUD fixtures. It does not yet prove that a reasoning task can invoke the proposed application-data operations through an approved AgentRun capability handler. No production CRUD, migration, or deployment is claimed.
+The three-store integration verifies connectivity and a disposable fixture CRUD round trip; it does not prove that a reasoning task can invoke proposed application-data operations through an approved AgentRun capability handler. The new isolated Mongo test verifies only its own disposable validator/owner-bound fixture and the source-level fail-closed readiness guard. Production collection schemas, validators, CRUD handlers and producer/consumer ownership behavior remain unverified. No production CRUD, migration, or deployment is claimed.
