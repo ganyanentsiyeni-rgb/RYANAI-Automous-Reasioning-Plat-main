@@ -227,6 +227,19 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
   return { value: '', ref: definition.credentialEnv };
 }
 
+/**
+ * Ollama reports untagged pulls with an explicit :latest tag. Accept that
+ * documented default-tag equivalence only when the configured model omitted
+ * a tag; explicit tags and digests must still match exactly.
+ */
+export function isOllamaModelAvailable(requestedModel: string, availableModels: readonly string[]): boolean {
+  const requested = requestedModel.trim();
+  if (!requested) return false;
+  if (availableModels.includes(requested)) return true;
+  if (requested.includes(':') || requested.includes('@')) return false;
+  return availableModels.includes(requested + ':latest');
+}
+
 export function isLocalOllamaEndpoint(endpoint: string): boolean {
   try {
     const parsed = new URL(endpoint);
