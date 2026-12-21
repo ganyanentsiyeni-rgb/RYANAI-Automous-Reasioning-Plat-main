@@ -59,6 +59,7 @@ test('local Compose API cannot be redirected from the disposable primary databas
   assert.ok(
     mongoService.includes('test: ["CMD", "sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]'),
     'Compose MongoDB health must invoke the shared authenticated runtime health-check script.',
+    'Compose MongoDB health must invoke the authenticated healthcheck script.',
   );
 
   const apiService = composeServiceBlock('api');
