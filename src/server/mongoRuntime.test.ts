@@ -56,6 +56,8 @@ describe('MongoDB read-only structural readiness', () => {
     await expect(inspectMongoRuntime(client)).resolves.toMatchObject({
       connected: true,
       structureReady: true,
+      validatorsReady: false,
+      applicationContractReady: false,
       schemaReady: false,
       coverage: 'declared-collections-and-indexes-only',
       missingCollections: [],
@@ -69,6 +71,8 @@ describe('MongoDB read-only structural readiness', () => {
     const result = await inspectMongoRuntime(client);
     expect(result.connected).toBe(true);
     expect(result.structureReady).toBe(false);
+    expect(result.validatorsReady).toBe(false);
+    expect(result.applicationContractReady).toBe(false);
     expect(result.schemaReady).toBe(false);
     expect(result.missingCollections).toContain('music.music_metadata_documents');
     expect(commands.some(({ command }) => command.create || command.drop || command.insert)).toBe(false);
@@ -80,6 +84,8 @@ describe('MongoDB read-only structural readiness', () => {
     const result = await inspectMongoRuntime(client);
     expect(result.connected).toBe(true);
     expect(result.structureReady).toBe(false);
+    expect(result.validatorsReady).toBe(false);
+    expect(result.applicationContractReady).toBe(false);
     expect(result.schemaReady).toBe(false);
     expect(result.missingIndexes).toContain(missing);
   });
@@ -90,6 +96,8 @@ describe('MongoDB read-only structural readiness', () => {
     expect(result).toMatchObject({
       connected: false,
       structureReady: false,
+      validatorsReady: false,
+      applicationContractReady: false,
       schemaReady: false,
       missingCollections: [],
       missingIndexes: [],

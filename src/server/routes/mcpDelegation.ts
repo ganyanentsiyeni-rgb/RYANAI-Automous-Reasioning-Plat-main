@@ -219,6 +219,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     let mongoInspection = {
       connected: false,
       structureReady: false,
+      validatorsReady: false as const,
+      applicationContractReady: false as const,
       schemaReady: false as const,
       coverage: 'declared-collections-and-indexes-only' as const,
       missingCollections: [] as string[],
@@ -232,6 +234,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
       mongoInspection = {
         connected: false,
         structureReady: false,
+        validatorsReady: false,
+        applicationContractReady: false,
         schemaReady: false,
         coverage: 'declared-collections-and-indexes-only',
         missingCollections: [],
@@ -252,7 +256,7 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
         missingTables: audiobookSchema.missingTables,
       },
-      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, structure: mongoInspection.structureReady ? 'declared_collections_and_indexes_present' : (mongoReachable ? 'declared_structure_incomplete' : 'unavailable'), schema: mongoInspection.schemaReady ? 'application_contract_verified' : (mongoReachable && mongoInspection.structureReady ? 'application_contract_unverified' : 'unavailable'), schemaReady: mongoInspection.schemaReady, coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
+      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, structure: mongoInspection.structureReady ? 'declared_collections_and_indexes_present' : (mongoReachable ? 'declared_structure_incomplete' : 'unavailable'), schema: mongoInspection.schemaReady ? 'application_contract_verified' : (mongoReachable && mongoInspection.structureReady ? 'application_contract_unverified' : 'unavailable'), validatorsReady: mongoInspection.validatorsReady, applicationContractReady: mongoInspection.applicationContractReady, schemaReady: mongoInspection.schemaReady, coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
     const audiobookRequired = audiobookConfig.required === true;

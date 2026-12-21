@@ -43,7 +43,11 @@ export function createMongoRuntimeClient(environment: string): MongoRuntimeClien
 export interface MongoRuntimeInspection {
   connected: boolean;
   structureReady: boolean;
-  /** Always false until verified application producers, consumers and BSON validators ship. */
+  /** Always false until a versioned BSON validator is installed and read back. */
+  validatorsReady: false;
+  /** Always false until real producers/consumers and owner-bound repositories are verified. */
+  applicationContractReady: false;
+  /** Derived gate; remains false until both independent contracts are verified. */
   schemaReady: false;
   coverage: 'declared-collections-and-indexes-only';
   missingCollections: string[];
@@ -62,6 +66,8 @@ export async function inspectMongoRuntime(
   const result: MongoRuntimeInspection = {
     connected: false,
     structureReady: false,
+    validatorsReady: false,
+    applicationContractReady: false,
     schemaReady: false,
     coverage: 'declared-collections-and-indexes-only',
     missingCollections: [],
