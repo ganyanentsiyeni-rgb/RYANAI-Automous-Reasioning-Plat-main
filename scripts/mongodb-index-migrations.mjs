@@ -24,11 +24,15 @@ export function assertMongoMigrationTarget(environment, database) {
 }
 
 export async function runMongoIndexMigration({ uri, environment, expectedHosts, apply = false }) {
-  if (!uri || !/^mongodb(\\+srv)?:\\/\\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
+  if (typeof uri !== 'string') throw new Error('MONGODB_URI is missing or invalid.');
+  const schemeEnd = uri.indexOf('://');
+  const protocol = schemeEnd > 0 ? uri.slice(0, schemeEnd) : '';
+  if (!['mongodb', 'mongodb+srv'].includes(protocol)) throw new Error('MONGODB_URI is missing or invalid.');
   if (!['u2eb', 'staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production.');
   if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
-  const authority = uri.match(/^mongodb(?:\\+srv)?:\\/\\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
-  const targetHosts = authority?.split(',').map((host) => host.replace(/:\\d+$/, '').toLowerCase()).filter(Boolean) ?? [];
+  const authority = uri.slice(schemeEnd + 3).split(/[/?#]/, 1)[0];
+  const hostList = authority.slice(authority.lastIndexOf('@') + 1);
+  const targetHosts = hostList.split(',').map((host) => host.replace(/:\d+$/, '').toLowerCase()).filter(Boolean);
   const allowedHosts = new Set(expectedHosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean));
   if (targetHosts.length === 0 || targetHosts.some((host) => !allowedHosts.has(host))) {
     throw new Error('Every MONGODB_URI seed host must be allowlisted for the selected database environment.');
