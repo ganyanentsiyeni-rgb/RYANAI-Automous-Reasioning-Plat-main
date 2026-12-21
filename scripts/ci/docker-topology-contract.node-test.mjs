@@ -107,8 +107,8 @@ test("Compose builds MCP from its dedicated Dockerfile and keeps database target
   assert.match(serviceBlock("mcp-proxy"), /dockerfile:\s*Dockerfile\.database/);
   assert.match(serviceBlock("mcpjungle"), /dockerfile:\s*Dockerfile\.database/);
   assert.match(serviceBlock("mcpjungle-db"), /dockerfile:\s*Dockerfile\.database/);
-  assert.match(databaseDocker, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
-  assert.match(databaseDocker, /FROM mongo:9 AS mongodb/);
+  assert.match(databaseDocker, /FROM pgvector\/pgvector:pg17 AS supabase-postgres/);
+  assert.match(databaseDocker, /FROM mongo:8.0 AS mongodb/);
   assert.match(databaseDocker, /AS mcp-proxy/);
 });
 

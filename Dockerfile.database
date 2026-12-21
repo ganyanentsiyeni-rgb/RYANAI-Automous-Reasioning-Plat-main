@@ -10,7 +10,7 @@ ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # Local Supabase-compatible primary PostgreSQL target.
 # Hosted U2EB/staging/production continue to connect to the existing Supabase project
 # through DATABASE_URL + SUPABASE_URL + SUPABASE_SESSION_POOLER_HOST.
-FROM pgvector/pgvector:pg16 AS supabase-postgres
+FROM pgvector/pgvector:pg17 AS supabase-postgres
 LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
 COPY scripts/docker-healthchecks/postgres.sh /usr/local/bin/ryanai-postgres-healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
@@ -23,12 +23,12 @@ RUN apt-get update \
 # Backward-compatible Compose target name for the primary local store.
 FROM supabase-postgres AS postgres
 
-# Local PostgreSQL 16 compatibility target for the hosted Neon audiobook store.
+# Local PostgreSQL 18 compatibility target for the hosted Neon audiobook store.
 # Start from a clean PostgreSQL base: do not inherit Supabase's Auth bootstrap,
 # roles, or auth schema into the independent audiobook database.
 # Neon remains the hosted endpoint configured by AUDIOBOOK_DATABASE_URL;
 # this stage is a disposable local development/test counterpart, not a Neon server.
-FROM postgres:16 AS neon-postgres
+FROM postgres:18 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
 COPY scripts/docker-healthchecks/postgres.sh /usr/local/bin/ryanai-postgres-healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
@@ -38,7 +38,7 @@ RUN apt-get update \
 FROM neon-postgres AS audiobook
 
 # Local MongoDB documents-store target; hosted environments use MONGODB_URI.
-FROM mongo:9 AS mongodb
+FROM mongo:8.0 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
 COPY scripts/docker-healthchecks/mongodb.sh /usr/local/bin/ryanai-mongodb-healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]
