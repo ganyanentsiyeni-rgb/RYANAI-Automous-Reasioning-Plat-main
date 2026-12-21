@@ -13,6 +13,8 @@ assert.ok(['127.0.0.1', 'localhost', '::1'].includes(uri.hostname),
 
 const mongoRuntime = readFileSync(new URL('../src/server/mongoRuntime.ts', import.meta.url), 'utf8');
 const launcher = readFileSync(new URL('../src/server/launcher.ts', import.meta.url), 'utf8');
+assert.match(mongoRuntime, /validatorsReady:\s*false/);
+assert.match(mongoRuntime, /applicationContractReady:\s*false/);
 assert.match(mongoRuntime, /schemaReady:\s*false/);
 assert.match(mongoRuntime, /schemaReady:\s*false,[\s\S]*?coverage:\s*'declared-collections-and-indexes-only'/);
 assert.match(launcher, /mongoReady\s*=\s*mongoConnected\s*&&\s*mongoInspection\.schemaReady/);
