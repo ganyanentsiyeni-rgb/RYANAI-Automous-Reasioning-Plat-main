@@ -82,8 +82,8 @@ test('the PostgreSQL 19 MCPJungle volume uses the PostgreSQL 18+ parent data dir
 });
 
 test('Dockerfile.database defines the Supabase, Neon audiobook and MongoDB targets with native health checks', () => {
-  assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
-  assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);
+  assert.match(dockerfile, /FROM pgvector\/pgvector:pg17 AS supabase-postgres/);
+  assert.match(dockerfile, /FROM postgres:18 AS neon-postgres/);
   assert.match(dockerfile, /FROM mongo:9 AS mongodb/);
   assert.match(dockerfile, /COPY scripts\/docker-healthchecks\/postgres\.sh/);
   assert.match(dockerfile, /HEALTHCHECK .*ryanai-postgres-healthcheck/);
