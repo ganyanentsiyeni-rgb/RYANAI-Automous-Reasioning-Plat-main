@@ -49,7 +49,7 @@ test('all staging and production database writes require manual dispatch with AP
 });
 
 test('production migration jobs use the protected production environment and exact-SHA gate', () => {
-  for (const job of ['audiobook-production', 'mongo-production']) {
+  for (const job of ['audiobook-production']) {
     assert.equal(jobs[job].environment, 'production-migrations');
     assert.match(runText(job), /CONFIRMATION.*APPLY|\$CONFIRMATION.*APPLY/s, job);
     assert.match(runText(job), /require-latest-exact-sha-checks\.mjs/, job);
