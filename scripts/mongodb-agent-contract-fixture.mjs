@@ -16,7 +16,10 @@ const launcher = readFileSync(new URL('../src/server/launcher.ts', import.meta.u
 assert.match(mongoRuntime, /validatorsReady:\s*false/);
 assert.match(mongoRuntime, /applicationContractReady:\s*false/);
 assert.match(mongoRuntime, /schemaReady:\s*false/);
-assert.match(mongoRuntime, /schemaReady:\s*false,[\s\S]*?coverage:\s*'declared-collections-and-indexes-only'/);
+assert.match(mongoRuntime, /validatorsReady:\s*false/);
+assert.match(mongoRuntime, /applicationContractReady:\s*false/);
+assert.match(mongoRuntime, /schemaReady:\s*false/);
+assert.match(mongoRuntime, /coverage:\s*'connectivity-only-no-verified-collections'/);
 assert.match(launcher, /mongoSchemaReady\s*=\s*mongoConnected\s*&&\s*mongoInspection\.schemaReady/);
 assert.match(launcher, /documentsConnected:\s*mongoConnected/);
 assert.match(launcher, /&&\s*mongoConnected\s*&&\s*Boolean\(mongoClient\)/);
