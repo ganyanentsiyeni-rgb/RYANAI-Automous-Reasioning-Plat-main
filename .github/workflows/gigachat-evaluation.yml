@@ -41,6 +41,7 @@ jobs:
       DATABASE_URL: postgresql://ryanai_probe@127.0.0.1:5432/ryanai_probe
       GIGACHAT_EVAL_APPROVED: 'true'
       GIGACHAT_AUTH_KEY: ${{ secrets.GIGACHAT_AUTH_KEY }}
+      GIGACHAT_API_ENDPOINT: ${{ vars.GIGACHAT_API_ENDPOINT || 'https://api.giga.chat/v1' }}
       RYANAI_DEV_MODEL_KEY: ${{ secrets.RYANAI_DEV_MODEL_KEY }}
       RYANAI_MODEL_PROVIDER: ${{ vars.RYANAI_MODEL_PROVIDER }}
       GIGACHAT_MODEL: ${{ vars.GIGACHAT_MODEL || 'GigaChat' }}

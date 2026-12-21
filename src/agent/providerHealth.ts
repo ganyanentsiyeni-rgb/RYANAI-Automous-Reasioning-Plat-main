@@ -1,4 +1,4 @@
-import { isLocalOllamaEndpoint, listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
+import { isLocalOllamaEndpoint, isOllamaModelAvailable, listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 import { resolveProviderHealthTimeoutMs } from './providerHealthTimeout.js';
 
@@ -115,7 +115,7 @@ export async function probeConfiguredProviders(
           : [];
         endpointReachable = true;
         modelCount = names.length;
-        modelAvailable = model ? names.includes(model) : null;
+        modelAvailable = model ? isOllamaModelAvailable(model, names) : null;
         if (!model) {
           return {
             providerId: provider.providerId, status: 'UNCONFIGURED', model: null,

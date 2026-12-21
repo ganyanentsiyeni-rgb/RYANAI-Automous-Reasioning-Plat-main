@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { listProviderRegistry, resolveProviderRuntime } from './providerRegistry.js';
+import { isOllamaModelAvailable, listProviderRegistry, resolveProviderRuntime } from './providerRegistry.js';
 
 describe('API-owned provider registry', () => {
+  it('matches Ollama untagged model names to the server-reported :latest tag only', () => {
+    expect(isOllamaModelAvailable('llama3.2', ['llama3.2:latest'])).toBe(true);
+    expect(isOllamaModelAvailable('llama3.2:3b', ['llama3.2:latest'])).toBe(false);
+    expect(isOllamaModelAvailable('llama3.2:3b', ['llama3.2:3b'])).toBe(true);
+    expect(isOllamaModelAvailable('llama3.2', ['llama3.2:3b'])).toBe(false);
+    expect(isOllamaModelAvailable('', ['llama3.2:latest'])).toBe(false);
+  });
+
   it('lists native OpenAI, DeepSeek and Anthropic providers separately from OpenRouter', () => {
     const registry = listProviderRegistry({
       OPENAI_API_KEY: 'openai-secret',

@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { PrismaClient } from '@prisma/client';
 import { invokeConfiguredProvider } from '../src/agent/providerInvocation.ts';
-import { resolveProviderRuntime } from '../src/agent/providerRegistry.ts';
+import { isOllamaModelAvailable, resolveProviderRuntime } from '../src/agent/providerRegistry.ts';
 
 const challenge = 'RYANAI_OLLAMA_EVALUATION_READY';
 const evidenceKey = 'ollama-evaluation';
@@ -23,7 +23,7 @@ try {
   if (!tagsResponse.ok) throw new Error('Ollama model inventory request was rejected.');
   const tags = await tagsResponse.json();
   const models = Array.isArray(tags.models) ? tags.models.flatMap((entry) => typeof entry?.name === 'string' ? [entry.name] : []) : [];
-  if (!models.includes(model)) throw new Error('Configured Ollama model is not available on the selected endpoint.');
+  if (!isOllamaModelAvailable(model, models)) throw new Error('Configured Ollama model is not available on the selected endpoint.');
   const result = await invokeConfiguredProvider({ providerId: 'ollama', model, prompt: 'Reply with exactly this text and nothing else: ' + challenge }, AbortSignal.timeout(25_000));
   if (result.response.trim() !== challenge) throw new Error('Ollama returned an unexpected evaluation response.');
   record = { brain: evidenceKey, model, status: 'HEALTHY', latencyMs: Date.now() - startedAt, lastSuccessAt: new Date(), lastError: null };
