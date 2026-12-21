@@ -413,12 +413,6 @@ jobs:
           PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY: ${{ secrets.PHONELINK_PUSH_TOKEN_ENCRYPTION_KEY }}
         run: |
           set -euo pipefail
-          mask_github_secret() {
-            local value="${1//%/%25}"
-            value="${value//$'\r'/%0D}"
-            value="${value//$'\n'/%0A}"
-            printf '::add-mask::%s\n' "$value"
-          }
           for key in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID NETLIFY_HEALTH_URL VITE_SUPABASE_URL VITE_SUPABASE_PUBLISHABLE_KEY SUPABASE_PUBLISHABLE_KEY DATABASE_URL SUPABASE_URL SUPABASE_SESSION_POOLER_HOST AUDIOBOOK_DATABASE_URL MONGODB_URI TWILIO_ACCOUNT_SID TWILIO_AUTH_TOKEN TWILIO_PHONE_NUMBER TWILIO_WHATSAPP_NUMBER RYANAI_OWNER_PHONE RYANAI_OWNER_AUTH_USER_ID; do
             [[ -n "${!key:-}" ]] || { echo "::error::Missing required GitHub configuration: $key"; exit 1; }
           done
@@ -448,13 +442,9 @@ jobs:
           [[ "$NETLIFY_READINESS_URL" == https://* ]] || { echo "::error::Netlify readiness URL must use HTTPS"; exit 1; }
           node -e 'const u = new URL(process.env.NETLIFY_READINESS_URL); if (u.pathname !== "/readyz") { console.error("NETLIFY_READINESS_URL must target the /readyz endpoint."); process.exit(1); }'
           node -e 'const [major, minor] = process.env.NETLIFY_CLI_VERSION.split(".").map(Number); if (!Number.isInteger(major) || !Number.isInteger(minor) || major < 27 || (major === 27 && minor < 17)) { console.error("Netlify CLI 27.17.0 or later is required for Netlify Server."); process.exit(1); }'
-          # The worker token is generated per approved release and stored only in Netlify's secret Functions scope.
-          NETLIFY_WORKER_TOKEN="$(openssl rand -hex 32)"
-          mask_github_secret "$NETLIFY_WORKER_TOKEN"
           {
             printf 'NETLIFY_READINESS_URL=%s\n' "$NETLIFY_READINESS_URL"
             printf 'NETLIFY_CLI_VERSION=%s\n' "$NETLIFY_CLI_VERSION"
-            printf 'NETLIFY_WORKER_TOKEN=%s\n' "$NETLIFY_WORKER_TOKEN"
           } >> "$GITHUB_ENV"
           npm ci --legacy-peer-deps
           npm install --global "netlify-cli@$NETLIFY_CLI_VERSION"
@@ -534,11 +524,11 @@ jobs:
           if (role !== 'api') throw new Error('Netlify production Functions scope must expose RYANAI_SERVICE_ROLE=api.');
           console.log('Verified RYANAI_SERVICE_ROLE=api in production Functions scope; values were not printed.');
           NODE
-          # Configure required request-scaled worker secrets only after the explicit
-          # PUSH DEPLOY release gate has passed. Functions scope is required by Netlify Server.
-          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
-          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          # Keep background workers explicitly disabled until their independent
+          # three-store schema, ownership, producer/consumer and readiness gates pass.
+          # This deployment must never activate workers as a side effect.
+          netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED false --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED false --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           netlify build --context production
           test -s dist/index.html
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
