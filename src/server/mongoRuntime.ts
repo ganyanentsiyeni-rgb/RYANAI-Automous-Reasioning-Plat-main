@@ -3,7 +3,7 @@ import { getDatabaseUrl } from '../config/databaseConfig.js';
 
 export type MongoRuntimeClient = MongoClient;
 
-export const MONGO_REQUIRED_INDEXES = [
+export const MONGO_DECLARED_INDEX_INVENTORY = [
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', key: { owner_id: 1, updated_at: -1 } },
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', key: { owner_id: 1, template_key: 1 } },
   { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', key: { ownerUserId: 1, updatedAt: -1 } },
@@ -12,6 +12,10 @@ export const MONGO_REQUIRED_INDEXES = [
   { database: 'ryanai', collection: 'attachments', name: 'status_created', key: { status: 1, created_at: -1 } },
   { database: 'ryanai', collection: 'attachments', name: 'storage_ref', key: { storage_ref: 1 } },
 ] as const;
+
+// No application collection has a verified live producer/consumer contract yet.
+// Keep the legacy index inventory informational until source-backed CRUD contracts exist.
+export const MONGO_REQUIRED_INDEXES = [] as const;
 
 export function isMongoConnectionUri(uri: string): boolean {
   try {
@@ -49,15 +53,16 @@ export interface MongoRuntimeInspection {
   applicationContractReady: false;
   /** Derived gate; remains false until both independent contracts are verified. */
   schemaReady: false;
-  coverage: 'declared-collections-and-indexes-only';
+  coverage: 'connectivity-only-no-verified-collections';
+  unverifiedCollections: string[];
   missingCollections: string[];
   missingIndexes: string[];
 }
 
 /**
- * Read-only structural readiness. It verifies only the repository's declared
- * collection/index inventory; it does not claim document-validator or field
- * schema parity, and it never creates collections or indexes.
+ * Connectivity-only readiness. The historical collection/index inventory is not
+ * a verified application contract, so it must not be treated as required structure.
+ * This probe intentionally performs no collection/index metadata reads.
  */
 export async function inspectMongoRuntime(
   client: MongoRuntimeClient,
@@ -69,60 +74,20 @@ export async function inspectMongoRuntime(
     validatorsReady: false,
     applicationContractReady: false,
     schemaReady: false,
-    coverage: 'declared-collections-and-indexes-only',
+    coverage: 'connectivity-only-no-verified-collections',
+    unverifiedCollections: [...new Set(MONGO_DECLARED_INDEX_INVENTORY.map(
+      (item) => item.database + '.' + item.collection,
+    ))],
     missingCollections: [],
     missingIndexes: [],
   };
   try {
     await client.db('admin').command({ ping: 1, maxTimeMS: timeoutMs });
     result.connected = true;
-
-    const collectionsByDatabase = new Map<string, Set<string>>();
-    for (const database of ['comms', 'music', 'ryanai']) {
-      const response = await client.db(database).command({
-        listCollections: 1,
-        nameOnly: true,
-        maxTimeMS: timeoutMs,
-      });
-      const names = new Set<string>(
-        (response.cursor?.firstBatch ?? []).map((item: { name: string }) => item.name),
-      );
-      collectionsByDatabase.set(database, names);
-    }
-
-    const indexesByCollection = new Map<string, Set<string>>();
-    for (const database of ['comms', 'music', 'ryanai']) {
-      for (const collection of new Set(
-        MONGO_REQUIRED_INDEXES.filter((item) => item.database === database).map((item) => item.collection),
-      )) {
-        if (!collectionsByDatabase.get(database)?.has(collection)) {
-          result.missingCollections.push(database + '.' + collection);
-          continue;
-        }
-        const response = await client.db(database).command({
-          listIndexes: collection,
-          maxTimeMS: timeoutMs,
-        });
-        indexesByCollection.set(database + '.' + collection, new Set(
-          (response.cursor?.firstBatch ?? []).map((item: { name: string }) => item.name),
-        ));
-      }
-    }
-
-    for (const required of MONGO_REQUIRED_INDEXES) {
-      const key = required.database + '.' + required.collection;
-      if (collectionsByDatabase.get(required.database)?.has(required.collection)
-        && !indexesByCollection.get(key)?.has(required.name)) {
-        result.missingIndexes.push(key + '.' + required.name);
-      }
-    }
-    result.structureReady = result.missingCollections.length === 0 && result.missingIndexes.length === 0;
-    // Collection/index names alone are not a document schema contract. Keep the
-    // application store unready until ownership, validators and CRUD paths are verified.
-    return result;
   } catch {
-    return result;
+    // Keep the probe fail-closed and do not expose connection details.
   }
+  return result;
 }
 
 /** Compatibility probe for callers that need connectivity only, not schema readiness. */
