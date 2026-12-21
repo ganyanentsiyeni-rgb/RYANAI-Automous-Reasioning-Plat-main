@@ -28,7 +28,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
     vi.stubEnv('MONGODB_URI', '');
     createMongoRuntimeClient.mockReturnValue(null);
-    inspectMongoRuntime.mockResolvedValue({ connected: false, structureReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
+    inspectMongoRuntime.mockResolvedValue({ connected: false, structureReady: false, validatorsReady: false, applicationContractReady: false, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
     getUser.mockResolvedValue({
       data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: {}, user_metadata: {}, is_anonymous: false } },
@@ -232,7 +232,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://mongo-health.invalid:27017/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close });
-    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
+    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, validatorsReady: false, applicationContractReady: false, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
       scopes: ['database_health'], secret: signingSecret,
@@ -249,7 +249,7 @@ describe('API MCP delegation endpoint', () => {
     expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
+      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
     });
   });
 
@@ -257,7 +257,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://health-test.invalid/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close } as never);
-    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
+    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, validatorsReady: false, applicationContractReady: false, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
       scopes: ['database_health'], secret: signingSecret,
@@ -274,7 +274,7 @@ describe('API MCP delegation endpoint', () => {
     expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
+      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
     });
     expect(response.json().status).toBe('degraded');
   });
