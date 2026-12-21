@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url';
 
 export const MONGODB_INDEX_MIGRATION_ID = '20261211_01_core_indexes';
 
-export const MONGODB_INDEX_MIGRATIONS = [
+// Historical index declarations only; no application collection is approved for migration.
+export const MONGODB_LEGACY_INDEX_INVENTORY = [
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_updated_idx', keys: { owner_id: 1, updated_at: -1 } },
   { database: 'comms', collection: 'message_templates', name: 'comms_templates_owner_key_idx', keys: { owner_id: 1, template_key: 1 } },
   { database: 'music', collection: 'music_metadata_documents', name: 'music_metadata_owner_updated_idx', keys: { ownerUserId: 1, updatedAt: -1 } },
@@ -27,6 +28,7 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
   if (!uri || !/^mongodb(\+srv)?:\/\//.test(uri)) throw new Error('MONGODB_URI is missing or invalid.');
   if (!['u2eb', 'staging', 'production'].includes(environment)) throw new Error('RYANAI_DATABASE_ENVIRONMENT must be u2eb, staging, or production.');
   if (!Array.isArray(expectedHosts) || expectedHosts.length === 0) throw new Error('MONGODB_ALLOWED_HOSTS must explicitly allow the target Atlas cluster.');
+  if (apply) throw new Error('MongoDB index apply is disabled: no application collection has a verified producer/consumer schema contract.');
   const authority = uri.match(/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i)?.[1];
   const targetHosts = authority?.split(',').map((host) => host.replace(/:\d+$/, '').toLowerCase()).filter(Boolean) ?? [];
   const allowedHosts = new Set(expectedHosts.map((host) => String(host).trim().toLowerCase()).filter(Boolean));
@@ -34,7 +36,7 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
     throw new Error('Every MONGODB_URI seed host must be allowlisted for the selected database environment.');
   }
   const client = clientFactory(uri);
-  const plan = MONGODB_INDEX_MIGRATIONS.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
+  const plan = MONGODB_LEGACY_INDEX_INVENTORY.map((entry) => ({ ...entry, action: apply ? 'ensure-index' : 'would-ensure-index' }));
   try {
     await client.connect();
     const ledger = client.db('ryanai').collection('_schema_migrations');
