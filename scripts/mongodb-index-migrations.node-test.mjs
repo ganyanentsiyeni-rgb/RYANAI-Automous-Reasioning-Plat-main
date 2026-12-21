@@ -43,6 +43,21 @@ test('migration target allowlist excludes ryanai_test and all unknown databases'
   assert.throws(() => assertMongoMigrationTarget('development', 'ryanai'), /explicit U2EB, staging, or production/);
 });
 
+test('dry-run validates explicit environment and every MongoDB seed host without connecting', async () => {
+  await assert.rejects(() => runMongoIndexMigration({ uri: '', environment: 'staging', expectedHosts: ['example.invalid'] }), /MONGODB_URI/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'postgresql://example.invalid/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /MONGODB_URI/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'development', expectedHosts: ['example.invalid'] }), /must be u2eb, staging, or production/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: [] }), /MONGODB_ALLOWED_HOSTS/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://wrong.invalid', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
+  await assert.rejects(() => runMongoIndexMigration({ uri: 'mongodb://example.invalid:27017,wrong.invalid:27017/db', environment: 'staging', expectedHosts: ['example.invalid'] }), /Every MONGODB_URI seed host/);
+  const result = await runMongoIndexMigration({
+    uri: 'mongodb://user:pass@example.invalid:27017,example.invalid:27018/db',
+    environment: 'staging',
+    expectedHosts: ['example.invalid'],
+  });
+  assert.equal(result.applied, false);
+});
+
 test('default execution is a local dry-run and never connects to MongoDB', async () => {
   let factoryCalls = 0;
   const result = await runMongoIndexMigration({
