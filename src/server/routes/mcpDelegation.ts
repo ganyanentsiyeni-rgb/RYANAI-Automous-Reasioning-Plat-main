@@ -214,15 +214,16 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     ]);
     const primaryReachable = primarySchema.reachable;
     const audiobookReachable = audiobookSchema.reachable;
-    // MongoDB is a required documents store in database.yml. Inspect only declared
-    // collection/index metadata; never read application documents or create structures.
+    // MongoDB is a required documents transport. Only perform a bounded ping until
+    // at least one application collection has a verified source-backed contract.
     let mongoInspection = {
       connected: false,
       structureReady: false,
       validatorsReady: false as const,
       applicationContractReady: false as const,
       schemaReady: false as const,
-      coverage: 'declared-collections-and-indexes-only' as const,
+      coverage: 'connectivity-only-no-verified-collections' as const,
+      unverifiedCollections: [] as string[],
       missingCollections: [] as string[],
       missingIndexes: [] as string[],
     };
@@ -237,7 +238,8 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         validatorsReady: false,
         applicationContractReady: false,
         schemaReady: false,
-        coverage: 'declared-collections-and-indexes-only',
+        coverage: 'connectivity-only-no-verified-collections',
+        unverifiedCollections: [],
         missingCollections: [],
         missingIndexes: [],
       };
@@ -256,22 +258,22 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
         schema: audiobookReachable ? (audiobookSchema.missingTables.length ? 'missing_tables' : 'healthy') : 'unavailable',
         missingTables: audiobookSchema.missingTables,
       },
-      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, structure: mongoInspection.structureReady ? 'declared_collections_and_indexes_present' : (mongoReachable ? 'declared_structure_incomplete' : 'unavailable'), schema: mongoInspection.schemaReady ? 'application_contract_verified' : (mongoReachable && mongoInspection.structureReady ? 'application_contract_unverified' : 'unavailable'), validatorsReady: mongoInspection.validatorsReady, applicationContractReady: mongoInspection.applicationContractReady, schemaReady: mongoInspection.schemaReady, coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
+      mongoAtlas: { configured: mongoConfigured, required: documentsConfig.required === true, reachable: mongoReachable, structure: 'not_applicable_no_verified_collections', schema: 'application_contract_unverified', unverifiedCollections: mongoInspection.unverifiedCollections, validatorsReady: mongoInspection.validatorsReady, applicationContractReady: mongoInspection.applicationContractReady, schemaReady: mongoInspection.schemaReady, coverage: mongoInspection.coverage, missingCollections: mongoInspection.missingCollections, missingIndexes: mongoInspection.missingIndexes },
       dockerDatabase: { applicable: false, ciContract: 'not_reported' },
     };
     const audiobookRequired = audiobookConfig.required === true;
     const documentsRequired = documentsConfig.required === true;
     const requiredStoreFailed = !primaryConfigured || !primaryReachable || primarySchema.missingTables.length > 0
       || (audiobookRequired && (!audiobookConfigured || !audiobookReachable || audiobookSchema.missingTables.length > 0))
-      || (documentsRequired && (!mongoConfigured || !mongoReachable || !mongoInspection.schemaReady));
+      || (documentsRequired && (!mongoConfigured || !mongoReachable));
     const configuredOptionalStoreFailed = (!audiobookRequired && audiobookConfigured
       && (!audiobookReachable || audiobookSchema.missingTables.length > 0))
-      || (!documentsRequired && mongoConfigured && (!mongoReachable || !mongoInspection.schemaReady));
+      || (!documentsRequired && mongoConfigured && !mongoReachable);
     reply.header('cache-control', 'no-store');
     return {
       status: requiredStoreFailed || configuredOptionalStoreFailed ? 'degraded' : 'healthy',
       environment: databaseEnvironment, contractVersion: '1', checkedAt: new Date().toISOString(), stores,
-      note: 'MongoDB collection/index metadata is structural evidence only. Application document ownership, producers/consumers and BSON validators are unverified, so MongoDB schema readiness remains false and the required store fails closed.',
+      note: 'MongoDB is checked for transport connectivity only. No application collections have verified producer/consumer contracts; schema readiness remains false and all MongoDB application CRUD/AgentRun capabilities stay disabled.',
     };
   });
   // MCP must present both its service identity and the short-lived user
