@@ -45,7 +45,7 @@ export async function runMongoIndexMigration({ uri, environment, expectedHosts, 
       throw new Error('MongoDB migration ledger environment does not match the selected target.');
     }
     if (apply) {
-      for (const entry of MONGODB_INDEX_MIGRATIONS) {
+      for (const entry of MONGODB_LEGACY_INDEX_INVENTORY) {
         assertMongoMigrationTarget(environment, entry.database);
         const database = client.db(entry.database);
         const collectionExists = await database.listCollections({ name: entry.collection }, { nameOnly: true }).hasNext();
