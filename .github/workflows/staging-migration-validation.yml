@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 35
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: ryanai_migration
           POSTGRES_PASSWORD: disposable_ci_password
