@@ -85,8 +85,12 @@ test('Dockerfile.database defines the Supabase, Neon audiobook and MongoDB targe
   assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
   assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);
   assert.match(dockerfile, /FROM mongo:9 AS mongodb/);
-  assert.match(dockerfile, /HEALTHCHECK .*pg_isready/);
-  assert.match(dockerfile, /HEALTHCHECK .*mongosh/);
+  assert.match(dockerfile, /HEALTHCHECK .*psql .*ON_ERROR_STOP=1/);
+  assert.match(dockerfile, /HEALTHCHECK .*mongosh .*quit\(db\.adminCommand/);
+  const audiobookHealth = compose.services['audiobook-postgres'].healthcheck.test.join(' ');
+  const mongoHealth = compose.services.mongodb.healthcheck.test.join(' ');
+  assert.match(audiobookHealth, /psql .*ON_ERROR_STOP=1/);
+  assert.match(mongoHealth, /quit\(db\.adminCommand/);
   assert.match(dockerfile, /COPY scripts\/docker-init\/01-supabase-auth-compat\.sql/);
 });
 
