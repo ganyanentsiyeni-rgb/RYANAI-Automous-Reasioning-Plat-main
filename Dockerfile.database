@@ -12,7 +12,8 @@ ARG MCPJUNGLE_IMAGE_TAG=0.4.7
 # through DATABASE_URL + SUPABASE_URL + SUPABASE_SESSION_POOLER_HOST.
 FROM pgvector/pgvector:pg16 AS supabase-postgres
 LABEL org.opencontainers.image.title="RyanAI Supabase-compatible PostgreSQL"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
+COPY scripts/docker-healthchecks/postgres.sh /usr/local/bin/ryanai-postgres-healthcheck
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
 COPY scripts/docker-init/01-supabase-auth-compat.sql /docker-entrypoint-initdb.d/01-supabase-auth-compat.sql
 # Apply Debian security and bug-fix updates (glibc). Base-image tags are not changed here.
 RUN apt-get update \
@@ -29,7 +30,8 @@ FROM supabase-postgres AS postgres
 # this stage is a disposable local development/test counterpart, not a Neon server.
 FROM postgres:16 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD PGPASSWORD="$POSTGRES_PASSWORD" pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" || exit 1
+COPY scripts/docker-healthchecks/postgres.sh /usr/local/bin/ryanai-postgres-healthcheck
+HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
@@ -38,7 +40,8 @@ FROM neon-postgres AS audiobook
 # Local MongoDB documents-store target; hosted environments use MONGODB_URI.
 FROM mongo:9 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
-HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 CMD mongosh --quiet --username "$MONGO_INITDB_ROOT_USERNAME" --password "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand('ping').ok"
+COPY scripts/docker-healthchecks/mongodb.sh /usr/local/bin/ryanai-mongodb-healthcheck
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*

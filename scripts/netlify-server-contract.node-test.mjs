@@ -149,7 +149,7 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
   assert.match(launcher, /agentQueueBackgroundConfigured: serviceStatus\.agentQueueBackgroundConfigured/);
   assert.match(launcher, /RYANAI_REQUIRE_THREE_DATABASES/);
   assert.match(launcher, /threeDatabaseStoresReady = areThreeDatabaseStoresReady\(/);
-  assert.match(launcher, /primarySchemaReady: serviceStatus\.database[\s\S]*?audiobookSchemaReady: audiobookStatus\.schemaReady[\s\S]*?documentsConnected: mongoReady/);
+  assert.match(launcher, /primarySchemaReady: serviceStatus\.database[\s\S]*?audiobookSchemaReady: audiobookStatus\.schemaReady[\s\S]*?documentsConnected: mongoConnected/);
   assert.match(launcher, /databaseStores: \{[\s\S]*?required: threeDatabaseStoresRequired[\s\S]*?ready: threeDatabaseStoresReady/);
   assert.match(launcher, /studioWorkerBackgroundRequired: isNetlifyServerRuntime/);
   assert.match(launcher, /studioWorkerBackgroundConfigured: serviceStatus\.studioWorkerBackgroundConfigured/);
