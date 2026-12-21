@@ -53,7 +53,7 @@ The `SupabaseIdentity` anchor must already exist for the authenticated owner; no
 
 ### MongoDB Atlas — documents store
 
-The current repository evidence is an index inventory in `src/server/mongoRuntime.ts` and `scripts/mongodb-index-migrations.mjs`, not application document schemas.
+The current repository evidence is a historical index inventory in `src/server/mongoRuntime.ts` and `scripts/mongodb-index-migrations.mjs`, not application document schemas. Runtime no longer treats those entries as required collections or indexes.
 
 | Database.collection | Indexed owner convention | Verified producer/consumer contract |
 |---|---|---|
@@ -72,8 +72,8 @@ For each collection, the evidence package must define required fields and BSON t
 
 Current enforcement:
 
-- `inspectMongoRuntime` performs read-only ping, collection-name and index-name inspection only. It never creates collections or indexes.
-- `MongoRuntimeInspection.schemaReady` is intentionally the literal `false`; `structureReady` is not application-schema readiness.
+- `inspectMongoRuntime` performs a bounded read-only ping only. It does not enumerate collections or indexes while no application collection has a verified producer/consumer contract.
+- `MongoRuntimeInspection.schemaReady` and `structureReady` remain false until a source-backed collection contract is approved. The legacy index inventory is informational only and is not required runtime structure.
 - The launcher separates MongoDB infrastructure connectivity from application-schema readiness. The three-store readiness gate and AgentRun worker require the configured Mongo client to pass its bounded connectivity probe; they do not require an application CRUD schema for that probe.
 - The worker's MongoDB use is limited to the bounded, read-only startup round trip in `probeAgentRunDatabaseStores`. It does not read or write application collections.
 - `MongoRuntimeInspection.schemaReady` remains false until authoritative producers/consumers, ownership rules and BSON validators are verified. This flag continues to block Mongo application CRUD capabilities; transport connectivity never promotes it.
