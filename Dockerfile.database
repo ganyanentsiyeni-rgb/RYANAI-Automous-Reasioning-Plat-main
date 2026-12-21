@@ -23,7 +23,7 @@ RUN apt-get update \
 # Backward-compatible Compose target name for the primary local store.
 FROM supabase-postgres AS postgres
 
-# Local PostgreSQL 16 compatibility target for the hosted Neon audiobook store.
+# Local PostgreSQL 18 compatibility target for the hosted Neon audiobook store.
 # Start from a clean PostgreSQL base: do not inherit Supabase's Auth bootstrap,
 # roles, or auth schema into the independent audiobook database.
 # Neon remains the hosted endpoint configured by AUDIOBOOK_DATABASE_URL;
