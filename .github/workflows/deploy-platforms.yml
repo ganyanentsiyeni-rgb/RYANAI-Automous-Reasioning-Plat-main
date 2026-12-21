@@ -529,6 +529,10 @@ jobs:
           # This deployment must never activate workers as a side effect.
           netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED false --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
           netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED false --context production --scope functions --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          # Rotate the server-only worker credential on each gated release; workers remain disabled above.
+          NETLIFY_WORKER_TOKEN="$(openssl rand -hex 32)"
+          netlify env:set RYANAI_NETLIFY_WORKER_TOKEN "$NETLIFY_WORKER_TOKEN" --context production --scope functions --secret --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN"
+          unset NETLIFY_WORKER_TOKEN
           netlify build --context production
           test -s dist/index.html
           netlify deploy --prod --site "$NETLIFY_SITE_ID" --auth "$NETLIFY_AUTH_TOKEN" --message "RyanAI exact SHA $DEPLOY_SHA"
