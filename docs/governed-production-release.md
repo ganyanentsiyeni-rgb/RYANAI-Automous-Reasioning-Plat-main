@@ -61,7 +61,7 @@ database is safe to migrate.
 - Never run migrations from API startup.
 - Never use `prisma db push`, destructive reset, or unreviewed hosted
   migration commands as production repairs.
-- Never deploy through Vercel, Render, Railway, or a non-Netlify provider.
+- Netlify is the sole permitted application deployment provider. Reject every alternate hosting or deployment target.
 - Do not dispatch production migration or release workflows until all
   required checks and independent environment protection are verified.
 - Keep database credentials and provider secrets in protected runtime
