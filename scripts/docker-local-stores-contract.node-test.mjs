@@ -85,12 +85,19 @@ test('Dockerfile.database defines the Supabase, Neon audiobook and MongoDB targe
   assert.match(dockerfile, /FROM pgvector\/pgvector:pg16 AS supabase-postgres/);
   assert.match(dockerfile, /FROM postgres:16 AS neon-postgres/);
   assert.match(dockerfile, /FROM mongo:9 AS mongodb/);
-  assert.match(dockerfile, /HEALTHCHECK .*psql .*ON_ERROR_STOP=1/);
-  assert.match(dockerfile, /HEALTHCHECK .*mongosh .*quit\(db\.adminCommand/);
-  const audiobookHealth = compose.services['audiobook-postgres'].healthcheck.test.join(' ');
-  const mongoHealth = compose.services.mongodb.healthcheck.test.join(' ');
-  assert.match(audiobookHealth, /psql .*ON_ERROR_STOP=1/);
-  assert.match(mongoHealth, /quit\(db\.adminCommand/);
+  assert.match(dockerfile, /COPY scripts\/docker-healthchecks\/postgres\.sh/);
+  assert.match(dockerfile, /HEALTHCHECK .*ryanai-postgres-healthcheck/);
+  assert.match(dockerfile, /COPY scripts\/docker-healthchecks\/mongodb\.sh/);
+  assert.match(dockerfile, /HEALTHCHECK .*ryanai-mongodb-healthcheck/);
+  assert.deepEqual(compose.services.postgres.healthcheck.test, ['CMD', 'sh', '/usr/local/bin/ryanai-postgres-healthcheck']);
+  assert.deepEqual(compose.services['audiobook-postgres'].healthcheck.test, ['CMD', 'sh', '/usr/local/bin/ryanai-postgres-healthcheck']);
+  assert.deepEqual(compose.services.mongodb.healthcheck.test, ['CMD', 'sh', '/usr/local/bin/ryanai-mongodb-healthcheck']);
+  const postgresProbe = readFileSync(new URL('scripts/docker-healthchecks/postgres.sh', root), 'utf8');
+  const mongoProbe = readFileSync(new URL('scripts/docker-healthchecks/mongodb.sh', root), 'utf8');
+  assert.match(postgresProbe, /PGPASSWORD=.*POSTGRES_PASSWORD/);
+  assert.match(postgresProbe, /ON_ERROR_STOP=1/);
+  assert.match(mongoProbe, /--authenticationDatabase admin/);
+  assert.match(mongoProbe, /quit\(db\.adminCommand/);
   assert.match(dockerfile, /COPY scripts\/docker-init\/01-supabase-auth-compat\.sql/);
 });
 
