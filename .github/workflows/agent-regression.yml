@@ -26,7 +26,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: ryanai
           POSTGRES_DB: ryanai_db
@@ -50,7 +50,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       audiobook-postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: audiobook
           POSTGRES_DB: audiobook
@@ -63,11 +63,11 @@ jobs:
           --health-timeout 5s
           --health-retries 5
       mongodb:
-        image: mongo:7
+        image: mongo:9
         ports:
           - 27017:27017
         options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)'"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
