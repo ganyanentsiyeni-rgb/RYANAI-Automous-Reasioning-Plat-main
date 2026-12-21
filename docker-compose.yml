@@ -43,7 +43,8 @@ services:
       POSTGRES_DB: audiobook
     networks: [ryanai-net]
     volumes:
-      - audiobook_data:/var/lib/postgresql/data
+      # PostgreSQL 18 stores clusters under /var/lib/postgresql/<major>/...; mount the parent volume.
+      - audiobook_data:/var/lib/postgresql
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
       interval: 10s
