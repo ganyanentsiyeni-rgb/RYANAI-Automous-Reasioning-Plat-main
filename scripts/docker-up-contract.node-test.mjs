@@ -56,8 +56,10 @@ test('local Compose API cannot be redirected from the disposable primary databas
   assert.match(mongoHealthcheck, /--authenticationDatabase admin/,
     'MongoDB image health must authenticate using runtime credentials.');
   const mongoService = composeServiceBlock('mongodb');
-  assert.ok(mongoService.includes('--username "$$MONGO_INITDB_ROOT_USERNAME"') && mongoService.includes('--password "$$MONGO_INITDB_ROOT_PASSWORD"') && mongoService.includes('--authenticationDatabase admin'),
-    'Compose MongoDB health must authenticate using container runtime credentials.');
+  assert.ok(
+    mongoService.includes('test: ["CMD", "sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]'),
+    'Compose MongoDB health must invoke the authenticated healthcheck script.',
+  );
 
   const apiService = composeServiceBlock('api');
   assert.ok(
