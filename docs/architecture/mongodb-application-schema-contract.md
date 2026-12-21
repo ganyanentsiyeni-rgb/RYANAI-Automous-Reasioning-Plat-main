@@ -111,7 +111,7 @@ For each collection, record every insert/upsert/update/delete and every read/lis
 
 Report independently:
 - `connected`: bounded authenticated ping succeeds;
-- `structureReady`: required collections and exact index definitions exist;
+- `structureReady`: false until at least one source-backed application collection contract is approved and its required structure is verified; the legacy index inventory is not a required-collection list;
 - `validatorsReady`: validator definitions/options match the versioned contract;
 - `applicationContractReady`: source inventory is complete and owner-bound CRUD plus negative tests pass;
 - `schemaReady`: true only when all required checks pass for the active environment.
