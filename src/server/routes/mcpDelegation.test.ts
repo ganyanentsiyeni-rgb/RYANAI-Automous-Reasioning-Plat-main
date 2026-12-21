@@ -228,11 +228,26 @@ describe('API MCP delegation endpoint', () => {
     expect(response.json().stores.mongoAtlas).toMatchObject({ configured: false, required: true });
   });
 
-  it('inspects configured MongoDB structural metadata read-only and closes its client', async () => {
+  it('reports MongoDB transport connectivity separately from the unverified application schema', async () => {
     vi.stubEnv('MONGODB_URI', 'mongodb://mongo-health.invalid:27017/ryanai');
     const close = vi.fn().mockResolvedValue(undefined);
     createMongoRuntimeClient.mockReturnValue({ close });
-    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
+    inspectMongoRuntime.mockResolvedValue({
+      connected: true,
+      structureReady: false,
+      validatorsReady: false,
+      applicationContractReady: false,
+      schemaReady: false,
+      coverage: 'connectivity-only-no-verified-collections',
+      unverifiedCollections: [
+        'comms.message_templates',
+        'music.music_metadata_documents',
+        'music.music_scan_manifests',
+        'ryanai.attachments',
+      ],
+      missingCollections: [],
+      missingIndexes: [],
+    });
     const issued = issueMcpDelegationToken({
       subject: 'verified-user-id', role: 'user', actorType: 'human',
       scopes: ['database_health'], secret: signingSecret,
@@ -249,34 +264,25 @@ describe('API MCP delegation endpoint', () => {
     expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
     expect(close).toHaveBeenCalledOnce();
     expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
+      configured: true,
+      required: true,
+      reachable: true,
+      structure: 'not_applicable_no_verified_collections',
+      schema: 'application_contract_unverified',
+      unverifiedCollections: [
+        'comms.message_templates',
+        'music.music_metadata_documents',
+        'music.music_scan_manifests',
+        'ryanai.attachments',
+      ],
+      validatorsReady: false,
+      applicationContractReady: false,
+      schemaReady: false,
+      coverage: 'connectivity-only-no-verified-collections',
+      missingCollections: [],
+      missingIndexes: [],
     });
-  });
-
-  it('inspects configured MongoDB Atlas structural metadata read-only and closes the client', async () => {
-    vi.stubEnv('MONGODB_URI', 'mongodb://health-test.invalid/ryanai');
-    const close = vi.fn().mockResolvedValue(undefined);
-    createMongoRuntimeClient.mockReturnValue({ close } as never);
-    inspectMongoRuntime.mockResolvedValue({ connected: true, structureReady: true, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
-    const issued = issueMcpDelegationToken({
-      subject: 'verified-user-id', role: 'user', actorType: 'human',
-      scopes: ['database_health'], secret: signingSecret,
-    });
-    const response = await app.inject({
-      method: 'GET', url: '/api/internal/mcp/database-health',
-      headers: {
-        'x-ryanai-service-token': serviceToken,
-        authorization: 'Bearer ' + issued.token,
-      },
-    });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(createMongoRuntimeClient).toHaveBeenCalledWith('u2eb');
-    expect(inspectMongoRuntime).toHaveBeenCalledWith(expect.objectContaining({ close }));
-    expect(close).toHaveBeenCalledOnce();
-    expect(response.json().stores.mongoAtlas).toMatchObject({
-      configured: true, required: true, reachable: true, structure: 'declared_collections_and_indexes_present', schema: 'application_contract_unverified', validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [],
-    });
-    expect(response.json().status).toBe('degraded');
+    expect(response.json().status).toBe('healthy');
   });
 
 });
