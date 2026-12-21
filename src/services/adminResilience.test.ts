@@ -226,7 +226,7 @@ describe('admin resilience backup inventory', () => {
         databaseSha256: 'abc123',
         integrityStatus: 'not_verified',
         manifestPresent: true,
-        retention: 'within_policy',
+        retention: 'outside_policy',
       }),
     ]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -253,7 +253,7 @@ describe('admin resilience backup inventory', () => {
       databaseSha256: null,
       integrityStatus: 'not_verified',
       manifestPresent: false,
-      retention: 'within_policy',
+      retention: 'outside_policy',
     }));
   });
 
