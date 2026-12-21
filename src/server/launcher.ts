@@ -1065,9 +1065,9 @@ async function initializeMongo() {
     } else {
       fastify.log.warn({
         coverage: inspection.coverage,
-      }, 'MongoDB declared structure is present, but the application document contract is unverified; AgentRun readiness remains degraded.');
+      }, 'MongoDB declared structure is present, but application CRUD remains disabled until the document contract is verified; AgentRun uses only the read-only connectivity probe.');
     }
-    return mongoSchemaReady;
+    return mongoConnected;
   } catch {
     mongoConnected = false;
     mongoStructureReady = false;
