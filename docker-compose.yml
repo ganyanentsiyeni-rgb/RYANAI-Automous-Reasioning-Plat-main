@@ -23,11 +23,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1
-          -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -w -c 'SELECT 1' >/dev/null
+      test: ["CMD", "sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -49,7 +45,7 @@ services:
     volumes:
       - audiobook_data:/var/lib/postgresql/data
     healthcheck:
-      test: [CMD-SHELL, "PGPASSWORD=\"$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -v ON_ERROR_STOP=1 -w -c 'SELECT 1' >/dev/null"]
+      test: ["CMD", "sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -68,13 +64,7 @@ services:
     volumes:
       - mongodb_data:/data/db
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          mongosh --quiet --username "$$MONGO_INITDB_ROOT_USERNAME"
-          --password "$$MONGO_INITDB_ROOT_PASSWORD"
-          --authenticationDatabase admin
-          --eval "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
+      test: ["CMD", "sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 5
