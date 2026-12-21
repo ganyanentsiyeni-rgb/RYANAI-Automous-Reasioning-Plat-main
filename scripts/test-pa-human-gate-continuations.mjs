@@ -26,7 +26,7 @@ async function insert(overrides = {}) {
     `INSERT INTO public.pa_human_gate_continuations
       (id, human_gate_id, owner_user_id, agent_run_id, delegation_id, binding_hash,
        decision, status, available_at, attempt_count, created_at, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, 'approve', 'pending', $7, $8, NOW(), NOW())`,
+     VALUES ($1, $2, $3, $4, $5::uuid, $6, 'approve', 'pending', $7, $8, NOW(), NOW())`,
     id, randomUUID(), 'ci-owner-' + id, evidenceRunId, randomUUID(), 'a'.repeat(64),
     overrides.availableAt ?? new Date(Date.now() - 1_000), overrides.attemptCount ?? 0,
   );
