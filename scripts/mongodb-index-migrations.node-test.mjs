@@ -43,26 +43,20 @@ test('migration target allowlist excludes ryanai_test and all unknown databases'
   assert.throws(() => assertMongoMigrationTarget('development', 'ryanai'), /explicit U2EB, staging, or production/);
 });
 
-test('default execution is dry-run and never creates indexes or writes the ledger', async () => {
-  const calls = [];
-  const client = {
-    connect: async () => calls.push('connect'),
-    close: async () => calls.push('close'),
-    db: (name) => ({ listCollections: () => ({ hasNext: async () => true }), collection: (collection) => ({ createIndex: async (...args) => calls.push({ name, collection, args }), findOne: async () => null, insertOne: async (doc) => calls.push({ ledger: name, doc }) }) }),
-    db: (name) => ({ collection: (collection) => ({
-      createIndex: async (...args) => calls.push({ name, collection, args }),
-      listIndexes: () => ({ toArray: async () => [] }),
-      findOne: async () => null,
-      insertOne: async (doc) => calls.push({ ledger: name, doc }),
-    }) }),
-  };
-  const result = await runMongoIndexMigration({ uri: 'mongodb://example.invalid', environment: 'staging', expectedHosts: ['example.invalid'], clientFactory: () => client });
+test('default execution is a local dry-run and never connects to MongoDB', async () => {
+  let factoryCalls = 0;
+  const result = await runMongoIndexMigration({
+    uri: 'mongodb://example.invalid',
+    environment: 'staging',
+    expectedHosts: ['example.invalid'],
+    clientFactory: () => { factoryCalls += 1; throw new Error('must not connect'); },
+  });
   assert.equal(result.applied, false);
   assert.equal(result.ledgerVerified, false);
   assert.equal(result.plan.length, 7);
-  assert.deepEqual(calls, ['connect', 'close']);
+  assert.ok(result.plan.every((entry) => entry.action === 'would-ensure-index'));
+  assert.equal(factoryCalls, 0);
 });
-
 
 test('apply mode is blocked until a source-backed application collection contract is approved', async () => {
   let connected = false;
