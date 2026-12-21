@@ -37,8 +37,12 @@ function ownerScopedFilter(ownerId, filter = {}) {
   return { ...filter, ownerId };
 }
 
+let connected = false;
+let testError;
+
 try {
   await client.connect();
+  connected = true;
   const database = client.db(fixtureDatabase);
   await database.createCollection(collectionName, {
     validator: {
@@ -74,12 +78,13 @@ try {
     fixture: true,
   };
   await collection.insertOne(documentA);
-  await collection.insertOne({
+  const documentB = {
     ...documentA,
     _id: randomUUID(),
     ownerId: ownerB,
     idempotencyKey: randomUUID(),
-  });
+  };
+  await collection.insertOne(documentB);
 
   // Required-field and BSON-type validation must reject malformed documents.
   await assert.rejects(
@@ -92,8 +97,12 @@ try {
   );
 
   // Owner predicates are server-derived and cannot be overridden by untrusted filters.
-  const ownerARead = await collection.findOne(ownerScopedFilter(ownerA, { _id: documentA._id }));
-  const crossOwnerRead = await collection.findOne(ownerScopedFilter(ownerA, { ownerId: ownerB }));
+  const ownerARead = await collection.findOne(
+    ownerScopedFilter(ownerA, { _id: documentA._id }),
+  );
+  const crossOwnerRead = await collection.findOne(
+    ownerScopedFilter(ownerA, { _id: documentB._id }),
+  );
   assert.equal(ownerARead?.ownerId, ownerA);
   assert.equal(crossOwnerRead, null);
 
@@ -111,7 +120,29 @@ try {
     productionCollectionsTouched: false,
     workerSchemaReadinessRemainsFailClosed: true,
   }));
-} finally {
-  await client.db(fixtureDatabase).dropDatabase().catch(() => undefined);
-  await client.close();
+} catch (error) {
+  testError = error;
 }
+
+let cleanupError;
+if (connected) {
+  try {
+    await client.db(fixtureDatabase).dropDatabase();
+  } catch (error) {
+    cleanupError = error;
+  }
+}
+
+try {
+  await client.close();
+} catch (error) {
+  cleanupError = cleanupError
+    ? new AggregateError([cleanupError, error], 'MongoDB fixture cleanup failed.')
+    : error;
+}
+
+if (testError && cleanupError) {
+  throw new AggregateError([testError, cleanupError], 'MongoDB fixture test and cleanup both failed.');
+}
+if (testError) throw testError;
+if (cleanupError) throw cleanupError;
