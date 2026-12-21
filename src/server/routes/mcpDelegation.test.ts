@@ -28,7 +28,7 @@ describe('API MCP delegation endpoint', () => {
     vi.stubEnv('AUDIOBOOK_DATABASE_URL', 'postgresql://health-test.invalid/audiobook');
     vi.stubEnv('MONGODB_URI', '');
     createMongoRuntimeClient.mockReturnValue(null);
-    inspectMongoRuntime.mockResolvedValue({ connected: false, structureReady: false, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'declared-collections-and-indexes-only', missingCollections: [], missingIndexes: [] });
+    inspectMongoRuntime.mockResolvedValue({ connected: false, structureReady: false, validatorsReady: false, applicationContractReady: false, schemaReady: false, coverage: 'connectivity-only-no-verified-collections', unverifiedCollections: ['comms.message_templates', 'music.music_metadata_documents', 'music.music_scan_manifests', 'ryanai.attachments'], missingCollections: [], missingIndexes: [] });
     createContextClient.mockReturnValue({ auth: { getUser, getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: 'verified-user-id', aal: 'aal2' } }, error: null }) } });
     getUser.mockResolvedValue({
       data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: {}, user_metadata: {}, is_anonymous: false } },
