@@ -73,7 +73,7 @@ Idempotency must be enforced atomically at the durable store boundary. A process
 - Keep proposal creation separate from approval and execution.
 - Re-check authorization and approval at execution time where the existing security model requires it.
 - Keep deployment, production database mutation, migration, and secret-management actions gated by explicit authorization.
-- Preserve `RYANAI_COMMS_TEST_AUTHORIZED=false`; tests must not silently enable it.
+- The owner has explicitly authorized `RYANAI_COMMS_TEST_AUTHORIZED=true` for the communications test gate. This setting does not replace owner authentication, payload-bound approval, destination verification, idempotency, or provider delivery reconciliation. Do not initiate live provider sends as part of CI or this documentation change.
 
 ## 6. Worker and evidence requirements
 
@@ -115,7 +115,7 @@ Return request/action/correlation identifiers when available. Never include cred
 11. Supabase, Neon, and MongoDB readiness are independently tested.
 12. Any required dependency failure makes aggregate readiness false.
 13. Existing Agent API, AgentRun, PA delegation, and Comms regressions remain green.
-14. Contract tests preserve `RYANAI_COMMS_TEST_AUTHORIZED=false`.
+14. Contract tests verify exact-string feature-flag behavior (`true` enables the explicit test gate; empty, `false`, or `TRUE` do not) without initiating live provider calls.
 
 ## 10. Acceptance and release gates
 
