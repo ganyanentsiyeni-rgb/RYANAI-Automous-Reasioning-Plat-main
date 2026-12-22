@@ -181,7 +181,7 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-describe('Render liveness endpoint', () => {
+describe('liveness endpoint', () => {
   it('returns HTTP 200 when the API process is listening even if dependencies are degraded', async () => {
     const response = await state.app!.inject({ method: 'GET', url: '/health' });
     expect(response.statusCode).toBe(200);
