@@ -49,7 +49,7 @@ test('local Compose API cannot be redirected from the disposable primary databas
   const databaseDockerfile = readFileSync(new URL('Dockerfile.database', root), 'utf8');
   assert.ok(databaseDockerfile.includes('FROM pgvector/pgvector:pg17 AS supabase-postgres'));
   assert.match(databaseDockerfile, /FROM postgres:18 AS neon-postgres/);
-  assert.match(databaseDockerfile, /FROM mongo:8.0 AS mongodb/);
+  assert.match(databaseDockerfile, /FROM mongo:9\.0 AS mongodb/);
   const mongoHealthcheck = readFileSync(new URL('scripts/docker-healthchecks/mongodb.sh', root), 'utf8');
   assert.match(mongoHealthcheck, /--username "\$MONGO_INITDB_ROOT_USERNAME"/);
   assert.match(mongoHealthcheck, /--password "\$MONGO_INITDB_ROOT_PASSWORD"/);
