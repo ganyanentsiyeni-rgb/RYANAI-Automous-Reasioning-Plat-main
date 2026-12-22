@@ -202,7 +202,7 @@ describe('API MCP delegation endpoint', () => {
       stores: {
         supabase: { configured: true, reachable: true, schema: 'healthy', missingTables: [] },
         neonAudiobook: { configured: true, required: true, reachable: true, schema: 'healthy', missingTables: [] },
-        mongoAtlas: { configured: false, required: true, reachable: false, schema: 'application_contract_unverified' },
+        mongoAtlas: { configured: false, required: true, reachable: false, schema: 'unavailable' },
         dockerDatabase: { applicable: false, ciContract: 'not_reported' },
       },
     });
