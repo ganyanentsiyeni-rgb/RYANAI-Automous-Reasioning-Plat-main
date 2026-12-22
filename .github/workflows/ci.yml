@@ -1005,6 +1005,12 @@ jobs:
           # Add the current approval foreign-key binding to the disposable test schema.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261209100000_comms_dispatch_owner_approval_binding/migration.sql
+          # PA HumanGate continuation integration uses the real committed schema.
+          # Apply only to this disposable Supabase CI database, after its parent tables exist.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261218150000_durable_human_gate/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
       - name: Generate Prisma clients for Comms integration
         run: npm run db:generate
       - name: Run Comms PostgreSQL callback and attachment scanner integration tests
