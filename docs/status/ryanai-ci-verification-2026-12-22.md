@@ -79,11 +79,13 @@ Diff stat (excluding this note and the `.gitignore` allowlist line): 3 files, 13
 
 ---
 
-## 6. Decisions that need a human
+## 6. Decisions
 
-1. **Test alignment vs runtime change (MCP delegation).** This change aligns the test to the constant runtime value. If the owner prefers `unavailable` for unconfigured stores, the runtime (`mcpDelegation.ts` line 261) must change instead, and the connectivity test must be updated to match.
-2. **Disposable-database migration path.** Applying the two Prisma migrations directly to the disposable CI database follows the existing pattern in the same step. The alternative is to include them in the Supabase stack migrations, which changes a different migration owner. Confirm the first is acceptable.
-3. **Review and merge.** This branch is a draft. It requires independent human review. No agent merge.
+Owner direction received on 22 December 2026, in this order: decision 1, then decision 2.
+
+1. **Test alignment vs runtime change (MCP delegation). Decided: keep test alignment.** The test expects `application_contract_unverified`, matching the constant runtime value at `mcpDelegation.ts` line 261. The runtime is unchanged. Recorded as an owner decision; it is not a reviewer approval.
+2. **Disposable-database migration path. Decided: apply the two Prisma migrations to the disposable CI database** via the existing `ci.yml` step, as implemented in this branch. The Supabase stack migrations are unchanged, so the other migration owner is not affected. Scope is the disposable CI database only. No staging or production database is touched.
+3. **Review and merge.** Still open. This branch is a draft. It requires independent human review. No agent merge. Required CI on the exact PR head must be terminal and green before any merge is considered.
 
 ---
 
