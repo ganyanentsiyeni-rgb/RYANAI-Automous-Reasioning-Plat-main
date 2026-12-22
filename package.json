@@ -262,6 +262,8 @@
     "zod": "^4.5.4",
     "zustand": "^5.1.0",
     "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.26",
+    "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.24",
     "mongodb": "^7.10.1"
   },
@@ -305,6 +307,10 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vite": "^8.4.4",
+    "tsx": "^4.23.13",
+    "typescript": "^7.1.2",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
     "vitest": "^5.1.0",
     "vue": "^3.5.48"
   },
