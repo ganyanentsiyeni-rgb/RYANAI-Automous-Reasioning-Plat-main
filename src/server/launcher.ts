@@ -434,8 +434,8 @@ function registerCoreRoutes() {
     };
   };
 
-  // Liveness is deliberately independent of dependency readiness. Render and
-  // Docker probe /health; keep it 200 while the process is alive so dependency
+  // Liveness is deliberately independent of dependency readiness. The hosting
+  // platform and Docker probe /health; keep it 200 while the process is alive so dependency
   // outages do not cause restart loops that prevent PA from reporting recovery.
   const livenessCheck = async () => ({
     status: 'alive',

@@ -69,9 +69,9 @@ test("parses newline-delimited check runs", () => {
   const checks = [run(10, "2026-11-26T10:00:00Z"), run(11, "2026-11-26T11:00:00Z")];
   assert.deepEqual(parseCheckRuns(checks.map(check => JSON.stringify(check)).join("\n")), checks);
 });
-test("staging catalog excludes release-only Render audit", () => {
+test("staging catalog excludes release-only hosting API audit", () => {
   const staging = loadRequiredChecks(new URL("./required-staging-checks.json", import.meta.url));
-  assert.equal(staging.includes("Audit Render API configuration (read-only)"), false);
+  assert.equal(staging.includes("Audit hosting API configuration (read-only)"), false);
   assert.equal(staging.length, 27);
   for (const required of ["Build api", "Build web", "Validate local Compose configuration", "Validate (typecheck, lint, test, build)", "Test agent API contracts", "Scan api image", "Scan web image"]) assert.ok(staging.includes(required));
   for (const obsolete of ["Scan standalone-api image", "Scan mcp image", "Scan web-runtime image", "Validate Docker Compose configuration"]) assert.equal(staging.includes(obsolete), false);
