@@ -16,18 +16,32 @@ import { appendCommsDeliveryReceipt } from '../dist/server/server/comms/delivery
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
 const ids = [];
+const humanGateIds = [];
 const commsIds = [];
 const userId = randomUUID();
 const evidenceRunId = randomUUID();
+const delegationId = randomUUID();
+
 async function insert(overrides = {}) {
   const id = randomUUID();
+  const humanGateId = randomUUID();
   ids.push(id);
+  humanGateIds.push(humanGateId);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, requester_kind, scope, action, status, binding,
+       binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, 'human', 'engineering', 'ci_pa_continuation_test',
+       'pending_review', $3::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+    humanGateId, userId, JSON.stringify({ kind: 'engineering' }), 'a'.repeat(64),
+    'ci-pa-human-gate-' + id,
+  );
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.pa_human_gate_continuations
       (id, human_gate_id, owner_user_id, agent_run_id, delegation_id, binding_hash,
        decision, status, available_at, attempt_count, created_at, updated_at)
      VALUES ($1, $2, $3, $4, $5::uuid, $6, 'approve', 'pending', $7, $8, NOW(), NOW())`,
-    id, randomUUID(), 'ci-owner-' + id, evidenceRunId, randomUUID(), 'a'.repeat(64),
+    id, humanGateId, userId, evidenceRunId, delegationId, 'a'.repeat(64),
     overrides.availableAt ?? new Date(Date.now() - 1_000), overrides.attemptCount ?? 0,
   );
   return id;
@@ -48,6 +62,12 @@ try {
   await prisma.$executeRawUnsafe(
     "INSERT INTO public.agent_runs (id, user_id, objective, status) VALUES ($1, $2, 'PA continuation integration fixture', 'queued')",
     evidenceRunId, userId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.pa_delegations
+      (id, owner_user_id, objective, requested_capabilities, status, trace_id, created_at, updated_at)
+     VALUES ($1::uuid, $2, 'PA continuation CI fixture', '[]'::jsonb, 'queued', $3, NOW(), NOW())`,
+    delegationId, userId, randomUUID(),
   );
 
   // Two transactions contend for one row. SKIP LOCKED must yield one winner.
@@ -197,6 +217,13 @@ try {
       ids,
     );
   }
+  if (humanGateIds.length) {
+    await prisma.$executeRawUnsafe(
+      'DELETE FROM public.human_gates WHERE id = ANY($1::text[])',
+      humanGateIds,
+    );
+  }
+  await prisma.$executeRawUnsafe('DELETE FROM public.pa_delegations WHERE id = $1::uuid', delegationId);
   if (commsIds.length) {
     await prisma.$executeRawUnsafe('DELETE FROM public.comms_delivery_receipts WHERE dispatch_id = $1', commsIds[2]);
     await prisma.$executeRawUnsafe('DELETE FROM public.outbound_comms_dispatches WHERE id = $1', commsIds[2]);
