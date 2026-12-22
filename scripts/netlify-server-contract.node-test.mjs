@@ -100,8 +100,11 @@ test('hosted frontend API and Comms traffic use same-origin paths and the releas
   assert.match(deployWorkflow, /RYANAI_SERVICE_ROLE=api in production Functions scope/);
   assert.match(deployWorkflow, /PHONE_LINK_ROUTE_STATUS.*== "401"/);
   assert.match(deployWorkflow, /PhoneLink mobile inbox route is registered/);
-  assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED true/);
-  assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED true/);
+  // Background workers stay explicitly disabled in production until their independent
+  // three-store schema, ownership, producer/consumer and readiness gates pass.
+  assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKERS_ENABLED false --context production/);
+  assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_STUDIO_WORKERS_ENABLED false --context production/);
+  assert.doesNotMatch(deployWorkflow, /netlify env:set RYANAI_NETLIFY_(?:STUDIO_)?WORKERS_ENABLED true/);
   assert.match(deployWorkflow, /netlify env:set RYANAI_NETLIFY_WORKER_TOKEN .*--secret/);
   assert.match(deployWorkflow, /u\.pathname !== "\/readyz"/);
   assert.doesNotMatch(deployWorkflow, /netlify deploy --prod --no-build/);
