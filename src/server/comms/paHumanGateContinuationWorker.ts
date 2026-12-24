@@ -36,7 +36,7 @@ export type ClaimedHumanGateContinuation = {
 };
 
 export type HumanGateContinuationResult =
-  | { status: 'completed' | 'closed' | 'retry_scheduled' | 'lease_lost' | 'idle'; continuationId?: string };
+  | { status: 'completed' | 'closed' | 'failed' | 'retry_scheduled' | 'lease_lost' | 'idle'; continuationId?: string };
 
 export class RetryableHumanGateContinuationError extends Error {
   constructor(message: string) { super(message); this.name = 'RetryableHumanGateContinuationError'; }
@@ -141,7 +141,8 @@ export async function claimNextPaHumanGateContinuation(
       attempt_count: number;
     }>>(
       `UPDATE public.pa_human_gate_continuations
-          SET status = 'closed', completed_at = $1, last_error = 'max_attempts_exhausted',
+          SET status = CASE WHEN decision = 'approve' THEN 'failed' ELSE 'closed' END,
+              completed_at = $1, last_error = 'max_attempts_exhausted',
               lease_token = NULL, lease_expires_at = NULL, updated_at = $1
         WHERE attempt_count >= $2
           AND (status = 'pending' OR (status = 'claimed' AND lease_expires_at <= $1))
@@ -151,7 +152,10 @@ export async function claimNextPaHumanGateContinuation(
     for (const row of exhausted) {
       await appendRunEvidence(tx as never, {
         runId: row.agent_run_id,
-        eventType: 'human_gate.continuation.closed',
+        // Approved rows end as failed (the constraint forbids closed); rejected rows remain closed.
+        eventType: row.decision === 'approve'
+          ? 'human_gate.continuation.failed'
+          : 'human_gate.continuation.closed',
         payload: {
           continuationId: row.id,
           humanGateId: row.human_gate_id,
@@ -183,7 +187,7 @@ export async function assertPaHumanGateContinuationLease(
 async function finish(
   db: TransactionalDatabase,
   continuation: ClaimedHumanGateContinuation,
-  status: 'completed' | 'closed',
+  status: 'completed' | 'closed' | 'failed',
   reason: string | null,
   now: Date,
 ): Promise<boolean> {
@@ -196,7 +200,9 @@ async function finish(
       runId: continuation.agentRunId,
       eventType: status === 'completed'
         ? 'human_gate.continuation.completed'
-        : 'human_gate.continuation.closed',
+        : status === 'failed'
+          ? 'human_gate.continuation.failed'
+          : 'human_gate.continuation.closed',
       payload: {
         continuationId: continuation.id,
         humanGateId: continuation.humanGateId,
@@ -268,12 +274,15 @@ export async function processOnePaHumanGateContinuation(
   try {
     if (!await assertLease()) return { status: 'lease_lost', continuationId: continuation.id };
     const outcome = await options.resumeApprovedAction(continuation, assertLease);
-    if (outcome === 'blocked' || outcome === 'uncertain') {
-      const closed = await finish(
-        options.db, continuation, 'closed',
-        outcome === 'blocked' ? 'binding_revalidation_blocked' : 'provider_outcome_uncertain',
-        now(),
-      );
+    if (outcome === 'blocked') {
+      // Revalidation stopped the approved action before any provider call: a definite failure.
+      const failed = await finish(options.db, continuation, 'failed', 'binding_revalidation_blocked', now());
+      return { status: failed ? 'failed' : 'lease_lost', continuationId: continuation.id };
+    }
+    if (outcome === 'uncertain') {
+      // Provider outcome is unknown. Still closes an approved row, which the constraint forbids;
+      // pending owner decision (uncertain status vs repair path). Deliberately unchanged here.
+      const closed = await finish(options.db, continuation, 'closed', 'provider_outcome_uncertain', now());
       return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
     }
     const completed = await finish(options.db, continuation, 'completed', null, now());
