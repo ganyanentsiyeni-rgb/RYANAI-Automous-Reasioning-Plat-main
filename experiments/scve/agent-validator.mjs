@@ -14,37 +14,37 @@ import {
 const userFile = resolve('src/user.ts');
 const agentFile = resolve('src/agent.ts');
 
-const userCode = \`
-export interface User {
-  id: number;
-  name: string;
-  email?: string;
-}
-\`;
+const userCode = [
+  'export interface User {',
+  '  id: number;',
+  '  name: string;',
+  '  email?: string;',
+  '}',
+].join('\n');
 
-const originalAgentCode = \`
-import { User } from "./user";
+const originalAgentCode = [
+  'import { User } from "./user";',
+  '',
+  'export function welcome(user: User): string {',
+  '  return "Hello " + user.name;',
+  '}',
+].join('\n');
 
-export function welcome(user: User): string {
-  return "Hello " + user.name;
-}
-\`;
+const invalidAgentCode = [
+  'import { User } from "./user";',
+  '',
+  'export function welcome(user: User): string {',
+  '  return "Hello " + user.email.toLowerCase();',
+  '}',
+].join('\n');
 
-const invalidAgentCode = \`
-import { User } from "./user";
-
-export function welcome(user: User): string {
-  return "Hello " + user.email.toLowerCase();
-}
-\`;
-
-const correctedAgentCode = \`
-import { User } from "./user";
-
-export function welcome(user: User): string {
-  return "Hello " + (user.email?.toLowerCase() ?? user.name);
-}
-\`;
+const correctedAgentCode = [
+  'import { User } from "./user";',
+  '',
+  'export function welcome(user: User): string {',
+  '  return "Hello " + (user.email?.toLowerCase() ?? user.name);',
+  '}',
+].join('\n');
 
 using api = new API();
 
@@ -66,11 +66,7 @@ using originalSnapshot = api.createSnapshot({
 using originalProgram = originalSnapshot.operation.createdPrograms[0];
 assert.ok(originalProgram, 'Original TypeScript program must be created.');
 const originalDiagnostics = originalProgram.getSemanticDiagnostics();
-assert.equal(
-  originalDiagnostics.length,
-  0,
-  'Baseline project must have zero semantic diagnostics.',
-);
+assert.equal(originalDiagnostics.length, 0, 'Baseline must have zero semantic diagnostics.');
 
 using invalidSnapshot = originalSnapshot.update({
   fileSystem: createFileSystemLayer([[agentFile, invalidAgentCode]]),
@@ -80,10 +76,7 @@ using invalidSnapshot = originalSnapshot.update({
 using invalidProgram = invalidSnapshot.getProgram(originalProgram.id);
 assert.ok(invalidProgram, 'Invalid speculative program must be available.');
 const invalidDiagnostics = invalidProgram.getSemanticDiagnostics();
-assert.ok(
-  invalidDiagnostics.length > 0,
-  'Unsafe optional-property access must be rejected.',
-);
+assert.ok(invalidDiagnostics.length > 0, 'Unsafe optional-property access must be rejected.');
 
 console.log('\n--- INVALID SPECULATIVE PROPOSAL ---');
 console.log(formatDiagnosticsWithColorAndContext(invalidDiagnostics, api));
@@ -101,12 +94,7 @@ const correctedDiagnostics = correctedProgram.getSemanticDiagnostics();
 if (correctedDiagnostics.length > 0) {
   console.error(formatDiagnosticsWithColorAndContext(correctedDiagnostics, api));
 }
-assert.equal(
-  correctedDiagnostics.length,
-  0,
-  'Corrected speculative proposal must have zero semantic diagnostics.',
-);
-
+assert.equal(correctedDiagnostics.length, 0, 'Corrected proposal must have zero semantic diagnostics.');
 assert.equal(
   originalProgram.getSemanticDiagnostics().length,
   0,
