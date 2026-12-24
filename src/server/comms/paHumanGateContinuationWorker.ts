@@ -63,14 +63,14 @@ WITH candidate AS (
    WHERE attempt_count < $2
      AND (
        (status = 'pending' AND available_at <= $3)
-       OR (status = 'processing' AND lease_expires_at <= $3)
+       OR (status = 'claimed' AND lease_expires_at <= $3)
      )
    ORDER BY available_at ASC, created_at ASC, id ASC
    FOR UPDATE SKIP LOCKED
    LIMIT 1
 )
 UPDATE public.pa_human_gate_continuations AS continuation
-   SET status = 'processing',
+   SET status = 'claimed',
        lease_token = $1,
        lease_expires_at = $3 + ($4::int * INTERVAL '1 millisecond'),
        attempt_count = continuation.attempt_count + 1,
@@ -86,7 +86,7 @@ RETURNING continuation.id, continuation.human_gate_id, continuation.owner_user_i
 const LEASE_EXISTS_SQL = `
 SELECT 1
   FROM public.pa_human_gate_continuations
- WHERE id = $1 AND status = 'processing' AND lease_token = $2
+ WHERE id = $1 AND status = 'claimed' AND lease_token = $2
    AND lease_expires_at > $3
  LIMIT 1
 `;
@@ -95,7 +95,7 @@ const COMPLETE_SQL = `
 UPDATE public.pa_human_gate_continuations
    SET status = $3, completed_at = $4, lease_token = NULL,
        lease_expires_at = NULL, last_error = $5, updated_at = $4
- WHERE id = $1 AND status = 'processing' AND lease_token = $2
+ WHERE id = $1 AND status = 'claimed' AND lease_token = $2
    AND lease_expires_at > $4
 `;
 
@@ -103,7 +103,7 @@ const RETRY_SQL = `
 UPDATE public.pa_human_gate_continuations
    SET status = 'pending', available_at = $3, last_error = $4,
        lease_token = NULL, lease_expires_at = NULL, updated_at = $5
- WHERE id = $1 AND status = 'processing' AND lease_token = $2
+ WHERE id = $1 AND status = 'claimed' AND lease_token = $2
    AND lease_expires_at > $5
 `;
 
@@ -144,7 +144,7 @@ export async function claimNextPaHumanGateContinuation(
           SET status = 'closed', completed_at = $1, last_error = 'max_attempts_exhausted',
               lease_token = NULL, lease_expires_at = NULL, updated_at = $1
         WHERE attempt_count >= $2
-          AND (status = 'pending' OR (status = 'processing' AND lease_expires_at <= $1))
+          AND (status = 'pending' OR (status = 'claimed' AND lease_expires_at <= $1))
       RETURNING id, human_gate_id, agent_run_id, decision, attempt_count`,
       now, maxAttempts,
     );
