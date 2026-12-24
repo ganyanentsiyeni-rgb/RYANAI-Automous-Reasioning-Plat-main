@@ -184,6 +184,34 @@ try {
      VALUES ($1, $2, $3, 'sms', '+27000000000', $4, 'twilio', $5, 'accepted', NOW(), NOW())`,
     dispatchId, messageId, evidenceRunId, 'ci-receipt-' + randomUUID(), providerMessageId,
   );
+  // An uncertain provider result completes the continuation but leaves
+  // uncertainty on the durable dispatch record for later reconciliation.
+  const uncertainContinuationId = await insert();
+  const uncertainResult = await processOnePaHumanGateContinuation({
+    db: prisma,
+    resumeApprovedAction: async () => {
+      await prisma.$executeRawUnsafe(
+        `UPDATE public.outbound_comms_dispatches
+            SET state = 'uncertain', uncertain_at = NOW(),
+                last_error = 'provider_outcome_uncertain', updated_at = NOW()
+          WHERE id = $1`,
+        dispatchId,
+      );
+      return 'uncertain';
+    },
+  });
+  assert.equal(uncertainResult.status, 'completed');
+  const uncertainContinuation = await state(uncertainContinuationId);
+  assert.equal(uncertainContinuation.status, 'completed');
+  assert.equal(uncertainContinuation.last_error, 'provider_outcome_uncertain');
+  const uncertainDispatchRows = await prisma.$queryRawUnsafe(
+    'SELECT state, uncertain_at, last_error FROM public.outbound_comms_dispatches WHERE id = $1',
+    dispatchId,
+  );
+  assert.equal(uncertainDispatchRows[0].state, 'uncertain');
+  assert.ok(uncertainDispatchRows[0].uncertain_at);
+  assert.equal(uncertainDispatchRows[0].last_error, 'provider_outcome_uncertain');
+
   const receiptInput = {
     dispatchId,
     communicationMessageId: messageId,
