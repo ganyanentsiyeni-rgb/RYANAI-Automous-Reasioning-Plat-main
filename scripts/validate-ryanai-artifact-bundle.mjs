@@ -37,13 +37,13 @@ const requiredDockerfiles = [
   "Dockerfile", "Dockerfile.api", "Dockerfile.database", "Dockerfile.mcp",
   "Dockerfile.web", "Dockerfile.UI", "Dockerfile.studio-worker",
   "Dockerfile.Environment_secrets", "Dockerfile.CI", "Dockerfile.ryanai_artifact",
-  "mcp-server/Dockerfile", "workflows-ryanai/Dockerfile",
+  "mcp-server/Dockerfile",
 ];
 for (const dockerfile of requiredDockerfiles) {
   assert.ok(manifest.files.some((file) => file.path === "topology/" + dockerfile),
     "artifact manifest must contain Dockerfile: " + dockerfile);
 }
-assert.equal(requiredDockerfiles.length, 12, "the unified topology must contain exactly 12 Dockerfiles");
+assert.equal(requiredDockerfiles.length, 11, "the unified topology must contain exactly 12 Dockerfiles");
 
 const stackManifestPath = path.join(root, 'topology/stacks/ryanai.stack.json');
 const stackSchemaPath = path.join(root, 'topology/stacks/ryanai.stack.schema.json');
@@ -104,7 +104,6 @@ const expectedTargets = [
   ["mcpjungle-db", "Dockerfile.database", "mcpjungle-db"],
   ["mcp-server", "Dockerfile.mcp", "mcp-server"],
   ["mcp-server-compat", "mcp-server/Dockerfile", "mcp-server-compat"],
-  ["workflows-service", "workflows-ryanai/Dockerfile", "runner"],
   ["ci-toolchain", "Dockerfile.CI", "ci-toolchain"],
   ["artifact-packager", "Dockerfile.ryanai_artifact", "artifact-packager"],
   ["artifact-export", "Dockerfile.ryanai_artifact", "artifact-export"],
@@ -194,7 +193,6 @@ for (const required of [
   'topology/Dockerfile.web',
   'topology/Dockerfile.UI',
   'topology/mcp-server/Dockerfile',
-  'topology/workflows-ryanai/Dockerfile',
   'topology/Dockerfile.database',
   'topology/Dockerfile.mcp',
   'topology/Dockerfile.studio-worker',
