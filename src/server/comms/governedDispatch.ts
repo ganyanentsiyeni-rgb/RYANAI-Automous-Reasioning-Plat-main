@@ -3,7 +3,7 @@ import { beginOutboundCommunication } from './history.js';
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch } from './outboundDispatch.js';
 import { claimCommsAction, type CommsActionPayload } from './authorization.js';
 
-type TransactionalCommsDatabase = Pick<Prisma.TransactionClient, never> & {
+type TransactionalCommsDatabase = {
   $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 };
 
