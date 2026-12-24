@@ -1,14 +1,5 @@
 "use client";
 
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select";
-
 export type AgentReadyTaskFilterValue =
   | "all"
   | "queued"
@@ -34,27 +25,26 @@ export function AgentReadyTaskFilter({
   onChange: (value: AgentReadyTaskFilterValue) => void;
 }) {
   return (
-    <Select
-      value={value}
-      onValueChange={(nextValue) => {
-        if (nextValue) onChange(nextValue as AgentReadyTaskFilterValue);
-      }}
-      items={options}
-    >
-      <SelectLabel className="sr-only">Filter tasks</SelectLabel>
-      <SelectTrigger
+    <label className="sr-only" htmlFor="agent-ready-task-filter">
+      Filter tasks
+      <select
+        id="agent-ready-task-filter"
         aria-label="Filter tasks"
+        value={value}
+        onChange={(event) => {
+          const nextValue = event.currentTarget.value;
+          if (options.some((option) => option.value === nextValue)) {
+            onChange(nextValue as AgentReadyTaskFilterValue);
+          }
+        }}
         className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-xs text-slate-200"
       >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
+          <option key={option.value} value={option.value}>
             {option.label}
-          </SelectItem>
+          </option>
         ))}
-      </SelectContent>
-    </Select>
+      </select>
+    </label>
   );
 }
