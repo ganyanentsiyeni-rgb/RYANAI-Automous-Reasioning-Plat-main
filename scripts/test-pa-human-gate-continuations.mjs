@@ -79,7 +79,7 @@ try {
   assert.equal(claims.filter((item) => item?.id === concurrentId).length, 1);
   assert.equal(claims.filter(Boolean).length, 1);
   await prisma.$executeRawUnsafe(
-    "UPDATE public.pa_human_gate_continuations SET status = 'closed', completed_at = NOW() WHERE id = $1",
+    "UPDATE public.pa_human_gate_continuations SET status = 'failed', completed_at = NOW() WHERE id = $1",
     concurrentId,
   );
 
@@ -140,17 +140,17 @@ try {
   assert.equal(retryState.attempt_count, 1);
   assert.ok(retryState.available_at > new Date());
 
-  // Exhausted pending work is terminally closed, not left in the poll queue.
+  // Exhausted approved work is terminally failed (approve rows may not be closed), not left in the poll queue.
   const exhaustedId = await insert({ attemptCount: 8 });
   const exhaustedClaim = await claimNextPaHumanGateContinuation(prisma, { maxAttempts: 8 });
   assert.equal(exhaustedClaim, null);
   const exhausted = await state(exhaustedId);
-  assert.equal(exhausted.status, 'closed');
+  assert.equal(exhausted.status, 'failed');
   assert.equal(exhausted.last_error, 'max_attempts_exhausted');
   const exhaustedEvidence = await prisma.$queryRawUnsafe(
     `SELECT event_type, payload
        FROM public.agent_run_evidence
-      WHERE run_id = $1 AND event_type = 'human_gate.continuation.closed'
+      WHERE run_id = $1 AND event_type = 'human_gate.continuation.failed'
         AND payload->>'continuationId' = $2`,
     evidenceRunId, exhaustedId,
   );

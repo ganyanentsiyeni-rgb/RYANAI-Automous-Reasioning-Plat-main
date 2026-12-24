@@ -82,7 +82,7 @@ describe('PA HumanGate continuation lease worker', () => {
     );
     expect(evidence.append).toHaveBeenCalledWith(db.tx, expect.objectContaining({
       runId: 'run-exhausted',
-      eventType: 'human_gate.continuation.closed',
+      eventType: 'human_gate.continuation.failed',
       payload: expect.objectContaining({
         continuationId: 'continuation-exhausted',
         humanGateId: 'gate-exhausted',
@@ -140,6 +140,17 @@ describe('PA HumanGate continuation lease worker', () => {
     expect(result.status).toBe('closed');
     // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): reason is the sixth argument.
     expect(db.execute.mock.calls.some(([, , , , , reason]) => reason === 'provider_outcome_uncertain')).toBe(true);
+  });
+
+  it('marks an approved continuation failed, not closed, when revalidation blocks it before provider I/O', async () => {
+    // pa_human_gate_continuations_decision_status forbids status = 'closed' for approve rows.
+    const db = database();
+    const resume = vi.fn(async () => 'blocked' as const);
+    const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
+    expect(result.status).toBe('failed');
+    // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): status is the third argument.
+    expect(db.execute.mock.calls.some(([, , status, , reason]) => status === 'failed' && reason === 'binding_revalidation_blocked')).toBe(true);
+    expect(db.execute.mock.calls.some(([, , status]) => status === 'closed')).toBe(false);
   });
 
   it('uses lease-token compare-and-set so a stale worker cannot complete', async () => {
