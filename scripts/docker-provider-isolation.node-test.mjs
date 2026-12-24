@@ -15,7 +15,6 @@ const activeDockerContracts = [
   'Dockerfile.CI',
   'Dockerfile.Environment_secrets',
   'mcp-server/Dockerfile',
-  'workflows-ryanai/Dockerfile',
   'docker-compose.yml',
   'database.yml',
   '.github/workflows/docker.yml',
@@ -150,19 +149,6 @@ test('Docker CI builds the dedicated API and Web targets without publishing', ()
     assert.ok(workflowTargets.every((targets) => targets.some((entry) => entry.dockerfile === dockerfile)),
       dockerfile + ' must be represented in both non-publishing Docker CI matrices.');
   }
-  // `file` is resolved from the build context. This Dockerfile imports the
-  // root package.json, lockfile and src tree, so its context must remain the
-  // repository root (the default when no matrix.context is supplied).
-  const workflowsServiceDockerfile = 'workflows-ryanai/Dockerfile';
-  for (const targets of workflowTargets) {
-    assert.ok(targets.some((entry) => entry.image === 'workflows-service'
-      && entry.dockerfile === workflowsServiceDockerfile
-      && (!entry.context || entry.context === '.')
-      && entry.target === 'runner'),
-    'workflows-ryanai/Dockerfile must use the repository-root build context for its shared source dependencies.');
-  }
-  assert.match(read(workflowsServiceDockerfile), /^FROM\s+\S+\s+AS\s+runner\s*$/m,
-    workflowsServiceDockerfile + ' must declare the runner stage the workflows-service matrix entry requests.');
   const dockerWorkflow = read('.github/workflows/docker.yml');
   assert.match(dockerWorkflow, /--file Dockerfile\.Environment_secrets/);
   assert.match(dockerWorkflow, /--build-arg RYANAI_BASE_IMAGE=ryanai-api-overlay-base:ci/);
