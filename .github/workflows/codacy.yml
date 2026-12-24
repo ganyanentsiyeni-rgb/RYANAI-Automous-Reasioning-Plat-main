@@ -125,6 +125,7 @@ jobs:
           --tool-timeout 900000
           --output-format sarif
           --output results.sarif
+          --log-level debug
 
       # Records every analyzer error or configuration notification in the job summary.
       # The analysis step exits non-zero on any analyzer error, so this runs with always()
