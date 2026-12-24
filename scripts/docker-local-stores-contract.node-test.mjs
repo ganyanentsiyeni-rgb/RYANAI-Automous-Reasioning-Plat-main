@@ -55,8 +55,14 @@ test('Firebase PhoneLink credentials remain runtime-only in the API service', ()
   assert.doesNotMatch(dockerfiles, /(?:ARG|ENV)\s+(?:FIREBASE|PHONELINK)/i,
     'Firebase and PhoneLink configuration must never be baked into Docker build args or environment layers.');
   const databaseDockerfile = readFileSync(new URL('../Dockerfile.database', import.meta.url), 'utf8');
-  assert.doesNotMatch(databaseDockerfile, /FIREBASE|google-services\.json|PHONELINK/i,
-    'Database images must remain independent of Firebase and PhoneLink runtime credentials.');
+  // Policy applies to executable Dockerfile instructions, not explanatory comments.
+  // Comments may document that credentials are intentionally excluded from database images.
+  const databaseDockerfileInstructions = databaseDockerfile
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n');
+  assert.doesNotMatch(databaseDockerfileInstructions, /FIREBASE|google-services\.json|PHONELINK/i,
+    'Database image instructions must remain independent of Firebase and PhoneLink runtime credentials.');
 });
 test('the local audiobook migration job is in the same Compose topology and profile-gated', () => {
   const migration = compose.services['migrate-audiobook'];
