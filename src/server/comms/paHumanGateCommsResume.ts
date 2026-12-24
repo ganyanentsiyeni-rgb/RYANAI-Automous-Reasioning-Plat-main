@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { reserveGovernedCommsDispatch } from './governedDispatch.js';
 import { sendGovernedCommsProvider } from './governedProviderAdapters.js';
 import type { CommsActionPayload } from './authorization.js';
@@ -22,7 +23,7 @@ type PreparedAttachments = {
   mediaUrls?: string[];
 };
 type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
-  $transaction<T>(work: (tx: any) => Promise<T>): Promise<T>;
+  $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
 };
 
@@ -33,7 +34,7 @@ export type PaHumanGateCommsResumeDependencies = {
   sendProvider?: (input: {
     channel: string;
     recipient: string;
-    payload: unknown;
+    payload: CommsActionPayload;
     communicationMessageId: string;
     dispatchId: string;
     attachments?: PreparedAttachments;
@@ -138,12 +139,12 @@ export async function resumeApprovedPaHumanGateComms(
   const sendProvider = dependencies.sendProvider ?? ((input: {
     channel: string;
     recipient: string;
-    payload: unknown;
+    payload: CommsActionPayload;
     communicationMessageId: string;
     dispatchId: string;
     attachments?: PreparedAttachments;
   }) => sendGovernedCommsProvider({
-    payload: input.payload as CommsActionPayload,
+    payload: input.payload,
     dispatchId: input.dispatchId,
     communicationMessageId: input.communicationMessageId,
     attachments: input.attachments,

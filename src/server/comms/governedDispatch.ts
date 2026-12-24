@@ -1,9 +1,10 @@
+import type { Prisma } from '@prisma/client';
 import { beginOutboundCommunication } from './history.js';
 import { reserveOutboundCommsDispatch, claimOutboundCommsDispatch } from './outboundDispatch.js';
 import { claimCommsAction, type CommsActionPayload } from './authorization.js';
 
 type TransactionalCommsDatabase = {
-  $transaction<T>(work: (tx: any) => Promise<T>): Promise<T>;
+  $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
 };
 
 export type GovernedCommsDispatchInput = {
@@ -15,9 +16,9 @@ export type GovernedCommsDispatchInput = {
 };
 
 export type GovernedCommsDispatchReservation = {
-  reservation: any;
-  dispatch: any;
-  dispatchClaim: any;
+  reservation: Awaited<ReturnType<typeof beginOutboundCommunication>>;
+  dispatch: Awaited<ReturnType<typeof reserveOutboundCommsDispatch>>;
+  dispatchClaim: Awaited<ReturnType<typeof claimOutboundCommsDispatch>> | null;
 };
 
 /**
