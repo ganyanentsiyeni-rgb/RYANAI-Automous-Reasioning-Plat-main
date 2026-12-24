@@ -12,6 +12,7 @@ import {
   RetryableHumanGateContinuationError,
 } from '../dist/server/server/comms/paHumanGateContinuationWorker.js';
 import { appendCommsDeliveryReceipt } from '../dist/server/server/comms/deliveryReceipts.js';
+import { markOutboundCommsDispatchUncertain } from '../dist/server/server/comms/outboundDispatch.js';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
@@ -191,11 +192,11 @@ try {
     db: prisma,
     resumeApprovedAction: async () => {
       await prisma.$executeRawUnsafe(
-        `UPDATE public.outbound_comms_dispatches
-            SET state = 'uncertain', uncertain_at = NOW(),
-                last_error = 'provider_outcome_uncertain', updated_at = NOW()
-          WHERE id = $1`,
+        "UPDATE public.outbound_comms_dispatches SET state = 'dispatching', updated_at = NOW() WHERE id = $1",
         dispatchId,
+      );
+      await markOutboundCommsDispatchUncertain(
+        prisma, dispatchId, 'provider_outcome_uncertain',
       );
       return 'uncertain';
     },
@@ -205,12 +206,12 @@ try {
   assert.equal(uncertainContinuation.status, 'completed');
   assert.equal(uncertainContinuation.last_error, 'provider_outcome_uncertain');
   const uncertainDispatchRows = await prisma.$queryRawUnsafe(
-    'SELECT state, uncertain_at, last_error FROM public.outbound_comms_dispatches WHERE id = $1',
+    'SELECT state, uncertain_at, reconciliation_reason FROM public.outbound_comms_dispatches WHERE id = $1',
     dispatchId,
   );
   assert.equal(uncertainDispatchRows[0].state, 'uncertain');
   assert.ok(uncertainDispatchRows[0].uncertain_at);
-  assert.equal(uncertainDispatchRows[0].last_error, 'provider_outcome_uncertain');
+  assert.equal(uncertainDispatchRows[0].reconciliation_reason, 'provider_outcome_uncertain');
 
   const receiptInput = {
     dispatchId,
