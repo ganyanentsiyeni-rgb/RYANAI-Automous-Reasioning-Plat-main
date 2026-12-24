@@ -112,7 +112,7 @@ try {
     },
   });
   await enteredPromise;
-  assert.equal((await state(staleId)).status, 'processing');
+  assert.equal((await state(staleId)).status, 'claimed');
   await prisma.$executeRawUnsafe(
     'UPDATE public.pa_human_gate_continuations SET lease_expires_at = $2 WHERE id = $1',
     staleId, new Date(Date.now() - 1_000),
@@ -122,7 +122,7 @@ try {
   release();
   assert.equal((await staleWorker).status, 'lease_lost');
   const afterStale = await state(staleId);
-  assert.equal(afterStale.status, 'processing');
+  assert.equal(afterStale.status, 'claimed');
   assert.equal(afterStale.lease_token, newOwner.leaseToken);
 
   // Only explicitly classified pre-provider errors may schedule a retry.

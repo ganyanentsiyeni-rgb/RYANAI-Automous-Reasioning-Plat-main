@@ -1,6 +1,6 @@
 # RyanAI Release Control Plane
 
-**Status:** Netlify is the sole active application deployment target. The release workflow is manually dispatched with the exact confirmation phrase `PUSH DEPLOY`, verifies the exact current `main` SHA, and requires the canonical CI/security checks to pass on that SHA. No second-person reviewer or separate approval record is part of the active release path. This document describes the source contract; it does not authorize a deployment or database operation.
+**Status:** Netlify is the sole active application deployment target. The release workflow is manually dispatched with the exact confirmation phrase `PUSH DEPLOY`, verifies the exact current `main` SHA, and requires the canonical CI/security checks to pass on that SHA. `AGENTS.md` requires independent human review on every PR and before any release. The active release workflow does not itself enforce or record that review, so it is a required process gate the operator must confirm before dispatch and record outside this workflow; a green workflow run is not evidence of that review. This document describes the source contract; it does not authorize a deployment or database operation.
 
 ## Trust model
 
@@ -14,7 +14,7 @@ A new active manifest must have `gate_status: PASSED`, `authorization_mode: oper
 
 ## Operator dispatch authorization
 
-The active release workflow does not request a reviewer, approver, approval UUID, or separate approval record. The operator starts it from `main` with the exact current 40-character commit SHA and the explicit `PUSH DEPLOY` input. The workflow re-runs reusable exact-SHA CI/CD validation and checks the canonical required CI/security producers before it creates a manifest.
+The active release workflow does not request a reviewer, approver, approval UUID, or separate approval record, so independent human review required by `AGENTS.md` must be confirmed by the operator before dispatch and recorded outside the workflow. The operator starts it from `main` with the exact current 40-character commit SHA and the explicit `PUSH DEPLOY` input. The workflow re-runs reusable exact-SHA CI/CD validation and checks the canonical required CI/security producers before it creates a manifest.
 
 The `release_approvals` table and its legacy migration are retained as historical schema/audit artifacts only. New release manifests use `governance.authorization_mode = "operator_dispatch"`; they do not consume a release-approval row. The follow-up schema migration makes the old manifest approval columns nullable and removes the approval-consumption trigger without deleting historical approval records.
 
