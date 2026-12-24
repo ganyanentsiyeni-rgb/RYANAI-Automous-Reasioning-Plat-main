@@ -8,6 +8,7 @@ const mobile = readFileSync(".github/workflows/mobile-app.yml", "utf8");
 const phoneLinkAndroid = readFileSync(".github/workflows/phonelink-android.yml", "utf8");
 const phoneLinkGradle = readFileSync("android/phonelink/build.gradle.kts", "utf8");
 const phoneLinkWorkspace = readFileSync("src/pages/PhoneLinkWorkspace.tsx", "utf8");
+const phoneLinkQr = readFileSync("src/lib/phoneLinkQr.ts", "utf8");
 const phoneLinkEnv = readFileSync(".env.example", "utf8");
 const phoneLinkProductionEnv = readFileSync(".env.production.example", "utf8");
 const ci = readFileSync(".github/workflows/ci.yml", "utf8");
@@ -132,14 +133,23 @@ test("Android workflow delegates Firebase validation to the tested script", () =
 
 test("PhoneLink QR, API and Android APK share the canonical Netlify host", () => {
   const netlify = jobBlock("netlify");
-  for (const source of [deploy, netlify, phoneLinkAndroid, phoneLinkGradle, phoneLinkWorkspace, phoneLinkEnv, phoneLinkProductionEnv]) {
+  for (const source of [deploy, netlify, phoneLinkAndroid, phoneLinkGradle, phoneLinkProductionEnv]) {
     assert.ok(source.includes("ryanai.netlify.app"), "every PhoneLink surface must use the canonical Netlify hostname");
   }
+  // .env.example is a names-only contract (scripts/validate-env-contract.ts rejects non-empty values),
+  // so it declares the PhoneLink host keys blank and relies on the canonical default in code.
+  assert.match(phoneLinkEnv, /^RYANAI_PHONE_LINK_HOST=$/m, ".env.example must declare RYANAI_PHONE_LINK_HOST blank");
+  assert.match(phoneLinkEnv, /^VITE_RYANAI_PHONE_LINK_HOST=$/m, ".env.example must declare VITE_RYANAI_PHONE_LINK_HOST blank");
+  // The web QR reads VITE_RYANAI_PHONE_LINK_HOST and falls back to the canonical default in phoneLinkQr.ts.
+  assert.match(phoneLinkQr, /const DEFAULT_PHONE_LINK_HOST = 'ryanai\.netlify\.app';/,
+    "the web QR default host must be the canonical Netlify hostname");
+  // The production example must name a hostname only. buildPhoneLinkPairingUrl rejects paths.
+  assert.match(phoneLinkProductionEnv, /^VITE_RYANAI_PHONE_LINK_HOST=ryanai\.netlify\.app$/m,
+    "the production example must set VITE_RYANAI_PHONE_LINK_HOST to a hostname only, without a path");
   assert.ok(netlify.includes("RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
   assert.ok(netlify.includes("VITE_RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
   assert.ok(phoneLinkAndroid.includes("RYANAI_PHONE_LINK_HOST: ryanai.netlify.app"));
   assert.ok(phoneLinkGradle.includes('?: "ryanai.netlify.app"'));
   assert.ok(phoneLinkWorkspace.includes("buildPhoneLinkPairingUrl"));
-  assert.ok(phoneLinkEnv.includes("VITE_RYANAI_PHONE_LINK_HOST=ryanai.netlify.app"));
   assert.ok(phoneLinkProductionEnv.includes("VITE_RYANAI_PHONE_LINK_HOST=ryanai.netlify.app"));
 });
