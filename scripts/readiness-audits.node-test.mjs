@@ -189,7 +189,7 @@ test('production migration remains single-owner and exact-SHA gated', async () =
   const policy = await readFile(new URL('../docs/governed-production-release.md', import.meta.url), 'utf8');
   assert.match(policy, /independent required reviewer/i);
   assert.match(policy, /self-review prevention/i);
-  assert.match(policy, /Until an administrator verifies those settings/i);
+  assert.match(policy, /Until an\s+administrator verifies those settings/i);
 
   for (const relativePath of [
     '../docs/operations/production-migrations.md',
