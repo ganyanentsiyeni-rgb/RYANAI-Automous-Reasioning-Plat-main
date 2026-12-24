@@ -12,6 +12,7 @@ import {
   RetryableHumanGateContinuationError,
 } from '../dist/server/server/comms/paHumanGateContinuationWorker.js';
 import { appendCommsDeliveryReceipt } from '../dist/server/server/comms/deliveryReceipts.js';
+import { markOutboundCommsDispatchUncertain } from '../dist/server/server/comms/outboundDispatch.js';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
@@ -184,6 +185,34 @@ try {
      VALUES ($1, $2, $3, 'sms', '+27000000000', $4, 'twilio', $5, 'accepted', NOW(), NOW())`,
     dispatchId, messageId, evidenceRunId, 'ci-receipt-' + randomUUID(), providerMessageId,
   );
+  // An uncertain provider result completes the continuation but leaves
+  // uncertainty on the durable dispatch record for later reconciliation.
+  const uncertainContinuationId = await insert();
+  const uncertainResult = await processOnePaHumanGateContinuation({
+    db: prisma,
+    resumeApprovedAction: async () => {
+      await prisma.$executeRawUnsafe(
+        "UPDATE public.outbound_comms_dispatches SET state = 'dispatching', updated_at = NOW() WHERE id = $1",
+        dispatchId,
+      );
+      await markOutboundCommsDispatchUncertain(
+        prisma, dispatchId, 'provider_outcome_uncertain',
+      );
+      return 'uncertain';
+    },
+  });
+  assert.equal(uncertainResult.status, 'completed');
+  const uncertainContinuation = await state(uncertainContinuationId);
+  assert.equal(uncertainContinuation.status, 'completed');
+  assert.equal(uncertainContinuation.last_error, 'provider_outcome_uncertain');
+  const uncertainDispatchRows = await prisma.$queryRawUnsafe(
+    'SELECT state, uncertain_at, reconciliation_reason FROM public.outbound_comms_dispatches WHERE id = $1',
+    dispatchId,
+  );
+  assert.equal(uncertainDispatchRows[0].state, 'uncertain');
+  assert.ok(uncertainDispatchRows[0].uncertain_at);
+  assert.equal(uncertainDispatchRows[0].reconciliation_reason, 'provider_outcome_uncertain');
+
   const receiptInput = {
     dispatchId,
     communicationMessageId: messageId,
