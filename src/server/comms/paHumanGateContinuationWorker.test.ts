@@ -133,13 +133,20 @@ describe('PA HumanGate continuation lease worker', () => {
     }));
   });
 
-  it('closes an uncertain provider outcome instead of retrying and resending', async () => {
+  it('completes an uncertain provider outcome without retrying or resending', async () => {
     const db = database();
     const resume = vi.fn(async () => 'uncertain' as const);
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
-    expect(result.status).toBe('closed');
-    // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): reason is the sixth argument.
-    expect(db.execute.mock.calls.some(([, , , , , reason]) => reason === 'provider_outcome_uncertain')).toBe(true);
+    expect(result.status).toBe('completed');
+    expect(db.execute.mock.calls.some(([, , status, , reason]) =>
+      status === 'completed' && reason === 'provider_outcome_uncertain')).toBe(true);
+    expect(db.execute.mock.calls.some(([sql]) =>
+      String(sql).includes("SET status = 'pending'"))).toBe(false);
+    expect(evidence.append).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      runId: 'run-1',
+      eventType: 'human_gate.continuation.completed',
+      payload: expect.objectContaining({ reason: 'provider_outcome_uncertain' }),
+    }));
   });
 
   it('marks an approved continuation failed, not closed, when revalidation blocks it before provider I/O', async () => {
