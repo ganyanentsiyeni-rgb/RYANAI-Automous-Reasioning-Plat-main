@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { reserveGovernedCommsDispatch } from './governedDispatch.js';
 import { sendGovernedCommsProvider } from './governedProviderAdapters.js';
 import type { CommsActionPayload } from './authorization.js';
@@ -22,7 +23,7 @@ type PreparedAttachments = {
   mediaUrls?: string[];
 };
 type Db = Parameters<typeof revalidateApprovedPaCommsContinuation>[0] & {
-  $transaction<T>(work: (tx: any) => Promise<T>): Promise<T>;
+  $transaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T>;
   $executeRawUnsafe(query: string, ...values: unknown[]): Promise<number>;
 };
 
