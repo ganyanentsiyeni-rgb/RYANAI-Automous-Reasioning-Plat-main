@@ -234,7 +234,7 @@ jobs:
         image: postgres:17-alpine
         env:
           POSTGRES_USER: ryanai
-          POSTGRES_PASSWORD: ci_password
+          POSTGRES_PASSWORD: ${{ format('ci_{0}_{1}', github.run_id, github.run_attempt) }}
           POSTGRES_DB: ryanai_audiobook
         ports:
           - 55433:5432
@@ -249,8 +249,8 @@ jobs:
       HOST: 127.0.0.1
       PORT: '3000'
       REDIS_URL: redis://127.0.0.1:6379
-      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public
-      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public
+      AUDIOBOOK_DATABASE_URL: postgresql://ryanai:ci_${{ github.run_id }}_${{ github.run_attempt }}@127.0.0.1:55433/ryanai_audiobook?schema=public
+      AUDIOBOOK_DATABASE_URL_UNPOOLED: postgresql://ryanai:ci_${{ github.run_id }}_${{ github.run_attempt }}@127.0.0.1:55433/ryanai_audiobook?schema=public
       MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_ci?directConnection=true
       RYANAI_REQUIRE_THREE_DATABASES: 'true'
       OPENAI_API_KEY: ''
@@ -330,7 +330,7 @@ jobs:
           set -euo pipefail
           # Loopback CI services defined above. The password matches the audiobook-postgres service definition.
           printf 'MONGODB_URI=%s\n' 'mongodb://127.0.0.1:27017/ryanai_ci?directConnection=true' >> "$GITHUB_ENV"
-          audiobook_url='postgresql://ryanai:ci_password@127.0.0.1:55433/ryanai_audiobook?schema=public'
+          audiobook_url='postgresql://ryanai:ci_${{ github.run_id }}_${{ github.run_attempt }}@127.0.0.1:55433/ryanai_audiobook?schema=public'
           printf 'AUDIOBOOK_DATABASE_URL=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
           printf 'AUDIOBOOK_DATABASE_URL_UNPOOLED=%s\n' "$audiobook_url" >> "$GITHUB_ENV"
 
@@ -630,7 +630,7 @@ jobs:
         image: pgvector/pgvector:pg19
         env:
           POSTGRES_USER: ryanai
-          POSTGRES_PASSWORD: ci_password
+          POSTGRES_PASSWORD: ${{ format('ci_{0}_{1}', github.run_id, github.run_attempt) }}
           POSTGRES_DB: ryanai_pg19
         ports:
           - 5432:5432
@@ -649,7 +649,7 @@ jobs:
         shell: bash
         env:
           POSTGRES_USER: ryanai
-          POSTGRES_PASSWORD: ci_password
+          POSTGRES_PASSWORD: ${{ format('ci_{0}_{1}', github.run_id, github.run_attempt) }}
         run: |
           set -euo pipefail
           mask_github_secret() {
