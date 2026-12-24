@@ -33,7 +33,6 @@ const requiredFiles = [
   'topology/Dockerfile.Environment_secrets',
   'topology/Dockerfile.CI',
   'topology/mcp-server/Dockerfile',
-  'topology/workflows-ryanai/Dockerfile',
   'topology/database.yml',
   'topology/certs/supabase/prod-ca-2021.crt',
   'topology/Caddyfile',
@@ -239,14 +238,6 @@ const dockerBuildTargets = [
     "name": "mcp-server-compat",
     "dockerfile": "mcp-server/Dockerfile",
     "target": "mcp-server-compat",
-    "build": "matrix",
-    "publish": false
-  },
-  {
-    "name": "workflows-service",
-    "dockerfile": "Dockerfile",
-    "target": "runner",
-    "context": "workflows-ryanai",
     "build": "matrix",
     "publish": false
   },
