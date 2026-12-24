@@ -204,7 +204,7 @@ test("Studio worker uses its dedicated Compose runtime image and the full topolo
     "migrate", "api", "api-standalone", "api-mcp", "comms",
     "studio-worker", "studio-worker-standalone", "web", "ui-validation", "postgres",
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
-    "mcp-server-compat", "workflows-service", "ci-toolchain", "artifact-packager",
+    "mcp-server-compat", "ci-toolchain", "artifact-packager",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
@@ -310,7 +310,7 @@ test("Docker CI validates the complete topology without publishing images", () =
     "migrate", "api", "api-standalone", "api-mcp", "comms",
     "studio-worker", "studio-worker-standalone", "web", "ui-validation", "postgres",
     "audiobook", "documents", "mcpjungle", "mcp-proxy", "mcpjungle-db", "mcp-server",
-    "mcp-server-compat", "workflows-service", "ci-toolchain", "artifact-packager",
+    "mcp-server-compat", "ci-toolchain", "artifact-packager",
   ];
   for (const workflow of [dockerWorkflow, dockerBuildWorkflow]) {
     const images = [...workflow.matchAll(/^\s+- image: ([a-z0-9-]+)/gm)].map((match) => match[1]);
