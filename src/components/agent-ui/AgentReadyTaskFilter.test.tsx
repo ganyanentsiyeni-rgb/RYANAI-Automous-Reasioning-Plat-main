@@ -1,9 +1,26 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentReadyTaskFilter, type AgentReadyTaskFilterValue } from "./AgentReadyTaskFilter";
+
+function StatefulFilterHarness({
+  onChange,
+}: {
+  onChange: (value: AgentReadyTaskFilterValue) => void;
+}) {
+  const [value, setValue] = useState<AgentReadyTaskFilterValue>("all");
+  return (
+    <AgentReadyTaskFilter
+      value={value}
+      onChange={(nextValue) => {
+        onChange(nextValue);
+        setValue(nextValue);
+      }}
+    />
+  );
+}
 
 describe("AgentReadyTaskFilter", () => {
   let container: HTMLDivElement;
@@ -23,7 +40,7 @@ describe("AgentReadyTaskFilter", () => {
 
     await act(async () => {
       root.render(
-        <AgentReadyTaskFilter value="all" onChange={onChange} />,
+        <StatefulFilterHarness onChange={onChange} />,
       );
     });
 
