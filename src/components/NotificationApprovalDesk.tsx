@@ -24,6 +24,12 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
   const [busyId, setBusyId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -119,7 +125,7 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
       {!loading && items.length === 0 && !error && <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs text-slate-500">No PA notification drafts are waiting in this queue.</p>}
       <div className="grid gap-3">
         {items.map((item) => {
-          const expired = new Date(item.expiresAt).getTime() <= Date.now();
+          const expired = now === 0 || new Date(item.expiresAt).getTime() <= now;
           const pending = item.status === 'pending' && !expired;
           return (
             <article key={item.approvalId} className="space-y-3 rounded-lg border border-white/10 bg-slate-900/70 p-3 sm:p-4">
