@@ -138,7 +138,7 @@ describe('PA HumanGate continuation lease worker', () => {
     const resume = vi.fn(async () => 'uncertain' as const);
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('completed');
-    expect(db.execute.mock.calls.some(([, , status, , reason]) =>
+    expect(db.execute.mock.calls.some(([, , , status, , reason]) =>
       status === 'completed' && reason === 'provider_outcome_uncertain')).toBe(true);
     expect(db.execute.mock.calls.some(([sql]) =>
       String(sql).includes("SET status = 'pending'"))).toBe(false);
@@ -156,8 +156,8 @@ describe('PA HumanGate continuation lease worker', () => {
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
     expect(result.status).toBe('failed');
     // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): status is the third argument.
-    expect(db.execute.mock.calls.some(([, , status, , reason]) => status === 'failed' && reason === 'binding_revalidation_blocked')).toBe(true);
-    expect(db.execute.mock.calls.some(([, , status]) => status === 'closed')).toBe(false);
+    expect(db.execute.mock.calls.some(([, , , status, , reason]) => status === 'failed' && reason === 'binding_revalidation_blocked')).toBe(true);
+    expect(db.execute.mock.calls.some(([, , , status]) => status === 'closed')).toBe(false);
   });
 
   it('uses lease-token compare-and-set so a stale worker cannot complete', async () => {
@@ -185,9 +185,10 @@ describe('PA HumanGate continuation lease worker', () => {
     const db = database();
     const resume = vi.fn(async () => { throw new Error('unknown provider transport outcome'); });
     const result = await processOnePaHumanGateContinuation({ db, resumeApprovedAction: resume });
-    expect(result.status).toBe('closed');
-    // $executeRawUnsafe(COMPLETE_SQL, id, leaseToken, status, now, reason): reason is the sixth argument.
-    expect(db.execute.mock.calls.some(([, , , , , reason]) => reason === 'unclassified_or_uncertain_failure')).toBe(true);
+    expect(result.status).toBe('completed');
+    // Unclassified exceptions may follow provider acceptance; keep dispatch uncertain and prevent replay.
+    expect(db.execute.mock.calls.some(([, , , status, , reason]) =>
+      status === 'completed' && reason === 'provider_outcome_uncertain')).toBe(true);
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(false);
   });
 
