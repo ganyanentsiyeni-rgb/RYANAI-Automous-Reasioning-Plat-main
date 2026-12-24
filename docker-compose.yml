@@ -490,7 +490,9 @@ services:
       mcp-proxy:
         condition: service_healthy
     healthcheck:
-      test: [CMD, wget, --quiet, --tries=1, --spider, http://127.0.0.1:8080/health]
+      # Upstream image is distroless (no wget/curl/shell). Container probe is the binary itself;
+      # the unauthenticated HTTP /health route is verified from the CI runner in docker.yml.
+      test: [CMD, /mcpjungle, version]
       interval: 15s
       timeout: 5s
       retries: 5

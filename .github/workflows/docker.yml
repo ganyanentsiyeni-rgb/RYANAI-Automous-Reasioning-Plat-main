@@ -246,6 +246,11 @@ jobs:
             state="$(docker inspect --format '{{.State.Health.Status}}' "$container")"
             test "$state" = healthy
           done
+          # The MCPJungle image has no HTTP client, so verify its unauthenticated /health route
+          # from the runner through the published loopback port (discovered, not assumed).
+          mcpjungle_port="$(docker compose port mcpjungle 8080)"
+          curl --fail --silent --show-error --retry 10 --retry-delay 3 --retry-all-errors \
+            "http://${mcpjungle_port}/health" >/dev/null
       - name: Show gateway logs on failure
         if: failure()
         run: |
