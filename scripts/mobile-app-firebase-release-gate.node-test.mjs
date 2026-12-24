@@ -14,6 +14,9 @@ function step(name) {
 const signing = step('Sign and verify standalone APK bundle');
 const upload = step('Upload standalone RyanAI Android APK and checksum');
 
+assert.match(workflow, /run: node \.\.\/\.\.\/scripts\/mobile-app-firebase-release-gate\.node-test\.mjs/,
+  'Firebase release gate must resolve from the apps/mobile working directory');
+
 assert.match(signing, /if: steps\.firebase_config\.outputs\.available == 'true'/,
   'APK signing must be disabled unless real Firebase Android configuration validated');
 assert.match(upload, /if: steps\.firebase_config\.outputs\.available == 'true'/,
