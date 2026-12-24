@@ -164,6 +164,32 @@ jobs:
           path: apps/mobile/package-lock.json
           if-no-files-found: error
           retention-days: 14
+      - name: Diagnose React Native type declarations
+        # Diagnostic only: records how react-native's declarations are laid out and how
+        # TypeScript resolves them, so the failing typecheck can be explained. It never
+        # fails the job and changes no build behavior.
+        shell: bash
+        run: |
+          set +e +o pipefail
+          echo "== react-native package metadata =="
+          node -e "const p=require('react-native/package.json'); console.log(JSON.stringify({name:p.name,version:p.version,main:p.main,types:p.types,typings:p.typings,exportKeys:p.exports?Object.keys(p.exports):null,typesExport:p.exports?.['./types']??null},null,2))"
+          echo "== react-native/types directory =="
+          ls -la node_modules/react-native/types 2>&1 | head -40
+          if test -f node_modules/react-native/types/index.d.ts; then echo "types/index.d.ts: present"; else echo "types/index.d.ts: MISSING"; fi
+          echo "== .d.ts files in react-native (depth 2) =="
+          find node_modules/react-native -maxdepth 2 -name '*.d.ts' 2>/dev/null | head -30
+          echo "== TypeScript version =="
+          node -p "require('typescript/package.json').version" 2>&1
+          echo "== tsconfig.json =="
+          cat tsconfig.json
+          echo "== TypeScript resolution trace for react-native =="
+          TRACE="$RUNNER_TEMP/react-native-trace.log"
+          npx tsc --noEmit --traceResolution > "$TRACE" 2>&1
+          echo "tsc --traceResolution exit code: $?"
+          awk "/Resolving module 'react-native' from/{n++} n==1{print; c++} c>=60{exit}" "$TRACE" | head -80
+          echo "== react-native resolution results (first 5) =="
+          grep -E "Module name 'react-native' was (successfully resolved|not resolved)" "$TRACE" | head -5
+          exit 0
       - name: TypeScript validation
         run: npm run typecheck
       - name: Validate trusted web shell and native bridge contract

@@ -131,6 +131,16 @@ test('Android APK and Windows installer builds follow the Netlify release contra
   assert.ok(desktop.includes('Upload x64 installers'));
 });
 
+test('Android typecheck records react-native declaration resolution before it can fail', () => {
+  const mobile = read('.github/workflows/mobile-app.yml');
+  const diagnostic = mobile.indexOf('- name: Diagnose React Native type declarations');
+  const typecheck = mobile.indexOf('- name: TypeScript validation');
+  assert.ok(diagnostic >= 0, 'Android workflow must include the react-native declaration diagnostic step');
+  assert.ok(diagnostic < typecheck, 'the react-native declaration diagnostic must run before TypeScript validation');
+  assert.ok(mobile.includes('npx tsc --noEmit --traceResolution'),
+    'the diagnostic must trace how TypeScript resolves react-native');
+});
+
 test('Android native splash uses the canonical RyanAI logo through a verified PNG conversion', () => {
   const app = JSON.parse(read('apps/mobile/app.json'));
   const splash = app.expo.plugins.find((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-splash-screen')[1];
