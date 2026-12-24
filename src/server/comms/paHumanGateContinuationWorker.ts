@@ -295,8 +295,13 @@ export async function processOnePaHumanGateContinuation(
     // Unknown exceptions may follow provider acceptance: fail closed to prevent duplicates.
     if (!await assertLease()) return { status: 'lease_lost', continuationId: continuation.id };
     if (!(error instanceof RetryableHumanGateContinuationError)) {
-      const closed = await finish(options.db, continuation, 'closed', 'unclassified_or_uncertain_failure', now());
-      return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+      // An unclassified exception may occur after the provider accepted the request.
+      // Match the explicit uncertain outcome: complete the continuation to prevent
+      // replay, while leaving the dispatch record uncertain for reconciliation.
+      const completed = await finish(
+        options.db, continuation, 'completed', 'provider_outcome_uncertain', now(),
+      );
+      return { status: completed ? 'completed' : 'lease_lost', continuationId: continuation.id };
     }
     const scheduled = await retry(options.db, continuation, error, now());
     return { status: scheduled ? 'retry_scheduled' : 'lease_lost', continuationId: continuation.id };
