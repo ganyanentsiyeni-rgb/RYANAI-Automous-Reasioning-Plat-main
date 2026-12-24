@@ -94,7 +94,9 @@ test("every Dockerfile.database build target carries or inherits a native health
     }
   }
   assert.ok(serviceBlock("mcpjungle").includes("healthcheck:"));
-  assert.ok(serviceBlock("mcpjungle").includes("127.0.0.1:8080/health"));
+  assert.ok(serviceBlock("mcpjungle").includes("test: [CMD, /mcpjungle, version]"));
+  assert.ok(dockerWorkflow.includes("docker compose port mcpjungle 8080") && dockerWorkflow.includes("\"http://${mcpjungle_port}/health\""),
+    "CI runner must verify the MCPJungle /health route through the published port");
 });
 
 test("Compose builds MCP from its dedicated Dockerfile and keeps database targets in Dockerfile.database", () => {

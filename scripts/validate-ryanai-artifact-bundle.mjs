@@ -132,7 +132,9 @@ for (const [name, dockerfile, target] of expectedTargets.filter((item) => item[0
   assert.ok(source.includes(' AS ' + target), 'missing Docker target ' + dockerfile + ':' + target);
 }
 assert.ok(!workflow.includes('artifact-bundle:'), 'Docker image validation workflow must not duplicate the canonical artifact export');
-assert.ok(!workflow.includes('file: Dockerfile.ryanai_artifact'));
+// artifact-packager legitimately builds Dockerfile.ryanai_artifact in the build matrix;
+// only the canonical export target is forbidden in this workflow.
+assert.ok(!workflow.includes('target: artifact-export'), 'Docker image validation workflow must not build the artifact export target');
 const activeBuildMatrix = activeDockerWorkflow.split('  build-pr:')[1]?.split('\n  artifact-bundle:')[0] ?? '';
 const activeBuildTargets = [...activeBuildMatrix.matchAll(/- image: ([^\n]+)\n\s+file: ([^\n]+)\n(?:\s+context: [^\n]+\n)?\s+target: ([^\n]+)/g)]
   .map(([, name, dockerfile, target]) => [name.trim(), dockerfile.trim(), target.trim()]);
