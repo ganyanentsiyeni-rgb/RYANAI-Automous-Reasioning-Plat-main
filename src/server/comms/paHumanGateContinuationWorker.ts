@@ -280,10 +280,13 @@ export async function processOnePaHumanGateContinuation(
       return { status: failed ? 'failed' : 'lease_lost', continuationId: continuation.id };
     }
     if (outcome === 'uncertain') {
-      // Provider outcome is unknown. Still closes an approved row, which the constraint forbids;
-      // pending owner decision (uncertain status vs repair path). Deliberately unchanged here.
-      const closed = await finish(options.db, continuation, 'closed', 'provider_outcome_uncertain', now());
-      return { status: closed ? 'closed' : 'lease_lost', continuationId: continuation.id };
+      // The dispatch record retains its uncertain state for reconciliation. The
+      // continuation itself is terminally completed so it cannot be retried and
+      // resend a provider request whose acceptance may already have occurred.
+      const completed = await finish(
+        options.db, continuation, 'completed', 'provider_outcome_uncertain', now(),
+      );
+      return { status: completed ? 'completed' : 'lease_lost', continuationId: continuation.id };
     }
     const completed = await finish(options.db, continuation, 'completed', null, now());
     return { status: completed ? 'completed' : 'lease_lost', continuationId: continuation.id };
