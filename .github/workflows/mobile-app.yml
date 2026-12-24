@@ -210,7 +210,7 @@ jobs:
       - name: Generate Android native project
         run: npx expo prebuild --platform android --non-interactive
       - name: Verify Firebase release artifact gate contract
-        run: node scripts/mobile-app-firebase-release-gate.node-test.mjs
+        run: node ../../scripts/mobile-app-firebase-release-gate.node-test.mjs
       - name: Assemble standalone RyanAI Android release APK
         working-directory: apps/mobile/android
         shell: bash
