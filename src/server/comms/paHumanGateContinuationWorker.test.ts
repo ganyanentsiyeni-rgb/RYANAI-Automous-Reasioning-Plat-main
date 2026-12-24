@@ -17,7 +17,7 @@ const row = {
   delegation_id: 'delegation-1',
   binding_hash: 'a'.repeat(64),
   decision: 'approve',
-  status: 'processing',
+  status: 'claimed',
   attempt_count: 1,
   lease_token: 'lease-1',
 };
@@ -173,13 +173,13 @@ describe('PA HumanGate continuation lease worker', () => {
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(false);
   });
 
-  it('checks the lease by continuation ID, processing state, token and expiry', async () => {
+  it('checks the lease by continuation ID, claimed state, token and expiry', async () => {
     const db = database();
     expect(await assertPaHumanGateContinuationLease(db, {
       id: 'continuation-1', leaseToken: 'lease-1',
     }, new Date('2026-12-18T10:00:00Z'))).toBe(true);
     expect(db.query).toHaveBeenCalledWith(
-      expect.stringContaining("status = 'processing'"),
+      expect.stringContaining("status = 'claimed'"),
       'continuation-1', 'lease-1', expect.any(Date),
     );
   });
