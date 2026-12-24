@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
@@ -39,10 +39,7 @@ async function appendEvent(tx: Prisma.TransactionClient, gateId: string, actorUs
   });
 }
 
-type HumanGateSessionRequest = {
-  authUser?: { id?: string; actorType?: string };
-  headers: { authorization?: string | string[] };
-};
+type HumanGateSessionRequest = Pick<FastifyRequest, 'authUser' | 'headers'>;
 type HumanGateSessionReply = {
   code(statusCode: number): { send(payload: { error: string }): unknown };
 };
