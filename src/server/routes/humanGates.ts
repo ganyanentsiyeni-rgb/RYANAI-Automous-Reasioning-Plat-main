@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
@@ -21,7 +21,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-async function appendEvent(tx: any, gateId: string, actorUserId: string | null, eventType: string, payload: unknown) {
+async function appendEvent(tx: Prisma.TransactionClient, gateId: string, actorUserId: string | null, eventType: string, payload: unknown) {
   const previous = await tx.humanGateEvent.findFirst({
     where: { humanGateId: gateId },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -39,7 +39,7 @@ async function appendEvent(tx: any, gateId: string, actorUserId: string | null, 
   });
 }
 
-function humanSession(request: any, reply: any): { userId: string; provenanceHash: string } | null {
+function humanSession(request: FastifyRequest, reply: FastifyReply): { userId: string; provenanceHash: string } | null {
   const user = request.authUser;
   if (!user?.id) { reply.code(401).send({ error: 'Sign in to continue.' }); return null; }
   if (user.actorType !== 'human') { reply.code(403).send({ error: 'A verified human session is required for this decision.' }); return null; }
