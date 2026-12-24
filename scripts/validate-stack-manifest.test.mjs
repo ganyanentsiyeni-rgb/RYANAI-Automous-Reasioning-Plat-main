@@ -31,6 +31,7 @@ function fixture(t) {
   put('Dockerfile.database');
   put('Dockerfile.mcp');
   put('Dockerfile.web');
+  put('Dockerfile.UI');
   put('Dockerfile.studio-worker');
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /out/ /\n');
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\nCOPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets\n');
