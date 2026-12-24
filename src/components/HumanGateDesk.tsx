@@ -36,6 +36,12 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -161,7 +167,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
       <div className="grid gap-3">
         {gates.map((gate) => {
           const active = gate.status === 'pending_review' || gate.status === 'reviewed';
-          const expired = new Date(gate.expiresAt).getTime() <= Date.now();
+          const expired = now === 0 || new Date(gate.expiresAt).getTime() <= now;
           const reviewed = gate.reviews?.some((item) => item.decision === 'accept_for_approval') === true;
           const inboundResponses = gate.events?.filter((event) => event.eventType === 'inbound_response_received') ?? [];
           return (
