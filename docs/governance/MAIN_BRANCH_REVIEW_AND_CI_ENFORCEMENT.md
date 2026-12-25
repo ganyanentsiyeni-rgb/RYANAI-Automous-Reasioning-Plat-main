@@ -51,3 +51,12 @@ This GitHub review gate protects repository merges only. It does not replace Rya
 ## Deployment boundary
 
 Netlify remains the only authorized deployment target. This change adds no deployment workflow and does not dispatch `Push Deploy - Netlify`. Production worker flags remain disabled unless explicitly changed through a separate authorization.
+
+
+## Additional observed exception: PR #2358 (25 December 2026)
+
+A subsequent read-only inspection found that PR #2358, titled `[DRAFT] Register OpenFrogNano-4B as Qwen coding specialist evaluation`, was merged into `main` at 2026-12-25 05:26:35 UTC. GitHub returned zero submitted PR reviews and zero review threads for that PR. Its own description required independent human review and exact-SHA CI before merge. The merge commit is `09ba43e9c0ddffbe0f28040185531002a0fe6786`.
+
+For that merge SHA, GitHub returned no combined status contexts. The associated push workflow-run query returned a mixture of successful and cancelled workflows; cancelled checks are not passes. A Netlify Deploy Preview notification reported failure for earlier PR head `8c246844bdb0a214743df5172a2e9359c2d7646d`; preview failure is not evidence of a production deployment. No production deployment was initiated as part of this investigation.
+
+This is a second observed example of the documented enforcement gap. The companion workflow exists on `main`, but the available GitHub connector does not expose ruleset/branch-protection mutation or readback. Therefore the administrator-side `main-protection` configuration remains **unverified and unresolved**. Do not describe the merge gate as enforced until the live ruleset confirms required approvals, required status contexts, stale-review dismissal, resolved conversations, and an empty bypass list.
