@@ -191,7 +191,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
         <select id="human-gate-filter" value={filter} onChange={(event) => setFilter(event.target.value as GateFilter)} className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white">
           {(['all','pending_review','reviewed','pending_approval','approved','rejected','blocked','expired','invalidated','completed','failed'] as GateFilter[]).map((item) => <option key={item} value={item}>{item === 'all' ? 'All requests' : label(item)}</option>)}
         </select>
-        <span className="text-[11px] text-slate-500">{gates.length} owner-scoped request{gates.length === 1 ? '' : 's'}</span>
+        <span className="text-[11px] text-slate-500">{gates.length} owner/reviewer request{gates.length === 1 ? '' : 's'}</span>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-xs text-rose-200">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-3 text-xs text-emerald-100">{notice}</p>}
