@@ -32,7 +32,7 @@ let currentContext: RyanAiUiContext = {
   routeId: 'unknown', routeLabel: 'Workspace', routePath: '/', platform: 'web',
   viewport: 'regular', controls: [], lastInteraction: null, updatedAt: new Date(0).toISOString(),
 };
-let collaborationEvents: RyanAiCollaborationEvent[] = [];
+let collaborationEvents: readonly RyanAiCollaborationEvent[] = Object.freeze([]);
 
 function emitContext(next: RyanAiUiContext): void {
   currentContext = next;
@@ -50,6 +50,11 @@ export function getRyanAiUiPlatform(userAgent?: string, tauri = false): RyanAiUi
   return 'web';
 }
 export function getRyanAiUiContext(): RyanAiUiContext { return currentContext; }
+
+/** Stable external-store subscription for React's useSyncExternalStore. */
+export function subscribeRyanAiUiContextStore(listener: () => void): () => void {
+  return subscribeRyanAiUiContext(() => listener());
+}
 
 function controlKind(element: HTMLElement): RyanAiUiControlKind | null {
   const tag = element.tagName.toLowerCase();
@@ -175,11 +180,21 @@ export function publishRyanAiCollaborationEvent(
     summary: event.summary.replace(/\s+/g, ' ').trim().slice(0, 240),
     ...(event.confidence === undefined ? {} : { confidence: Math.max(0, Math.min(1, event.confidence)) }),
   };
-  collaborationEvents = [...collaborationEvents, normalized].slice(-MAX_COLLABORATION_EVENTS);
+  collaborationEvents = Object.freeze([...collaborationEvents, normalized].slice(-MAX_COLLABORATION_EVENTS));
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<RyanAiCollaborationEvent>(UI_COLLABORATION_EVENT, { detail: normalized }));
   return normalized;
 }
 export function getRyanAiCollaborationEvents(): RyanAiCollaborationEvent[] { return [...collaborationEvents]; }
+/** Stable, immutable snapshot for React's useSyncExternalStore. */
+export function getRyanAiCollaborationEventsSnapshot(): readonly RyanAiCollaborationEvent[] {
+  return collaborationEvents;
+}
+export function subscribeRyanAiCollaborationEventsStore(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const handler = () => listener();
+  window.addEventListener(UI_COLLABORATION_EVENT, handler);
+  return () => window.removeEventListener(UI_COLLABORATION_EVENT, handler);
+}
 export function subscribeRyanAiCollaborationEvents(listener: (events: RyanAiCollaborationEvent[]) => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
   const handler = () => listener(getRyanAiCollaborationEvents());
