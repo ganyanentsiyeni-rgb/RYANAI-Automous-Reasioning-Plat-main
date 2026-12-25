@@ -4,38 +4,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
+    # Not path-filtered: Build api and Build web are required release checks and must report on every PR.
     branches: [main, master]
-    paths:
-      - 'Dockerfile*'
-      - 'index.html'
-      - 'docker-compose.yml'
-      - 'Caddyfile'
-      - 'nginx.conf'
-      - 'nginx.conf.template'
-      - 'docker-entrypoint.sh'
-      - '.dockerignore'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'src/**'
-      - 'app/**'
-      - 'store/**'
-      - 'stacks/**'
-      - 'prisma/**'
-      - 'scripts/copy-server-assets.mjs'
-      - 'quant-engine/**'
-      - 'certs/**'
-      - 'scripts/backup-on-startup.mjs'
-      - 'scripts/verify-node-ca.sh'
-      - 'tsconfig*.json'
-      - 'mcp-server/**'
-      - 'workflows-ryanai/**'
-      - '.github/workflows/docker.yml'
-      - '.github/workflows/ci.yml'
-      - 'tests/mcpjungle/**'
-      - 'scripts/docker-init/**'
-      - 'scripts/create-ryanai-artifact-manifest.mjs'
-      - 'scripts/validate-ryanai-artifact-bundle.mjs'
-      - '.github/workflows/docker-build.yml'
   workflow_dispatch:
 
 permissions:

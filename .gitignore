@@ -72,3 +72,4 @@ apps/mobile/google-services.json
 # Docker image pin consistency contract (Mongo CI/Dockerfile drift guard): a new tracked test.
 !scripts/ci/
 !scripts/ci/docker-image-pin-consistency.node-test.mjs
+!scripts/ci/required-context-contract.node-test.mjs
