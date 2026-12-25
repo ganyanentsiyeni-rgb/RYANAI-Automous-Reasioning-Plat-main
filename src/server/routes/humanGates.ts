@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
@@ -40,6 +41,12 @@ async function appendEvent(tx: Prisma.TransactionClient, gateId: string, actorUs
 }
 
 function humanSession(request: FastifyRequest, reply: FastifyReply): { userId: string; provenanceHash: string } | null {
+type HumanGateSessionRequest = Pick<FastifyRequest, 'authUser' | 'headers'>;
+type HumanGateSessionReply = {
+  code(statusCode: number): { send(payload: { error: string }): unknown };
+};
+
+function humanSession(request: HumanGateSessionRequest, reply: HumanGateSessionReply): { userId: string; provenanceHash: string } | null {
   const user = request.authUser;
   if (!user?.id) { reply.code(401).send({ error: 'Sign in to continue.' }); return null; }
   if (user.actorType !== 'human') { reply.code(403).send({ error: 'A verified human session is required for this decision.' }); return null; }

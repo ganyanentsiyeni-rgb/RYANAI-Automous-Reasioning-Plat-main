@@ -32,6 +32,8 @@ let root: Root;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Keep expiry assertions deterministic across runner clocks and time zones.
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-24T12:00:00.000Z'));
   api.authenticatedFetch.mockResolvedValue(response({ gates: [pending] }));
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -40,6 +42,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  vi.restoreAllMocks();
 });
 
 async function render() {
