@@ -1,7 +1,7 @@
 name: PR Human Approval Gate
 
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   pull_request_review:
