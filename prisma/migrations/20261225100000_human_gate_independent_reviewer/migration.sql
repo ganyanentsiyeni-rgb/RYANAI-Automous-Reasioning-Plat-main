@@ -46,8 +46,17 @@ BEGIN
       RAISE EXCEPTION 'HumanGate approval must be submitted by the request owner'
         USING ERRCODE = '23514';
     END IF;
-    IF assigned_reviewer IS NOT NULL AND NEW.actor_user_id = assigned_reviewer THEN
+    IF NEW.actor_user_id = assigned_reviewer THEN
       RAISE EXCEPTION 'HumanGate reviewer cannot approve the same request'
+        USING ERRCODE = '23514';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.human_gate_reviews r
+       WHERE r.human_gate_id = NEW.human_gate_id
+         AND r.actor_user_id = assigned_reviewer
+         AND r.decision = 'accept_for_approval'
+    ) THEN
+      RAISE EXCEPTION 'HumanGate approval requires an accepted review from its assigned reviewer'
         USING ERRCODE = '23514';
     END IF;
   END IF;
