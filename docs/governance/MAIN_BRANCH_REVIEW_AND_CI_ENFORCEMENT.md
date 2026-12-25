@@ -140,3 +140,31 @@ Before each step, save the current ruleset JSON (`GET /repos/{owner}/{repo}/rule
 1. Name a second human reviewer account, or accept a merge freeze until one exists.
 2. Confirm whether dropping the `merge` method is intended.
 3. Approve Step 0 as the next piece of work.
+
+## Governance exceptions: merges without independent review (25 December 2026)
+
+AGENTS.md requires independent human review on every PR. The pull requests below were merged to `main` with zero recorded reviews. Each record is an exception, not an approval. No review or approval is implied by this section.
+
+The agent opened each of these as a draft. The agent did not merge any of them. Each was marked ready and merged by the repository owner account.
+
+| PR | Title (at merge) | Merge commit | Merged (UTC) | Merged by | Recorded reviews |
+| --- | --- | --- | --- | --- | --- |
+| #2365 | [DRAFT] Complete HumanGate independent human review functions | `3e74fc24` | 2026-12-25 06:36:29Z | owner account | 0 |
+| #2366 | [Draft] fix(ci): align MongoDB service pins and guard image and queue drift | `62f662d1` | 2026-12-25 06:36:57Z | owner account | 0 |
+| #2367 | [Draft] docs(status): reconcile 25 December CI evidence with PR #2366 merge | `8e8bf843` | 2026-12-25 06:40:34Z | owner account | 0 |
+| #2369 | docs(governance): propose main ruleset for owner decision | `b0554d7a` | 2026-12-25 06:47:36Z | owner account | 0 |
+| #2368 | test(ci): structural contract tests for queue keys and MongoDB pins | `824dbec6` | 2026-12-25 06:48:24Z | owner account | 0 |
+| #2370 | fix(governance): require the HumanGate check name and unfilter docker-build PR runs | `75a057c5` | 2026-12-25 06:51:38Z | owner account | 0 |
+
+Status of each record:
+
+- **Retrospective independent review:** requested by this record. No reviewer has been assigned, and no review has been recorded. The reviewer must be a human who did not author the change and is not the merging account.
+- **Reverts:** none made. Keeping or reverting each merge is an owner decision.
+- **Commit SHAs and merge records:** preserved in the table above, and the earlier sections of this note.
+
+Related findings recorded after these merges:
+
+- HumanGate `pull_request_target` runs have failed at startup with zero jobs since about 19:20Z on 24 December. The reason GitHub reports is not visible through the integration used for this investigation. Investigation notes are in PR #2370's body, now merged.
+- The evaluator test on `main` failed 8 of 10 cases because its fixture omitted `currentPull.number`. Fixture fix: a draft PR, not merged.
+
+Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
