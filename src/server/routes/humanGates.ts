@@ -138,7 +138,10 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             select: { id: true },
           });
           if (!reviewer || reviewer.id === actor.userId) throw new Error('reviewer_unavailable');
-          if (current.reviews.length > 0) throw new Error('review_already_started');
+          const existingReview = await tx.humanGateReview.findFirst({
+            where: { humanGateId: current.id }, select: { id: true },
+          });
+          if (existingReview) throw new Error('review_already_started');
           const updated = await tx.humanGate.update({
             where: { id: current.id },
             data: { reviewerUserId: reviewer.id },
