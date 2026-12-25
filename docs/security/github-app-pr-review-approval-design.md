@@ -10,7 +10,7 @@ Preparation only. This document does not enable the GitHub App, create credentia
 - GitHub App: `RyanAI Comms GitHub Approvals`
 - App ID: `5864885`
 - Installation ID: not yet independently verified; retrieve it from the GitHub App installation details before configuring the backend.
-- Expected installation permissions: repository Metadata (read) and Pull requests (read/write).
+- Expected installation permissions: repository Metadata (read) and Pull requests (read) only. The App is not a human reviewer.
 - Repository selection: only the canonical repository.
 - Installation state at preparation time: suspended by the owner.
 
@@ -43,6 +43,6 @@ Preparation only. This document does not enable the GitHub App, create credentia
 - [ ] Add audit/idempotency persistence using an existing schema only if its semantics fit; otherwise propose a separate migration for review, never apply it without separate approval.
 - [ ] Verify CI/security results on the exact PR head and require independent human review before merge.
 
-## Existing integration boundary
+## Independent human review boundary\n\nThe GitHub App installation identity is not a human identity. An App-authored review is excluded from the PR Human Approval Gate even if its event is `APPROVE`. RyanAI owner consent and a GitHub human review are separate evidence: the former records an application decision; the latter must be submitted by a non-author human through GitHub under that person's own account. The PR gate is a read-only verifier and never submits reviews, merges, or deploys.\n\n## Existing integration boundary
 
 The current `src/server/githubAppOAuth.ts` and `src/server/routes/githubIntegration.ts` implement a user OAuth connection and read-only repository/workflow inspection. They are not the GitHub App installation-token flow and must not be repurposed by treating an OAuth user token as an App installation token. Existing Comms owner verification in `src/server/comms/authorization.ts` is the required inbound authorization boundary.
