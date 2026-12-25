@@ -195,6 +195,7 @@ model_registry:
   - id: specialist.openfrognano_4b
     provider: local_specialist
     base_model_family: Qwen3.5-4
+    provider_model_id: Tiiny/OpenFrogNano-4B
     implementation: OpenFrogNano-RL
     role: repository_coding_agent
     status: evaluation_only
