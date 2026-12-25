@@ -1,4 +1,4 @@
-# RyanAI Comms — GitHub App PR review approval design
+# RyanAI Comms — GitHub App PR inspection design
 
 ## Status
 
@@ -18,11 +18,11 @@ Preparation only. This document does not enable the GitHub App, create credentia
 
 1. Accept only a Comms approval event that has passed the existing Twilio signature verification and owner-destination verification. The event must be bound to the configured owner identity; do not accept an agent-supplied owner ID, phone number, repository, PR number, or SHA as authority.
 2. Resolve a pending approval record created by RyanAI. Require a one-time approval identifier, an unexpired pending state, and an explicit owner decision of APPROVE. Reject replay, expired, already-decided, or mismatched requests.
-3. Use GitHub App authentication (App JWT signed with the App private key) to request a short-lived installation access token for installation `182512094`. Never use the user's OAuth token or the separate ChatGPT GitHub connector token for this purpose.
+3. The installation ID is not verified. Do not hard-code or guess one. If the owner later authorizes read-only App activation, first verify the installation ID in the GitHub App installation details, then request a short-lived installation access token using an App JWT. Never use the user's OAuth token or the separate ChatGPT GitHub connector token for this purpose.
 4. Hard-bind every operation to the canonical repository. Do not accept arbitrary repository names or installation IDs from inbound messages.
 5. Fetch the pull request from GitHub immediately before review submission. Require that it is open, belongs to the canonical repository, and that its current head SHA exactly equals the SHA recorded in the pending approval and explicitly confirmed by the owner.
-6. Submit a GitHub pull-request review with event `APPROVE` and `commit_id` set to that exact head SHA. Do not submit if the head moved, the PR closed, the installation is suspended, permissions are insufficient, or any provider request fails.
-7. Persist an idempotency/result record so retries cannot create duplicate approvals. Record the GitHub review ID, submitted commit SHA, PR number, owner identity, approval event ID, and timestamp; never store access tokens or private-key material in the audit record.
+6. Do not submit a GitHub pull-request review. An App-authored `APPROVE` is not independent human approval and must never be used to satisfy HumanGate. A human reviewer must submit their own review through GitHub under their own account. The App may only perform explicitly authorized read-only inspection.
+7. If read-only inspection is later authorized, persist only the minimum audit metadata needed to record which PR/head/review evidence was inspected and when. Do not record a submitted review ID because the App does not submit reviews. Never store access tokens or private-key material in the audit record.
 8. Return a truthful result to Comms. Distinguish submitted, rejected, stale-head, unavailable, and configuration-blocked outcomes. A queued or failed provider request is never reported as approved.
 
 ## Security and operational boundaries
@@ -37,12 +37,16 @@ Preparation only. This document does not enable the GitHub App, create credentia
 
 - [ ] Add isolated GitHub App JWT and installation-token client with bounded timeouts and strict response validation.
 - [ ] Add read-only PR/head verification against the fixed repository.
-- [ ] Add an approval-only review submission function that requires the exact current head SHA.
-- [ ] Connect the function to the already-verified inbound Comms owner approval path; do not create a parallel unverified approval path.
-- [ ] Add tests for wrong repository, wrong installation, suspended/unauthorized installation, closed PR, stale SHA, missing owner identity, expired/replayed approval, GitHub API errors, and successful exact-SHA review submission using mocked HTTP.
+- [ ] Do not implement GitHub review submission. The App identity is not a human reviewer.
+- [ ] Keep Comms owner approval and GitHub human review as separate evidence. Do not translate an in-app owner decision into an App-authored GitHub review.
+- [ ] Add tests for wrong repository, unverified installation, suspended/unauthorized installation, closed PR, stale SHA, GitHub API errors, and read-only inspection using mocked HTTP. Assert that no code path sends a POST to the GitHub reviews endpoint.
 - [ ] Add audit/idempotency persistence using an existing schema only if its semantics fit; otherwise propose a separate migration for review, never apply it without separate approval.
 - [ ] Verify CI/security results on the exact PR head and require independent human review before merge.
 
-## Independent human review boundary\n\nThe GitHub App installation identity is not a human identity. An App-authored review is excluded from the PR Human Approval Gate even if its event is `APPROVE`. RyanAI owner consent and a GitHub human review are separate evidence: the former records an application decision; the latter must be submitted by a non-author human through GitHub under that person's own account. The PR gate is a read-only verifier and never submits reviews, merges, or deploys.\n\n## Existing integration boundary
+## Independent human review boundary
+
+The GitHub App installation identity is not a human identity. An App-authored review is excluded from the PR Human Approval Gate even if its event is `APPROVE`. RyanAI owner consent and a GitHub human review are separate evidence: the former records an application decision; the latter must be submitted by a non-author human through GitHub under that person's own account. The PR gate is a read-only verifier and never submits reviews, merges, or deploys.
+
+## Existing integration boundary
 
 The current `src/server/githubAppOAuth.ts` and `src/server/routes/githubIntegration.ts` implement a user OAuth connection and read-only repository/workflow inspection. They are not the GitHub App installation-token flow and must not be repurposed by treating an OAuth user token as an App installation token. Existing Comms owner verification in `src/server/comms/authorization.ts` is the required inbound authorization boundary.
