@@ -33,7 +33,7 @@ const gate = {
   expiresAt: new Date('2027-01-25T07:00:00.000Z'),
 };
 
-let app: FastifyInstance;
+let app: FastifyInstance | undefined;
 
 async function createApp(actorId: string) {
   const instance = Fastify();
@@ -59,6 +59,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   if (app) await app.close();
+  app = undefined;
   vi.resetAllMocks();
 });
 
