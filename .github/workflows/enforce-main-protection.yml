@@ -114,7 +114,7 @@ jobs:
                       "parameters": {
                           "strict_required_status_checks_policy": True,
                           "do_not_enforce_on_create": False,
-                          "required_status_checks": [{"context": "Human approval gate"}] + [{"context": name} for name in required] + [{"context": name} for name in required_statuses]
+                          "required_status_checks": [{"context": "Human approval and review resolution"}] + [{"context": name} for name in required] + [{"context": name} for name in required_statuses]
                       }
                   }
               ]
@@ -175,7 +175,7 @@ jobs:
           checks = rules["required_status_checks"].get("required_status_checks", [])
           contexts = [item.get("context") for item in checks]
           assert len(contexts) == len(set(contexts)), "Live ruleset contains duplicate check contexts"
-          expected_contexts = set(required) | set(required_statuses) | {"Human approval gate"}
+          expected_contexts = set(required) | set(required_statuses) | {"Human approval and review resolution"}
           assert set(contexts) == expected_contexts and len(contexts) == len(expected_contexts), (
               f"Live required checks differ from canonical inventory plus human approval gate; missing={sorted(expected_contexts-set(contexts))}, "
               f"unexpected={sorted(set(contexts)-expected_contexts)}"
@@ -189,7 +189,7 @@ jobs:
               "stale_reviews_dismissed": pr["dismiss_stale_reviews_on_push"],
               "review_threads_resolved": pr["required_review_thread_resolution"],
               "required_context_count": len(contexts),
-              "human_approval_gate_required": "Human approval gate" in contexts,
+              "human_approval_gate_required": "Human approval and review resolution" in contexts,
               "preserved_rule_types": sorted(preserved_types),
               "required_contexts": sorted(contexts)
           }, indent=2))
