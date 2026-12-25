@@ -64,7 +64,7 @@ CREATE TRIGGER human_gate_approvals_owner_guard
 
 
 CREATE OR REPLACE FUNCTION public.guard_human_gate_reviewer_assignment_update()
-RETURNS TRIGGER LANGUAGE plpgsql AS $
+RETURNS TRIGGER LANGUAGE plpgsql AS $reviewer_assignment_guard$
 BEGIN
   IF NEW.reviewer_user_id IS DISTINCT FROM OLD.reviewer_user_id
      AND EXISTS (SELECT 1 FROM public.human_gate_reviews r WHERE r.human_gate_id = OLD.id) THEN
@@ -73,7 +73,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$reviewer_assignment_guard$;
 
 CREATE TRIGGER human_gates_reviewer_assignment_immutable
   BEFORE UPDATE OF reviewer_user_id ON public.human_gates
