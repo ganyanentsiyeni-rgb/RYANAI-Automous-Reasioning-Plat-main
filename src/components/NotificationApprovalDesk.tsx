@@ -27,6 +27,8 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
   const [now, setNow] = useState(0);
 
   useEffect(() => {
+    // Establish the expiry clock immediately; until this effect runs, controls remain fail-closed.
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
