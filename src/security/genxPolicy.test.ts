@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateGenXSecurityEvent, isGenXOffensiveTool } from './genxPolicy';
+import { evaluateGenXHumanGateDecision, evaluateGenXSecurityEvent, isGenXOffensiveTool } from './genxPolicy';
 import { resolveTrustedActorType } from '../server/routes/auth';
 
 const base = { agentId: 'agent-test', principal: 'user-test', toolName: 'system_diagnostics', action: 'READ' as const };
@@ -319,4 +319,29 @@ describe('Gen-X deterministic security enforcement', () => {
     })).toMatchObject({ decision: 'REQUIRE_APPROVAL' });
   });
 
+
+  it('enforces independent HumanGate reviewer assignment, review, and owner approval', () => {
+    const ownerUserId = 'owner-user';
+    const reviewerUserId = 'reviewer-user';
+    expect(evaluateGenXHumanGateDecision({
+      phase: 'assign_reviewer', actorType: 'human', actorUserId: ownerUserId,
+      ownerUserId, reviewerUserId,
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-HUMAN-GATE-ASSIGN-001' });
+    expect(evaluateGenXHumanGateDecision({
+      phase: 'review', actorType: 'human', actorUserId: reviewerUserId,
+      ownerUserId, reviewerUserId,
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-HUMAN-GATE-REVIEW-001' });
+    expect(evaluateGenXHumanGateDecision({
+      phase: 'approval', actorType: 'human', actorUserId: ownerUserId,
+      ownerUserId, reviewerUserId,
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-HUMAN-GATE-APPROVAL-001' });
+    for (const denied of [
+      { phase: 'review' as const, actorType: 'human' as const, actorUserId: ownerUserId, ownerUserId, reviewerUserId },
+      { phase: 'approval' as const, actorType: 'human' as const, actorUserId: reviewerUserId, ownerUserId, reviewerUserId },
+      { phase: 'review' as const, actorType: 'agent' as const, actorUserId: reviewerUserId, ownerUserId, reviewerUserId },
+      { phase: 'assign_reviewer' as const, actorType: 'human' as const, actorUserId: ownerUserId, ownerUserId, reviewerUserId: ownerUserId },
+    ]) {
+      expect(evaluateGenXHumanGateDecision(denied).decision).toBe('DENY');
+    }
+  });
 });
