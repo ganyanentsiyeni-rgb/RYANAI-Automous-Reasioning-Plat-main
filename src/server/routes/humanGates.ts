@@ -250,7 +250,10 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           const review = await tx.humanGateReview.findFirst({
             where: { humanGateId: current.id }, orderBy: { createdAt: 'desc' },
           });
-          if (!review || review.decision !== 'accept_for_approval') throw new Error('review_required');
+          if (!current.reviewerUserId || !review || review.decision !== 'accept_for_approval'
+            || review.actorUserId !== current.reviewerUserId || review.actorUserId === actor.userId) {
+            throw new Error('review_required');
+          }
           await tx.humanGate.update({ where: { id: current.id }, data: { status: 'pending_approval' } });
           await tx.humanGateApproval.create({ data: {
             humanGateId: current.id, actorUserId: actor.userId, decision, note,
