@@ -37,6 +37,10 @@ BEGIN
         USING ERRCODE = '23514';
     END IF;
   ELSIF TG_TABLE_NAME = 'human_gate_approvals' THEN
+    IF assigned_reviewer IS NULL THEN
+      RAISE EXCEPTION 'HumanGate requires an assigned independent reviewer before owner approval'
+        USING ERRCODE = '23514';
+    END IF;
     IF NEW.actor_user_id IS DISTINCT FROM gate_owner THEN
       RAISE EXCEPTION 'HumanGate approval must be submitted by the request owner'
         USING ERRCODE = '23514';
@@ -57,6 +61,23 @@ CREATE TRIGGER human_gate_reviews_assigned_reviewer_guard
 CREATE TRIGGER human_gate_approvals_owner_guard
   BEFORE INSERT ON public.human_gate_approvals
   FOR EACH ROW EXECUTE FUNCTION public.guard_human_gate_reviewer_decisions();
+
+
+CREATE OR REPLACE FUNCTION public.guard_human_gate_reviewer_assignment_update()
+RETURNS TRIGGER LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.reviewer_user_id IS DISTINCT FROM OLD.reviewer_user_id
+     AND EXISTS (SELECT 1 FROM public.human_gate_reviews r WHERE r.human_gate_id = OLD.id) THEN
+    RAISE EXCEPTION 'HumanGate reviewer assignment is immutable after the first review'
+      USING ERRCODE = '55000';
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER human_gates_reviewer_assignment_immutable
+  BEFORE UPDATE OF reviewer_user_id ON public.human_gates
+  FOR EACH ROW EXECUTE FUNCTION public.guard_human_gate_reviewer_assignment_update();
 
 COMMENT ON COLUMN public.human_gates.reviewer_user_id IS
   'Assigned independent human reviewer. Must differ from owner_user_id; approval remains owner-only.';
