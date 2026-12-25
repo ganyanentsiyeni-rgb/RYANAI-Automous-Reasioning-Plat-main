@@ -55,3 +55,20 @@ A later runtime adapter must be separately reviewed. If the candidate is served 
 ## Acceptance decision
 
 Until all gates pass, the status remains `evaluation_only`. A registry entry or passing governance validator does not prove that weights are available, the runtime works, benchmark claims reproduce, or the candidate is production-ready.
+
+## First runtime slice: local text-inference adapter
+
+The first runtime slice is deliberately narrower than a coding-agent executor. `src/engineering/openFrogNanoEvalAdapter.mjs` provides opt-in, text-only inference against a local Ollama-compatible endpoint. It does not call a cloud provider, download weights, run shell commands, edit a workspace, or enqueue a coding task.
+
+Enable only in an isolated evaluation environment:
+
+- `RYANAI_OPENFROGNANO_EVAL_ENABLED=true`
+- `RYANAI_OPENFROGNANO_ENDPOINT=http://127.0.0.1:11434/v1` (or the approved Docker-local Ollama host on port 11434)
+- `RYANAI_OPENFROGNANO_MODEL=<exact-local-model-tag>`
+- `RYANAI_OPENFROGNANO_MODEL_ALLOWLIST=<same-exact-local-model-tag>`
+
+The adapter requires the model tag to be explicitly allowlisted, restricts HTTP to local Ollama endpoints, bounds prompt/output sizes and request duration, disables streaming, requests `enable_thinking: false` as an evaluation setting, and rejects a mismatched returned model identity. It sends no provider authorization header and has no fallback. A local model alias is not proof of the upstream checkpoint's identity; verify the checkpoint digest and quantization separately before recording benchmark evidence.
+
+Run the focused contract tests with `npm run test:openfrognano`. These tests use a stubbed fetch implementation and do not prove Ollama availability, model installation, checkpoint provenance, real inference quality, or container isolation.
+
+This adapter is not yet wired into the production provider registry, canonical Qwen brain, coding-task worker, or AgentRun queue. It returns an untrusted text proposal only. A separate integration must prove sandboxed tool execution, exact approval binding, diff hashing, test execution, human review and rollback before any code-writing workflow is enabled.
