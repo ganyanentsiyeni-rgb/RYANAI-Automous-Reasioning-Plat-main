@@ -6,7 +6,7 @@ const sha = 'a'.repeat(40);
 const staleSha = 'b'.repeat(40);
 const eventPull = { number: 7, head: { sha } };
 const currentPull = {
-  state: 'open', draft: false, base: { ref: 'main' },
+  number: 7, state: 'open', draft: false, base: { ref: 'main' },
   head: { sha, repo: { full_name: CANONICAL_REPOSITORY } },
   user: { login: 'pr-author' },
 };
