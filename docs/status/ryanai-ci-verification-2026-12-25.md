@@ -5,6 +5,8 @@
 **Branch:** `fix/ci-gaps-2026-12-25`.
 **Status of this document:** dated evidence snapshot. It records what was run and observed in this change. It is not a claim that CI is green, that a release is cleared, or that any runtime path works. Nothing in this change has been merged, deployed, or dispatched to `Push Deploy - Netlify`.
 
+**Superseded in part (25 December, later):** PR #2366 was marked ready for review and merged to `main` at 06:36:57Z by the owner account, with zero recorded reviews. The "not merged" statements above were accurate when the snapshot was written and are superseded by §9. Nothing in this document establishes that the merged change passes CI or runs correctly.
+
 This document records only commands actually run and results actually observed. Where a result was reasoned from source rather than executed, it is labelled that way.
 
 ---
@@ -133,3 +135,48 @@ This document records only commands actually run and results actually observed. 
 - Branch: `fix/ci-gaps-2026-12-25`, based on `main` at `b2b07f9`.
 - Changed paths: `.github/workflows/ci.yml`, `.github/workflows/agent-regression.yml`, `package.json`, `.gitignore`, `scripts/ci/workflow-queue-contract.node-test.mjs`, `scripts/ci/docker-image-pin-consistency.node-test.mjs` (new), `docs/status/ryanai-ci-verification-2026-12-25.md` (new).
 - Next action: open a draft PR, let CI run on the exact head SHA, and route it for independent human review. No merge, no `PUSH DEPLOY`.
+
+---
+
+## 9. Post-merge reconciliation (25 December 2026, after the snapshot)
+
+Every fact below was read from the GitHub API on 25 December 2026 (read-only calls). Nothing was merged, approved, or deployed by this reconciliation.
+
+**PR #2366 (`fix(ci): align MongoDB service pins and guard image and queue drift`)**
+
+- Opened by this session as a draft from `fix/ci-gaps-2026-12-25` at head `ebd353f`, against `main`.
+- `ready_for_review` by `ganyanentsiyeni-rgb` at 06:36:39Z.
+- A GitHub web-flow merge commit `a800481` ("Merge branch 'main' into fix/ci-gaps-2026-12-25", parent `3e74fc2`, author `ganyanentsiyeni-rgb`) was added to the head at 06:36:45Z. The PR head moved from `ebd353f` to `a800481`. This session did not create that commit.
+- Merged by `ganyanentsiyeni-rgb` at 06:36:57Z as squash commit `62f662d`. Its only parent is `3e74fc2`. The squash diff is the same 7 files, +247 / -4.
+- Recorded reviews: 0. The Codex code-review bot reported a failed review (usage limit reached). It recorded no approval and no findings.
+- Checks on `62f662d` at observation: 7 check runs, 5 queued, 2 skipped. None had completed.
+
+**Base movement**
+
+- `main` moved from `b2b07f9` to `3e74fc2` ("[DRAFT] Complete HumanGate independent human review functions (#2365)"). It merged at 06:36:29Z by the same account, with zero recorded reviews. This note does not review #2365's content.
+
+**Repository configuration observed**
+
+- Ruleset `main-protection` (id 27357206) is `active`, with no bypass actors. Its effective rules are: deletion, required linear history, pull request with 0 required approving reviews, no required reviewers, no code-owner review, copilot code review, and code quality at all severities.
+- The effective rules include no required status-check rule.
+- Classic branch protection on `main` is not configured (`Branch not protected`).
+
+**What this establishes and does not**
+
+- The merge was permitted by the repository configuration as it stands. Required CI did not block it, because no status check is required.
+- It does not establish intent. Neither the PR description nor the evidence note asked for a merge. Both required independent review.
+- It does not establish that the MongoDB 9.0 integration works. No completed CI run existed on `62f662d` at observation.
+
+**Corrections to this note**
+
+- The "not merged" statements in §1 and §8 were correct when written. They are superseded by this section.
+- The CI status for `62f662d` is not established.
+
+**Open items (not decided here)**
+
+1. Exact-SHA CI results for `62f662d`, read from completed runs.
+2. Independent review of the content of #2366 and #2365 by a reviewer other than the account that merged them.
+3. A decision on whether the `main-protection` ruleset should require approving reviews and named required status checks. This is a governance decision for the repository owner.
+4. Investigation of how the merge path was taken. The facts above are recorded, but they do not establish why.
+
+**Release status:** not cleared. No deployment is established. No `Push Deploy - Netlify` run was dispatched. No production database change was made.
