@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const CANONICAL_REPOSITORY =
   'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main';
@@ -38,7 +40,7 @@ export function evaluateHumanGateEvidence({ eventPull, currentPull, reviews, rev
   const eventSha = eventPull?.head?.sha;
   const currentSha = currentPull?.head?.sha;
   const author = currentPull?.user?.login;
-  if (!Number.isSafeInteger(number) || number < 1 || !SHA.test(String(eventSha ?? '')) ||
+  if (!Number.isSafeInteger(number) || number < 1 || currentPull?.number !== number || !SHA.test(String(eventSha ?? '')) ||
       !SHA.test(String(currentSha ?? '')) || !author) {
     return fail('PR identity, author, or full head SHA is missing.');
   }
@@ -177,7 +179,7 @@ async function main() {
   console.log(`PASS: ${result.approvingReviewers} independent human approval(s) are bound to exact head ${result.headSha}; all ${result.resolvedThreads} review thread(s) are resolved.`);
 }
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch(error => {
     console.error(error instanceof Error ? error.message : 'HumanGate failed closed.');
     process.exitCode = 1;
