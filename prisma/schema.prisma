@@ -68,6 +68,7 @@ model User {
   studioArtifacts StudioArtifact[]
   studioEvents StudioEvent[]
   humanGates HumanGate[]
+  humanGatesAssignedForReview HumanGate[] @relation("HumanGateAssignedReviewer")
   humanGateReviews HumanGateReview[] @relation("HumanGateReviewer")
   humanGateApprovals HumanGateApproval[] @relation("HumanGateApprover")
   humanGateEvents HumanGateEvent[] @relation("HumanGateEventActor")
@@ -514,6 +515,8 @@ model HumanGate {
   id                    String             @id @default(uuid())
   ownerUserId           String             @map("owner_user_id")
   owner                 User               @relation(fields: [ownerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reviewerUserId        String?            @map("reviewer_user_id")
+  reviewer               User?              @relation("HumanGateAssignedReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   requesterKind         String             @map("requester_kind")
   requesterAgentRunId   String?            @map("requester_agent_run_id")
   requesterAgentRun     AgentRun?          @relation(fields: [requesterAgentRunId], references: [id], onDelete: Restrict, onUpdate: NoAction)
