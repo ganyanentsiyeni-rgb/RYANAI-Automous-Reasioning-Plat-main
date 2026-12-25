@@ -83,3 +83,60 @@ For merge commit `b4aaff63e85bfeac0fba2000195826b42e4cd2c5`, workflow runs were 
 **Required containment:** an authorized repository administrator must update and verify `main-protection` so that at least one independent human approval, stale-review dismissal, resolved review conversations, and the verified HumanGate plus canonical exact-SHA CI contexts are required. The HumanGate workflow must also be repaired so its `pull_request_target` runs create a job and finish with a real pass/fail result rather than `startup_failure`. Do not guess check contexts. Keep bypass actors empty. Until both are verified, treat `main` as lacking an effective merge gate.
 
 No ruleset, branch-protection, production, secret, database, or deployment setting was changed during this investigation.
+
+## Ruleset proposal for owner decision (25 December 2026, draft)
+
+**Status: proposal only.** This section changes no GitHub setting. Ruleset `main-protection` (ID 27357206) is unchanged. The manual workflow `Enforce reviewed main protection` (`.github/workflows/enforce-main-protection.yml`) has not been dispatched, and no secret, environment or branch-protection setting was touched.
+
+### Live state (read-only, 25 December 2026)
+
+- `main-protection`: active, targets `refs/heads/main`, `bypass_actors` empty.
+- Pull-request rule: 0 required approving reviews, stale approvals not dismissed, review threads not required to resolve, no required status checks.
+- Rule types present: `deletion`, `required_linear_history`, `pull_request`, `copilot_code_review`, `code_quality` (severity all). There is no `non_fast_forward` rule.
+- The branch-protection endpoint is not readable from the connected integration (HTTP 403 in the earlier inspection). Check it in the web UI.
+
+### What the owner's existing workflow would apply
+
+`enforce-main-protection.yml` is manual (`workflow_dispatch`). It runs in the `main-governance` environment with the `GH_ADMIN_TOKEN` secret and a confirmation string. On dispatch it replaces the ruleset with:
+
+- 1 required approving review; stale approvals dismissed on push; review threads resolved; `require_last_push_approval` false;
+- allowed merge methods `squash` and `rebase` (this drops `merge`);
+- a `non_fast_forward` rule added;
+- strict required status checks: `Human approval gate`, the 27 names in `scripts/ci/required-release-checks.json`, and the entries in `scripts/ci/required-release-status-contexts.json` (currently an empty list).
+
+### Defects to fix before this workflow is dispatched
+
+1. **The gate context name is wrong.** The workflow requires `Human approval gate` in three places (lines 117, 178 and 192). The HumanGate job in `pr-human-approval-gate.yml` has job id `human-approval` and name `Human approval and review resolution`. No job reports `Human approval gate`. Applied as written, every PR waits forever on a context that never arrives. The post-apply verification step checks against the same wrong string, so it passes and hides the mismatch. Fix: use `Human approval and review resolution` in all three places, and derive the expected name from a successful run rather than hard-coding it.
+2. **HumanGate has not produced a real result on recent PRs.** The evidence above records `startup_failure` with zero jobs for PR #2358 (head `8c246844bdb0a214743df5172a2e9359c2d7646d`, run `51731820755`) and PR #2362 (head `b676c1f0aeedb6fc2facbdee167a8da7d77773d4`, run `51738072350`). A required check that fails at startup blocks every PR. The cause has not been established, so it must be found and fixed first. Do not guess it.
+3. **Some required checks do not run on every PR.** `Build api` and `Build web` come from `docker-build.yml`, whose `pull_request` trigger has a `paths:` filter (`Dockerfile*`, `src/**`, `prisma/**`, `package*.json` and others). A PR that touches none of those paths, for example a docs-only or `scripts/ci/`-only change, never reports those two names and stays blocked. Before requiring them, either remove the path filter from that trigger or make the skipped path report success under the same names. In both cases, confirm on a PR to `main` that each of the 27 names reports a pass or fail result.
+4. **A single human owner cannot satisfy the review rule alone.** GitHub does not let an author approve their own pull request. With approvals set to 1 and no second human reviewer account, no PR can merge. This is an owner decision: name a second human reviewer, or accept that merges stay blocked until one exists. Do not add a bypass actor. `AGENTS.md` forbids self-merge and bypass by agents and bots, and the bypass list is empty by design.
+5. **The merge-method change is unconfirmed.** The payload removes `merge`. Confirm this is intended.
+
+The required release-check inventory has **27** unique names, not 28 as an earlier summary stated.
+
+### Recommended order (owner-applied, one step at a time)
+
+- **Step 0, no ruleset change.** Fix defects 1 to 3 in a focused PR with independent human review. Obtain one HumanGate run that completes with a real pass and a real fail on test PRs. Confirm all 27 names report on a PR to `main`. Choose the second reviewer (defect 4).
+- **Step 1.** Set approvals to 1, dismiss stale reviews, require thread resolution, and add `non_fast_forward`. Leave required status checks empty. Read back.
+- **Step 2.** Add `Human approval and review resolution` as a required check. Read back. Test one PR without a non-author approval (must be blocked) and one with it (gate must pass).
+- **Step 3.** Add the 27 release checks, each only after it has a green result on an exact-head PR. Read back.
+
+Before each step, save the current ruleset JSON (`GET /repos/{owner}/{repo}/rulesets/27357206`). To roll back, PUT the saved JSON back.
+
+### Read-back checklist after each step
+
+- Ruleset `27357206`: enforcement active, `bypass_actors` empty, the `pull_request` rule matches the intended step, and the `required_status_checks` context list equals the intended list exactly.
+- A test PR with no approval cannot merge.
+- A test PR with a non-author approval turns the HumanGate check green.
+
+### Non-goals
+
+- No ruleset, branch-protection, environment, secret or workflow-dispatch change.
+- No edit to `enforce-main-protection.yml` in this change. The fixes above are proposed, not applied.
+- No deployment, no `Push Deploy - Netlify` dispatch, no production database change.
+
+### Decisions needed from the owner
+
+1. Name a second human reviewer account, or accept a merge freeze until one exists.
+2. Confirm whether dropping the `merge` method is intended.
+3. Approve Step 0 as the next piece of work.
