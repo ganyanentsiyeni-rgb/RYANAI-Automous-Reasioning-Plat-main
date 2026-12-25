@@ -21,7 +21,8 @@ BEGIN
   SELECT reviewer_user_id, owner_user_id
     INTO assigned_reviewer, gate_owner
     FROM public.human_gates
-   WHERE id = NEW.human_gate_id;
+   WHERE id = NEW.human_gate_id
+   FOR UPDATE;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'HumanGate does not exist' USING ERRCODE = '23503';
