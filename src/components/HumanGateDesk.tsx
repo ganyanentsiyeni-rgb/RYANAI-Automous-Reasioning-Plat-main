@@ -253,7 +253,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <button type="button" onClick={() => void decide(gate, 'approval', 'approve')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
                 <button type="button" onClick={() => void decide(gate, 'approval', 'reject')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
               </div>}
-              {gate.scope === 'comms' && gate.status === 'approved' && <div className="space-y-2">
+              {gate.scope === 'comms' && gate.status === 'approved' && gate.ownerUserId === userId && <div className="space-y-2">
                 <p className="text-[11px] text-slate-400">Human approval is recorded. Dispatch now goes through the existing owner-authenticated Comms route, which rechecks the exact payload, verified destination, feature flags, idempotency and provider state.</p>
                 <button type="button" onClick={() => void dispatchApprovedComms(gate)} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">Dispatch through Comms</button>
               </div>}
