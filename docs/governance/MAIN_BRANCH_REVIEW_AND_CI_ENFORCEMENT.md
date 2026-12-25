@@ -155,6 +155,8 @@ The agent opened each of these as a draft. The agent did not merge any of them. 
 | #2369 | docs(governance): propose main ruleset for owner decision | `b0554d7a` | 2026-12-25 06:47:36Z | owner account | 0 |
 | #2368 | test(ci): structural contract tests for queue keys and MongoDB pins | `824dbec6` | 2026-12-25 06:48:24Z | owner account | 0 |
 | #2370 | fix(governance): require the HumanGate check name and unfilter docker-build PR runs | `75a057c5` | 2026-12-25 06:51:38Z | owner account | 0 |
+| #2371 | test(humangate): include the PR number in the current-pull fixture | `3301ef38` | 2026-12-25 06:57:55Z | owner account | 0 |
+| #2372 | docs(governance): record zero-review merges as exceptions for retrospective review | `7c1be907` | 2026-12-25 06:58:39Z | owner account | 0 |
 
 Status of each record:
 
@@ -165,6 +167,6 @@ Status of each record:
 Related findings recorded after these merges:
 
 - HumanGate `pull_request_target` runs have failed at startup with zero jobs since about 19:20Z on 24 December. The reason GitHub reports is not visible through the integration used for this investigation. Investigation notes are in PR #2370's body, now merged.
-- The evaluator test on `main` failed 8 of 10 cases because its fixture omitted `currentPull.number`. Fixture fix: a draft PR, not merged.
+- The evaluator test on `main` failed 8 of 10 cases because its fixture omitted `currentPull.number`. PR #2371 added `number: 7` to the fixture and was merged at 06:57:55Z as `3301ef3848067d6a751032e04599b10cc71c64d1`. Its review collection returned zero submitted reviews. The fixture-only change does not repair the separate `pull_request_target` startup failure.
 
 Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
