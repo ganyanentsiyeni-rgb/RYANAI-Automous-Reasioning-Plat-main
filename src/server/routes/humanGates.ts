@@ -129,7 +129,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         const result = await fastify.prisma.$transaction(async (tx) => {
           const current = await tx.humanGate.findFirst({
-            where: { id: request.params.id, OR: [{ ownerUserId: actor.userId }, { reviewerUserId: actor.userId }] },
+            where: { id: request.params.id, ownerUserId: actor.userId },
           });
           if (!current) throw new Error('not_found');
           if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_assignable');
