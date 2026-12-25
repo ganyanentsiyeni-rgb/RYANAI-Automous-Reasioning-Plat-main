@@ -187,7 +187,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     if (!actor) return;
     if (!UUID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid HumanGate ID.' });
     const gate = await fastify.prisma.humanGate.findFirst({
-      where: { id: request.params.id, ownerUserId: actor.userId },
+      where: { id: request.params.id, OR: [{ ownerUserId: actor.userId }, { reviewerUserId: actor.userId }] },
       include: {
         reviews: { orderBy: { createdAt: 'asc' } },
         approvals: true,
