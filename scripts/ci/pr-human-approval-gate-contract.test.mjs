@@ -5,43 +5,52 @@ import { parse } from 'yaml';
 
 const workflowPath = new URL('../../.github/workflows/pr-human-approval-gate.yml', import.meta.url);
 const policyPath = new URL('../../docs/governance/MAIN_BRANCH_REVIEW_AND_CI_ENFORCEMENT.md', import.meta.url);
+const evaluatorPath = new URL('./human-gate-review-check.mjs', import.meta.url);
 const workflowText = await readFile(workflowPath, 'utf8');
 const workflow = parse(workflowText);
 const policy = await readFile(policyPath, 'utf8');
+const evaluator = await readFile(evaluatorPath, 'utf8');
 const job = workflow.jobs?.['human-approval'];
-const script = workflowText.slice(workflowText.indexOf('node --input-type=module'));
 
 test('HumanGate merge workflow runs on main PR lifecycle and review changes', () => {
   assert.deepEqual(workflow.on?.pull_request_target?.branches, ['main']);
   assert.ok(workflow.on.pull_request_target.types.includes('opened'));
-  assert.ok(workflow.on.pull_request_target.types.includes('synchronize'));
+  assert.ok(workflow.on.pull_request.types.includes('synchronize'));
   assert.ok(workflow.on.pull_request_review.types.includes('submitted'));
   assert.ok(workflow.on.pull_request_review.types.includes('edited'));
   assert.ok(workflow.on.pull_request_review.types.includes('dismissed'));
+  assert.equal(workflow.on.pull_request, undefined);
 });
 
-test('HumanGate check is read-only and never checks out or executes PR code', () => {
+test('HumanGate check is read-only and executes only trusted base-branch code', () => {
   assert.deepEqual(workflow.permissions, { contents: 'read', 'pull-requests': 'read' });
   assert.equal(job?.['runs-on'], 'ubuntu-latest');
-  assert.match(workflowText, /Verify current-head human approval and resolved review threads/);
-  assert.doesNotMatch(workflowText, /actions\/checkout|pull_request\.head\.ref|github\.head_ref/);
+  assert.match(workflowText, /actions\/checkout@11bd71901bbe5b1630ceea73d27597364c9af683/);
+  assert.match(workflowText, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/);
+  assert.match(workflowText, /persist-credentials: false/);
+  assert.match(workflowText, /node --test scripts\/ci\/human-gate-review-check\.test\.mjs/);
+  assert.match(workflowText, /node scripts\/ci\/human-gate-review-check\.mjs/);
+  assert.doesNotMatch(workflowText, /pull_request\.head\.ref|github\.head_ref/);
 });
 
-test('HumanGate binds an independent human approval to the exact current head SHA', () => {
-  assert.match(script, /const currentHead = pull\.head\.sha/);
-  assert.match(script, /review\.commit_id === currentHead && review\.state === 'APPROVED'/);
-  assert.match(script, /review\.commit_id === currentHead && review\.state === 'CHANGES_REQUESTED'/);
-  assert.match(script, /login\.toLowerCase\(\) === pull\.user\.login\.toLowerCase\(\)/);
-  assert.match(script, /review\.user\?\.type === 'Bot'/);
-  assert.match(script, /currentHeadApprovals\.length === 0/);
+test('HumanGate counts only a latest non-author human approval on the exact live head', () => {
+  assert.match(evaluator, /review\.user\?\.type !== 'User'/);
+  assert.match(evaluator, /login\.toLowerCase\(\) === authorLogin\.toLowerCase\(\)/);
+  assert.match(evaluator, /review\.commit_id/);
+  assert.match(evaluator, /submitted_at/);
+  assert.match(evaluator, /state === 'CHANGES_REQUESTED'/);
+  assert.match(evaluator, /state === 'APPROVED'/);
+  assert.match(evaluator, /eventSha\.toLowerCase\(\) !== currentSha\.toLowerCase\(\)/);
+  assert.match(evaluator, /currentPull\.head\?\.repo\?\.full_name !== CANONICAL_REPOSITORY/);
 });
 
-test('HumanGate blocks unresolved review threads and fails closed on query errors', () => {
-  assert.match(script, /reviewThreads\(first: 100, after: \$after\)/);
-  assert.match(script, /threads\.nodes\.filter\(thread => !thread\.isResolved\)/);
-  assert.match(script, /if \(unresolved > 0\)/);
-  assert.match(script, /Fail closed: review-thread query failed/);
-  assert.match(script, /Fail closed: GitHub did not return review-thread data/);
+test('HumanGate blocks unresolved threads, API failures, and head changes during evaluation', () => {
+  assert.match(evaluator, /reviewThreads\(first: 100, after: \$after\)/);
+  assert.match(evaluator, /thread\?\.isResolved !== true/);
+  assert.match(evaluator, /if \(unresolved\)/);
+  assert.match(evaluator, /payload\?\.errors\?\.length/);
+  assert.match(evaluator, /PR head changed while HumanGate evidence was being evaluated/);
+  assert.match(evaluator, /pagination exceeded the safety limit/);
 });
 
 test('governance documentation says repository ruleset enforcement is separately required', () => {
