@@ -226,7 +226,7 @@ jobs:
           --health-retries 5
       # Disposable MongoDB for the documents store that production readiness requires. Loopback only, no credentials.
       mongodb:
-        image: mongo:7
+        image: mongo:9.0
         ports:
           - 27017:27017
       # Disposable PostgreSQL for the separate audiobook store. CI-only credentials, loopback only, not Neon.
