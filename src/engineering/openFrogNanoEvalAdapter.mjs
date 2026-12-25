@@ -78,7 +78,7 @@ export async function runOpenFrogNanoEvaluation(options = {}, dependencies = {})
     });
   } catch (error) {
     if (controller.signal.aborted) throw new Error('OpenFrogNano local inference timed out.');
-    if (error instanceof Error && error.message.startsWith('Local inference') || error instanceof Error && error.message.startsWith('Local OpenFrogNano')) throw error;
+    if (error instanceof Error && (error.message.startsWith('Local inference') || error.message.startsWith('Local OpenFrogNano'))) throw error;
     throw new Error('OpenFrogNano local inference failed; no provider fallback was attempted.');
   } finally {
     clearTimeout(timer);
