@@ -60,3 +60,26 @@ A subsequent read-only inspection found that PR #2358, titled `[DRAFT] Register 
 For that merge SHA, GitHub returned no combined status contexts. The associated push workflow-run query returned a mixture of successful and cancelled workflows; cancelled checks are not passes. A Netlify Deploy Preview notification reported failure for earlier PR head `8c246844bdb0a214743df5172a2e9359c2d7646d`; preview failure is not evidence of a production deployment. No production deployment was initiated as part of this investigation.
 
 This is a second observed example of the documented enforcement gap. The companion workflow exists on `main`, but the available GitHub connector does not expose ruleset/branch-protection mutation or readback. Therefore the administrator-side `main-protection` configuration remains **unverified and unresolved**. Do not describe the merge gate as enforced until the live ruleset confirms required approvals, required status contexts, stale-review dismissal, resolved conversations, and an empty bypass list.
+
+
+## Follow-up exception: PR #2362 and direct ruleset verification (25 December 2026)
+
+PR #2362, `[DRAFT] Add HumanGate merge-policy regression checks and incident evidence`, was merged by repository owner `ganyanentsiyeni-rgb` at 2026-12-25 06:16:18 UTC as merge commit `b4aaff63e85bfeac0fba2000195826b42e4cd2c5`. The PR's REST review collection returned an empty array; the review API also returned no submitted reviews or review threads. The Codex review comment reported `status: failed`, unresolved findings, and inability to complete review due usage limits. That bot comment is not an independent human approval.
+
+The PR head SHA immediately before merge was `b676c1f0aeedb6fc2facbdee167a8da7d77773d4`. Its `PR Human Approval Gate` run (`51738072350`) completed with conclusion `startup_failure` and zero jobs. The same workflow had also returned `startup_failure` with zero jobs for PR #2358 head `8c246844bdb0a214743df5172a2e9359c2d7646d` (`51731820755`). Thus the workflow file being active did not produce a functioning review gate for either observed PR. The reason for the startup failures was not exposed by the available run/job APIs and must not be guessed.
+
+A direct read of the active `main-protection` ruleset (ID `27357206`) confirmed its effective configuration:
+
+- `required_approving_review_count: 0`;
+- `dismiss_stale_reviews_on_push: false`;
+- `required_review_thread_resolution: false`;
+- no `required_status_checks` rule or contexts;
+- `bypass_actors: []`.
+
+The ruleset is marked active and targets `refs/heads/main`, but the configured pull-request rule requires zero approvals. The ruleset readback therefore conclusively confirms that independent review and required CI are not currently enforced. The separate branch-protection endpoint returned HTTP 403 to the connected integration, so its state remains unreadable from this connection.
+
+For merge commit `b4aaff63e85bfeac0fba2000195826b42e4cd2c5`, workflow runs were still queued or pending at the time of inspection; no green exact-SHA CI result was established. No combined status contexts were returned. Do not report the newly added regression test as passing until its exact-SHA run completes successfully.
+
+**Required containment:** an authorized repository administrator must update and verify `main-protection` so that at least one independent human approval, stale-review dismissal, resolved review conversations, and the verified HumanGate plus canonical exact-SHA CI contexts are required. The HumanGate workflow must also be repaired so its `pull_request_target` runs create a job and finish with a real pass/fail result rather than `startup_failure`. Do not guess check contexts. Keep bypass actors empty. Until both are verified, treat `main` as lacking an effective merge gate.
+
+No ruleset, branch-protection, production, secret, database, or deployment setting was changed during this investigation.
