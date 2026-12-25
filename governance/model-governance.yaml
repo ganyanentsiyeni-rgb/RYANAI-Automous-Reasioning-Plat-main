@@ -192,3 +192,28 @@ model_registry:
     permitted_data: sanitized_public_or_synthetic_security_fixtures_only
     prohibited_data: [secrets, credentials, private_customer_data, production_source_without_separate_approval]
     promotion_requires: [exact_model_revision, licence_review, privacy_and_region_review, held_out_security_benchmark, false_positive_and_miss_analysis, ZAR_cost_analysis, latency_and_failure_report, rollback_evidence, human_approval]
+  - id: specialist.openfrognano_4b
+    provider: local_specialist
+    base_model_family: Qwen3.5-4
+    provider_model_id: Tiiny/OpenFrogNano-4B
+    implementation: OpenFrogNano-RL
+    role: repository_coding_agent
+    status: evaluation_only
+    task_families: [repository_navigation, code_generation, code_repair, test_authoring, code_review]
+    modalities:
+      input: [text]
+      output: [text]
+    authority: none
+    activation: isolated_offline_benchmark_only
+    evaluation_required: true
+    vendor_reported_metrics:
+      swe_bench_verified_avg_at_3_percent: 61.33
+      swe_bench_pro_v2_avg_at_3_percent: 51.61
+      base_qwen3_5_4_swe_bench_verified_percent: 40.73
+      evidence_status: unverified_vendor_report
+    execution_constraints:
+      network_access: false
+      tool_execution: sandbox_only
+      permitted_data: synthetic_or_redacted_repository_fixtures
+      prohibited_data: [secrets, credentials, private_customer_data, production_source_without_separate_approval]
+    promotion_requires: [exact_checkpoint_revision, Apache-2.0_licence_and_dependency_review, reproducible_dataset_and_harness, held_out_repository_benchmark, security_and_prompt_injection_tests, resource_and_latency_report, ZAR_cost_per_successful_task, rollback_evidence, human_approval]
