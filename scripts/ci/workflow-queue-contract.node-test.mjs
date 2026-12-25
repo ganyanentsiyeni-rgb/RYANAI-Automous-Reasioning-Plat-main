@@ -6,6 +6,21 @@ const read = (path) => readFileSync(new URL(path, `file://${process.cwd()}/`), '
 const branchGroup = 'github.event.pull_request.number || github.ref';
 const prOnlyCancellation = "cancel-in-progress: ${{ github.event_name == 'pull_request' }}";
 
+// The queue rule governs the top-level `concurrency:` block only. Other uses of
+// github.run_id (for example, per-run ephemeral CI database credentials) do not
+// create a queue and must not trip this check.
+function concurrencyBlock(source) {
+  const lines = source.split(/\r?\n/);
+  const start = lines.findIndex((line) => /^concurrency:/.test(line));
+  if (start === -1) return '';
+  const body = [];
+  for (let i = start + 1; i < lines.length; i += 1) {
+    if (/^\S/.test(lines[i]) && !/^\s*#/.test(lines[i])) break;
+    body.push(lines[i]);
+  }
+  return body.join('\n');
+}
+
 test('CI workflows coalesce stale pending runs without interrupting main validation', () => {
   for (const path of [
     '.github/workflows/ci.yml',
@@ -22,7 +37,7 @@ test('CI workflows coalesce stale pending runs without interrupting main validat
     const source = read(path);
     assert.ok(source.includes(branchGroup), `${path} must group by PR number or ref`);
     assert.ok(source.includes(prOnlyCancellation), `${path} may cancel in-progress PR work only`);
-    assert.ok(!source.includes('github.run_id'), `${path} must not create a unique queue per run`);
+    assert.ok(!concurrencyBlock(source).includes('github.run_id'), `${path} must not create a unique queue per run`);
   }
 });
 

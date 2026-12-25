@@ -35,6 +35,8 @@
 !docs/status/ryanai-ci-verification-2026-12-20.md
 # Dated evidence note for the 24 December CI repair (docs/status convention).
 !docs/status/ryanai-ci-verification-2026-12-24.md
+# Dated evidence note for the 25 December CI gap verification (docs/status convention).
+!docs/status/ryanai-ci-verification-2026-12-25.md
 # DOM-free shared UI-awareness types, imported by server code. Re-including src/ and src/lib/
 # is narrow: every other file under them stays ignored by the * rule.
 !src/
@@ -66,3 +68,7 @@ apps/mobile/google-services.json
 # OAuth callback error visibility: the parser and its tests are new tracked files.
 !src/lib/oauthCallbackError.ts
 !src/lib/oauthCallbackError.test.ts
+
+# Docker image pin consistency contract (Mongo CI/Dockerfile drift guard): a new tracked test.
+!scripts/ci/
+!scripts/ci/docker-image-pin-consistency.node-test.mjs
