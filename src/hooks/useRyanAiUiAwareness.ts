@@ -1,29 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import {
-  getRyanAiCollaborationEvents,
+  getRyanAiCollaborationEventsSnapshot,
   getRyanAiUiContext,
-  subscribeRyanAiCollaborationEvents,
-  subscribeRyanAiUiContext,
-  type RyanAiCollaborationEvent,
-  type RyanAiUiContext,
+  subscribeRyanAiCollaborationEventsStore,
+  subscribeRyanAiUiContextStore,
 } from '@/lib/uiAwareness';
 
 export function useRyanAiUiAwareness() {
-  const [context, setContext] = useState<RyanAiUiContext>(() => getRyanAiUiContext());
-  const [collaborationEvents, setCollaborationEvents] = useState<RyanAiCollaborationEvent[]>(
-    () => getRyanAiCollaborationEvents(),
+  const context = useSyncExternalStore(
+    subscribeRyanAiUiContextStore,
+    getRyanAiUiContext,
+    getRyanAiUiContext,
   );
-
-  useEffect(() => {
-    const unsubscribeContext = subscribeRyanAiUiContext(setContext);
-    const unsubscribeCollaboration = subscribeRyanAiCollaborationEvents(setCollaborationEvents);
-    setContext(getRyanAiUiContext());
-    setCollaborationEvents(getRyanAiCollaborationEvents());
-    return () => {
-      unsubscribeContext();
-      unsubscribeCollaboration();
-    };
-  }, []);
+  const collaborationEvents = useSyncExternalStore(
+    subscribeRyanAiCollaborationEventsStore,
+    getRyanAiCollaborationEventsSnapshot,
+    getRyanAiCollaborationEventsSnapshot,
+  );
 
   return { context, collaborationEvents };
 }
