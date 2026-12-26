@@ -102,7 +102,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       'content-type': 'application/json',
       authorization: 'Bearer ' + delegatedToken,
       'x-ryanai-service-token': serviceToken,
-      ...(providerId === 'gigachat' && options.evaluationMode === true ? { 'x-ryanai-eval-mode': 'true' } : {}),
+      ...((providerId === 'gigachat' || providerId === 'ezkielyna') && options.evaluationMode === true ? { 'x-ryanai-eval-mode': 'true' } : {}),
       ...(providerId === 'orca' && options.securityResearchMode === true ? { 'x-ryanai-security-research-mode': 'true' } : {}),
     },
     body: JSON.stringify({
