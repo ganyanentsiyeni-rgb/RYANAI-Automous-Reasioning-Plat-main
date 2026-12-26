@@ -149,7 +149,9 @@ describe('provider authorization HTTP lifecycle', () => {
     const start = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/connect' });
     const state = new URL((start.json() as { authorizationUrl: string }).authorizationUrl).searchParams.get('state')!;
     let finishExchange!: (response: Response) => void;
-    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { finishExchange = resolve; }));
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { finishExchange = resolve; }))
+      .mockResolvedValueOnce(new Response('', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const callbackPromise = app.inject({
       method: 'GET',
