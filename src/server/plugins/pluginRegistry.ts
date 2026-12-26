@@ -51,6 +51,8 @@ export interface PluginAdapterExecutionContext {
   readonly requestId: string;
   readonly capabilityId: string;
   readonly signal: AbortSignal;
+  /** Trusted preference resolved from the authenticated server-side user context. */
+  readonly providerPreferenceEnabled?: boolean;
 }
 
 export interface PluginAdapterExecutionRequest {
@@ -80,6 +82,8 @@ export interface PluginAdapter {
 
 export interface RegisteredPluginManifest extends PluginManifest {
   readonly adapterStatus: PluginAdapterStatus;
+  /** Exact capabilities implemented by the registered server adapter; empty when unavailable. */
+  readonly adapterCapabilities: readonly string[];
 }
 
 export interface PluginRegistry {
@@ -182,11 +186,12 @@ function normalizeManifest(manifest: PluginManifest): PluginManifest {
 
 function toRegisteredManifest(
   manifest: PluginManifest,
-  adapterStatus: PluginAdapterStatus,
+  adapter: PluginAdapter | undefined,
 ): RegisteredPluginManifest {
   return Object.freeze({
     ...manifest,
-    adapterStatus,
+    adapterStatus: adapter ? 'adapter_registered' : 'adapter_required',
+    adapterCapabilities: Object.freeze(adapter ? [...adapter.capabilities] : []),
   });
 }
 
@@ -210,10 +215,7 @@ export function createPluginRegistry(manifests: readonly PluginManifest[]): Plug
   const getSnapshot = (providerId: string): RegisteredPluginManifest | null => {
     const manifest = catalogue.get(providerId);
     if (!manifest) return null;
-    return toRegisteredManifest(
-      manifest,
-      adapters.has(providerId) ? 'adapter_registered' : 'adapter_required',
-    );
+    return toRegisteredManifest(manifest, adapters.get(providerId));
   };
 
   return Object.freeze({

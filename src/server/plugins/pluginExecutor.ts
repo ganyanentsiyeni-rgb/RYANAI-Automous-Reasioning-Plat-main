@@ -55,6 +55,7 @@ export interface ExecutePluginCapabilityInput {
   readonly workspaceId?: string;
   readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
   readonly signal: AbortSignal;
+  readonly providerPreferenceEnabled?: boolean;
 }
 
 export async function executePluginCapability(
@@ -71,6 +72,11 @@ export async function executePluginCapability(
   }
   if (!registry.hasAdapter(input.providerId)) {
     throw new Error(`Plugin ${input.providerId} is adapter_required; execution is unavailable.`);
+  }
+  // Preflight the exact capability before authorization or consuming a HumanGate
+  // approval. A provider-level adapter flag is insufficient for partial adapters.
+  if (!manifest.adapterCapabilities.includes(input.request.capabilityId)) {
+    throw new Error(`Plugin ${input.providerId} adapter does not implement capability ${input.request.capabilityId}; execution is unavailable.`);
   }
   if (input.signal.aborted) throw new Error('Plugin execution was cancelled before authorization.');
   if (!input.actorId.trim() || !input.connectionRef.trim() || !input.requestId.trim()) {
@@ -125,5 +131,6 @@ export async function executePluginCapability(
     requestId: input.requestId,
     capabilityId: input.request.capabilityId,
     signal: input.signal,
+    providerPreferenceEnabled: input.providerPreferenceEnabled,
   });
 }

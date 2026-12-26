@@ -72,6 +72,30 @@ describe('Human Approval desk', () => {
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/human-gates/gate-0001/review', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('explains that an approved plugin gate is consumed by the server gateway, not dispatched by the desk', async () => {
+    const pluginGate = {
+      ...pending,
+      scope: 'plugin',
+      action: 'plugin.execute',
+      status: 'approved',
+      binding: {
+        kind: 'plugin',
+        provider_id: 'google-calendar',
+        capability_id: 'events.write',
+        connection_id: 'connection-0001',
+        payload_hash: 'a'.repeat(64),
+      },
+      reviews: [{ decision: 'accept_for_approval', createdAt: pending.createdAt }],
+      approvals: [{ decision: 'approve', createdAt: pending.createdAt }],
+    };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [pluginGate] }));
+    await act(async () => root.render(<HumanGateDesk userId="owner-1" />));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('plugin.execute')));
+    expect(container.querySelector('[data-plugin-human-gate="true"]')?.textContent).toContain('Approval does not execute the plugin');
+    expect(container.textContent).toContain('Approved · awaiting the separately authorized plugin execution request.');
+    expect(container.textContent).not.toContain('Dispatch through Comms');
+  });
+
   it('does not display success or mutate the queue when the server rejects a decision', async () => {
     await render('reviewer-1');
     api.authenticatedFetch.mockResolvedValue(response({ error: 'HumanGate is expired.' }, false));
