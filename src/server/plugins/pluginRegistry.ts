@@ -51,6 +51,8 @@ export interface PluginAdapterExecutionContext {
   readonly requestId: string;
   readonly capabilityId: string;
   readonly signal: AbortSignal;
+  /** Trusted preference resolved from the authenticated server-side user context. */
+  readonly providerPreferenceEnabled?: boolean;
 }
 
 export interface PluginAdapterExecutionRequest {
