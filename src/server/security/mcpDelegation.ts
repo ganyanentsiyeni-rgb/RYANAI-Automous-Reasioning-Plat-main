@@ -9,7 +9,7 @@ export const MCP_READ_ONLY_SCOPES = [
   'database_health',
 ] as const;
 
-export const MCP_DELEGATED_SCOPES = [...MCP_READ_ONLY_SCOPES, 'reasoning_request'] as const;
+export const MCP_DELEGATED_SCOPES = [...MCP_READ_ONLY_SCOPES, 'reasoning_request', 'openai_web_search'] as const;
 
 const MCP_SCOPE_TO_CANONICAL_TOOL: Record<McpDelegatedScope, string> = {
   tool_registry: 'tool_registry',
@@ -18,6 +18,7 @@ const MCP_SCOPE_TO_CANONICAL_TOOL: Record<McpDelegatedScope, string> = {
   ryanai_stack_manifest: 'ryanai_stack_manifest',
   database_health: 'database_health',
   reasoning_request: 'reasoning_route',
+  openai_web_search: 'reasoning_route',
 };
 
 const MCP_SCOPE_TO_CAPABILITY: Record<McpDelegatedScope, string> = {
@@ -27,6 +28,7 @@ const MCP_SCOPE_TO_CAPABILITY: Record<McpDelegatedScope, string> = {
   ryanai_stack_manifest: 'platform.stack.read',
   database_health: 'database.health.read',
   reasoning_request: 'reasoning.request',
+  openai_web_search: 'reasoning.request',
 };
 
 // The delegation contract is intentionally checked against the canonical MCP
