@@ -6,7 +6,7 @@ type PluginCategory = 'Workflows' | 'PA Agent' | 'Communications' | 'Knowledge &
 type PluginPreference = { enabled: boolean; scopes: string[] };
 type Preferences = Record<string, PluginPreference>;
 type RegistryCapability = { id: string; risk: 'read' | 'write' | 'outbound' | 'destructive'; requiresHumanApproval: boolean };
-type RegistryProvider = { id: string; adapterStatus: 'adapter_required' | 'adapter_registered'; capabilities?: RegistryCapability[] };
+type RegistryProvider = { id: string; adapterStatus: 'adapter_required' | 'adapter_registered'; adapterCapabilities?: string[]; capabilities?: RegistryCapability[] };
 type GitHubIntegrationStatus = { status: string; connected?: boolean; account?: { login?: string }; repository?: { fullName?: string }; message?: string };
 type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer: string | null };
 type GmailMessage = { id: string; threadId: string | null; snippet: string; receivedAt: string | null; from: string | null; subject: string | null };
@@ -219,6 +219,7 @@ function PluginIntegrationsSettingsContent({
           (provider.adapterStatus === 'adapter_required' || provider.adapterStatus === 'adapter_registered'))
           .map(provider => ({
             ...provider,
+            adapterCapabilities: Array.isArray(provider.adapterCapabilities) ? provider.adapterCapabilities.filter((id): id is string => typeof id === 'string') : [],
             capabilities: Array.isArray(provider.capabilities) ? provider.capabilities.filter(capability =>
               capability && typeof capability.id === 'string' &&
               ['read', 'write', 'outbound', 'destructive'].includes(capability.risk) &&
@@ -551,11 +552,11 @@ function PluginIntegrationsSettingsContent({
               ? <p className="mt-1 text-[10px] text-slate-500">No executable capabilities are declared in the backend registry.</p>
               : <ul className="mt-1 flex flex-wrap gap-1.5">
                 {capabilities.map(capability => <li key={capability.id} className="rounded border border-white/10 px-1.5 py-1 text-[10px] text-slate-300">
-                  {capability.id} · {capability.risk}{capability.requiresHumanApproval ? ' · HumanGate' : ''}
+                  {capability.id} · {capability.risk}{capability.requiresHumanApproval ? ' · HumanGate' : ''} · {(registry.adapterCapabilities ?? []).includes(capability.id) ? 'adapter ready' : 'not implemented'}
                 </li>)}
               </ul>}
             {approvalCapabilities.length > 0 && <p className="mt-1 text-[10px] leading-4 text-amber-200">Mutating or outbound capabilities require a separate, payload-bound HumanGate approval before execution.</p>}
-            {registry.adapterStatus !== 'adapter_registered' && <p className="mt-1 text-[10px] leading-4 text-amber-200">Execution is unavailable: no production adapter is registered for this provider.</p>}
+            {capabilities.some(capability => !(registry.adapterCapabilities ?? []).includes(capability.id)) && <p className="mt-1 text-[10px] leading-4 text-amber-200">Some declared capabilities have no production adapter implementation. Only capabilities explicitly listed as adapter ready are implemented.</p>}
           </div>}
           <p className="mt-2 text-xs leading-5 text-slate-400">{plugin.description}</p>
           {plugin.id === 'github' && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">
