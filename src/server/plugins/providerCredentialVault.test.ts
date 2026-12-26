@@ -76,6 +76,36 @@ describe('owner-scoped provider credential vault', () => {
     await expect(resolveProviderAccessCredential(input(row({ accessTokenExpiresAt: null })).request)).rejects.toThrow('expired');
   });
 
+  it('accepts a non-expiring Notion token while preserving owner, status and scope checks', async () => {
+    const notionOwner = 'owner-1';
+    const notionConnectionId = '55555555-5555-4555-8555-555555555555';
+    const notionKey = Buffer.from('6b'.repeat(32), 'hex');
+    const notionRow: ProviderCredentialConnectionRecord = {
+      id: notionConnectionId,
+      ownerUserId: notionOwner,
+      providerId: 'notion',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential(
+        'notion-access-token', notionKey, `plugin-token:notion:${notionOwner}`,
+      ),
+      accessTokenExpiresAt: null,
+      grantedScopes: ['pages.write'],
+      revokedAt: null,
+    };
+    const findUnique = vi.fn(async () => notionRow);
+    const resolved = await resolveProviderAccessCredential({
+      store: { findUnique },
+      connectionRef: notionConnectionId,
+      ownerUserId: notionOwner,
+      providerId: 'notion',
+      requiredScopes: ['pages.write'],
+      preferenceEnabled: true,
+      encryptionKey: notionKey,
+    });
+    expect(resolved.accessToken).toBe('notion-access-token');
+    expect(resolved.expiresAt).toBeNull();
+  });
+
   it('rejects missing capability scopes before decrypting a credential', async () => {
     await expect(resolveProviderAccessCredential(input(row({ grantedScopes: [] })).request)).rejects.toThrow('missing a required OAuth scope');
   });

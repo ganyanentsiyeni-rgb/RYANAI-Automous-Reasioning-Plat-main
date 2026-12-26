@@ -16,7 +16,17 @@ const debugVerify = step('Verify Android debug APK identity and signature');
 const debugUpload = step('Upload installable Android debug APK and checksum');
 const signing = step('Sign and verify standalone APK with persistent release key');
 const releaseUpload = step('Upload standalone RyanAI Android APK and checksum');
+const firebaseConfig = step('Require and validate Firebase Android configuration');
 
+assert.match(firebaseConfig, /if \[\[ "\$GITHUB_EVENT_NAME" != "pull_request" \]\]; then/s,
+  'Trusted builds must take the strict Firebase validation path');
+assert.match(firebaseConfig, /A trusted Android build cannot use placeholder Firebase configuration/,
+  'Trusted builds must fail closed rather than silently compile with fake Firebase metadata');
+assert.match(firebaseConfig, /validate-firebase-android-config\\.mjs/,
+  'Trusted builds must validate the actual Firebase Android client registration');
+
+assert.equal((workflow.match(/\.github\/workflows\/desktop-build\.yml/g) ?? []).length, 2,
+  'Android validation must also run when desktop installer workflow changes so both package families are checked on the same main SHA');
 assert.match(workflow, /run: node \.\.\/\.\.\/scripts\/mobile-app-firebase-release-gate\.node-test\.mjs/,
   'Android release gate contract test must resolve from the apps/mobile working directory');
 assert.match(debugBuild, /assembleDebug/,
