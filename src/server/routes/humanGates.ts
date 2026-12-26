@@ -88,7 +88,8 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         where: { id: String(binding.agent_run_id), userId: actor.userId }, select: { id: true },
       })) return reply.code(404).send({ error: 'The owner-scoped Comms AgentRun was not found.' });
       if (scope === 'plugin') {
-        if (action !== 'plugin.execute'
+        if (Object.keys(binding).sort().join(',') !== 'capability_id,connection_id,kind,payload_hash,provider_id'
+          || action !== 'plugin.execute'
           || typeof binding.provider_id !== 'string' || !/^[a-z][a-z0-9-]{1,63}$/.test(binding.provider_id)
           || typeof binding.capability_id !== 'string' || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(binding.capability_id)
           || typeof binding.connection_id !== 'string' || !UUID.test(binding.connection_id)
