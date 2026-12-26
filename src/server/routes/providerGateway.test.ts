@@ -347,9 +347,30 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('blocks OrcaCyber unless development evaluation approval and explicit request intent are present', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCAROUTER_API_KEY', 'orca-test-secret');
+    vi.stubEnv('ORCA_MODEL_ALLOWLIST', 'orca/orcacyber-zero-1.5');
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(),
+      payload: { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', prompt: 'Review this dependency report.' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toContain('explicitly approved development');
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('invokes every remaining OpenAI-compatible provider through its API-owned adapter', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
     const cases = [
       { providerId: 'deepseek', model: 'deepseek-test', key: 'DEEPSEEK_API_KEY', allowlist: 'DEEPSEEK_MODEL_ALLOWLIST' },
       { providerId: 'openrouter', model: 'openrouter-test', key: 'OPENROUTER_API_KEY', allowlist: 'OPENROUTER_MODEL_ALLOWLIST' },
@@ -375,7 +396,7 @@ describe('governed provider gateway', () => {
     for (const item of cases) {
       const response = await app.inject({
         method: 'POST', url: '/api/internal/mcp/reasoning',
-        headers: headers(),
+        headers: { ...headers(), ...(item.providerId === 'orca' ? { 'x-ryanai-security-research-mode': 'true' } : {}) },
         payload: { providerId: item.providerId, model: item.model, prompt: 'hello' },
       });
       expect(response.statusCode).toBe(200);
