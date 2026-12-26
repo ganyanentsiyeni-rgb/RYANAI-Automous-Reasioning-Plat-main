@@ -78,15 +78,31 @@ export async function probeConfiguredProviders(
       };
     }
 
+    const runtimeEnvironment = String(env.NODE_ENV ?? '').trim().toLowerCase();
+    const ryanaiEnvironment = String(env.RYANAI_ENV ?? '').trim().toLowerCase();
+    const restrictedEnvironment = ['production', 'staging'].includes(runtimeEnvironment)
+      || ['production', 'staging'].includes(ryanaiEnvironment);
     if (provider.providerId === 'orca' &&
-        (env.ORCA_SECURITY_RESEARCH_APPROVED !== 'true' || env.NODE_ENV === 'production' || env.NODE_ENV === 'staging')) {
+        (env.ORCA_SECURITY_RESEARCH_APPROVED !== 'true' || restrictedEnvironment)) {
       return {
         providerId: provider.providerId, status: 'DEGRADED', model,
         latencyMs: null, checkedAt, lastError: 'OrcaCyber security-research evaluation is not approved for this environment.',
       };
     }
+    if (provider.providerId === 'ezkielyna' &&
+        (restrictedEnvironment || env.EZKIELYNA_EVAL_APPROVED !== 'true')) {
+      return {
+        providerId: provider.providerId,
+        status: 'DEGRADED',
+        model,
+        latencyMs: null,
+        checkedAt,
+        lastError: 'Ezkielyna evaluation-only policy blocks probes outside explicitly approved development/evaluation.',
+      };
+    }
+
     if (provider.providerId === 'gigachat' &&
-        (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
+        (restrictedEnvironment || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
       return {
         providerId: provider.providerId,
         status: 'DEGRADED',
