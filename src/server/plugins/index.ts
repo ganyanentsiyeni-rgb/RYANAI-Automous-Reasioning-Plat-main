@@ -28,3 +28,6 @@ export {
 } from './providerHealth.js';
 
 export { resolveProviderAccessCredential, type ResolveProviderCredentialInput, type ResolvedProviderCredential, type ProviderCredentialVaultStore } from './providerCredentialVault.js';
+
+export { pluginExecutionRoutes } from './executionRoutes.js';
+export { registerReadOnlyProviderAdapters } from './providerReadAdapters.js';
