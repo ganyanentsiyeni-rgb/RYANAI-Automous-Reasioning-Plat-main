@@ -6,7 +6,7 @@ The Settings page exposes a discoverable catalogue of integrations relevant to t
 
 ## Current implementation boundary
 
-The first UI increment stores only user-owned preferences in Supabase Auth metadata under `ryanai_plugin_preferences`. It does not install an integration, create a provider connection, store credentials, register runtime tools, or grant a worker permission to execute a tool. The UI labels every catalogue entry **Adapter required** to avoid representing a proposed connector as operational.
+The Settings UI stores only user-owned preferences in Supabase Auth metadata under `ryanai_plugin_preferences`. For Google Calendar, Microsoft 365 Calendar and Gmail, the API now has owner-bound OAuth connections, encrypted server-side credentials, read-only provider adapters and a governed capability execution route. Other catalogue entries remain discovery metadata and do not imply an installed or executable integration.
 
 Provider credentials must remain in the server-side secret/configuration boundary and must never be copied into user metadata or browser storage. User preferences cannot grant roles, OAuth scopes, provider access or execution rights.
 
@@ -55,11 +55,14 @@ The server-side registry foundation is introduced in `src/server/plugins/`:
 - `pluginRegistry.ts` defines validated provider manifests, capability risk labels, adapter contracts and an in-process registry.
 - `pluginCatalog.ts` seeds the provider catalogue used by the API.
 - `routes.ts` exposes the authenticated, read-only `GET /api/plugins/registry` endpoint.
-- The API authentication hook requires a verified Supabase user for plugin registry routes.
+- `providerReadAdapters.ts` registers read-only Google Calendar, Microsoft 365 Calendar and Gmail adapters at API startup.
+- `executionRoutes.ts` exposes `POST /api/plugins/execute`, requiring a verified human session, owner preference, Gen-X authorization and an owner/provider-bound connection.
+- `providerCredentialVault.ts` resolves encrypted credentials server-side and fails closed for missing, foreign, revoked, disconnected, expired or under-scoped connections.
+- The API authentication hook requires a verified Supabase user for registry and execution routes.
 
 The registry reports only `adapter_required` or `adapter_registered`. It does not report a provider as connected or healthy: those states require a later connection lifecycle and live provider verification. Registered adapter objects remain private to the server process; public catalogue methods expose metadata only.
 
-Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. This contract does not yet provide an invocation endpoint or execution service. The next increment must add provider connection ownership, OAuth state/PKCE, encrypted token storage, scope validation, revocation and a Gen-X authorization decision before any adapter can execute.
+Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. The new invocation endpoint accepts only the provider ID, declared capability, connection reference and bounded capability input; the owner ID and enabled preference are derived from the verified server-side session. The read-only adapters revalidate connection ownership, status, expiry and exact OAuth scopes before decrypting a token.
 
 ## Initial API contract
 
@@ -67,9 +70,9 @@ Adapter implementations receive an opaque server-side `connectionRef`, never raw
 
 ## Non-goals for this increment
 
-- No OAuth flows or provider credentials.
-- No live provider adapter implementations.
-- No workflow dispatch, PA Agent tool execution or outbound communications.
+- No write-capable provider adapters or outbound communications.
+- No production provider credentials or secret values are stored in source control.
+- No broad workflow dispatch beyond the three explicit read-only capabilities.
 - No database schema change or migration.
 - No production deployment or infrastructure change.
 
@@ -89,7 +92,7 @@ The accompanying Prisma migration and schema models introduce server-only provid
 
 ### Important implementation boundary
 
-This is a security and authorization foundation, not a complete provider execution service. The later OAuth lifecycle routes implement owner-bound connect/callback/refresh/disconnect for Google Calendar and Microsoft 365 Calendar. Those routes exchange and encrypt OAuth tokens, but they do not register executable calendar adapters or perform provider-specific authenticated health probes. A stored OAuth grant must not be described as a healthy provider or an executable capability. GitHub App authorization remains a separate integration.
+The OAuth lifecycle routes implement owner-bound connect/callback/refresh/disconnect for Google Calendar, Microsoft 365 Calendar and Gmail. Read-only adapter execution is now wired for Google Calendar `events.read`, Microsoft 365 Calendar `events.read` and Gmail `messages.read`. The adapters are not health probes: an OAuth grant or adapter registration alone must not be described as live healthy connectivity. GitHub App authorization remains a separate integration.
 
 Never log OAuth codes, raw state, PKCE verifiers, access/refresh tokens, client secrets or encryption keys. Authorization events may contain only redacted lifecycle metadata.
 
@@ -113,7 +116,7 @@ No secret values are included in source control, and this change does not create
 
 Google Calendar is restricted to `calendar.readonly`. Microsoft 365 Calendar is restricted to `Calendars.Read`, `User.Read` and `offline_access`. Write scopes are not requested. Google remote token revocation is attempted; Microsoft does not expose a compatible OAuth token-revocation endpoint in this adapter, so its state remains `revocation_pending` after local credential purge and requires provider-side revocation through the account's security controls.
 
-These routes do not yet constitute broad provider coverage. GitHub retains its separately implemented GitHub App OAuth integration. Other catalogue providers remain adapter-required. No provider is marked connected without a successful callback and verified token response.
+These routes do not constitute broad provider coverage. GitHub retains its separately implemented GitHub App OAuth integration. All other catalogue providers remain adapter-required. No provider is marked connected without a successful callback and verified token response.
 
 ### Authoritative provider capability state
 
