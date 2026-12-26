@@ -154,8 +154,30 @@ async function providerMutation(
   if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
     throw new Error('Provider response exceeded the 2 MB read limit.');
   }
-  const text = await response.text();
-  if (text.length > 2_000_000) throw new Error('Provider response exceeded the 2 MB read limit.');
+  const reader = response.body?.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytesRead = 0;
+  if (reader) {
+    try {
+      while (true) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytesRead += chunk.value.byteLength;
+        if (bytesRead > 2_000_000) {
+          await reader.cancel();
+          throw new Error('Provider response exceeded the 2 MB read limit.');
+        }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      text += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  if (bytesRead > 2_000_000 || text.length > 2_000_000) {
+    throw new Error('Provider response exceeded the 2 MB read limit.');
+  }
   if (!text.trim()) return {};
   try {
     const parsed: unknown = JSON.parse(text);
