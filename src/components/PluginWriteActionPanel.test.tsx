@@ -107,6 +107,18 @@ describe('PluginWriteActionPanel', () => {
     });
   });
 
+  it('preloads a valid existing-PR update example for the canonical repository', async () => {
+    await mount('github', [{ id: 'pull_requests.write', risk: 'write', requiresHumanApproval: true }]);
+    const payload = JSON.parse((container.querySelector('textarea') as HTMLTextAreaElement).value);
+    expect(payload).toMatchObject({
+      operation: 'update',
+      repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
+      pullNumber: expect.any(Number),
+    });
+    expect(payload.pullNumber).toBeGreaterThan(0);
+    expect(container.textContent).toContain('Replace the sample PR number');
+  });
+
   it('keeps GitHub pull-request creation paused while allowing existing PR updates', async () => {
     await mount('github', [{ id: 'pull_requests.write', risk: 'write', requiresHumanApproval: true }]);
     await change(container.querySelector('input[type="email"]') as HTMLInputElement, 'reviewer@example.test');
