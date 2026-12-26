@@ -512,4 +512,113 @@ describe('provider adapters', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('creates a draft GitHub pull request only in the canonical RyanAI repository', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const githubRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'github',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('github-secret', KEY, `plugin-token:github:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['public_repo'],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => githubRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://api.github.com/repos/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pulls');
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('accept')).toBe('application/vnd.github+json');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer github-secret');
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        head: 'fix/example-feature', base: 'main', title: 'Example feature', draft: true,
+      });
+      return response({
+        id: 12345, number: 2417, title: 'Example feature',
+        html_url: 'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main/pull/2417',
+        state: 'open', draft: true,
+      });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'github');
+    const result = await adapter!.execute(
+      { capabilityId: 'pull_requests.write', input: {
+        operation: 'create',
+        repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main',
+        head: 'fix/example-feature', base: 'main', title: 'Example feature',
+        body: 'A payload-bound, HumanGate-approved change.', draft: true,
+      } },
+      context({ capabilityId: 'pull_requests.write' }),
+    );
+    expect(result).toMatchObject({
+      status: 'completed',
+      output: { provider: 'github', operation: 'create', pullNumber: 2417, draft: true },
+      providerRequestId: '12345',
+    });
+  });
+
+  it('updates only the requested GitHub pull request title or body', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const githubRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'github',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('github-secret', KEY, `plugin-token:github:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['public_repo'],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => githubRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://api.github.com/repos/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pulls/2417');
+      expect(init?.method).toBe('PATCH');
+      expect(JSON.parse(String(init?.body))).toEqual({ title: 'Corrected title' });
+      return response({ id: 12345, number: 2417, title: 'Corrected title', state: 'open', draft: true });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'github');
+    const result = await adapter!.execute(
+      { capabilityId: 'pull_requests.write', input: {
+        operation: 'update', repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main',
+        pullNumber: 2417, title: 'Corrected title',
+      } },
+      context({ capabilityId: 'pull_requests.write' }),
+    );
+    expect(result.output).toMatchObject({ operation: 'update', pullNumber: 2417, title: 'Corrected title' });
+  });
+
+  it('rejects GitHub PR writes outside the canonical repository and unsupported update fields', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const githubRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'github',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('github-secret', KEY, `plugin-token:github:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['public_repo'],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => githubRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async () => response({ id: 'never' }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'github');
+    await expect(adapter!.execute(
+      { capabilityId: 'pull_requests.write', input: {
+        operation: 'create', repository: 'other-owner/other-repo',
+        head: 'fix/anything', title: 'Not allowed', body: '',
+      } },
+      context({ capabilityId: 'pull_requests.write' }),
+    )).rejects.toThrow('restricted to the canonical RyanAI repository');
+    await expect(adapter!.execute(
+      { capabilityId: 'pull_requests.write', input: {
+        operation: 'update', repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
+        pullNumber: 2417, draft: false,
+      } },
+      context({ capabilityId: 'pull_requests.write' }),
+    )).rejects.toThrow('title or body only');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
 });
