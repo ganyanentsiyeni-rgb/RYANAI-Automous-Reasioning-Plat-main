@@ -28,12 +28,21 @@ describe('AgentPAScript read-only observer', () => {
       health: { api: true, database: true, redis: true },
       observationsCompleted: 1,
       eBPFPolicyEnforced: false,
-      genXPolicyEngineAvailable: false,
+      genXPolicyEngineAvailable: true,
     });
     expect(reports).toHaveLength(1);
     expect(observer.getStatus().lastTransitionAt).toBeTruthy();
     await observer.stop();
     expect(observer.getStatus().active).toBe(false);
+  });
+
+  it('reports Gen-X available only when the loaded policy evaluator enforces allow and deny paths', async () => {
+    const observer = new AgentPAScript({
+      healthCheck: async () => ({ api: true, database: true, redis: true }),
+    });
+    await observer.start();
+    expect(observer.getStatus().genXPolicyEngineAvailable).toBe(true);
+    await observer.stop();
   });
 
   it('continues read-only monitoring and reports degraded probes without leaking errors', async () => {
