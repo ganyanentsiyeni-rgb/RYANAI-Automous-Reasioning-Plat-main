@@ -47,7 +47,14 @@ function createPrismaFixture() {
       upsert: vi.fn(async ({ where, create, update }: { where: { ownerUserId_providerId: { ownerUserId: string; providerId: string } }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
         const id = `${where.ownerUserId_providerId.ownerUserId}:${where.ownerUserId_providerId.providerId}`;
         const previous = connectionRows.get(id);
-        const row = { id: 'connection-1', ...previous, ...(previous ? update : create) };
+        const row = { id: 'connection-1', ...previous, ...(previous ? update : create), updatedAt: (previous ? update.updatedAt : create.updatedAt) ?? new Date() };
+        connectionRows.set(id, row);
+        return row;
+      }),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        const id = `${data.ownerUserId}:${data.providerId}`;
+        if (connectionRows.has(id)) throw new Error('unique constraint');
+        const row = { id: 'connection-1', ...data, updatedAt: data.updatedAt ?? new Date() };
         connectionRows.set(id, row);
         return row;
       }),
@@ -58,7 +65,18 @@ function createPrismaFixture() {
             ? Object.fromEntries(Object.entries(select).filter(([, include]) => include).map(([field]) => [field, row[field]]))
             : row)),
       update: vi.fn(async () => ({})),
-      updateMany: vi.fn(async () => ({ count: 1 })),
+      updateMany: vi.fn(async ({ where, data }: { where: { id?: string; ownerUserId?: string; providerId?: string; updatedAt?: Date; encryptedRefreshToken?: string | null; status?: string }; data: Record<string, unknown> }) => {
+        const entry = [...connectionRows.entries()].find(([, row]) =>
+          (!where.id || row.id === where.id) &&
+          (!where.ownerUserId || row.ownerUserId === where.ownerUserId) &&
+          (!where.providerId || row.providerId === where.providerId) &&
+          (!where.updatedAt || (row.updatedAt as Date)?.getTime() === where.updatedAt.getTime()) &&
+          (where.encryptedRefreshToken === undefined || row.encryptedRefreshToken === where.encryptedRefreshToken) &&
+          (!where.status || row.status === where.status));
+        if (!entry) return { count: 0 };
+        connectionRows.set(entry[0], { ...entry[1], ...data });
+        return { count: 1 };
+      }),
     },
     pluginAuthorizationEvent: {
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { events.push(data); return data; }),
@@ -119,6 +137,40 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(url.origin).toBe('https://login.microsoftonline.com');
     expect(url.searchParams.get('scope')).toContain('offline_access');
     expect(url.searchParams.get('scope')).toContain('Calendars.Read');
+    await app.close();
+  });
+
+  it('does not reconnect when disconnect changes the connection during OAuth token exchange', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_ID', 'synthetic-client');
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET', 'synthetic-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/google-calendar/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/connect' });
+    const state = new URL((start.json() as { authorizationUrl: string }).authorizationUrl).searchParams.get('state')!;
+    let finishExchange!: (response: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => { finishExchange = resolve; }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callbackPromise = app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/google-calendar/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    while (!finishExchange) await new Promise((resolve) => setTimeout(resolve, 0));
+    // A disconnect with no prior connection writes a tombstone. The callback's
+    // create then loses the unique-key race and cannot resurrect the integration.
+    connectionRows.set(`${owner.id}:google-calendar`, {
+      id: 'connection-1', ownerUserId: owner.id, providerId: 'google-calendar',
+      status: 'revocation_pending', encryptedAccessToken: null, encryptedRefreshToken: null,
+      updatedAt: new Date(),
+    });
+    finishExchange(new Response(JSON.stringify({
+      access_token: 'synthetic-access-token', token_type: 'Bearer',
+      refresh_token: 'synthetic-refresh-token', expires_in: 3600,
+      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+    }), { status: 200 }));
+    const callback = await callbackPromise;
+    expect(callback.statusCode).toBe(502);
+    expect(connectionRows.get(`${owner.id}:google-calendar`)?.status).toBe('revocation_pending');
     await app.close();
   });
 
