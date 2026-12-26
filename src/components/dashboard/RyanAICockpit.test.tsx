@@ -63,9 +63,9 @@ describe('RyanAI Cockpit account boundary', () => {
       if (String(url).includes('/api/agent/ops/brains/configuration')) {
         return new Response(JSON.stringify({
           roles: [
-            { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
-            { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
-            { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+            { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+            { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', endpoint: 'https://api.together.xyz/v1', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
+            { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', endpoint: 'https://api.openai.com/v1', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
           ],
           policy: { automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' },
         }), { status: 200 });
@@ -77,6 +77,7 @@ describe('RyanAI Cockpit account boundary', () => {
     expect(container.textContent).toContain('primary · nvidia');
     expect(container.textContent).toContain('secondary · qwen');
     expect(container.textContent).toContain('logic · logic');
+    expect(container.textContent).toContain('https://api.together.xyz/v1');
     expect(container.textContent).toContain('Configuration incomplete · Credential missing');
     expect(container.textContent).toContain('GigaChat remains evaluation-only');
     expect(api).toHaveBeenCalledWith(
