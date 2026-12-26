@@ -129,6 +129,29 @@ describe('agent operations routes', () => {
     expect(valid.json()).toMatchObject({ valid: true, activation: 'not_activated', brain: 'primary', provider: 'nvidia', credentialConfigured: true });
     expect(JSON.stringify(valid.json())).not.toContain('validation-secret-must-not-leak');
 
+    const missingCredential = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'qwen', endpoint: 'https://api.together.xyz/v1', model: 'qwen-candidate' },
+    });
+    expect(missingCredential.json()).toMatchObject({ valid: true, activation: 'not_activated', credentialConfigured: false, readyForActivation: false });
+    expect(missingCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
+
+    const localOllama = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'ollama', endpoint: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' },
+    });
+    expect(localOllama.json()).toMatchObject({ valid: true, provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
+
+    const queryUrl = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1?token=private', model: 'candidate-model' },
+    });
+    expect(queryUrl.json().valid).toBe(false);
+    expect(JSON.stringify(queryUrl.json())).not.toContain('private');
+
     const unsupported = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
