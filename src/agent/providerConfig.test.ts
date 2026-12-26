@@ -87,6 +87,17 @@ describe('independent brain provider credentials', () => {
     expect(resolveBrainApiKey('primary', config, { OLLAMA_API_KEY: 'legacy-ollama-token' })).toBe('legacy-ollama-token');
   });
 
+  it('maps regional DashScope MaaS endpoints to the DashScope credential', () => {
+    const env = {
+      QWEN_API_ENDPOINT: 'https://abc123.maas.aliyuncs.com/compatible-mode/v1',
+      DASHSCOPE_API_KEY: 'regional-dashscope-key',
+    };
+    const config = resolveBrainProviderConfig('secondary', env);
+    expect(config.model).toBe('qwen3-235b-a22b-instruct-2507');
+    expect(config.credential).toBe(true);
+    expect(resolveBrainApiKey('secondary', config, env)).toBe('regional-dashscope-key');
+  });
+
   it('uses the provider-specific key for the configured Qwen endpoint', () => {
     const cases = [
       ['https://api.together.xyz/v1', 'TOGETHER_API_KEY', 'together-test'],
