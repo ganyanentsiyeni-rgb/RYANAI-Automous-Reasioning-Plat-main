@@ -292,6 +292,14 @@ describe('provider authorization HTTP lifecycle', () => {
       status: 'connected', encryptedAccessToken: 'ciphertext', encryptedRefreshToken: 'ciphertext',
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
       grantedScopes: ['calendar.readonly'], connectedAt: new Date(),
+      connectionMetadata: {
+        health: {
+          status: 'healthy',
+          checkedAt: '2026-12-26T06:00:00.000Z',
+          latencyMs: 142,
+          safeNote: 'Authenticated provider probe succeeded.',
+        },
+      },
     });
     const response = await app.inject({ method: 'GET', url: '/api/plugins/connections' });
     expect(response.statusCode).toBe(200);
@@ -303,10 +311,13 @@ describe('provider authorization HTTP lifecycle', () => {
         providerId: 'google-calendar',
         connectionState: 'connected',
         credentialState: 'access_token_valid_or_expiry_unknown',
-        healthState: 'not_probed',
-        lastHealthCheckAt: null,
+        healthState: 'healthy',
+        lastHealthCheckAt: '2026-12-26T06:00:00.000Z',
+        healthLatencyMs: 142,
+        healthNote: 'Authenticated provider probe succeeded.',
       }],
     });
+    expect(response.body).not.toContain('connectionMetadata');
     await app.close();
   });
 

@@ -93,4 +93,15 @@ describe('server plugin registry', () => {
     expect(registry.get('github')?.capabilities.find((item) => item.id === 'pull_requests.write'))
       .toMatchObject({ risk: 'write', requiresHumanApproval: true });
   });
+
+  it('rejects write, outbound and destructive capabilities without human approval', () => {
+    for (const risk of ['write', 'outbound', 'destructive'] as const) {
+      const unsafeManifest: PluginManifest = {
+        ...manifest,
+        capabilities: [{ id: 'unsafe.action', risk, requiresHumanApproval: false }],
+      };
+      expect(() => createPluginRegistry([unsafeManifest]))
+        .toThrow(`github capability unsafe.action must require human approval for ${risk} actions.`);
+    }
+  });
 });

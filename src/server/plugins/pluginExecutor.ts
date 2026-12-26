@@ -15,6 +15,7 @@ export interface PluginExecutionAuthorizationInput {
 export interface PluginExecutionAuthorization {
   readonly allowed: boolean;
   readonly reason?: string;
+  readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
 }
 
 export type PluginExecutionAuthorizer = (
@@ -28,6 +29,7 @@ export interface ExecutePluginCapabilityInput {
   readonly connectionRef: string;
   readonly requestId: string;
   readonly workspaceId?: string;
+  readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
   readonly signal: AbortSignal;
 }
 
@@ -56,12 +58,23 @@ export async function executePluginCapability(
     actorId: input.actorId,
     workspaceId: input.workspaceId,
     requestId: input.requestId,
+    ...(input.humanApproval ? { humanApproval: input.humanApproval } : {}),
   });
   if (!authorization.allowed) {
     throw new Error(authorization.reason?.trim() || 'Plugin execution was denied by authorization policy.');
   }
-  if (capability.requiresHumanApproval && !authorization.reason?.includes('human-approved')) {
-    throw new Error('Human approval is required for this plugin capability.');
+  if (capability.requiresHumanApproval) {
+    const requestedApproval = input.humanApproval;
+    const authorizedApproval = authorization.humanApproval;
+    if (
+      !requestedApproval?.approvalId.trim()
+      || !requestedApproval.payloadHash.trim()
+      || !authorizedApproval
+      || authorizedApproval.approvalId !== requestedApproval.approvalId
+      || authorizedApproval.payloadHash !== requestedApproval.payloadHash
+    ) {
+      throw new Error('Human approval is required: a verified, payload-bound approval is required for this plugin capability.');
+    }
   }
 
   return registry.execute(input.providerId, input.request, {

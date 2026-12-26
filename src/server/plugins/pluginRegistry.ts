@@ -152,6 +152,9 @@ function normalizeManifest(manifest: PluginManifest): PluginManifest {
     if (typeof capability.requiresHumanApproval !== 'boolean') {
       throw new Error(`${manifest.id} capability ${capability.id} must declare its human-approval policy.`);
     }
+    if (capability.risk !== 'read' && !capability.requiresHumanApproval) {
+      throw new Error(`${manifest.id} capability ${capability.id} must require human approval for ${capability.risk} actions.`);
+    }
     return Object.freeze({
       id: capability.id,
       risk: capability.risk,
