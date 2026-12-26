@@ -1027,6 +1027,9 @@ jobs:
             -f prisma/migrations/20261218150000_durable_human_gate/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
+          # The independent-reviewer migration was already applied above, before
+          # the PA continuation migration that depends on its reviewer column.
+          # Apply only the subsequent HumanGate guard migrations once.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
           # Apply subsequent HumanGate guards only to this disposable CI database.
