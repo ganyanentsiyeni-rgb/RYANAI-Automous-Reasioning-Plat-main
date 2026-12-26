@@ -116,8 +116,10 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         capabilityId: request.body.capabilityId, result };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Plugin execution failed.';
-      const status = /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
-        ? 403 : /limit|range|input|unsupported|capability/.test(message) ? 400 : 502;
+      const status = /rate limit/i.test(message) ? 429
+        : /temporarily unavailable/i.test(message) ? 503
+          : /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
+            ? 403 : /limit|range|input|unsupported|capability/.test(message) ? 400 : 502;
       request.log.warn({ requestId, providerId: request.body.providerId, capabilityId: request.body.capabilityId },
         'Governed plugin execution failed');
       return reply.code(status).send({ success: false, requestId, error: message });
