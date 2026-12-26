@@ -18,6 +18,7 @@ const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn(), verifyEvidenceC
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const providerHealth = vi.hoisted(() => ({
   probeConfiguredProviders: vi.fn(),
+  probeConfiguredBrainRoles: vi.fn(),
   RYANAI_PROVIDER_PROBE_IDS: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const,
 }));
 const operations = vi.hoisted(() => ({
@@ -59,6 +60,7 @@ afterAll(() => app.close());
 beforeEach(() => {
   vi.stubEnv('RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED', 'false');
   vi.clearAllMocks();
+  providerHealth.probeConfiguredBrainRoles.mockResolvedValue([]);
   database.$transaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({ agentRun: { updateMany: database.agentRun.updateMany } }));
   evidence.appendRunEvidence.mockResolvedValue({ id: 'evidence-1' });
   evidence.verifyEvidenceChain.mockReturnValue({ valid: true, eventCount: 1, firstInvalidSequence: null, finalHash: 'verified-hash' });
@@ -71,6 +73,197 @@ beforeEach(() => {
 });
 
 describe('agent operations routes', () => {
+  it('exposes only sanitized three-brain runtime configuration to administrators', async () => {
+    const denied = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    vi.stubEnv('PRIMARY_REASONING_MODEL', 'nvidia-test-model');
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-secret-must-not-leak');
+    vi.stubEnv('SECONDARY_REASONING_MODEL', 'qwen-test-model');
+    vi.stubEnv('QWEN_API_KEY', '');
+    vi.stubEnv('LOGIC_REASONING_MODEL', 'logic-test-model');
+    vi.stubEnv('OPENAI_API_KEY', 'openai-secret-must-not-leak');
+
+    const allowed = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json().roles).toEqual([
+      { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+      { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', endpoint: 'https://api.together.xyz/v1', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
+      { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', endpoint: 'https://api.openai.com/v1', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+    ]);
+    expect(JSON.stringify(allowed.json())).not.toContain('nvidia-secret-must-not-leak');
+    expect(JSON.stringify(allowed.json())).not.toContain('openai-secret-must-not-leak');
+    expect(allowed.json().policy).toEqual({ automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' });
+
+    vi.stubEnv('PRIMARY_REASONING_PROVIDER', 'ollama');
+    vi.stubEnv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1');
+    const local = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+    expect(local.json().roles[0]).toMatchObject({
+      brain: 'primary', provider: 'ollama', adapter: 'ollama',
+      endpoint: 'http://127.0.0.1:11434/v1',
+    });
+  });
+
+  it('validates provider candidates server-side without activating or persisting them', async () => {
+    const denied = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'user-1' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'test-model' },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    vi.stubEnv('NVIDIA_API_KEY', 'validation-secret-must-not-leak');
+    const valid = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'candidate-model' },
+    });
+    expect(valid.statusCode).toBe(200);
+    expect(valid.json()).toMatchObject({ valid: true, activation: 'not_activated', brain: 'primary', provider: 'nvidia', credentialConfigured: true });
+    expect(JSON.stringify(valid.json())).not.toContain('validation-secret-must-not-leak');
+
+    const missingCredential = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'qwen', endpoint: 'https://api.together.xyz/v1', model: 'qwen-candidate' },
+    });
+    expect(missingCredential.json()).toMatchObject({ valid: true, activation: 'not_activated', credentialConfigured: false, readyForActivation: false });
+    expect(missingCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
+
+    const localOllama = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'ollama', endpoint: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' },
+    });
+    expect(localOllama.json()).toMatchObject({ valid: true, provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
+
+    const queryUrl = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1?token=private', model: 'candidate-model' },
+    });
+    expect(queryUrl.json().valid).toBe(false);
+    expect(JSON.stringify(queryUrl.json())).not.toContain('private');
+
+    const unsupported = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'deepseek', endpoint: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    });
+    expect(unsupported.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(unsupported.json().reasons.join(' ')).toMatch(/not supported/i);
+
+    const evaluationOnlyProvider = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'gigachat', endpoint: 'https://api.giga.chat/v1', model: 'GigaChat' },
+    });
+    expect(evaluationOnlyProvider.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(evaluationOnlyProvider.json().reasons.join(' ')).toMatch(/not supported/i);
+
+    const supportedLogicAlias = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'openai-compatible', endpoint: 'https://api.openai.com/v1', model: 'candidate-logic-model' },
+    });
+    expect(supportedLogicAlias.json()).toMatchObject({
+      valid: true, brain: 'logic', provider: 'openai-compatible',
+      endpoint: 'https://api.openai.com/v1', model: 'candidate-logic-model',
+    });
+
+    vi.stubEnv('OPENAI_API_KEY', 'openai-only-must-not-authorize-grok');
+    vi.stubEnv('GROK_API_KEY', '');
+    vi.stubEnv('XAI_API_KEY', '');
+    const grokWithoutGrokCredential = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'grok', endpoint: 'https://api.x.ai/v1', model: 'grok-candidate' },
+    });
+    expect(grokWithoutGrokCredential.json()).toMatchObject({
+      valid: true, provider: 'grok', credentialConfigured: false, readyForActivation: false,
+    });
+    expect(grokWithoutGrokCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
+    expect(JSON.stringify(grokWithoutGrokCredential.json())).not.toContain('openai-only-must-not-authorize-grok');
+
+    vi.stubEnv('GROK_MODEL_ALLOWLIST', 'grok-approved-model');
+    const grokOutsideRegistryAllowlist = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'grok', endpoint: 'https://api.x.ai/v1', model: 'grok-unapproved-model' },
+    });
+    expect(grokOutsideRegistryAllowlist.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(grokOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/registry allowlist/i);
+    vi.stubEnv('GROK_MODEL_ALLOWLIST', '');
+
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', 'nvidia-approved-model');
+    const nvidiaOutsideRegistryAllowlist = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'nvidia-unapproved-model' },
+    });
+    expect(nvidiaOutsideRegistryAllowlist.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(nvidiaOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/provider model allowlist/i);
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', '');
+
+    vi.stubEnv('QWEN_API_KEY', 'qwen-validation-key');
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-approved-model');
+    const qwenOutsideRegistryAllowlist = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'qwen', endpoint: 'https://api.together.xyz/v1', model: 'qwen-unapproved-model' },
+    });
+    expect(qwenOutsideRegistryAllowlist.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(qwenOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/provider model allowlist/i);
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', '');
+
+    const malformed = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'not a URL', model: 'candidate-model' },
+    });
+    expect(malformed.json().valid).toBe(false);
+
+    const insecureRemote = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'http://models.example.test/v1', model: 'candidate-model' },
+    });
+    expect(insecureRemote.json().reasons.join(' ')).toMatch(/HTTPS/i);
+
+    const credentialInUrl = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://user:secret@models.example.test/v1', model: 'candidate-model' },
+    });
+    expect(credentialInUrl.json().valid).toBe(false);
+    expect(JSON.stringify(credentialInUrl.json())).not.toContain('secret');
+
+    const credentialBody = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'candidate-model', apiKey: 'do-not-accept' },
+    });
+    expect(credentialBody.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(JSON.stringify(credentialBody.json())).not.toContain('do-not-accept');
+
+    const ollamaWrongPort = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'ollama', endpoint: 'http://host.docker.internal:11435/v1', model: 'qwen3:8b' },
+    });
+    expect(ollamaWrongPort.json().valid).toBe(false);
+    expect(database.systemTelemetry.create).not.toHaveBeenCalled();
+  });
+
   it('restricts live provider inference probes to administrators', async () => {
     const denied = await app.inject({
       method: 'POST', url: '/api/agent/ops/providers/probe',
@@ -91,6 +284,8 @@ describe('agent operations routes', () => {
     expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0, deferred: 0 });
     expect(allowed.json().deferredProviders).toEqual([]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
+    expect(providerHealth.probeConfiguredBrainRoles).toHaveBeenCalledTimes(1);
+    expect(allowed.json().brainRoles).toEqual([]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat']);
     expect(database.systemTelemetry.create).not.toHaveBeenCalled();
   });

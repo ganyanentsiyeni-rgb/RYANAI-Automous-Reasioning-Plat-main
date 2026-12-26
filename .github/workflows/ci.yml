@@ -140,6 +140,8 @@ jobs:
 
       - name: Test CI queue and stale-run concurrency contract
         run: node --test scripts/ci/workflow-queue-contract.node-test.mjs
+      - name: Test all-SHA CI evidence ledger contract
+        run: node --test scripts/ci/sha-ledger-workflow-contract.node-test.mjs
 
       - name: Test exact-SHA release gate and deployment readiness audits
         run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/ci/fetch-check-provenance.test.mjs scripts/ci/validate-release-check-producers.node-test.mjs scripts/audit-deployment-readiness.test.mjs scripts/ci/deployment-workflow-contract.node-test.mjs scripts/ci/fetch-check-runs.node-test.mjs
@@ -1013,6 +1015,16 @@ jobs:
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
+          # Keep the disposable integration schema aligned with the current HumanGate contract.
+          # These migrations are test-only here; never apply them to hosted databases from CI.
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261226100000_human_gate_review_race_guards/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261226120000_human_gate_single_decision_guard/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261226140000_human_gate_reviewer_assignment_immutable/migration.sql
       - name: Generate Prisma clients for Comms integration
         run: npm run db:generate
       - name: Run Comms PostgreSQL callback and attachment scanner integration tests
