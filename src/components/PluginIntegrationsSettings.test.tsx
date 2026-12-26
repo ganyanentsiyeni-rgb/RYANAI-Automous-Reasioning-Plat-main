@@ -153,6 +153,28 @@ describe('Plugin integrations centre', () => {
     expect([...container.querySelectorAll('button')].some(button => button.textContent === 'Disconnect')).toBe(true);
   });
 
+  it('runs the authenticated provider health probe and distinguishes health from adapter readiness', async () => {
+    api.authenticatedFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => url === '/api/plugins/registry' ? { providers: [{ id: 'google-calendar', adapterStatus: 'adapter_required' }] }
+        : url === '/api/plugins/google-calendar/health' ? {
+          provider: 'google-calendar', healthStatus: 'healthy', lastHealthCheckAt: '2026-12-26T06:00:00.000Z',
+          healthNote: 'Authenticated provider probe succeeded.', adapterStatus: 'adapter_required',
+          executionStatus: 'blocked_adapter_missing', usable: false,
+        }
+          : url === '/api/github/status' ? { status: 'not_connected', connected: false }
+            : { connections: [{ providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
+    }));
+    await mount();
+    const card = container.querySelector('[data-plugin-id="google-calendar"]') as HTMLElement;
+    await vi.waitFor(() => expect(card.textContent).toContain('Connected · provider health not checked'));
+    await click([...card.querySelectorAll('button')].find(button => button.textContent === 'Check provider health') ?? null);
+    await vi.waitFor(() => expect(card.textContent).toContain('Provider health: healthy'));
+    expect(card.textContent).toContain('Authenticated provider probe succeeded.');
+    expect(card.textContent).toContain('Execution remains blocked: blocked adapter missing.');
+    expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/plugins/google-calendar/health', { headers: { Accept: 'application/json' } }, 'user-a');
+  });
+
   it('offers token refresh only when the provider reports an expired access token with refresh available', async () => {
     let connectionReads = 0;
     api.authenticatedFetch.mockImplementation(async (url: string) => ({
