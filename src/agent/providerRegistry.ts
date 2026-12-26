@@ -15,7 +15,8 @@ export type ProviderId =
   | 'xai'
   | 'ollama'
   | 'gigachat'
-  | 'orca';
+  | 'orca'
+  | 'ezkielyna';
 
 export type ProviderAdapter =
   | 'openai-compatible'
@@ -150,6 +151,15 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     defaultModels: ['GigaChat'],
   },
   // OrcaCyber is a separately gated security-research provider, never a core brain.
+  ezkielyna: {
+    adapter: 'openai-compatible',
+    endpointEnv: 'EZKIELYNA_API_ENDPOINT',
+    defaultEndpoint: 'https://api.ezkielyna.store/v1',
+    credentialEnv: 'EZKIELYNA_API_KEY',
+    modelEnv: 'EZKIELYNA_MODEL_ALLOWLIST',
+    defaultModels: [],
+  },
+  // OrcaCyber is a separately gated security-research provider, never a core brain.
   orca: {
     adapter: 'openai-compatible',
     endpointEnv: 'ORCAROUTER_API_ENDPOINT',
@@ -185,6 +195,9 @@ function providerModels(providerId: ProviderId, env: ProviderEnvironment): strin
   if (providerId === 'orca') {
     return parseModels(env.ORCA_MODEL_ALLOWLIST, undefined, [])
       .filter((model) => model === 'orca/orcacyber-zero-1.5');
+  }
+  if (providerId === 'ezkielyna') {
+    return parseModels(env.EZKIELYNA_MODEL_ALLOWLIST, undefined, []);
   }
   const roleModel = providerId === 'nvidia' ? env.PRIMARY_REASONING_MODEL
     : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
@@ -284,7 +297,10 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   }
 
   const hostname = parsed.hostname.toLowerCase();
-  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname))) {
+  if (providerId === 'ezkielyna' && (hostname !== 'api.ezkielyna.store' || !['/v1', '/v1/'].includes(parsed.pathname))) {
+    throw new Error('Ezkielyna provider endpoint must use the verified API host and /v1 path.');
+  }
+  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname)))
     throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host and /v1 path.');
   }
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
