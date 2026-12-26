@@ -237,6 +237,8 @@ export async function invokeConfiguredProvider(
       || new Set(body.tools.map((tool) => tool.function.name)).size !== body.tools.length
       || body.tools.some((tool) => tool.type !== 'function'
         || !/^[A-Za-z0-9_-]{1,64}$/.test(tool.function.name)
+        || typeof tool.function.description !== 'string' || !tool.function.description.trim()
+        || tool.function.description.length > 2000
         || !tool.function.parameters || typeof tool.function.parameters !== 'object' || Array.isArray(tool.function.parameters)))) {
     throw new Error('Provider tool definitions are invalid or exceed the bounded tool limit.');
   }
