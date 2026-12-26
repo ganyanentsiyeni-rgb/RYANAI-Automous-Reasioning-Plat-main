@@ -132,6 +132,28 @@ describe('Plugin integrations centre', () => {
     expect(card.textContent).toContain('events.read · read · not implemented');
   });
 
+  it('does not imply every capability is executable when the provider adapter is partial', async () => {
+    api.authenticatedFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => url === '/api/plugins/registry'
+        ? { providers: [{
+          id: 'google-calendar', adapterStatus: 'adapter_registered',
+          adapterCapabilities: ['events.read'],
+          capabilities: [
+            { id: 'events.read', risk: 'read', requiresHumanApproval: false },
+            { id: 'events.write', risk: 'write', requiresHumanApproval: true },
+          ],
+        }] }
+        : { connections: [] },
+    }));
+    await mount();
+    const card = container.querySelector('[data-plugin-id="google-calendar"]') as HTMLElement;
+    await vi.waitFor(() => expect(card.textContent).toContain('Backend capability contract'));
+    expect(card.textContent).toContain('events.read · read · adapter ready');
+    expect(card.textContent).toContain('events.write · write · HumanGate · not implemented');
+    expect(card.textContent).toContain('Some declared capabilities have no production adapter implementation.');
+  });
+
   it('filters providers by search and category', async () => {
     await mount();
     await change(container.querySelector('[aria-label="Search integrations"]') as HTMLInputElement, 'calendar');
