@@ -49,6 +49,20 @@ interface BrainHealthResponse {
   timestamp?: string;
 }
 
+interface BrainRuntimeRole {
+  brain: BrainId;
+  provider: string;
+  adapter: string | null;
+  model: string | null;
+  credentialConfigured: boolean;
+  configurationStatus: 'configured' | 'incomplete' | 'invalid';
+}
+
+interface BrainRuntimeConfigurationResponse {
+  roles?: BrainRuntimeRole[];
+  policy?: { automaticFallback?: boolean; logicIsIndependentRole?: boolean; gigachat?: string };
+}
+
 interface HandoffSnapshot {
   fromAgent: string;
   toAgent: string;
@@ -201,6 +215,8 @@ export default function RyanAICockpit({
   const [probingBrains, setProbingBrains] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeSummary, setProbeSummary] = useState<string | null>(null);
+  const [brainConfiguration, setBrainConfiguration] = useState<BrainRuntimeRole[]>([]);
+  const [brainConfigurationError, setBrainConfigurationError] = useState<string | null>(null);
 
   const [handoffs, setHandoffs] = useState<HandoffSnapshot[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -232,6 +248,25 @@ export default function RyanAICockpit({
 
     return () => window.clearInterval(timer);
   }, []);
+
+  // Read the server-resolved role mapping without exposing provider credentials.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    void request(API_BASE_URL + '/api/agent/ops/brains/configuration', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Brain configuration request failed (HTTP ' + response.status + ').');
+      const payload = await response.json() as BrainRuntimeConfigurationResponse;
+      setBrainConfiguration(Array.isArray(payload.roles) ? payload.roles : []);
+      setBrainConfigurationError(null);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setBrainConfigurationError(errorMessage(cause));
+    });
+    return () => controller.abort();
+  }, [isAdmin, request]);
 
   // Retrieve the three-brain health snapshot.
   const refreshBrains = useCallback(
@@ -903,6 +938,30 @@ export default function RyanAICockpit({
         {probeError && <Alert tone="error">{probeError}</Alert>}
         {probeSummary && <p role="status" className="mt-3 text-xs text-emerald-200">{probeSummary}</p>}
         {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes call all configured providers and update their persisted health records.</p>}
+        {isAdmin && (
+          <section aria-label="Runtime brain configuration" className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Server-resolved brain configuration</h3>
+              <span className="text-[11px] text-slate-500">Read-only · credentials never returned</span>
+            </div>
+            {brainConfigurationError && <p role="alert" className="mt-2 text-xs text-amber-200">{brainConfigurationError}</p>}
+            {brainConfiguration.length === 0 && !brainConfigurationError && <p className="mt-2 text-xs text-slate-500">Loading runtime configuration…</p>}
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              {brainConfiguration.map((role) => (
+                <div key={role.brain} className="rounded-lg border border-white/10 p-2 text-xs">
+                  <div className="font-semibold capitalize text-white">{role.brain} · {role.provider}</div>
+                  <div className="mt-1 text-slate-400">Adapter: {role.adapter ?? 'invalid'}</div>
+                  <div className="text-slate-400">Model: {role.model ?? 'not configured'}</div>
+                  <div className={role.configurationStatus === 'configured' ? 'mt-1 text-emerald-300' : 'mt-1 text-amber-200'}>
+                    {role.configurationStatus === 'configured' ? 'Configuration present' : role.configurationStatus === 'invalid' ? 'Configuration invalid' : 'Configuration incomplete'}
+                    {' · Credential '}{role.credentialConfigured ? 'present' : 'missing'}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">Configuration presence is not a successful inference test. Automatic provider fallback is disabled; GigaChat remains evaluation-only.</p>
+          </section>
+        )}
 
         {brainSnapshotStale && (
           <Alert tone="warning">
