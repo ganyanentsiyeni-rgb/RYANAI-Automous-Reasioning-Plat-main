@@ -627,4 +627,51 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('starts GitHub OAuth with the least-privilege public repository write scope', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID', 'synthetic-github-client');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET', 'synthetic-github-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/github/callback');
+    const { app } = await createApp();
+    const response = await app.inject({ method: 'POST', url: '/api/plugins/github/connect' });
+    expect(response.statusCode).toBe(200);
+    const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(url.origin).toBe('https://github.com');
+    expect(url.searchParams.get('scope')).toBe('public_repo');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('allow_signup')).toBe('false');
+    await app.close();
+  });
+
+  it('exchanges an expiring GitHub OAuth grant and stores encrypted access and refresh tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID', 'synthetic-github-client');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET', 'synthetic-github-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/github/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/github/connect' });
+    const state = new URL((start.json() as { authorizationUrl: string }).authorizationUrl).searchParams.get('state')!;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      access_token: 'synthetic-github-access-token',
+      token_type: 'bearer',
+      expires_in: 28_800,
+      refresh_token: 'synthetic-github-refresh-token',
+      refresh_token_expires_in: 15_897_600,
+      scope: 'public_repo',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/github/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'github' });
+    const saved = connectionRows.get(`${owner.id}:github`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.encryptedAccessToken).not.toContain('synthetic-github-access-token');
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-github-refresh-token');
+    expect(saved.grantedScopes).toEqual(['public_repo']);
+    await app.close();
+  });
+
 });
