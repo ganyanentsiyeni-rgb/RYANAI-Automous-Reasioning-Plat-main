@@ -444,4 +444,52 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
+  it('blocks new GitHub PR creation at the API boundary while preserving existing PR updates', async () => {
+    state.actor = makeActor({ pluginPreferences: { github: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'github', capabilityId: 'pull_requests.write',
+        input: {
+          operation: 'create',
+          repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
+          head: 'fix/new-pr', base: 'main', title: 'New PR', body: 'Draft', draft: true,
+        },
+        humanApproval: {
+          approvalId: '923e4567-e89b-42d3-a456-426614174000',
+          payloadHash: 'a'.repeat(64),
+        },
+      }),
+    });
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: expect.stringContaining('creation is paused') });
+    expect(state.execute).not.toHaveBeenCalled();
+    expect(genxPolicy.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('rejects malformed write payloads before HumanGate verification or provider execution', async () => {
+    state.actor = makeActor({ pluginPreferences: { slack: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'slack', capabilityId: 'messages.post',
+        input: { channel: 'invalid', text: 'Hello' },
+        humanApproval: {
+          approvalId: 'a23e4567-e89b-42d3-a456-426614174000',
+          payloadHash: 'b'.repeat(64),
+        },
+      }),
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({ error: expect.stringContaining('valid channel') });
+    expect(state.execute).not.toHaveBeenCalled();
+    expect(genxPolicy.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
+    await app.close();
+  });
+
 });
