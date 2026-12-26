@@ -3,6 +3,7 @@ import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { listProviderRegistry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { hasValidMcpServiceToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 import { invokeConfiguredProvider, type OpenAIHostedTool, type ProviderToolDefinition } from '../../agent/providerInvocation.js';
+import { getProviderAdapterCapabilities } from '../../agent/providerAdapterCapabilities.js';
 
 interface GatewayBody {
   providerId: ProviderId;
@@ -159,11 +160,12 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (!configured.modelAllowlist.includes(request.body.model)) {
       return reply.code(400).send({ success: false, error: 'The requested model is not allowlisted for this provider.' });
     }
-    if (request.body.tools?.length && (configured.adapter === 'anthropic-messages' || configured.adapter === 'gigachat-oauth')) {
+    const capabilities = getProviderAdapterCapabilities(request.body.providerId, request.body.model);
+    if (request.body.tools?.length && !capabilities.functionTools) {
       return reply.code(400).send({ success: false, error: 'Function tools are not supported by the selected provider adapter.' });
     }
-    if (request.body.providerId === 'anthropic' && request.body.responseFormat === 'json_object') {
-      return reply.code(400).send({ success: false, error: 'Structured JSON response mode is not supported by the native Anthropic adapter yet.' });
+    if (request.body.responseFormat === 'json_object' && !capabilities.structuredJson) {
+      return reply.code(400).send({ success: false, error: 'Structured JSON response mode is not supported by the selected provider adapter.' });
     }
 
     try {
