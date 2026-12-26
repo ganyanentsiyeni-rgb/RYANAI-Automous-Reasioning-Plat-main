@@ -73,7 +73,7 @@ assert.match(signing, /exit 1/,
   'A trusted distributable build must fail when persistent signing credentials are absent');
 assert.doesNotMatch(signing, /publishing only the installable debug APK/,
   'The workflow must not claim an unsigned/debug fallback is a distributable release');
-assert.match(releaseUpload, /ryanai-android-standalone-apk-.*github\\.sha/s,
+assert.match(releaseUpload, /ryanai-android-standalone-apk-.*github\.sha/s,
   'The signed release APK artifact must be pinned to the exact source SHA');
 assert.match(releaseUpload, /if-no-files-found: error/,
   'A missing signed APK or checksum must fail publication');
