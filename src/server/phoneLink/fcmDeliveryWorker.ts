@@ -8,7 +8,7 @@ const LEASE_SECONDS = 90;
 type ClaimedDelivery = { id: string; event_id: string; device_id: string; event_type: string; push_token_ciphertext: string; push_token_hash: string; attempts: number; lease_token: string };
 
 /** One bounded Netlify invocation; PostgreSQL SKIP LOCKED and lease fencing coordinate overlapping schedules. */
-export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ claimed: number; sent: number; retried: number; terminal: number }> {
+export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ claimed: number; sent: number; retried: number; terminal: number; skipped: number }> {
   const safeLimit = Math.max(1, Math.min(20, Math.trunc(limit)));
   // Close queued or abandoned deliveries that can no longer be sent. Keep
   // cleanup bounded so one scheduled invocation cannot monopolize the DB.
