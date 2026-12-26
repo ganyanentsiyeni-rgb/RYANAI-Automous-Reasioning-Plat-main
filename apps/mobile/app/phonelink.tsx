@@ -20,6 +20,7 @@ export default function PhoneLinkRoute() {
   const [selected, setSelected] = useState<string[]>([]);
   const [events, setEvents] = useState<MobileEvent[]>([]);
   const [pushCapable, setPushCapable] = useState(false);
+  const [pushProviderConfigured, setPushProviderConfigured] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [status, setStatus] = useState('Your phone can pair directly with the RyanAI QR code.');
@@ -33,12 +34,14 @@ export default function PhoneLinkRoute() {
       if (!device) {
         setEvents([]);
         setPushCapable(false);
+        setPushProviderConfigured(false);
         setPushEnabled(false);
         return;
       }
       setEvents(await fetchMobileEvents());
       const push = await readPushNotificationStatus();
       setPushCapable(push.capable);
+      setPushProviderConfigured(push.providerConfigured);
       setPushEnabled(push.enabled);
       setError('');
     } catch (cause) {
@@ -181,7 +184,9 @@ export default function PhoneLinkRoute() {
             <Text style={s.scopeMark}>{pushEnabled ? '☑' : '☐'}</Text>
             <Text style={s.scopeText}>{pushBusy ? 'Updating notifications…' : pushEnabled ? 'Disable native push notifications' : 'Enable native push notifications'}</Text>
           </Pressable>
-        ) : <Text style={s.muted}>Native notifications were not granted during pairing. Revoke and pair again with the notification scope selected to enable FCM.</Text>}
+        ) : !pushCapable ? <Text style={s.muted}>Native notification permission was not granted to this device. Revoke and pair again with the notification scope selected.</Text>
+          : !pushProviderConfigured ? <Text style={s.muted}>Native notification permission is granted, but RyanAI's FCM server provider is not configured yet. The mobile inbox still syncs while this app is active.</Text>
+          : null}
       </>}
       <Text style={s.section}>RyanAI mobile inbox</Text>
       {events.length === 0 ? <Text style={s.muted}>No pending updates. The inbox will refresh automatically.</Text> : events.map(event => (
