@@ -18,6 +18,7 @@ const evidence = vi.hoisted(() => ({ appendRunEvidence: vi.fn(), verifyEvidenceC
 const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const providerHealth = vi.hoisted(() => ({
   probeConfiguredProviders: vi.fn(),
+  probeConfiguredBrainRoles: vi.fn(),
   RYANAI_PROVIDER_PROBE_IDS: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const,
 }));
 const operations = vi.hoisted(() => ({
@@ -59,6 +60,7 @@ afterAll(() => app.close());
 beforeEach(() => {
   vi.stubEnv('RYANAI_PROVIDER_PROBE_EVIDENCE_ENABLED', 'false');
   vi.clearAllMocks();
+  providerHealth.probeConfiguredBrainRoles.mockResolvedValue([]);
   database.$transaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({ agentRun: { updateMany: database.agentRun.updateMany } }));
   evidence.appendRunEvidence.mockResolvedValue({ id: 'evidence-1' });
   evidence.verifyEvidenceChain.mockReturnValue({ valid: true, eventCount: 1, firstInvalidSequence: null, finalHash: 'verified-hash' });
@@ -282,6 +284,8 @@ describe('agent operations routes', () => {
     expect(allowed.json().summary).toEqual({ total: 2, healthy: 1, unconfigured: 1, degraded: 0, deferred: 0 });
     expect(allowed.json().deferredProviders).toEqual([]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
+    expect(providerHealth.probeConfiguredBrainRoles).toHaveBeenCalledTimes(1);
+    expect(allowed.json().brainRoles).toEqual([]);
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat']);
     expect(database.systemTelemetry.create).not.toHaveBeenCalled();
   });
