@@ -294,6 +294,23 @@ describe('API-owned provider registry', () => {
     }
   });
 
+  it('resolves regional DashScope MaaS host credentials consistently', () => {
+    const endpoint = 'https://abc123.maas.aliyuncs.com/compatible-mode/v1';
+    const env = {
+      QWEN_API_ENDPOINT: endpoint,
+      QWEN_MODEL_ALLOWLIST: 'qwen-test-model',
+      DASHSCOPE_API_KEY: 'regional-dashscope-key',
+    };
+    const entry = listProviderRegistry(env).find((item) => item.providerId === 'qwen');
+    const runtime = resolveProviderRuntime('qwen', 'qwen-test-model', env);
+    expect(entry).toMatchObject({
+      configured: true,
+      credentialRef: 'DASHSCOPE_API_KEY',
+      endpoint,
+    });
+    expect(runtime.credential).toBe('regional-dashscope-key');
+  });
+
   it('matches Qwen model defaults to the selected provider endpoint', () => {
     const cases = [
       ['https://openrouter.ai/api/v1', 'qwen/qwen3-235b-a22b-2507'],

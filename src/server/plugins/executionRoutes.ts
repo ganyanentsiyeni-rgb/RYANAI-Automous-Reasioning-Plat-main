@@ -10,6 +10,11 @@ import { validateProviderWriteInput } from './providerReadAdapters.js';
 interface ExecutePluginBody {
   providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
   capabilityId: 'events.read' | 'events.write' | 'messages.read' | 'messages.draft' | 'messages.send' | 'pull_requests.write' | 'messages.post' | 'tasks.write' | 'issues.write' | 'pages.write';
+import { createPluginHumanGateVerifier } from './pluginHumanGate.js';
+
+interface ExecutePluginBody {
+  providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail';
+  capabilityId: 'events.read' | 'messages.read';
   connectionRef: string;
   input: Record<string, unknown>;
   humanApproval?: { approvalId: string; payloadHash: string };
@@ -29,6 +34,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         properties: {
           providerId: { type: 'string', enum: ['google-calendar', 'microsoft-365-calendar', 'gmail', 'github', 'slack', 'asana', 'linear', 'notion'] },
           capabilityId: { type: 'string', enum: ['events.read', 'events.write', 'messages.read', 'messages.draft', 'messages.send', 'pull_requests.write', 'messages.post', 'tasks.write', 'issues.write', 'pages.write'] },
+          providerId: { type: 'string', enum: ['google-calendar', 'microsoft-365-calendar', 'gmail'] },
+          capabilityId: { type: 'string', enum: ['events.read', 'messages.read'] },
           connectionRef: { type: 'string', format: 'uuid' },
           input: { type: 'object', additionalProperties: true, maxProperties: 12 },
           humanApproval: {
@@ -87,6 +94,14 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
     if (!preferenceEnabled) {
       return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
     }
+    const preferenceEnabled = actor.pluginPreferences?.[request.body.providerId]?.enabled === true;
+    if (!preferenceEnabled) {
+      return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
+    }
+    if ((request.body.providerId === 'gmail' && request.body.capabilityId !== 'messages.read')
+      || (request.body.providerId !== 'gmail' && request.body.capabilityId !== 'events.read')) {
+      return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
+    }
     // Establish the owner/provider binding before asserting ownerAuthorized to Gen-X.
     // The adapter vault repeats this check and additionally validates expiry and scopes.
     const ownedConnection = await fastify.prisma.pluginProviderConnection.findFirst({
@@ -117,6 +132,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
       let result;
       try {
         result = await executePluginCapability(
+    try {
+      const result = await executePluginCapability(
         pluginRegistry,
         async (authorization) => {
           const policy = evaluateGenXSecurityEvent({
@@ -128,6 +145,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
               ? (authorization.payload && typeof authorization.payload === 'object'
                 && (authorization.payload as Record<string, unknown>).operation === 'update' ? 'UPDATE' : 'CREATE')
               : ['messages.draft', 'messages.send', 'messages.post'].includes(authorization.capabilityId) ? 'CREATE' : 'NETWORK',
+            toolName: 'plugin_provider_read',
+            action: 'NETWORK',
             target: `plugin-provider:${authorization.providerId}:${authorization.capabilityId}`,
             environment,
             actorType: actor.actorType,
@@ -137,6 +156,7 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
           request.log.warn({ ruleId: policy.ruleId, providerId: authorization.providerId, capabilityId: authorization.capabilityId },
             'Gen-X denied generic plugin execution');
           return { allowed: false, reason: ['events.write', 'messages.draft', 'messages.send', 'pull_requests.write', 'messages.post', 'tasks.write', 'issues.write', 'pages.write'].includes(authorization.capabilityId) ? 'Gen-X denied this provider write request.' : 'Gen-X denied this provider read request.' };
+          return { allowed: false, reason: 'Gen-X denied this provider read request.' };
         },
         {
           providerId: request.body.providerId,
@@ -165,6 +185,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         ));
         consumedApprovalId = null;
       }
+        createPluginHumanGateVerifier(fastify.prisma),
+      );
       return { success: true, requestId, providerId: request.body.providerId,
         capabilityId: request.body.capabilityId, result };
     } catch (error) {
@@ -173,6 +195,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         : /temporarily unavailable/i.test(message) ? 503
           : /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
             ? 403 : /limit|range|input|unsupported|capability|requires|must be|is required|exactly one|valid Gmail recipient|valid channel|valid branch|draft flag is invalid|due date|GID|UUID|recipient addresses/.test(message) ? 400 : 502;
+      const status = /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
+        ? 403 : /limit|range|input|unsupported|capability/.test(message) ? 400 : 502;
       request.log.warn({ requestId, providerId: request.body.providerId, capabilityId: request.body.capabilityId },
         'Governed plugin execution failed');
       return reply.code(status).send({ success: false, requestId, error: message });

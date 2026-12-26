@@ -3,6 +3,7 @@ name: CI - Build, Test, and Integrate
 on:
   push:
     branches: [main, master, dev, develop, 'repair/**', 'fix/**']
+    branches: [main, master, dev, develop, 'repair/**', 'fix/**', 'fix/ci-exact-sha-provenance-2026-12-06', 'fix/issue435-ci-validation-2026-12-06']
   pull_request:
     branches: [main, master, dev, develop]
   workflow_dispatch:
@@ -154,6 +155,8 @@ jobs:
 
       - name: Test CI queue and stale-run concurrency contract
         run: node --test scripts/ci/workflow-queue-contract.node-test.mjs
+      - name: Test all-SHA CI evidence ledger contract
+        run: node --test scripts/ci/sha-ledger-workflow-contract.node-test.mjs
 
       - name: Test exact-SHA release gate and deployment readiness audits
         run: node --test scripts/ci/require-latest-exact-sha-checks.test.mjs scripts/ci/fetch-check-provenance.test.mjs scripts/ci/validate-release-check-producers.node-test.mjs scripts/audit-deployment-readiness.test.mjs scripts/ci/deployment-workflow-contract.node-test.mjs scripts/ci/fetch-check-runs.node-test.mjs
@@ -1024,9 +1027,13 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218150000_durable_human_gate/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
           # Keep the disposable HumanGate integration schema aligned with the
           # current Prisma contract, including reviewer assignment and race guards.
+          # Keep the disposable integration schema aligned with the current HumanGate contract.
+          # These migrations are test-only here; never apply them to hosted databases from CI.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \

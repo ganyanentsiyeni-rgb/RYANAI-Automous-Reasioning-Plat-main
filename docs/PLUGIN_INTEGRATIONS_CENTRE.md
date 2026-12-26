@@ -67,6 +67,7 @@ The server-side registry foundation is introduced in `src/server/plugins/`:
 The registry reports only `adapter_required` or `adapter_registered`. It does not report a provider as connected or healthy: those states require a later connection lifecycle and live provider verification. Registered adapter objects remain private to the server process; public catalogue methods expose metadata only.
 
 Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. The connection listing exposes the database connection ID as an opaque reference alongside safe status metadata; the ID is not a credential and every execution rechecks its owner/provider binding. The new invocation endpoint accepts only the provider ID, declared capability, connection reference and bounded capability input; the owner ID and enabled preference are derived from the verified server-side session. The read-only adapters revalidate connection ownership, status, expiry and exact OAuth scopes before decrypting a token.
+Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. The new invocation endpoint accepts only the provider ID, declared capability, connection reference and bounded capability input; the owner ID and enabled preference are derived from the verified server-side session. The read-only adapters revalidate connection ownership, status, expiry and exact OAuth scopes before decrypting a token.
 
 ## Initial API contract
 
