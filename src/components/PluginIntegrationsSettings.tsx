@@ -591,10 +591,11 @@ function PluginIntegrationsSettingsContent({
               <label className="min-w-0 flex-1 text-[11px] text-slate-400">Gmail search
                 <input aria-label="Gmail search query" value={gmailQuery} onChange={event => setGmailQuery(event.target.value)} maxLength={200} placeholder="from:example@email.com or subject:invoice" className="mt-1 block w-full rounded-md border border-white/10 bg-slate-950 px-2.5 py-2 text-xs text-white" />
               </label>
-              <button type="submit" disabled={gmailLoading || connectionsLoading} className="self-end rounded-md border border-cyan-300/20 px-3 py-2 text-xs text-cyan-100 disabled:opacity-50">
+              <button type="submit" disabled={gmailLoading || connectionsLoading || !enabled} className="self-end rounded-md border border-cyan-300/20 px-3 py-2 text-xs text-cyan-100 disabled:opacity-50">
                 {gmailLoading ? 'Searching…' : 'Search mailbox'}
               </button>
             </form>
+            {!enabled && <p className="mt-2 text-[10px] text-amber-200">Enable this integration and save plugin preferences before searching the mailbox.</p>}
             {gmailError && <p role="alert" className="mt-2 text-xs text-rose-200">{gmailError}</p>}
             {gmailLoaded && <ul className="mt-3 space-y-2" aria-label="Gmail search results">
               {gmailMessages.length === 0
@@ -608,9 +609,10 @@ function PluginIntegrationsSettingsContent({
             <p className="mt-2 text-[10px] leading-4 text-slate-500">Read-only access: RyanAI retrieves message metadata and short snippets only. It cannot read full message bodies, create drafts or send email from this integration.</p>
           </div>}
           {providerId && providerId !== 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
-            <button type="button" onClick={() => void loadCalendarEvents(plugin.id)} disabled={calendarLoadingId === plugin.id || connectionsLoading} className="rounded-md border border-cyan-300/20 px-2.5 py-1.5 text-xs text-cyan-100 disabled:opacity-50">
+            <button type="button" onClick={() => void loadCalendarEvents(plugin.id)} disabled={calendarLoadingId === plugin.id || connectionsLoading || !enabled} className="rounded-md border border-cyan-300/20 px-2.5 py-1.5 text-xs text-cyan-100 disabled:opacity-50">
               {calendarLoadingId === plugin.id ? 'Loading events…' : 'Load next 7 days'}
             </button>
+            {!enabled && <p className="mt-2 text-[10px] text-amber-200">Enable this integration and save plugin preferences before loading calendar events.</p>}
             {calendarErrors[plugin.id] && <p role="alert" className="mt-2 text-xs text-rose-200">{calendarErrors[plugin.id]}</p>}
             {calendarEvents[plugin.id] && <ul className="mt-2 space-y-2" aria-label={plugin.name + ' events'}>
               {calendarEvents[plugin.id].length === 0
