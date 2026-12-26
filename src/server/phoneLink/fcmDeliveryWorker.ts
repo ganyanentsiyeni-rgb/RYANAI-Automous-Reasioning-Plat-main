@@ -14,7 +14,7 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
   // cleanup bounded so one scheduled invocation cannot monopolize the DB.
   const skipped = await prisma.$executeRawUnsafe(
     `WITH stale AS (
-       SELECT pd.id
+       SELECT pd.id, pd.event_id, pd.device_id
        FROM phonelink_push_deliveries pd
        JOIN phonelink_events e ON e.id = pd.event_id
        JOIN phonelink_devices d ON d.id = pd.device_id
@@ -46,8 +46,8 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
          END,
          lease_token = NULL, lease_expires_at = NULL, next_attempt_at = NULL, updated_at = NOW()
      FROM stale s
-     JOIN phonelink_events e ON e.id = (SELECT event_id FROM phonelink_push_deliveries WHERE id = s.id)
-     JOIN phonelink_devices d ON d.id = (SELECT device_id FROM phonelink_push_deliveries WHERE id = s.id)
+     JOIN phonelink_events e ON e.id = s.event_id
+     JOIN phonelink_devices d ON d.id = s.device_id
      WHERE pd.id = s.id`,
     safeLimit,
   );
