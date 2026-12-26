@@ -591,7 +591,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         const tokens = await exchangeAuthorizationCode(config, code!, verifier);
         exchangedAccessToken = tokens.accessToken;
         exchangedRevocationToken = (config.revokeMode === 'asana-refresh' || config.revokeMode === 'linear-refresh')
-          ? tokens.refreshToken : tokens.accessToken;
+          ? tokens.refreshToken ?? null : tokens.accessToken;
         const encrypted = encryptProviderTokenSet(
           tokens, key, config.id, pending.ownerUserId, pending.requestedScopes, config.policy,
         );

@@ -18,11 +18,72 @@ describe('API-owned provider registry', () => {
       OPENROUTER_API_KEY: 'openrouter-secret',
     });
     expect(registry.map((entry) => entry.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'ezkielyna', 'orca',
     ]);
     expect(registry.find((entry) => entry.providerId === 'anthropic')?.adapter).toBe('anthropic-messages');
     expect(registry.find((entry) => entry.providerId === 'openai')?.endpoint).toBe('https://api.openai.com/v1');
     expect(registry.find((entry) => entry.providerId === 'openrouter')?.endpoint).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('requires Ezkielyna credentials and an explicit model allowlist without borrowing another provider key', () => {
+    expect(listProviderRegistry({ EZKIELYNA_API_KEY: 'ezk-only' }).find((entry) => entry.providerId === 'ezkielyna')?.configured).toBe(false);
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', { EZKIELYNA_API_KEY: 'ezk-only' })).toThrow(/not allowlisted/);
+    const runtime = resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      EZKIELYNA_API_KEY: 'ezk-only',
+      EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3,deepseek-v4.1-flash',
+    });
+    expect(runtime).toMatchObject({ providerId: 'ezkielyna', adapter: 'openai-compatible', endpoint: 'https://api.ezkielyna.store/v1', model: 'glm-5.3', credential: 'ezk-only' });
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      OPENAI_API_KEY: 'wrong-provider-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    })).toThrow(/unconfigured/);
+  });
+
+  it('rejects Ezkielyna endpoint overrides outside its verified API host', () => {
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      EZKIELYNA_API_ENDPOINT: 'https://attacker.example/v1', EZKIELYNA_API_KEY: 'ezk-only', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    })).toThrow(/verified API host and \/v1 path/);
+  });
+
+  it('keeps OrcaCyber disabled until its Security Research model is explicitly allowlisted', () => {
+    expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+    })).toThrow(/not allowlisted/);
+    const runtime = resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+      ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+    });
+    expect(runtime).toMatchObject({
+      providerId: 'orca',
+      adapter: 'openai-compatible',
+      endpoint: 'https://api.orcarouter.ai/v1',
+      model: 'orca/orcacyber-zero-1.5',
+      credential: 'orca-only-secret',
+    });
+    expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
+      RYANAI_MODEL_PROVIDER: 'orca', RYANAI_DEV_MODEL_KEY: 'generic-key',
+      ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+    })).toThrow(/unconfigured/);
+  });
+
+  it('does not report OrcaCyber configured with a key but no model allowlist', () => {
+    expect(listProviderRegistry({
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+    }).find((entry) => entry.providerId === 'orca')?.configured).toBe(false);
+  });
+
+  it('allowlists only the verified OrcaCyber Zero 1.5 model ID', () => {
+    expect(() => resolveProviderRuntime('orca', 'another-model', {
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+      ORCA_MODEL_ALLOWLIST: 'another-model',
+    })).toThrow(/not allowlisted/);
+  });
+
+  it('rejects custom Orca endpoints to prevent credential exfiltration', () => {
+    expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
+      ORCAROUTER_API_ENDPOINT: 'https://attacker.example/v1',
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+      ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+    })).toThrow(/verified OrcaRouter API host and \/v1 path/);
   });
 
   it('registers GigaChat with scoped OAuth credentials and an explicit model allowlist', () => {

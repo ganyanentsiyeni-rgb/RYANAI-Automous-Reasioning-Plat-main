@@ -322,6 +322,28 @@ describe('governed provider gateway', () => {
   });
 
 
+  it('blocks GigaChat for delegated agent and service identities even with evaluation approval', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    for (const actorType of ['agent', 'service'] as const) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(delegatedToken(actorType)), 'x-ryanai-eval-mode': 'true' },
+        payload: { providerId: 'gigachat', model: 'GigaChat', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error).toContain('evaluation');
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('blocks GigaChat in staging and production even with explicit evaluation approval', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
@@ -347,9 +369,159 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('routes Ezkielyna only for explicitly approved human evaluation requests', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), headers: init.headers, body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'Ezkielyna evaluation response' } }],
+        usage: { prompt_tokens: 6, completion_tokens: 4 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+      payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Check model identity.' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(outbound.url).toBe('https://api.ezkielyna.store/v1/chat/completions');
+    expect(outbound.headers.authorization).toBe('Bearer ezkielyna-test-secret');
+    expect(response.json()).toMatchObject({ success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'Ezkielyna evaluation response' });
+    expect(response.body).not.toContain('ezkielyna-test-secret');
+    await app.close();
+  });
+
+  it('blocks Ezkielyna without evaluation approval or explicit request intent', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    for (const headersToUse of [headers(), { ...headers(), 'x-ryanai-eval-mode': 'true' }]) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: headersToUse,
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('blocks Ezkielyna for agent identities and in staging/production', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const agent = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(delegatedToken('agent')), 'x-ryanai-eval-mode': 'true' },
+      payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+    });
+    expect(agent.statusCode).toBe(403);
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('NODE_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
+    vi.stubEnv('NODE_ENV', 'development');
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('RYANAI_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('blocks OrcaCyber unless development evaluation approval and explicit request intent are present', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCAROUTER_API_KEY', 'orca-test-secret');
+    vi.stubEnv('ORCA_MODEL_ALLOWLIST', 'orca/orcacyber-zero-1.5');
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(),
+      payload: { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', prompt: 'Review this dependency report.' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toContain('explicitly approved development');
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('blocks OrcaCyber for delegated agent identities even with explicit research intent', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCAROUTER_API_KEY', 'orca-test-secret');
+    vi.stubEnv('ORCA_MODEL_ALLOWLIST', 'orca/orcacyber-zero-1.5');
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(delegatedToken('agent')), 'x-ryanai-security-research-mode': 'true' },
+      payload: { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', prompt: 'Review this code finding.' },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toContain('explicitly approved development');
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('blocks OrcaCyber in staging and production even with explicit research approval', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCAROUTER_API_KEY', 'orca-test-secret');
+    vi.stubEnv('ORCA_MODEL_ALLOWLIST', 'orca/orcacyber-zero-1.5');
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('NODE_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-security-research-mode': 'true' },
+        payload: { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', prompt: 'Review a source-code finding.' },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error).toContain('explicitly approved development');
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('invokes every remaining OpenAI-compatible provider through its API-owned adapter', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
     const cases = [
       { providerId: 'deepseek', model: 'deepseek-test', key: 'DEEPSEEK_API_KEY', allowlist: 'DEEPSEEK_MODEL_ALLOWLIST' },
       { providerId: 'openrouter', model: 'openrouter-test', key: 'OPENROUTER_API_KEY', allowlist: 'OPENROUTER_MODEL_ALLOWLIST' },
@@ -357,14 +529,15 @@ describe('governed provider gateway', () => {
       { providerId: 'qwen', model: 'qwen-test', key: 'QWEN_API_KEY', allowlist: 'QWEN_MODEL_ALLOWLIST' },
       { providerId: 'xai', model: 'grok-test', key: 'GROK_API_KEY', allowlist: 'GROK_MODEL_ALLOWLIST' },
       { providerId: 'ollama', model: 'ollama-test', key: null, allowlist: 'OLLAMA_MODEL_ALLOWLIST' },
+      { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', key: 'ORCAROUTER_API_KEY', allowlist: 'ORCA_MODEL_ALLOWLIST' },
     ] as const;
     for (const item of cases) {
       if (item.key) vi.stubEnv(item.key, 'provider-test-credential');
       vi.stubEnv(item.allowlist, item.model);
     }
-    const outbound: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url) => {
-      outbound.push(String(url));
+    const outbound: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound.push({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
       return new Response(JSON.stringify({
         choices: [{ message: { role: 'assistant', content: 'provider adapter response' } }],
         usage: { prompt_tokens: 3, completion_tokens: 5 },
@@ -374,7 +547,7 @@ describe('governed provider gateway', () => {
     for (const item of cases) {
       const response = await app.inject({
         method: 'POST', url: '/api/internal/mcp/reasoning',
-        headers: headers(),
+        headers: { ...headers(), ...(item.providerId === 'orca' ? { 'x-ryanai-security-research-mode': 'true' } : {}) },
         payload: { providerId: item.providerId, model: item.model, prompt: 'hello' },
       });
       expect(response.statusCode).toBe(200);
@@ -384,7 +557,8 @@ describe('governed provider gateway', () => {
       });
     }
     expect(outbound).toHaveLength(cases.length);
-    expect(outbound.every((url) => url.endsWith('/chat/completions'))).toBe(true);
+    expect(outbound.every((item) => item.url.endsWith('/chat/completions'))).toBe(true);
+    expect(outbound.find((item) => item.url.startsWith('https://api.orcarouter.ai/'))?.body.max_tokens).toBe(4096);
     await app.close();
   });
 
