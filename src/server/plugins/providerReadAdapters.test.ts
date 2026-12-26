@@ -131,10 +131,11 @@ describe('read-only provider adapters', () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
     let cancelled = false;
+    let chunksSent = 0;
     const oversizedBody = new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array(1_500_000));
-        controller.enqueue(new Uint8Array(1_000_001));
+      pull(controller) {
+        chunksSent += 1;
+        controller.enqueue(new Uint8Array(chunksSent === 1 ? 1_500_000 : 1_000_001));
       },
       cancel() { cancelled = true; },
     });
