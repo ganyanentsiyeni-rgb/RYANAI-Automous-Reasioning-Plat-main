@@ -674,4 +674,41 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('starts Slack OAuth with chat:write and exchanges rotating bot tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_CLIENT_ID', 'synthetic-slack-client');
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_CLIENT_SECRET', 'synthetic-slack-secret');
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/slack/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/slack/connect' });
+    expect(start.statusCode).toBe(200);
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://slack.com');
+    expect(authorizationUrl.searchParams.get('scope')).toBe('chat:write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      ok: true,
+      access_token: 'xoxb-synthetic-access-token',
+      token_type: 'bot',
+      expires_in: 43_200,
+      refresh_token: 'xoxe-synthetic-refresh-token',
+      refresh_token_expires_in: 15_552_000,
+      scope: 'chat:write',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/slack/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'slack' });
+    const saved = connectionRows.get(`${owner.id}:slack`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.grantedScopes).toEqual(['chat:write']);
+    expect(saved.encryptedAccessToken).not.toContain('xoxb-synthetic-access-token');
+    expect(saved.encryptedRefreshToken).not.toContain('xoxe-synthetic-refresh-token');
+    await app.close();
+  });
+
 });
