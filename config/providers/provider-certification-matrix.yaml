@@ -81,6 +81,7 @@ providers:
     endpoint_env: "ORCAROUTER_API_ENDPOINT"
     credential_env: "ORCAROUTER_API_KEY"
     model_allowlist_env: "ORCA_MODEL_ALLOWLIST"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
     activation_gate_env: "ORCA_SECURITY_RESEARCH_APPROVED"
     restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_research_header: "X-RyanAI-Security-Research-Mode: true", autonomous_tool_execution: false, max_output_tokens: 4096}
   gigachat:
