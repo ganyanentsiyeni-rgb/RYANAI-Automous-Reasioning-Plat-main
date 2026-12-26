@@ -99,8 +99,8 @@ describe('PluginWriteActionPanel', () => {
     await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Execute approved action') ?? null);
     await vi.waitFor(() => expect(container.textContent).toContain('HumanGate outcome: completed'));
     const execution = api.authenticatedFetch.mock.calls.find((call: unknown[]) => call[0] === '/api/plugins/execute');
-    expect(execution).toBeTruthy();
-    const body = JSON.parse(String((execution?.[1] as RequestInit).body));
+    if (!execution) throw new Error('Plugin execution request was not issued.');
+    const body = JSON.parse(String((execution[1] as RequestInit).body));
     expect(body).toMatchObject({
       providerId: 'gmail', capabilityId: 'messages.send', connectionRef: CONNECTION_ID,
       humanApproval: { approvalId: GATE_ID, payloadHash: binding?.payload_hash },
