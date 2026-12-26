@@ -282,6 +282,9 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   }
 
   const hostname = parsed.hostname.toLowerCase();
+  if (providerId === 'orca' && hostname !== 'api.orcarouter.ai') {
+    throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host.');
+  }
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
   const allowLoopback = DEFINITIONS[providerId].allowLoopbackHttp === true;
   const dockerOllamaHost = providerId === 'ollama'
