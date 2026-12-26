@@ -16,6 +16,7 @@ const GITHUB_SCOPES = ['public_repo'] as const;
 const SLACK_SCOPES = ['chat:write'] as const;
 const ASANA_SCOPES = ['tasks:write'] as const;
 const LINEAR_SCOPES = ['read', 'write'] as const;
+const NOTION_SCOPES = ['pages.write'] as const;
 const GMAIL_READ_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 const GMAIL_WRITE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
@@ -334,6 +335,103 @@ function calendarAdapter(
         };
       });
       return { status: 'completed', output: { provider: providerId, range: { start: start.toISOString(), end: end.toISOString() }, events } };
+    },
+  };
+}
+
+const NOTION_VERSION = '2022-06-28';
+const NOTION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function notionPageMutation(input: Record<string, unknown>) {
+  const operation = input.operation;
+  if (operation !== 'create' && operation !== 'update') {
+    throw new Error('Notion page operation must be create or update.');
+  }
+  const allowed = new Set(operation === 'create'
+    ? ['operation', 'parentPageId', 'title', 'bodyText']
+    : ['operation', 'pageId', 'title', 'bodyText']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Notion page input contains unsupported fields.');
+  }
+  const title = input.title === undefined ? undefined : String(input.title).trim();
+  const bodyText = input.bodyText === undefined ? undefined : String(input.bodyText);
+  if (title !== undefined && (!title || title.length > 200)) {
+    throw new Error('Notion page title must be 1 to 200 characters.');
+  }
+  if (bodyText !== undefined && (!bodyText.trim() || bodyText.length > 2_000)) {
+    throw new Error('Notion page text must be 1 to 2,000 characters.');
+  }
+  if (operation === 'create') {
+    const parentPageId = typeof input.parentPageId === 'string' ? input.parentPageId.trim() : '';
+    if (!NOTION_ID.test(parentPageId) || !title) {
+      throw new Error('Notion page creation requires a parent page UUID and title.');
+    }
+    return {
+      operation,
+      pageId: null as string | null,
+      endpoint: new URL('https://api.notion.com/v1/pages'),
+      method: 'POST' as const,
+      body: {
+        parent: { type: 'page_id', page_id: parentPageId },
+        properties: { title: { title: [{ type: 'text', text: { content: title } }] } },
+        ...(bodyText ? { children: [{
+          object: 'block', type: 'paragraph',
+          paragraph: { rich_text: [{ type: 'text', text: { content: bodyText } }] },
+        }] } : {}),
+      },
+    };
+  }
+  const pageId = typeof input.pageId === 'string' ? input.pageId.trim() : '';
+  if (!NOTION_ID.test(pageId) || (title === undefined) === (bodyText === undefined)) {
+    throw new Error('Notion page update requires a page UUID and exactly one title or bodyText change.');
+  }
+  if (title !== undefined) {
+    return {
+      operation,
+      pageId,
+      endpoint: new URL(`https://api.notion.com/v1/pages/${encodeURIComponent(pageId)}`),
+      method: 'PATCH' as const,
+      body: { properties: { title: { title: [{ type: 'text', text: { content: title } }] } } },
+    };
+  }
+  return {
+    operation,
+    pageId,
+    endpoint: new URL(`https://api.notion.com/v1/blocks/${encodeURIComponent(pageId)}/children`),
+    method: 'PATCH' as const,
+    body: { children: [{
+      object: 'block', type: 'paragraph',
+      paragraph: { rich_text: [{ type: 'text', text: { content: bodyText! } }] },
+    }] },
+  };
+}
+
+function notionAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+  return {
+    providerId: 'notion',
+    adapterVersion: '1.0.0',
+    capabilities: ['pages.write'],
+    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
+      if (request.capabilityId !== 'pages.write') throw new Error('Unsupported Notion capability.');
+      const mutation = notionPageMutation(record(request.input));
+      const token = await accessToken(prisma, 'notion', context, NOTION_SCOPES);
+      const result = await providerMutation(
+        fetcher, mutation.endpoint, token, context.signal, mutation.method, mutation.body,
+        { 'Notion-Version': NOTION_VERSION },
+      );
+      const results = Array.isArray(result.results) ? result.results : [];
+      return {
+        status: 'completed',
+        output: {
+          provider: 'notion',
+          operation: mutation.operation,
+          pageId: typeof result.id === 'string' ? result.id : mutation.pageId,
+          url: typeof result.url === 'string' ? result.url : null,
+          title: typeof result.title === 'string' ? result.title : undefined,
+          appendedBlocks: mutation.endpoint.pathname.endsWith('/children') ? results.length : undefined,
+        },
+        ...(typeof result.id === 'string' ? { providerRequestId: result.id } : {}),
+      };
     },
   };
 }
@@ -798,6 +896,7 @@ export function createProviderAdapters(
     slackAdapter(prisma, fetcher),
     asanaAdapter(prisma, fetcher),
     linearAdapter(prisma, fetcher),
+    notionAdapter(prisma, fetcher),
   ]);
 }
 
