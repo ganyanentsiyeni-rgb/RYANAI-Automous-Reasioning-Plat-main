@@ -214,6 +214,13 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <p className="text-slate-400">Requester <strong className="ml-1 text-slate-200">{gate.requesterKind === 'agent' ? 'PA Agent' : 'Human'}</strong></p>
                 <p className="text-slate-400">Expires <strong className={`ml-1 ${expired ? 'text-rose-200' : 'text-slate-200'}`}>{new Date(gate.expiresAt).toLocaleString()}</strong></p>
               </div>
+              {gate.scope === 'plugin' && <div className="rounded-md border border-cyan-300/15 bg-cyan-300/[0.03] p-3" data-plugin-human-gate="true">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-200">Plugin execution approval</p>
+                <p className="mt-1 text-[11px] leading-5 text-slate-300">This approval is bound to one provider, capability, owner connection and exact payload hash. Approval does not execute the plugin. The server-side plugin gateway must independently revalidate and atomically consume this approval before dispatch.</p>
+                {gate.status === 'approved' && <p className="mt-1 text-[10px] text-amber-200">Approved · awaiting the separately authorized plugin execution request.</p>}
+                {gate.status === 'executing' && <p className="mt-1 text-[10px] text-cyan-100">Execution claim recorded · terminal outcome is pending.</p>}
+                {['completed', 'failed', 'rejected', 'blocked', 'expired', 'invalidated'].includes(gate.status) && <p className="mt-1 text-[10px] text-slate-400">Terminal state: {label(gate.status)}.</p>}
+              </div>}
               <div className="rounded-md bg-slate-950/70 p-3">
                 <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">Immutable request binding</p>
                 <dl className="grid gap-x-4 gap-y-1 text-[11px] sm:grid-cols-2">
