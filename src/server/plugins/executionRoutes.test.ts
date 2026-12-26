@@ -1,0 +1,243 @@
+import Fastify from 'fastify';
+import type { PrismaClient } from '@prisma/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const state = vi.hoisted(() => ({
+  actor: null as null | {
+    id: string;
+    actorType: 'human' | 'service';
+    pluginPreferences: Record<string, { enabled: boolean }>;
+  },
+  genxDecision: 'ALLOW' as 'ALLOW' | 'DENY',
+  findFirst: vi.fn(),
+  execute: vi.fn(async (
+    _registry: unknown,
+    authorize: (authorization: { providerId: string; capabilityId: string }) =>
+      Promise<{ allowed: boolean; reason?: string }>,
+    context: { providerId: string; request: { capabilityId: string } },
+  ) => {
+    const decision = await authorize({
+      providerId: context.providerId,
+      capabilityId: context.request.capabilityId,
+    });
+    if (!decision.allowed) throw new Error(decision.reason ?? 'Gen-X denied this provider read request.');
+    return { status: 'completed', output: { events: [] } };
+  }),
+}));
+
+vi.mock('../routes/auth.js', () => ({
+  requireUser: async () => {},
+}));
+vi.mock('../../security/genxPolicy.js', () => ({
+  evaluateGenXSecurityEvent: vi.fn(() => ({
+    decision: state.genxDecision,
+    ruleId: 'GX-PLUGIN-TEST',
+    reason: state.genxDecision === 'ALLOW' ? 'Allowed in test.' : 'Denied in test.',
+    severity: state.genxDecision === 'ALLOW' ? 'LOW' : 'HIGH',
+  })),
+}));
+vi.mock('./pluginExecutor.js', () => ({
+  executePluginCapability: state.execute,
+}));
+vi.mock('./pluginCatalog.js', () => ({
+  pluginRegistry: {},
+}));
+vi.mock('./pluginHumanGate.js', () => ({
+  createPluginHumanGateVerifier: vi.fn(() => vi.fn()),
+}));
+
+import { pluginExecutionRoutes } from './executionRoutes.js';
+import * as genxPolicy from '../../security/genxPolicy.js';
+
+const CONNECTION_ID = '123e4567-e89b-42d3-a456-426614174000';
+const OWNER_ID = 'owner-1';
+
+function makeActor(overrides: Partial<NonNullable<typeof state.actor>> = {}) {
+  return {
+    id: OWNER_ID,
+    actorType: 'human' as const,
+    pluginPreferences: { 'google-calendar': { enabled: true } },
+    ...overrides,
+  };
+}
+
+async function createApp() {
+  const app = Fastify();
+  app.decorateRequest('authUser', null);
+  app.addHook('onRequest', async (request) => {
+    request.authUser = state.actor as never;
+  });
+  const prisma = {
+    pluginProviderConnection: {
+      findFirst: state.findFirst,
+    },
+  };
+  app.decorate('prisma', prisma as unknown as PrismaClient);
+  await app.register(pluginExecutionRoutes);
+  return app;
+}
+
+function payload(overrides: Record<string, unknown> = {}) {
+  return {
+    providerId: 'google-calendar',
+    capabilityId: 'events.read',
+    connectionRef: CONNECTION_ID,
+    input: { limit: 5 },
+    ...overrides,
+  };
+}
+
+afterEach(() => {
+  state.actor = null;
+  state.genxDecision = 'ALLOW';
+  state.findFirst.mockReset();
+  state.execute.mockClear();
+  vi.restoreAllMocks();
+});
+
+describe('plugin execution HTTP gateway', () => {
+  it('rejects unauthenticated requests before looking up a provider connection', async () => {
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(401);
+    expect(state.findFirst).not.toHaveBeenCalled();
+    expect(state.execute).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('rejects non-human actors before provider lookup or Gen-X authorization', async () => {
+    state.actor = makeActor({ actorType: 'service' });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(state.findFirst).not.toHaveBeenCalled();
+    expect(state.execute).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('fails closed when the owner has not enabled the provider preference', async () => {
+    state.actor = makeActor({ pluginPreferences: { 'google-calendar': { enabled: false } } });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(state.findFirst).not.toHaveBeenCalled();
+    expect(state.execute).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('requires an exact owner/provider/connected/unrevoked connection match before Gen-X', async () => {
+    state.actor = makeActor();
+    state.findFirst.mockResolvedValue(null);
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(state.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: CONNECTION_ID,
+        ownerUserId: OWNER_ID,
+        providerId: 'google-calendar',
+        status: 'connected',
+        revokedAt: null,
+      },
+      select: { id: true },
+    });
+    expect(state.execute).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('rejects a provider/capability mismatch before looking up credentials', async () => {
+    state.actor = makeActor();
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload({ providerId: 'gmail', capabilityId: 'events.read' }),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(state.findFirst).not.toHaveBeenCalled();
+    expect(state.execute).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('runs Gen-X against the owner-bound provider read and returns a request-scoped result', async () => {
+    state.actor = makeActor();
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      success: true,
+      providerId: 'google-calendar',
+      capabilityId: 'events.read',
+      result: { status: 'completed', output: { events: [] } },
+    });
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      principal: OWNER_ID,
+      toolName: 'plugin_provider_read',
+      action: 'NETWORK',
+      target: 'plugin-provider:google-calendar:events.read',
+      actorType: 'human',
+      ownerAuthorized: true,
+    }));
+    expect(state.execute).toHaveBeenCalledOnce();
+    await app.close();
+  });
+
+  it('maps a Gen-X denial to HTTP 403 without reporting success', async () => {
+    state.actor = makeActor();
+    state.genxDecision = 'DENY';
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ success: false, error: 'Gen-X denied this provider read request.' });
+    await app.close();
+  });
+
+  it('maps provider rate limits to HTTP 429 without exposing a credential', async () => {
+    state.actor = makeActor();
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    state.execute.mockRejectedValueOnce(new Error('Provider rate limit reached; retry later.'));
+    const app = await createApp();
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload(),
+    });
+
+    expect(response.statusCode).toBe(429);
+    expect(response.body).not.toContain('secret-provider-token');
+    await app.close();
+  });
+});
