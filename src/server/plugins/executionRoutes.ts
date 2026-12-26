@@ -59,6 +59,21 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
       || (request.body.providerId !== 'gmail' && request.body.capabilityId !== 'events.read')) {
       return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
     }
+    // Establish the owner/provider binding before asserting ownerAuthorized to Gen-X.
+    // The adapter vault repeats this check and additionally validates expiry and scopes.
+    const ownedConnection = await fastify.prisma.pluginProviderConnection.findFirst({
+      where: {
+        id: request.body.connectionRef,
+        ownerUserId: actor.id,
+        providerId: request.body.providerId,
+        status: 'connected',
+        revokedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!ownedConnection) {
+      return reply.code(404).send({ error: 'Provider connection not found.' });
+    }
 
     const requestId = randomUUID();
     const environment = process.env.NODE_ENV === 'production' ? 'production'
