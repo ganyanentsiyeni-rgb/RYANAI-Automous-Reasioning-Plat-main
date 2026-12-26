@@ -300,14 +300,7 @@ function calendarAdapter(
       if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const { start, end } = dateRange(input);
       const limit = boundedLimit(input.limit, 50, 100);
-    adapterVersion: '1.0.0',
-    capabilities: ['events.read'],
-    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
-      const input = record(request.input);
-      const { start, end } = dateRange(input);
-      const limit = boundedLimit(input.limit, 50, 100);
-      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
+
       const endpoint = providerId === 'google-calendar'
         ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
         : new URL('https://graph.microsoft.com/v1.0/me/calendarView');
@@ -896,7 +889,6 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
           from: typeof header('From') === 'string' ? header('From') : null,
           subject: typeof header('Subject') === 'string' ? header('Subject') : null,
           snippet: typeof detail.snippet === 'string' ? detail.snippet.slice(0, 500) : '',
-          receivedAt: typeof detail.internalDate === 'string' && /^\\d+$/.test(detail.internalDate)
           receivedAt: typeof detail.internalDate === 'string' && /^\d+$/.test(detail.internalDate)
             ? new Date(Number(detail.internalDate)).toISOString() : null,
         };
