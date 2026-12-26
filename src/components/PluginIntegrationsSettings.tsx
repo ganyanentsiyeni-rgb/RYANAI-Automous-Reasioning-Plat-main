@@ -16,6 +16,8 @@ type ProviderConnection = {
   credentialState: string;
   healthState: string;
   lastHealthCheckAt: string | null;
+  healthLatencyMs?: number | null;
+  healthNote?: string | null;
 };
 type ProviderHealthResult = {
   provider: string;
@@ -576,8 +578,9 @@ function PluginIntegrationsSettingsContent({
                   {healthBusyId === plugin.id ? 'Checking provider…' : 'Check provider health'}
                 </button>
               </div>
-              {providerHealth[providerId]?.lastHealthCheckAt && <p className="mt-2 text-[10px] text-slate-500">Last checked: {new Date(providerHealth[providerId]!.lastHealthCheckAt!).toLocaleString()}</p>}
-              {providerHealth[providerId]?.healthNote && <p className="mt-1 text-[10px] leading-4 text-slate-400">{providerHealth[providerId]!.healthNote}</p>}
+              {(providerHealth[providerId]?.lastHealthCheckAt || connection?.lastHealthCheckAt) && <p className="mt-2 text-[10px] text-slate-500">Last checked: {new Date(providerHealth[providerId]?.lastHealthCheckAt ?? connection?.lastHealthCheckAt ?? '').toLocaleString()}</p>}
+              {(providerHealth[providerId]?.healthNote || connection?.healthNote) && <p className="mt-1 text-[10px] leading-4 text-slate-400">{providerHealth[providerId]?.healthNote ?? connection?.healthNote}</p>}
+              {(providerHealth[providerId]?.latencyMs ?? connection?.healthLatencyMs) != null && <p className="mt-1 text-[10px] text-slate-500">Probe latency: {providerHealth[providerId]?.latencyMs ?? connection?.healthLatencyMs} ms</p>}
               {providerHealth[providerId]?.usable === false && providerHealth[providerId]?.executionStatus && <p className="mt-1 text-[10px] leading-4 text-amber-200">Execution remains blocked: {providerHealth[providerId]!.executionStatus.replaceAll('_', ' ')}.</p>}
               {providerHealthErrors[providerId] && <p role="alert" className="mt-2 text-xs text-rose-200">{providerHealthErrors[providerId]}</p>}
             </div>}
