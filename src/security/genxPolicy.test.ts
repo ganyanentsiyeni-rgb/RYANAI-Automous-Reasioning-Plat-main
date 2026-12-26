@@ -196,6 +196,9 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent({
       ...read, target: 'plugin-provider:gmail:messages.read',
     })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...read, target: 'plugin-provider:notion:provider.health',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001' });
     for (const denied of [
       { ...read, actorType: 'agent' as const },
       { ...read, ownerAuthorized: false },
