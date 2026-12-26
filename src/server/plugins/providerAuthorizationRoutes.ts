@@ -639,7 +639,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       }
       const granted = Array.isArray(connection.grantedScopes) ? connection.grantedScopes : [];
       const required = config.id === 'google-calendar'
-        ? 'https://www.googleapis.com/auth/calendar.readonly' : 'Calendars.Read';
+        ? 'https://www.googleapis.com/auth/calendar.events' : 'Calendars.ReadWrite';
       if (!granted.includes(required)) {
         return reply.code(403).send({ error: 'The connected account has not granted the required read-only calendar scope.' });
       }
