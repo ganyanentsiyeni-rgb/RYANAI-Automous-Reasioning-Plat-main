@@ -65,7 +65,7 @@ describe('RyanAI Cockpit account boundary', () => {
     });
     await act(async () => root.render(<RyanAICockpit userId="synthetic-admin" isAdmin />));
     const button = await vi.waitFor(() => {
-      const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Probe all registered providers'));
+      const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Probe providers + selected brains'));
       expect(found).toBeTruthy();
       return found as HTMLButtonElement;
     });
