@@ -948,9 +948,6 @@ export function createProviderAdapters(
   ]);
 }
 
-export function registerProviderAdapters(prisma: PrismaClient): void {
-  for (const adapter of createProviderAdapters(prisma)) {
-    pluginRegistry.registerAdapter(adapter);
 /** Register each provider exactly once; adapters expose only manifest-declared capabilities. */
 export function registerProviderAdapters(prisma: PrismaClient): void {
   for (const adapter of createProviderAdapters(prisma)) {
