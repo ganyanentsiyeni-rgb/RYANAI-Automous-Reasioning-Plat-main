@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { encryptProviderCredential } from './providerAuthorization.js';
 import type { PluginAdapterExecutionContext } from './pluginRegistry.js';
-import { createProviderAdapters } from './providerReadAdapters.js';
+import { createProviderAdapters, createReadOnlyProviderAdapters } from './providerReadAdapters.js';
 
 const KEY_HEX = 'a'.repeat(64);
 const KEY = Buffer.from(KEY_HEX, 'hex');
@@ -69,6 +69,16 @@ describe('provider adapters', () => {
     expect(capabilities.get('asana')).toContain('tasks.write');
     expect(capabilities.get('linear')).toContain('issues.write');
   });
+  it('keeps the compatibility read-only adapters free of provider write capabilities', () => {
+    const adapters = createReadOnlyProviderAdapters({} as PrismaClient, vi.fn() as unknown as typeof fetch);
+    expect(adapters.map((adapter) => adapter.providerId).sort()).toEqual([
+      'gmail', 'google-calendar', 'microsoft-365-calendar',
+    ]);
+    for (const adapter of adapters) {
+      expect(adapter.capabilities.every((capability) => capability.endsWith('.read'))).toBe(true);
+    }
+  });
+
   it('reads Google Calendar events only after resolving the owner-bound encrypted credential', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma, findUnique } = makePrisma();
