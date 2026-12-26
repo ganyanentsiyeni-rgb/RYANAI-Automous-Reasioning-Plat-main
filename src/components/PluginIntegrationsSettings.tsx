@@ -17,6 +17,17 @@ type ProviderConnection = {
   healthState: string;
   lastHealthCheckAt: string | null;
 };
+type ProviderHealthResult = {
+  provider: string;
+  healthStatus: 'healthy' | 'degraded' | 'unavailable' | 'not_probed';
+  lastHealthCheckAt?: string;
+  latencyMs?: number;
+  healthNote?: string;
+  adapterStatus?: 'adapter_required' | 'adapter_registered';
+  executionStatus?: string;
+  usable?: boolean;
+  error?: string;
+};
 type PluginDefinition = {
   id: string; name: string; category: PluginCategory; description: string;
   scopes: string[]; access?: 'admin' | 'owner';
@@ -135,6 +146,9 @@ function PluginIntegrationsSettingsContent({
   const [githubBusy, setGithubBusy] = useState(false);
   const [connectionError, setConnectionError] = useState('');
   const [connectionNotice, setConnectionNotice] = useState('');
+  const [providerHealth, setProviderHealth] = useState<Record<string, ProviderHealthResult>>({});
+  const [providerHealthErrors, setProviderHealthErrors] = useState<Record<string, string>>({});
+  const [healthBusyId, setHealthBusyId] = useState('');
   const connectionRequestId = useRef(0);
   const registryRequestId = useRef(0);
   const githubRequestId = useRef(0);
@@ -384,6 +398,31 @@ function PluginIntegrationsSettingsContent({
     }
   }
 
+  async function checkProviderHealth(pluginId: string) {
+    const providerId = OAUTH_PROVIDER_IDS[pluginId];
+    if (!providerId || healthBusyId || connectionBusyId) return;
+    setHealthBusyId(pluginId);
+    setProviderHealthErrors(current => ({ ...current, [providerId]: '' }));
+    try {
+      const response = await authenticatedFetch('/api/plugins/' + encodeURIComponent(providerId) + '/health', {
+        headers: { Accept: 'application/json' },
+      }, userId);
+      const payload = await response.json().catch(() => ({})) as ProviderHealthResult;
+      if (!response.ok || !payload.provider || !payload.healthStatus) {
+        throw new Error(payload.error || 'Provider health could not be verified.');
+      }
+      setProviderHealth(current => ({ ...current, [providerId]: payload }));
+      await loadConnections();
+    } catch (cause) {
+      setProviderHealthErrors(current => ({
+        ...current,
+        [providerId]: cause instanceof Error ? cause.message : 'Provider health could not be verified.',
+      }));
+    } finally {
+      setHealthBusyId('');
+    }
+  }
+
   async function loadCalendarEvents(pluginId: string) {
     const providerId = OAUTH_PROVIDER_IDS[pluginId];
     if (!providerId || calendarLoadingId) return;
@@ -522,6 +561,26 @@ function PluginIntegrationsSettingsContent({
               </div>
             </div>
             <p className="mt-2 text-[10px] leading-4 text-slate-500">OAuth authorization is stored encrypted server-side. A connected record is not a live provider health check.</p>
+            {connected && <div className="mt-3 border-t border-white/5 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs text-slate-300">
+                  {providerHealth[providerId]?.healthStatus === 'healthy' ? 'Provider health: healthy'
+                    : providerHealth[providerId]?.healthStatus === 'degraded' ? 'Provider health: degraded'
+                      : providerHealth[providerId]?.healthStatus === 'unavailable' ? 'Provider health: unavailable'
+                        : connection?.healthState === 'healthy' ? 'Provider health: healthy · previously verified'
+                          : 'Provider health: not checked'}
+                </span>
+                <button type="button" onClick={() => void checkProviderHealth(plugin.id)}
+                  disabled={healthBusyId === plugin.id || connectionBusyId === plugin.id || connectionsLoading}
+                  className="rounded-md border border-cyan-300/20 px-2.5 py-1.5 text-xs text-cyan-100 disabled:opacity-50">
+                  {healthBusyId === plugin.id ? 'Checking provider…' : 'Check provider health'}
+                </button>
+              </div>
+              {providerHealth[providerId]?.lastHealthCheckAt && <p className="mt-2 text-[10px] text-slate-500">Last checked: {new Date(providerHealth[providerId]!.lastHealthCheckAt!).toLocaleString()}</p>}
+              {providerHealth[providerId]?.healthNote && <p className="mt-1 text-[10px] leading-4 text-slate-400">{providerHealth[providerId]!.healthNote}</p>}
+              {providerHealth[providerId]?.usable === false && providerHealth[providerId]?.executionStatus && <p className="mt-1 text-[10px] leading-4 text-amber-200">Execution remains blocked: {providerHealth[providerId]!.executionStatus.replaceAll('_', ' ')}.</p>}
+              {providerHealthErrors[providerId] && <p role="alert" className="mt-2 text-xs text-rose-200">{providerHealthErrors[providerId]}</p>}
+            </div>}
           </div>}
           <p className="mt-2 text-[11px] text-slate-500">Intended scopes: {plugin.scopes.join(' · ')}</p>
           {plugin.id === 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
