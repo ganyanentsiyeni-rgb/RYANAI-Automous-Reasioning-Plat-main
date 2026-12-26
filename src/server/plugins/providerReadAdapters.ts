@@ -272,8 +272,8 @@ function calendarAdapter(
     capabilities: readOnly ? ['events.read'] : ['events.read', 'events.write'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
       const input = record(request.input);
-      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
       if (request.capabilityId === 'events.write') {
+        const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
         const mutation = calendarWritePayload(input, providerId);
         const endpoint = providerId === 'google-calendar'
           ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
