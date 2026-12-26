@@ -22,6 +22,8 @@ export function providerIdentityForAttempt(
   const isHostOrSubdomain = (domain: string) =>
     hostname === domain || hostname.endsWith('.' + domain);
 
+  if (isHostOrSubdomain('api.orcarouter.ai')) return 'orca';
+  if (isHostOrSubdomain('api.ezkielyna.store')) return 'ezkielyna';
   if (isHostOrSubdomain('integrate.api.nvidia.com')) return 'nvidia';
   if (isHostOrSubdomain('dashscope.aliyuncs.com') || isHostOrSubdomain('dashscope-intl.aliyuncs.com')) return 'qwen';
   if (

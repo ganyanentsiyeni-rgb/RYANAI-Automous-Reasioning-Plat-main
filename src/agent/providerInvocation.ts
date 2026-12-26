@@ -307,6 +307,7 @@ export async function invokeConfiguredProvider(
         ...(safeSystemPrompt ? [{ role: 'system', content: safeSystemPrompt }] : []),
         { role: 'user', content: safePrompt! },
       ],
+      ...(body.providerId === 'orca' ? { max_tokens: 4096 } : {}),
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
       ...(body.tools ? { tools: body.tools, tool_choice: 'auto' } : {}),

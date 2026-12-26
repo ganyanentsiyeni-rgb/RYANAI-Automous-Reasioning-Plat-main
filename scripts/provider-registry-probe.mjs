@@ -22,6 +22,7 @@ if (help) {
   console.log('Without --execute, prints configuration metadata only and makes no network requests.');
   console.log('With --execute, performs live challenge inference. No database writes are made.');
   console.log('GigaChat remains evaluation-only; Ollama must be reachable from this host/container.');
+  console.log('OrcaCyber requires explicit ORCA_MODEL_ALLOWLIST, ORCAROUTER_API_KEY and development evaluation approval.');
   process.exit(0);
 }
 const providerIds = selected.length ? selected : [...RYANAI_PROVIDER_PROBE_IDS];

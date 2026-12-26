@@ -14,7 +14,9 @@ export type ProviderId =
   | 'qwen'
   | 'xai'
   | 'ollama'
-  | 'gigachat';
+  | 'gigachat'
+  | 'orca'
+  | 'ezkielyna';
 
 export type ProviderAdapter =
   | 'openai-compatible'
@@ -148,6 +150,25 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     modelFallbackEnv: 'GIGACHAT_MODEL',
     defaultModels: ['GigaChat'],
   },
+  // OrcaCyber is a separately gated security-research provider, never a core brain.
+  ezkielyna: {
+    adapter: 'openai-compatible',
+    endpointEnv: 'EZKIELYNA_API_ENDPOINT',
+    defaultEndpoint: 'https://api.ezkielyna.store/v1',
+    credentialEnv: 'EZKIELYNA_API_KEY',
+    modelEnv: 'EZKIELYNA_MODEL_ALLOWLIST',
+    defaultModels: [],
+  },
+  // OrcaCyber is a separately gated security-research provider, never a core brain.
+  orca: {
+    adapter: 'openai-compatible',
+    endpointEnv: 'ORCAROUTER_API_ENDPOINT',
+    defaultEndpoint: 'https://api.orcarouter.ai/v1',
+    credentialEnv: 'ORCAROUTER_API_KEY',
+    modelEnv: 'ORCA_MODEL_ALLOWLIST',
+    // No default model: Security Research access and an explicit model allowlist are required.
+    defaultModels: [],
+  },
 };
 
 function parseModels(value: string | undefined, fallback: string | undefined, defaults: readonly string[]): string[] {
@@ -171,6 +192,13 @@ function providerEndpoint(providerId: ProviderId, env: ProviderEnvironment): str
 
 function providerModels(providerId: ProviderId, env: ProviderEnvironment): string[] {
   const definition = DEFINITIONS[providerId];
+  if (providerId === 'orca') {
+    return parseModels(env.ORCA_MODEL_ALLOWLIST, undefined, [])
+      .filter((model) => model === 'orca/orcacyber-zero-1.5');
+  }
+  if (providerId === 'ezkielyna') {
+    return parseModels(env.EZKIELYNA_MODEL_ALLOWLIST, undefined, []);
+  }
   const roleModel = providerId === 'nvidia' ? env.PRIMARY_REASONING_MODEL
     : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
       : providerId === 'openai' ? env.LOGIC_REASONING_MODEL
@@ -269,6 +297,12 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   }
 
   const hostname = parsed.hostname.toLowerCase();
+  if (providerId === 'ezkielyna' && (hostname !== 'api.ezkielyna.store' || !['/v1', '/v1/'].includes(parsed.pathname))) {
+    throw new Error('Ezkielyna provider endpoint must use the verified API host and /v1 path.');
+  }
+  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname))) {
+    throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host and /v1 path.');
+  }
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
   const allowLoopback = DEFINITIONS[providerId].allowLoopbackHttp === true;
   const dockerOllamaHost = providerId === 'ollama'
@@ -298,11 +332,14 @@ export function listProviderRegistry(
     const modelAllowlist = providerModels(providerId, env);
     const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
     const selectedCredential = providerCredential(providerId, endpoint, env);
-    const genericKeySelected = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
+    const genericKeySelected = providerId !== 'orca'
+      && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
       && Boolean(env[genericKeyName]?.trim());
     const configured = providerId === 'ollama'
       ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
-      : Boolean(selectedCredential.value || genericKeySelected);
+      : providerId === 'orca'
+        ? modelAllowlist.length > 0 && Boolean(selectedCredential.value)
+        : Boolean(selectedCredential.value || genericKeySelected);
 
     return {
       providerId,
@@ -348,7 +385,7 @@ export function resolveProviderRuntime(
 
   const endpoint = providerEndpoint(providerId, env);
   const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
-  const genericKey = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
+  const genericKey = providerId !== 'orca' && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
     ? env[genericKeyName]?.trim() || null
     : null;
   const selectedCredential = providerCredential(providerId, endpoint, env);

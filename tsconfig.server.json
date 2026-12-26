@@ -44,7 +44,9 @@
     "src/server/launcher.ts",
     "src/server/engineering/studioWorker.ts",
     "src/server/comms/paHumanGateCommsResume.ts",
-    "src/server/comms/deliveryReceipts.ts"
+    "src/server/comms/deliveryReceipts.ts",
+    "src/server/lib/prisma.ts",
+    "src/server/phoneLink/fcmDeliveryWorker.ts"
   ],
   "include": [],
   "exclude": [

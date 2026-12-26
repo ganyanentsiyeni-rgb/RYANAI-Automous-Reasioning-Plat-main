@@ -9,8 +9,7 @@ import { validateProviderWriteInput } from './providerReadAdapters.js';
 
 interface ExecutePluginBody {
   providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
-  capabilityId: 'events.read' | 'events.write' | 'messages.read' | 'messages.draft' | 'messages.send'
-    | 'pull_requests.write' | 'messages.post' | 'tasks.write' | 'issues.write' | 'pages.write';
+  capabilityId: 'events.read' | 'events.write' | 'messages.read' | 'messages.draft' | 'messages.send' | 'pull_requests.write' | 'messages.post' | 'tasks.write' | 'issues.write' | 'pages.write';
   connectionRef: string;
   input: Record<string, unknown>;
   humanApproval?: { approvalId: string; payloadHash: string };

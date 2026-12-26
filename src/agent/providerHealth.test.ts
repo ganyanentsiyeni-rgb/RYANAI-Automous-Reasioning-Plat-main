@@ -16,6 +16,9 @@ describe('registered provider health probes', () => {
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
     vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
+    vi.stubEnv('EZKIELYNA_API_KEY', 'test-ezkielyna-key');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -28,12 +31,43 @@ describe('registered provider health probes', () => {
     expect(results.map((item) => item.providerId)).toContain('qwen');
     expect(results.map((item) => item.providerId)).toContain('ollama');
     expect(results.map((item) => item.providerId)).toContain('gigachat');
-    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(5);
-    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(results.map((item) => item.providerId)).toContain('ezkielyna');
+    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(6);
+    expect(invoke).toHaveBeenCalledTimes(6);
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
       providerId: 'nvidia', model: 'nvidia-test-model',
       prompt: expect.stringContaining(PROVIDER_HEALTH_CHALLENGE),
     }), expect.any(AbortSignal));
+  });
+
+  it('blocks Ezkielyna health probes without explicit evaluation approval and outside development', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const baseEnv = {
+      EZKIELYNA_API_KEY: 'test-ezkielyna-key',
+      EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    };
+    const unapproved = await probeConfiguredProviders(baseEnv, invoke, ['ezkielyna']);
+    expect(unapproved[0]).toMatchObject({
+      providerId: 'ezkielyna', status: 'DEGRADED',
+      lastError: expect.stringContaining('evaluation-only policy'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
+
+    for (const environment of [
+      { NODE_ENV: 'staging' },
+      { NODE_ENV: 'production' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'staging' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'production' },
+    ]) {
+      const blocked = await probeConfiguredProviders({
+        ...baseEnv, EZKIELYNA_EVAL_APPROVED: 'true', ...environment,
+      }, invoke, ['ezkielyna']);
+      expect(blocked[0]).toMatchObject({
+        providerId: 'ezkielyna', status: 'DEGRADED',
+        lastError: expect.stringContaining('evaluation-only policy'),
+      });
+    }
+    expect(invoke).not.toHaveBeenCalled();
   });
 
   it('can restrict direct probes to an explicit provider subset', async () => {
@@ -46,12 +80,15 @@ describe('registered provider health probes', () => {
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       GIGACHAT_EVAL_APPROVED: 'true',
+      EZKIELYNA_API_KEY: 'test-ezkielyna-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3', EZKIELYNA_EVAL_APPROVED: 'true',
+      ORCAROUTER_API_KEY: 'test-orca', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+      ORCA_SECURITY_RESEARCH_APPROVED: 'true', NODE_ENV: 'development',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
       ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
-    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
+    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'ezkielyna', 'openai']);
 
-    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat']);
-    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat', 'ezkielyna']);
+    expect(invoke).toHaveBeenCalledTimes(6);
     expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
   });
 
@@ -257,7 +294,7 @@ describe('registered provider health probes', () => {
   });
 
 
-  it('probes all nine registered providers independently when configured', async () => {
+  it('probes all ten registered providers independently when configured', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       models: [{ name: 'ollama-test-model' }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
@@ -277,10 +314,10 @@ describe('registered provider health probes', () => {
     const results = await probeConfiguredProviders(env, invoke);
 
     expect(results.map((item) => item.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
-    expect(invoke).toHaveBeenCalledTimes(9);
+    expect(invoke).toHaveBeenCalledTimes(10);
   });
 
 
@@ -302,7 +339,7 @@ describe('registered provider health probes', () => {
       LOGIC_REASONING_MODEL: 'logic-selected-model',
       OPENAI_MODEL_ALLOWLIST: 'logic-selected-model',
     };
-    const invoke = vi.fn(async (request: { providerId: string; model: string }, _signal: AbortSignal) => ({
+    const invoke = vi.fn(async (_request: { providerId: string; model: string }, _signal: AbortSignal) => ({
       response: PROVIDER_HEALTH_CHALLENGE,
     }));
 
@@ -320,7 +357,20 @@ describe('registered provider health probes', () => {
     expect(JSON.stringify(results)).not.toContain('secret');
   });
 
-  it('accepts equivalent endpoint paths with a trailing slash', async () => {\n    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));\n    const results = await probeConfiguredBrainRoles({\n      PRIMARY_REASONING_PROVIDER: 'nvidia',\n      NVIDIA_API_KEY: 'test-key',\n      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1/',\n      PRIMARY_REASONING_MODEL: 'approved-model',\n      NVIDIA_MODEL_ALLOWLIST: 'approved-model',\n    }, invoke);\n    expect(results[0]).toMatchObject({ brain: 'primary', providerId: 'nvidia', model: 'approved-model', status: 'HEALTHY' });\n    expect(invoke).toHaveBeenCalledTimes(1);\n  });\n\n  it('marks a selected brain degraded when its runtime model is outside the provider allowlist', async () => {
+  it('accepts equivalent endpoint paths with a trailing slash', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredBrainRoles({
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'test-key',
+      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1/',
+      PRIMARY_REASONING_MODEL: 'approved-model',
+      NVIDIA_MODEL_ALLOWLIST: 'approved-model',
+    }, invoke);
+    expect(results[0]).toMatchObject({ brain: 'primary', providerId: 'nvidia', model: 'approved-model', status: 'HEALTHY' });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a selected brain degraded when its runtime model is outside the provider allowlist', async () => {
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredBrainRoles({
       PRIMARY_REASONING_PROVIDER: 'nvidia',
@@ -355,6 +405,22 @@ describe('registered provider health probes', () => {
   });
 
 
+  it('never probes OrcaCyber without approval or from staging/production', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      NODE_ENV: 'production',
+      ORCAROUTER_API_KEY: 'orca-test',
+      ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+      ORCA_SECURITY_RESEARCH_APPROVED: 'true',
+    }, invoke, ['orca']);
+    expect(results[0]).toMatchObject({
+      providerId: 'orca',
+      status: 'DEGRADED',
+      lastError: expect.stringContaining('not approved'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('never probes GigaChat in staging or production even when evaluation approval is set', async () => {
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders({
@@ -368,6 +434,26 @@ describe('registered provider health probes', () => {
       status: 'DEGRADED',
       lastError: expect.stringContaining('evaluation-only policy'),
     });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('blocks OrcaCyber and GigaChat health probes when RYANAI_ENV is staging or production', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    for (const environment of ['staging', 'production'] as const) {
+      const orca = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        ORCAROUTER_API_KEY: 'orca-test', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+        ORCA_SECURITY_RESEARCH_APPROVED: 'true',
+      }, invoke, ['orca']);
+      expect(orca[0]).toMatchObject({ providerId: 'orca', status: 'DEGRADED' });
+
+      const gigachat = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+        GIGACHAT_EVAL_APPROVED: 'true',
+      }, invoke, ['gigachat']);
+      expect(gigachat[0]).toMatchObject({ providerId: 'gigachat', status: 'DEGRADED' });
+    }
     expect(invoke).not.toHaveBeenCalled();
   });
 

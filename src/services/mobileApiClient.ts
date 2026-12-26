@@ -23,7 +23,7 @@ export interface MobileRequestOptions {
 }
 
 function getBackendOrigin(): URL {
-  const configured = process.env.EXPO_PUBLIC_RYAN_API_URL?.trim();
+  const configured = process.env.EXPO_PUBLIC_RYANAI_API_URL?.trim();
   let backend: URL;
 
   try {

@@ -14,7 +14,7 @@ const fetchOk = async () => new Response(JSON.stringify({
 
 test('MCP exposes provider identities, not provider endpoints or credentials', () => {
   assert.deepEqual(SUPPORTED_REASONING_PROVIDERS, [
-    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+    'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca', 'ezkielyna',
   ]);
 });
 
@@ -94,12 +94,13 @@ test('rejects a response whose provider/model does not match the request', async
   }), /invalid response/);
 });
 
-test('each of the nine provider selections is forwarded unchanged to the API gateway', async () => {
+test('each supported provider selection is forwarded unchanged to the API gateway', async () => {
   for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
     let request;
     const result = await routeReasoning('provider parity challenge', providerId, 'allowlisted-test-model', {
       env,
       delegatedToken,
+      ...(providerId === 'orca' ? { securityResearchMode: true } : {}),
       fetch: async (url, init) => {
         request = { url: String(url), headers: init.headers, body: JSON.parse(init.body) };
         return new Response(JSON.stringify({
@@ -116,6 +117,46 @@ test('each of the nine provider selections is forwarded unchanged to the API gat
   }
 });
 
+
+test('OrcaCyber requires explicit research intent and forwards the dedicated mode header', async () => {
+  await assert.rejects(routeReasoning('review this report', 'orca', 'orca/orcacyber-zero-1.5', {
+    env, delegatedToken, fetch: async () => { throw new Error('fetch must not be called'); },
+  }), /explicit securityResearchMode/);
+  let headers;
+  await routeReasoning('review this report', 'orca', 'orca/orcacyber-zero-1.5', {
+    env, delegatedToken, securityResearchMode: true,
+    fetch: async (_url, init) => {
+      headers = init.headers;
+      return new Response(JSON.stringify({
+        success: true, providerId: 'orca', model: 'orca/orcacyber-zero-1.5', response: 'defensive review',
+      }), { status: 200 });
+    },
+  });
+  assert.equal(headers['x-ryanai-security-research-mode'], 'true');
+});
+
+test('Ezkielyna evaluation intent is explicit and never inferred by MCP', async () => {
+  let headers;
+  await routeReasoning('evaluation challenge', 'ezkielyna', 'glm-5.3', {
+    env, delegatedToken, evaluationMode: true,
+    fetch: async (_url, init) => {
+      headers = init.headers;
+      return new Response(JSON.stringify({
+        success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'evaluation response',
+      }), { status: 200 });
+    },
+  });
+  assert.equal(headers['x-ryanai-eval-mode'], 'true');
+  await routeReasoning('ordinary challenge', 'ezkielyna', 'glm-5.3', {
+    env, delegatedToken,
+    fetch: async (_url, init) => {
+      assert.equal(init.headers['x-ryanai-eval-mode'], undefined);
+      return new Response(JSON.stringify({
+        success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'ordinary response',
+      }), { status: 200 });
+    },
+  });
+});
 
 test('GigaChat evaluation intent is explicit and never inferred by MCP', async () => {
   let headers;

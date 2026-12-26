@@ -33,7 +33,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         required: ['providerId', 'model', 'prompt'],
         additionalProperties: false,
         properties: {
-          providerId: { type: 'string', enum: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] },
+          providerId: { type: 'string', enum: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca', 'ezkielyna'] },
           model: { type: 'string', minLength: 1, maxLength: 200 },
           prompt: { type: 'string', minLength: 1, maxLength: 20000 },
           responseFormat: { type: 'string', enum: ['text', 'json_object'] },
@@ -50,8 +50,13 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     } catch {
       return reply.code(401).send({ success: false, error: 'Delegated user identity is invalid or expired.' });
     }
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const runtimeEnvironment = String(process.env.NODE_ENV ?? '').trim().toLowerCase();
+    const ryanaiEnvironment = String(process.env.RYANAI_ENV ?? '').trim().toLowerCase();
+    // Fail closed: either environment marker can restrict evaluation-only providers.
+    const environment = runtimeEnvironment === 'production' || ryanaiEnvironment === 'production'
+      ? 'production'
+      : runtimeEnvironment === 'staging' || ryanaiEnvironment === 'staging'
+        ? 'staging' : 'development';
 
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
@@ -81,10 +86,30 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
 
+    if (request.body.providerId === 'orca') {
+      const evaluationApproved = process.env.ORCA_SECURITY_RESEARCH_APPROVED === 'true';
+      const explicitResearchRequest = request.headers['x-ryanai-security-research-mode'] === 'true';
+      if (!evaluationApproved || !explicitResearchRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
+        return reply.code(403).send({
+          success: false,
+          error: 'OrcaCyber is restricted to explicitly approved development security-research evaluation.',
+        });
+      }
+    }
+    if (request.body.providerId === 'ezkielyna') {
+      const evaluationApproved = process.env.EZKIELYNA_EVAL_APPROVED === 'true';
+      const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
+      if (!evaluationApproved || !explicitEvaluationRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
+        return reply.code(403).send({
+          success: false,
+          error: 'Ezkielyna is restricted to explicitly approved human development/evaluation traffic.',
+        });
+      }
+    }
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
-      if (!evaluationApproved || !explicitEvaluationRequest || environment === 'production' || environment === 'staging') {
+      if (!evaluationApproved || !explicitEvaluationRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
         return reply.code(403).send({
           success: false,
           error: 'GigaChat is restricted to explicitly approved development/evaluation traffic.',

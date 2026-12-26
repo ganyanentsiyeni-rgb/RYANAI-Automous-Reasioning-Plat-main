@@ -3,7 +3,7 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { requireUser } from './auth.js';
 import { DEFAULT_LANGUAGE, isRyanLanguage } from '../../shared/languages.js';
 import { issueRealtimeVoiceTicket, type RedisVoiceTicketStore } from '../voice/realtimeVoiceTicket.js';
-import { decryptFcmToken, encryptFcmToken, hashFcmToken, isFcmDeliveryConfigured, sendFcmNotification } from '../phoneLink/fcm.js';
+import { encryptFcmToken, hashFcmToken, isFcmDeliveryConfigured } from '../phoneLink/fcm.js';
 
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -349,39 +349,15 @@ export const phoneLinkRoutes: FastifyPluginAsync = async (fastify) => {
       userId, type, title, body, JSON.stringify(metadata), 'queued', 'paired', JSON.stringify([type.startsWith('comms.') ? 'comms.receive' : type.startsWith('studio.') ? 'tasks.receive' : 'files.send']),
     );
     if (result.length > 0 && isFcmDeliveryConfigured()) {
-      const pushTargets = await fastify.prisma.$queryRawUnsafe<Array<{ id: string; device_id: string; event_type: string; push_token_ciphertext: string }>>(
-        'SELECT e.id, e.device_id, e.event_type, d.push_token_ciphertext FROM phonelink_events e JOIN phonelink_devices d ON d.id = e.device_id WHERE e.id = ANY($1::uuid[]) AND d.status = $2 AND d.notifications_enabled = TRUE AND d.push_provider = $3 AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL',
+      const pushTargets = await fastify.prisma.$queryRawUnsafe<Array<{ id: string; device_id: string }>>(
+        'SELECT e.id, e.device_id FROM phonelink_events e JOIN phonelink_devices d ON d.id = e.device_id WHERE e.id = ANY($1::uuid[]) AND d.status = $2 AND d.notifications_enabled = TRUE AND d.push_provider = $3 AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL',
         result.map(item => item.id), 'paired', 'fcm',
       );
       for (const target of pushTargets) {
-        const queued = await fastify.prisma.$queryRawUnsafe<Array<{ id: string }>>(
-          "INSERT INTO phonelink_push_deliveries (event_id, device_id, provider, status) VALUES ($1, $2, $3, $4) ON CONFLICT (event_id, device_id) DO NOTHING RETURNING id",
+        await fastify.prisma.$executeRawUnsafe(
+          "INSERT INTO phonelink_push_deliveries (event_id, device_id, provider, status) VALUES ($1, $2, $3, $4) ON CONFLICT (event_id, device_id) DO NOTHING",
           target.id, target.device_id, 'fcm', 'queued',
         );
-        if (!queued.length) continue;
-        try {
-          const token = decryptFcmToken(target.push_token_ciphertext);
-          const delivery = await sendFcmNotification({ token, eventId: target.id, eventType: target.event_type });
-          await fastify.prisma.$executeRawUnsafe(
-            'UPDATE phonelink_push_deliveries SET status = $1, provider_message_id = $2, updated_at = NOW() WHERE id = $3',
-            'sent', delivery.messageId, queued[0].id,
-          );
-        } catch (cause) {
-          const code = typeof cause === 'object' && cause !== null && 'code' in cause
-            ? String((cause as { code?: unknown }).code ?? 'FCM_SEND_FAILED').slice(0, 80)
-            : 'FCM_SEND_FAILED';
-          await fastify.prisma.$executeRawUnsafe(
-            'UPDATE phonelink_push_deliveries SET status = $1, error_code = $2, updated_at = NOW() WHERE id = $3',
-            'failed', code, queued[0].id,
-          );
-          if (code === 'UNREGISTERED') {
-            await fastify.prisma.$executeRawUnsafe(
-              'UPDATE phonelink_devices SET push_provider = NULL, push_token_ciphertext = NULL, push_token_hash = NULL, push_opted_in_at = NULL, updated_at = NOW() WHERE id = $1 AND push_token_hash = $2',
-              target.device_id, hashFcmToken(decryptFcmToken(target.push_token_ciphertext)),
-            );
-          }
-          request.log.warn({ eventId: target.id, deviceId: target.device_id, code }, 'PhoneLink push delivery failed; inbox event remains queued');
-        }
       }
     }
     reply.code(201);

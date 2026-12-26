@@ -202,7 +202,8 @@ The Expo application lives in `apps/mobile`. Its public configuration template i
 
 - `EXPO_PUBLIC_SUPABASE_URL`
 - `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
-- `EXPO_PUBLIC_RYAN_API_URL` (HTTPS API origin reachable by the device)
+- `EXPO_PUBLIC_RYANAI_API_URL` (HTTPS API origin reachable by the device)
+- `EXPO_PUBLIC_RYANAI_WEB_URL` (trusted HTTPS origin for the shared RyanAI web application)
 
 Never place a Supabase service-role key or provider/database secret in the mobile app.
 
