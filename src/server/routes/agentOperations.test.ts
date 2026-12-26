@@ -91,13 +91,24 @@ describe('agent operations routes', () => {
     });
     expect(allowed.statusCode).toBe(200);
     expect(allowed.json().roles).toEqual([
-      { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
-      { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
-      { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+      { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+      { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', endpoint: 'https://api.together.xyz/v1', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
+      { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', endpoint: 'https://api.openai.com/v1', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
     ]);
     expect(JSON.stringify(allowed.json())).not.toContain('nvidia-secret-must-not-leak');
     expect(JSON.stringify(allowed.json())).not.toContain('openai-secret-must-not-leak');
     expect(allowed.json().policy).toEqual({ automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' });
+
+    vi.stubEnv('PRIMARY_REASONING_PROVIDER', 'ollama');
+    vi.stubEnv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1');
+    const local = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+    expect(local.json().roles[0]).toMatchObject({
+      brain: 'primary', provider: 'ollama', adapter: 'ollama',
+      endpoint: 'http://127.0.0.1:11434/v1',
+    });
   });
 
   it('restricts live provider inference probes to administrators', async () => {
