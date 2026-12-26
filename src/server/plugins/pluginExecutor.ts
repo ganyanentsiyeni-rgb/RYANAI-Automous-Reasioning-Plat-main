@@ -55,6 +55,7 @@ export interface ExecutePluginCapabilityInput {
   readonly workspaceId?: string;
   readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
   readonly signal: AbortSignal;
+  readonly providerPreferenceEnabled?: boolean;
 }
 
 export async function executePluginCapability(
@@ -130,5 +131,6 @@ export async function executePluginCapability(
     requestId: input.requestId,
     capabilityId: input.request.capabilityId,
     signal: input.signal,
+    providerPreferenceEnabled: input.providerPreferenceEnabled,
   });
 }
