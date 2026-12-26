@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 const workflow = readFileSync(new URL('../.github/workflows/mobile-app.yml', import.meta.url), 'utf8');
 const mobileApiClient = readFileSync(new URL('../src/services/mobileApiClient.ts', import.meta.url), 'utf8');
 const mobileApiClientTests = readFileSync(new URL('../src/services/mobileApiClient.test.ts', import.meta.url), 'utf8');
+const mobileEnvExample = readFileSync(new URL('../apps/mobile/.env.example', import.meta.url), 'utf8');
+const installationGuide = readFileSync(new URL('../docs/INSTALLATION.md', import.meta.url), 'utf8');
 
 function step(name) {
   const marker = `      - name: ${name}\n`;
@@ -32,6 +34,18 @@ assert.match(mobileApiClientTests, /EXPO_PUBLIC_RYANAI_API_URL/,
   'The shared Agent Console API tests must exercise the canonical mobile API variable');
 assert.doesNotMatch(mobileApiClientTests, /EXPO_PUBLIC_RYAN_API_URL/,
   'The shared Agent Console API tests must not rely on the obsolete variable');
+assert.match(mobileEnvExample, /^EXPO_PUBLIC_RYANAI_API_URL=$/m,
+  'The mobile environment template must declare the canonical API variable');
+assert.doesNotMatch(mobileEnvExample, /EXPO_PUBLIC_RYAN_API_URL/,
+  'The mobile environment template must not advertise the obsolete API variable');
+assert.match(installationGuide, /EXPO_PUBLIC_RYANAI_API_URL/,
+  'The installation guide must document the canonical mobile API variable');
+assert.doesNotMatch(installationGuide, /EXPO_PUBLIC_RYAN_API_URL/,
+  'The installation guide must not document the obsolete mobile API variable');
+assert.match(workflow, /EXPO_PUBLIC_RYANAI_API_URL=\$\{health\.origin\}/,
+  'The Android build must inject the canonical API origin');
+assert.doesNotMatch(workflow, /EXPO_PUBLIC_RYAN_API_URL=/,
+  'The Android build must not inject the obsolete API alias');
 
 assert.match(firebaseConfig, /validate-firebase-android-config\\.mjs/,
   'Trusted builds must validate the actual Firebase Android client registration');
