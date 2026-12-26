@@ -76,7 +76,20 @@ export const providerHealthRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(503).send({ error: 'Provider authorization could not be resolved securely.' });
       }
 
-      const capabilityId = 'provider.health';
+      // Authorize the health probe as the provider's actual manifest-declared read
+      // capability. A synthetic `provider.health` capability is not registered and
+      // would make Gen-X evaluate a target that the provider policy cannot govern.
+      const readCapability = manifest.capabilities.find((capability) => capability.risk === 'read');
+      if (!readCapability) {
+        return reply.code(409).send({
+          provider: providerId,
+          healthStatus: readStoredProviderHealthEvidence(connection.connectionMetadata).status,
+          executionStatus: 'blocked_capability_missing',
+          usable: false,
+          error: 'This provider has no manifest-declared read capability for an authenticated health probe.',
+        });
+      }
+      const capabilityId = `${providerId}.${readCapability.id}`;
       const genx = evaluateGenXSecurityEvent({
         agentId: 'ryanai-api',
         principal: ownerUserId,

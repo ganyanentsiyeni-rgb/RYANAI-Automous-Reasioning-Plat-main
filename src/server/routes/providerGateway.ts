@@ -2,7 +2,8 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { listProviderRegistry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { hasValidMcpServiceToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
-import { invokeConfiguredProvider, type OpenAIHostedTool } from '../../agent/providerInvocation.js';
+import { invokeConfiguredProvider, type OpenAIHostedTool, type ProviderToolDefinition } from '../../agent/providerInvocation.js';
+import { getProviderAdapterCapabilities } from '../../agent/providerAdapterCapabilities.js';
 
 interface GatewayBody {
   providerId: ProviderId;
@@ -10,6 +11,7 @@ interface GatewayBody {
   prompt: string;
   responseFormat?: 'text' | 'json_object';
   hostedTools?: OpenAIHostedTool[];
+  tools?: ProviderToolDefinition[];
 }
 
 async function requireMcpService(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -38,6 +40,23 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
           prompt: { type: 'string', minLength: 1, maxLength: 20000 },
           responseFormat: { type: 'string', enum: ['text', 'json_object'] },
           hostedTools: { type: 'array', minItems: 1, maxItems: 1, uniqueItems: true, items: { type: 'string', enum: ['web_search'] } },
+          tools: {
+            type: 'array', minItems: 1, maxItems: 8,
+            items: {
+              type: 'object', required: ['type', 'function'], additionalProperties: false,
+              properties: {
+                type: { type: 'string', enum: ['function'] },
+                function: {
+                  type: 'object', required: ['name', 'description', 'parameters'], additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' },
+                    description: { type: 'string', minLength: 1, maxLength: 2000 },
+                    parameters: { type: 'object' },
+                  },
+                },
+              },
+            },
+          },
         },
       },
     },
@@ -84,7 +103,6 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(403).send({ success: false, error: 'Gen-X denied OpenAI hosted web search.', ruleId: webSearchPolicy.ruleId });
       }
     }
-
 
     if (request.body.providerId === 'orca') {
       const evaluationApproved = process.env.ORCA_SECURITY_RESEARCH_APPROVED === 'true';
@@ -142,8 +160,12 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (!configured.modelAllowlist.includes(request.body.model)) {
       return reply.code(400).send({ success: false, error: 'The requested model is not allowlisted for this provider.' });
     }
-    if (request.body.providerId === 'anthropic' && request.body.responseFormat === 'json_object') {
-      return reply.code(400).send({ success: false, error: 'Structured JSON response mode is not supported by the native Anthropic adapter yet.' });
+    const capabilities = getProviderAdapterCapabilities(request.body.providerId, request.body.model);
+    if (request.body.tools?.length && !capabilities.functionTools) {
+      return reply.code(400).send({ success: false, error: 'Function tools are not supported by the selected provider adapter.' });
+    }
+    if (request.body.responseFormat === 'json_object' && !capabilities.structuredJson) {
+      return reply.code(400).send({ success: false, error: 'Structured JSON response mode is not supported by the selected provider adapter.' });
     }
 
     try {
@@ -153,6 +175,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         providerId: request.body.providerId,
         model: request.body.model,
         response: result.response,
+        ...(result.toolCalls?.length ? { toolCalls: result.toolCalls } : {}),
         usage: result.usage,
         ...(result.citations?.length ? { citations: result.citations } : {}),
         policyDecision: policy.decision,

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { sanitizeProviderPrompt } from './providerPayloadPrivacy.js';
+import { getProviderAdapterCapabilities } from './providerAdapterCapabilities.js';
 import { resolveProviderRuntime, type ProviderId } from './providerRegistry.js';
 
 export interface ProviderToolDefinition {
@@ -237,12 +238,27 @@ export async function invokeConfiguredProvider(
       || new Set(body.tools.map((tool) => tool.function.name)).size !== body.tools.length
       || body.tools.some((tool) => tool.type !== 'function'
         || !/^[A-Za-z0-9_-]{1,64}$/.test(tool.function.name)
+        || typeof tool.function.description !== 'string' || !tool.function.description.trim()
+        || tool.function.description.length > 2000
         || !tool.function.parameters || typeof tool.function.parameters !== 'object' || Array.isArray(tool.function.parameters)))) {
     throw new Error('Provider tool definitions are invalid or exceed the bounded tool limit.');
   }
   if ((body.tools || requestedHostedTools.length) && body.responseFormat === 'json_object') throw new Error('Tool calling and JSON response mode cannot be combined.');
   if (body.temperature !== undefined && (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2)) {
     throw new Error('Provider temperature must be a finite value between 0 and 2.');
+  }
+  const capabilities = getProviderAdapterCapabilities(body.providerId, body.model);
+  if (safeMessages && !capabilities.chatMessages) {
+    throw new Error('Chat-message history is not supported by the selected provider adapter.');
+  }
+  if (body.tools?.length && !capabilities.functionTools) {
+    throw new Error('Function tools are not supported by the selected provider adapter.');
+  }
+  if (body.responseFormat === 'json_object' && !capabilities.structuredJson) {
+    throw new Error('Structured JSON response mode is not supported by the selected provider adapter.');
+  }
+  if (requestedHostedTools.length && !capabilities.hostedWebSearch) {
+    throw new Error('Hosted web search is not supported by the selected provider adapter.');
   }
   const runtime = resolveProviderRuntime(body.providerId, body.model);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
@@ -251,7 +267,6 @@ export async function invokeConfiguredProvider(
   let gigaChatAccessToken: string | null = null;
 
   if (runtime.adapter === 'gigachat-oauth') {
-    if (body.tools || safeMessages) throw new Error('GigaChat evaluation adapter does not expose tools or legacy graph chat history.');
     if (!runtime.credential) throw new Error('GigaChat is unconfigured; no provider request was made.');
     gigaChatAccessToken = await resolveGigaChatAccessToken(runtime.credential, signal);
     headers.authorization = 'Bearer ' + gigaChatAccessToken;
@@ -266,10 +281,6 @@ export async function invokeConfiguredProvider(
       ...(body.responseFormat === 'json_object' ? { response_format: { type: 'json_object' } } : {}),
     };
   } else if (runtime.adapter === 'anthropic-messages') {
-    if (body.tools || safeMessages) throw new Error('Native Anthropic tool-call chat history is not enabled for this graph.');
-    if (body.responseFormat === 'json_object') {
-      throw new Error('Structured JSON response mode is not supported by the native Anthropic adapter yet.');
-    }
     url = new URL('messages', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     headers['anthropic-version'] = '2023-06-01';
     if (runtime.credential) headers['x-api-key'] = runtime.credential;
