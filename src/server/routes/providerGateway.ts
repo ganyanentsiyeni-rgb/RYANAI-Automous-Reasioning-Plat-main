@@ -109,7 +109,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
-      if (!evaluationApproved || !explicitEvaluationRequest || environment === 'production' || environment === 'staging') {
+      if (!evaluationApproved || !explicitEvaluationRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
         return reply.code(403).send({
           success: false,
           error: 'GigaChat is restricted to explicitly approved development/evaluation traffic.',
