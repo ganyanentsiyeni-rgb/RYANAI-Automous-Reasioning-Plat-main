@@ -53,6 +53,7 @@ interface BrainRuntimeRole {
   brain: BrainId;
   provider: string;
   adapter: string | null;
+  endpoint?: string | null;
   model: string | null;
   credentialConfigured: boolean;
   configurationStatus: 'configured' | 'incomplete' | 'invalid';
@@ -951,6 +952,7 @@ export default function RyanAICockpit({
                 <div key={role.brain} className="rounded-lg border border-white/10 p-2 text-xs">
                   <div className="font-semibold capitalize text-white">{role.brain} · {role.provider}</div>
                   <div className="mt-1 text-slate-400">Adapter: {role.adapter ?? 'invalid'}</div>
+                  <div className="break-all text-slate-400">Endpoint: {role.endpoint ?? 'invalid or unavailable'}</div>
                   <div className="text-slate-400">Model: {role.model ?? 'not configured'}</div>
                   <div className={role.configurationStatus === 'configured' ? 'mt-1 text-emerald-300' : 'mt-1 text-amber-200'}>
                     {role.configurationStatus === 'configured' ? 'Configuration present' : role.configurationStatus === 'invalid' ? 'Configuration invalid' : 'Configuration incomplete'}
