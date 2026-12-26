@@ -261,6 +261,38 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('sets the local revocation barrier and purges credentials before contacting the provider', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_ID', 'synthetic-client');
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET', 'synthetic-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/google-calendar/callback');
+    const { app, prisma, connectionRows, events } = await createApp();
+    const accessCipher = encryptProviderCredential(
+      'synthetic-access-token', Buffer.from(key, 'hex'), 'plugin-token:google-calendar:owner-user-1',
+    );
+    connectionRows.set(`${owner.id}:google-calendar`, {
+      id: 'connection-revoke-order', ownerUserId: owner.id, providerId: 'google-calendar',
+      status: 'connected', encryptedAccessToken: accessCipher, encryptedRefreshToken: 'refresh-ciphertext',
+    });
+    const fetchMock = vi.fn(async () => new Response('', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/disconnect' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed' });
+    const updates = (prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.calls;
+    expect(updates).toHaveLength(2);
+    expect((updates[0][0] as { data: Record<string, unknown> }).data).toMatchObject({
+      status: 'revocation_pending', encryptedAccessToken: null, encryptedRefreshToken: null,
+    });
+    expect((updates[1][0] as { data: Record<string, unknown> }).data).toMatchObject({ status: 'revoked' });
+    expect((prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0])
+      .toBeLessThan(fetchMock.mock.invocationCallOrder[0]);
+    expect(events.some((event) => event.eventType === 'revocation_confirmed')).toBe(true);
+    await app.close();
+  });
+
   it('purges local credentials even when provider configuration is unavailable', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     const { app, prisma, connectionRows, events } = await createApp();
