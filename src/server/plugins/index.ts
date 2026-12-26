@@ -30,4 +30,4 @@ export {
 export { resolveProviderAccessCredential, type ResolveProviderCredentialInput, type ResolvedProviderCredential, type ProviderCredentialVaultStore } from './providerCredentialVault.js';
 
 export { pluginExecutionRoutes } from './executionRoutes.js';
-export { createReadOnlyProviderAdapters, registerReadOnlyProviderAdapters } from './providerReadAdapters.js';
+export { createProviderAdapters, registerProviderAdapters } from './providerReadAdapters.js';
