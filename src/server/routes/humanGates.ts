@@ -93,7 +93,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           || typeof binding.provider_id !== 'string' || !/^[a-z][a-z0-9-]{1,63}$/.test(binding.provider_id)
           || typeof binding.capability_id !== 'string' || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(binding.capability_id)
           || typeof binding.connection_id !== 'string' || !UUID.test(binding.connection_id)
-          || typeof binding.payload_hash !== 'string' || !/^[0-9a-f]{64}$/i.test(binding.payload_hash)) {
+          || typeof binding.payload_hash !== 'string' || !/^[0-9a-f]{64}$/.test(binding.payload_hash)) {
           return reply.code(400).send({ error: 'Plugin approval must bind plugin.execute to a provider, capability, connection UUID and SHA-256 payload hash.' });
         }
         const connection = await fastify.prisma.pluginProviderConnection.findFirst({
