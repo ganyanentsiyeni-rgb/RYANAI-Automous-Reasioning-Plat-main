@@ -237,6 +237,101 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     };
   });
 
+  // Validate proposed non-secret settings against the same resolver used by runtime.
+  // This endpoint is deliberately read-only: it cannot persist settings or credentials.
+  fastify.post('/api/agent/ops/brains/configuration/validate', async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+
+    const body = request.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return reply.code(400).send({ error: 'A configuration object is required.' });
+    }
+    const allowedKeys = new Set(['brain', 'provider', 'endpoint', 'model']);
+    const unexpected = Object.keys(body).filter((key) => !allowedKeys.has(key));
+    if (unexpected.length) {
+      return reply.code(400).send({
+        valid: false,
+        activation: 'not_activated',
+        reasons: ['Only brain, provider, endpoint and model are accepted. Credentials and other fields must be configured through authorized Netlify secret management.'],
+      });
+    }
+
+    const brain = body.brain;
+    const provider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const model = typeof body.model === 'string' ? body.model.trim() : '';
+    const reasons: string[] = [];
+    if (!['primary', 'secondary', 'logic'].includes(String(brain))) reasons.push('brain must be primary, secondary or logic.');
+    const supported: Record<string, string[]> = {
+      primary: ['nvidia', 'ollama'],
+      secondary: ['qwen', 'ollama'],
+      logic: ['logic', 'openai', 'openai-compatible', 'grok', 'xai', 'ollama'],
+    };
+    if (!supported[String(brain)]?.includes(provider)) reasons.push('The selected provider is not supported by this brain role.');
+    if (!endpoint) reasons.push('An inference endpoint is required.');
+    if (!model || model.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(model)) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
+
+    if (reasons.length) {
+      return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
+    }
+
+    const candidateEnv: Record<string, string | undefined> = { ...process.env };
+    delete candidateEnv.PRIMARY_REASONING_PROVIDER;
+    delete candidateEnv.NVIDIA_PROVIDER;
+    delete candidateEnv.SECONDARY_REASONING_PROVIDER;
+    delete candidateEnv.QWEN_PROVIDER;
+    delete candidateEnv.LOGIC_REASONING_PROVIDER;
+    delete candidateEnv.LOGIC_PROVIDER;
+    if (brain === 'primary') {
+      candidateEnv.PRIMARY_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.OLLAMA_MODEL = model; }
+      else { candidateEnv.NVIDIA_API_ENDPOINT = endpoint; candidateEnv.PRIMARY_REASONING_MODEL = model; }
+    } else if (brain === 'secondary') {
+      candidateEnv.SECONDARY_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.OLLAMA_MODEL = model; }
+      else { candidateEnv.QWEN_API_ENDPOINT = endpoint; candidateEnv.SECONDARY_REASONING_MODEL = model; }
+    } else {
+      candidateEnv.LOGIC_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.LOGIC_REASONING_MODEL = model; }
+      else if (provider === 'grok' || provider === 'xai') { candidateEnv.GROK_API_ENDPOINT = endpoint; candidateEnv.GROK_MODEL = model; }
+      else { candidateEnv.LOGIC_API_ENDPOINT = endpoint; candidateEnv.LOGIC_REASONING_MODEL = model; }
+    }
+
+    try {
+      const config = resolveBrainProviderConfig(brain as 'primary' | 'secondary' | 'logic', candidateEnv);
+      if (config.adapter === 'ollama' && provider !== 'ollama') reasons.push('The selected provider and resolved adapter do not match.');
+      if (config.adapter !== 'ollama' && provider === 'ollama') reasons.push('Ollama selection did not resolve to the Ollama adapter.');
+      if (config.endpoint !== endpoint) reasons.push('The runtime resolver selected a different endpoint; the proposed endpoint cannot become active as submitted.');
+      if (config.model !== model) reasons.push('The runtime resolver selected a different model; the proposed model cannot become active as submitted.');
+      if (reasons.length) return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
+      return {
+        valid: true,
+        activation: 'not_activated',
+        brain,
+        provider,
+        adapter: config.adapter,
+        endpoint: config.endpoint,
+        model: config.model,
+        credentialConfigured: config.credential,
+        reasons: config.credential ? [] : ['No matching runtime credential is currently configured. Add or update it through authorized Netlify secret management, then redeploy before activation.'],
+        note: 'Validation does not save, activate, probe or persist this configuration.',
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Provider configuration is invalid.';
+      return {
+        valid: false,
+        activation: 'not_activated',
+        credentialConfigured: false,
+        reasons: [message.includes('Unsupported provider selection')
+          ? 'The provider is not supported for the selected brain role.'
+          : message.includes('must use HTTPS')
+            ? 'Endpoint policy rejected this URL: use HTTPS for remote providers; HTTP is limited to approved local inference endpoints.'
+            : 'The endpoint or provider configuration is invalid. Check the URL format and provider-specific endpoint policy.'],
+      };
+    }
+  });
+
   // Live inference health for every provider in the API-owned registry. Admin-only because this sends billable probes.
   fastify.post('/api/agent/ops/providers/probe', {
     config: { rateLimit: { max: 2, timeWindow: '5 minutes' } },
