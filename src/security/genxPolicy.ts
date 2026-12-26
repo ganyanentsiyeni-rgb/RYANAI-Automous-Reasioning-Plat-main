@@ -136,7 +136,9 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       (/^plugin-provider:(google-calendar|microsoft-365-calendar):events\.write$/.test(event.target ?? '') ||
        /^plugin-provider:gmail:(messages\.draft|messages\.send)$/.test(event.target ?? '') ||
        /^plugin-provider:github:pull_requests\.write$/.test(event.target ?? '') ||
-       /^plugin-provider:slack:messages\.post$/.test(event.target ?? ''))) {
+       /^plugin-provider:slack:messages\.post$/.test(event.target ?? '') ||
+       /^plugin-provider:asana:tasks\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:linear:issues\.write$/.test(event.target ?? ''))) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001', reason: 'Verified owner may submit an allowlisted provider mutation to the plugin executor; a separate exact-payload HumanGate approval is mandatory before provider dispatch.', severity: 'HIGH' };
   }
   // Provider reads are allowed only for a verified human acting on their own
