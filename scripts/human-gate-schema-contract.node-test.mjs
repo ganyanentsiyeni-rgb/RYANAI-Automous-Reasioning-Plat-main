@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 
 const schema = await readFile(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../prisma/migrations/20261218150000_durable_human_gate/migration.sql', import.meta.url), 'utf8');
+const pluginScopeMigration = await readFile(new URL('../prisma/migrations/20261226160000_plugin_human_gate_scope/migration.sql', import.meta.url), 'utf8');
+const pluginHumanGate = await readFile(new URL('../src/server/plugins/pluginHumanGate.ts', import.meta.url), 'utf8');
+const pluginHumanGateTests = await readFile(new URL('../src/server/plugins/pluginHumanGate.test.ts', import.meta.url), 'utf8');
 const continuationMigration = await readFile(new URL('../prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql', import.meta.url), 'utf8');
 const humanGateRoutes = await readFile(new URL('../src/server/routes/humanGates.ts', import.meta.url), 'utf8');
 const continuationStart = schema.indexOf('model PaHumanGateContinuation {');
@@ -106,4 +109,28 @@ test('database guard serializes one unexpired reviewer decision and gates approv
   assert.match(singleDecisionMigration, /ORDER BY r\.created_at DESC, r\.id DESC/);
   assert.match(singleDecisionMigration, /latest_review_decision IS DISTINCT FROM 'accept_for_approval'/);
   assert.match(singleDecisionMigration, /gate_status IS DISTINCT FROM 'pending_approval'/);
+});
+
+
+test('plugin approvals have a dedicated scope and cannot reuse Comms or engineering bindings', () => {
+  assert.ok(pluginScopeMigration.includes("scope IN ('engineering', 'comms', 'plugin')"));
+  assert.ok(pluginScopeMigration.includes("scope = 'plugin' AND binding->>'kind' = 'plugin'"));
+  assert.ok(humanGateRoutes.includes("scope !== 'plugin'"));
+  assert.ok(humanGateRoutes.includes("action !== 'plugin.execute'"));
+  assert.ok(humanGateRoutes.includes('connection_id'));
+  assert.ok(humanGateRoutes.includes('pluginProviderConnection.findFirst'));
+});
+
+test('plugin approval consumption verifies the independent reviewer, owner, exact payload and live owner connection', () => {
+  assert.ok(pluginHumanGate.includes("scope: 'plugin'"));
+  assert.ok(pluginHumanGate.includes("status: 'approved'"));
+  assert.ok(pluginHumanGate.includes("review.actorUserId !== gate.reviewerUserId"));
+  assert.ok(pluginHumanGate.includes("gate.approvals.actorUserId !== ownerUserId"));
+  assert.ok(pluginHumanGate.includes("digest(canonical(expected.payload))"));
+  assert.ok(pluginHumanGate.includes("providerId: expected.providerId"));
+  assert.ok(pluginHumanGate.includes("status: 'executing', consumedAt: now"));
+  assert.ok(pluginHumanGate.includes("plugin_execution_claimed"));
+  assert.ok(pluginHumanGate.includes("`plugin_execution_${outcome}`"));
+  assert.ok(pluginHumanGateTests.includes("rejects concurrent replay"));
+  assert.ok(pluginHumanGateTests.includes("rejects a different payload"));
 });

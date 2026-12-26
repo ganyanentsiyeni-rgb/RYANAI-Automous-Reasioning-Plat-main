@@ -6,7 +6,7 @@ import { evaluateGenXHumanGateDecision } from '../../security/genxPolicy.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
 import { requireUser } from './auth.js';
 
-type Scope = 'engineering' | 'comms';
+type Scope = 'engineering' | 'comms' | 'plugin';
 type Decision = 'accept' | 'request_changes' | 'approve' | 'reject';
 
 function canonical(value: unknown): string {
@@ -66,7 +66,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       const actor = humanSession(request, reply);
       if (!actor) return;
       const { scope, action, binding, idempotencyKey } = request.body ?? {};
-      if ((scope !== 'engineering' && scope !== 'comms') || typeof action !== 'string'
+      if ((scope !== 'engineering' && scope !== 'comms' && scope !== 'plugin') || typeof action !== 'string'
         || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(action) || !isRecord(binding) || binding.kind !== scope
         || typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{8,128}$/.test(idempotencyKey)) {
         return reply.code(400).send({ error: 'A valid scope, action, matching binding profile and idempotency key are required.' });
@@ -87,6 +87,27 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       if (scope === 'comms' && !await fastify.prisma.agentRun.findFirst({
         where: { id: String(binding.agent_run_id), userId: actor.userId }, select: { id: true },
       })) return reply.code(404).send({ error: 'The owner-scoped Comms AgentRun was not found.' });
+      if (scope === 'plugin') {
+        if (Object.keys(binding).sort().join(',') !== 'capability_id,connection_id,kind,payload_hash,provider_id'
+          || action !== 'plugin.execute'
+          || typeof binding.provider_id !== 'string' || !/^[a-z][a-z0-9-]{1,63}$/.test(binding.provider_id)
+          || typeof binding.capability_id !== 'string' || !/^[a-z][a-z0-9_.:-]{1,95}$/i.test(binding.capability_id)
+          || typeof binding.connection_id !== 'string' || !UUID.test(binding.connection_id)
+          || typeof binding.payload_hash !== 'string' || !/^[0-9a-f]{64}$/.test(binding.payload_hash)) {
+          return reply.code(400).send({ error: 'Plugin approval must bind plugin.execute to a provider, capability, connection UUID and SHA-256 payload hash.' });
+        }
+        const connection = await fastify.prisma.pluginProviderConnection.findFirst({
+          where: {
+            id: binding.connection_id,
+            ownerUserId: actor.userId,
+            providerId: binding.provider_id,
+            status: 'connected',
+            revokedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!connection) return reply.code(404).send({ error: 'The connected plugin account was not found for this owner and provider.' });
+      }
 
       const bindingHash = digest(canonical(binding));
       try {
@@ -175,7 +196,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     const where: Prisma.HumanGateWhereInput = { OR: [{ ownerUserId: actor.userId }, { reviewerUserId: actor.userId }] };
     if (request.query.status) where.status = request.query.status;
     if (request.query.scope) {
-      if (request.query.scope !== 'engineering' && request.query.scope !== 'comms') return reply.code(400).send({ error: 'Invalid scope.' });
+      if (request.query.scope !== 'engineering' && request.query.scope !== 'comms' && request.query.scope !== 'plugin') return reply.code(400).send({ error: 'Invalid scope.' });
       where.scope = request.query.scope;
     }
     const gates = await fastify.prisma.humanGate.findMany({
