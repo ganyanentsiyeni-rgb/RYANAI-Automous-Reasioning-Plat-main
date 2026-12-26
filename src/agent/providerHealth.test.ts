@@ -18,6 +18,7 @@ describe('registered provider health probes', () => {
     vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
     vi.stubEnv('EZKIELYNA_API_KEY', 'test-ezkielyna-key');
     vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -39,6 +40,36 @@ describe('registered provider health probes', () => {
     }), expect.any(AbortSignal));
   });
 
+  it('blocks Ezkielyna health probes without explicit evaluation approval and outside development', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const baseEnv = {
+      EZKIELYNA_API_KEY: 'test-ezkielyna-key',
+      EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    };
+    const unapproved = await probeConfiguredProviders(baseEnv, invoke, ['ezkielyna']);
+    expect(unapproved[0]).toMatchObject({
+      providerId: 'ezkielyna', status: 'DEGRADED',
+      lastError: expect.stringContaining('evaluation-only policy'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
+
+    for (const environment of [
+      { NODE_ENV: 'staging' },
+      { NODE_ENV: 'production' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'staging' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'production' },
+    ]) {
+      const blocked = await probeConfiguredProviders({
+        ...baseEnv, EZKIELYNA_EVAL_APPROVED: 'true', ...environment,
+      }, invoke, ['ezkielyna']);
+      expect(blocked[0]).toMatchObject({
+        providerId: 'ezkielyna', status: 'DEGRADED',
+        lastError: expect.stringContaining('evaluation-only policy'),
+      });
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
   it('can restrict direct probes to an explicit provider subset', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'ollama-test-model' }] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
@@ -49,7 +80,7 @@ describe('registered provider health probes', () => {
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       GIGACHAT_EVAL_APPROVED: 'true',
-      EZKIELYNA_API_KEY: 'test-ezkielyna-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+      EZKIELYNA_API_KEY: 'test-ezkielyna-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3', EZKIELYNA_EVAL_APPROVED: 'true',
       ORCAROUTER_API_KEY: 'test-orca', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
       ORCA_SECURITY_RESEARCH_APPROVED: 'true', NODE_ENV: 'development',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
@@ -403,6 +434,26 @@ describe('registered provider health probes', () => {
       status: 'DEGRADED',
       lastError: expect.stringContaining('evaluation-only policy'),
     });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('blocks OrcaCyber and GigaChat health probes when RYANAI_ENV is staging or production', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    for (const environment of ['staging', 'production'] as const) {
+      const orca = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        ORCAROUTER_API_KEY: 'orca-test', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+        ORCA_SECURITY_RESEARCH_APPROVED: 'true',
+      }, invoke, ['orca']);
+      expect(orca[0]).toMatchObject({ providerId: 'orca', status: 'DEGRADED' });
+
+      const gigachat = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+        GIGACHAT_EVAL_APPROVED: 'true',
+      }, invoke, ['gigachat']);
+      expect(gigachat[0]).toMatchObject({ providerId: 'gigachat', status: 'DEGRADED' });
+    }
     expect(invoke).not.toHaveBeenCalled();
   });
 
