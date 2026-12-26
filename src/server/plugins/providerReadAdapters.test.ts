@@ -114,6 +114,54 @@ describe('read-only provider adapters', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('rejects expired or unknown-expiry credentials before contacting the provider', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma({ accessTokenExpiresAt: null });
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ items: [] }));
+    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+
+    await expect(adapter.execute(
+      { capabilityId: 'events.read', input: {} },
+      context(),
+    )).rejects.toThrow('expired or has unknown expiry');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('stops reading provider bodies once the streaming byte limit is exceeded', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma();
+    let cancelled = false;
+    const oversizedBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(1_500_000));
+        controller.enqueue(new Uint8Array(1_000_001));
+      },
+      cancel() { cancelled = true; },
+    });
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response(oversizedBody, { status: 200, headers: { 'content-type': 'application/json' } }));
+    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+
+    await expect(adapter.execute(
+      { capabilityId: 'events.read', input: {} },
+      context(),
+    )).rejects.toThrow('Provider response exceeded the 2 MB read limit');
+    expect(cancelled).toBe(true);
+  });
+
+  it('rejects malformed provider JSON with a sanitized error', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma();
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
+      new Response('{not-json', { status: 200 }));
+    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+
+    await expect(adapter.execute(
+      { capabilityId: 'events.read', input: {} },
+      context(),
+    )).rejects.toThrow('Provider returned an invalid JSON response');
+  });
+
   it('normalizes provider rate-limit errors without exposing the access token', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
