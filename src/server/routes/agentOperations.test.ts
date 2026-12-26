@@ -178,6 +178,20 @@ describe('agent operations routes', () => {
       endpoint: 'https://api.openai.com/v1', model: 'candidate-logic-model',
     });
 
+    vi.stubEnv('OPENAI_API_KEY', 'openai-only-must-not-authorize-grok');
+    vi.stubEnv('GROK_API_KEY', '');
+    vi.stubEnv('XAI_API_KEY', '');
+    const grokWithoutGrokCredential = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'grok', endpoint: 'https://api.x.ai/v1', model: 'grok-candidate' },
+    });
+    expect(grokWithoutGrokCredential.json()).toMatchObject({
+      valid: true, provider: 'grok', credentialConfigured: false, readyForActivation: false,
+    });
+    expect(grokWithoutGrokCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
+    expect(JSON.stringify(grokWithoutGrokCredential.json())).not.toContain('openai-only-must-not-authorize-grok');
+
     const malformed = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
