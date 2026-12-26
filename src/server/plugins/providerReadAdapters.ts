@@ -884,6 +884,45 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
 }
 
 /** Build isolated provider adapters; fetch injection keeps provider behavior testable without network access. */
+/** Validate mutating payloads before HumanGate consumption; adapters repeat validation at dispatch. */
+export function validateProviderWriteInput(
+  providerId: string,
+  capabilityId: string,
+  input: unknown,
+): void {
+  const value = record(input);
+  if ((providerId === 'google-calendar' || providerId === 'microsoft-365-calendar')
+    && capabilityId === 'events.write') {
+    calendarWritePayload(value, providerId);
+    return;
+  }
+  if (providerId === 'gmail' && (capabilityId === 'messages.draft' || capabilityId === 'messages.send')) {
+    gmailMessageRaw(value);
+    return;
+  }
+  if (providerId === 'github' && capabilityId === 'pull_requests.write') {
+    githubPullRequestInput(value);
+    return;
+  }
+  if (providerId === 'slack' && capabilityId === 'messages.post') {
+    slackMessageInput(value);
+    return;
+  }
+  if (providerId === 'asana' && capabilityId === 'tasks.write') {
+    asanaTaskMutation(value);
+    return;
+  }
+  if (providerId === 'linear' && capabilityId === 'issues.write') {
+    linearIssueMutation(value);
+    return;
+  }
+  if (providerId === 'notion' && capabilityId === 'pages.write') {
+    notionPageMutation(value);
+    return;
+  }
+  throw new Error('Unsupported provider write capability.');
+}
+
 export function createProviderAdapters(
   prisma: PrismaClient,
   fetcher: typeof fetch = fetch,
