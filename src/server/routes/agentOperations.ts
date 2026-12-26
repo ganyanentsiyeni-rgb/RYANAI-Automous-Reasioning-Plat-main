@@ -1,7 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
-import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
+import { probeConfiguredBrainRoles, probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
 import { listProviderRegistry } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
@@ -351,6 +351,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
       const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
+      const brainRoles = await probeConfiguredBrainRoles(process.env);
       const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
 
       // Durable probe evidence is opt-in until the operator explicitly enables writes
@@ -378,6 +379,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       }
       return {
         providers,
+        brainRoles,
         deferredProviders,
         summary: {
           total: providers.length + deferredProviders.length,
