@@ -1393,6 +1393,7 @@ model PluginOAuthState {
   requestedScopes       String[] @map("requested_scopes")
   redirectUri           String   @map("redirect_uri") @db.Text
   expiresAt             DateTime @map("expires_at") @db.Timestamptz(6)
+  expectedConnectionUpdatedAt DateTime? @map("expected_connection_updated_at") @db.Timestamptz(6)
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([expiresAt], map: "plugin_oauth_states_expires_idx")
