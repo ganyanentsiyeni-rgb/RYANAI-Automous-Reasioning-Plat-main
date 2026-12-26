@@ -114,7 +114,7 @@ describe('Plugin integrations centre', () => {
       ok: true,
       json: async () => url === '/api/plugins/registry'
         ? { providers: [{
-          id: 'google-calendar', adapterStatus: 'adapter_required',
+          id: 'google-calendar', adapterStatus: 'adapter_required', adapterCapabilities: [],
           capabilities: [
             { id: 'events.read', risk: 'read', requiresHumanApproval: false },
             { id: 'events.write', risk: 'write', requiresHumanApproval: true },
@@ -128,7 +128,8 @@ describe('Plugin integrations centre', () => {
     expect(card.textContent).toContain('events.read · read');
     expect(card.textContent).toContain('events.write · write · HumanGate');
     expect(card.textContent).toContain('Mutating or outbound capabilities require a separate, payload-bound HumanGate approval');
-    expect(card.textContent).toContain('Execution is unavailable: no production adapter is registered');
+    expect(card.textContent).toContain('Some declared capabilities have no production adapter implementation.');
+    expect(card.textContent).toContain('events.read · read · not implemented');
   });
 
   it('filters providers by search and category', async () => {
