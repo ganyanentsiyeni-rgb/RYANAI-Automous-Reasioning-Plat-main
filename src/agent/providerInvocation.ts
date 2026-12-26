@@ -317,7 +317,7 @@ export async function invokeConfiguredProvider(
   };
   const choiceMessage = result.choices?.[0]?.message;
   const isResponses = body.providerId === 'openai' && runtime.model === 'gpt-6.3-astra';
-  if (isResponses && result.status && result.status !== 'completed') throw new Error('OpenAI Responses API did not complete the requested inference.');
+  if (isResponses && result.status !== 'completed') throw new Error('OpenAI Responses API did not complete the requested inference.');
   const toolCalls = isResponses ? parseResponsesToolCalls(result.output, body.tools) : parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
   const responsesText = isResponses ? result.output?.filter((item) => item.type === 'message').flatMap((item) => item.content ?? []).filter((item) => item.type === 'output_text').map((item) => item.text ?? '').join('') : undefined;
   const text = isResponses ? (result.output_text ?? responsesText) : runtime.adapter === 'anthropic-messages'
