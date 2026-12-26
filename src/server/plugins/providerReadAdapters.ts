@@ -693,7 +693,7 @@ function slackAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
   };
 }
 
-const RYANAI_GITHUB_REPOSITORY = 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main';
+const RYANAI_GITHUB_REPOSITORY = 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main';
 
 function githubPullRequestInput(input: Record<string, unknown>) {
   const allowed = new Set(['operation', 'repository', 'head', 'base', 'title', 'body', 'draft', 'pullNumber']);
