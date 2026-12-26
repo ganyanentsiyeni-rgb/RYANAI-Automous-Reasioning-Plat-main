@@ -17,7 +17,7 @@ function makePrisma(overrides: Record<string, unknown> = {}) {
     status: 'connected',
     encryptedAccessToken: encryptProviderCredential('secret-provider-token', KEY, `plugin-token:google-calendar:${OWNER_ID}`),
     accessTokenExpiresAt: new Date(Date.now() + 60_000),
-    grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+    grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     revokedAt: null,
     ...overrides,
   };
@@ -187,7 +187,7 @@ describe('read-only provider adapters', () => {
       status: 'connected',
       encryptedAccessToken: encryptProviderCredential('microsoft-secret', KEY, `plugin-token:microsoft-365-calendar:${OWNER_ID}`),
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['User.Read', 'Calendars.Read'],
+      grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
       revokedAt: null,
     };
     const prisma = {
