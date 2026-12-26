@@ -499,7 +499,7 @@ describe('provider adapters', () => {
       .find((item) => item.providerId === 'gmail');
     await expect(adapter!.execute(
       { capabilityId: 'messages.send', input: {
-        to: 'owner@example.test', subject: 'Approved\\r\\nBcc: attacker@example.test', bodyText: 'hello',
+        to: 'owner@example.test', subject: 'Approved\r\nBcc: attacker@example.test', bodyText: 'hello',
       } },
       context({ capabilityId: 'messages.send' }),
     )).rejects.toThrow('cannot contain line breaks');
