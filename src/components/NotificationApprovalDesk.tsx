@@ -31,11 +31,6 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
