@@ -793,4 +793,88 @@ describe('provider adapters', () => {
     expect(updated.output).toMatchObject({ provider: 'linear', operation: 'update', identifier: 'RYAN-2' });
   });
 
+  it('creates and updates Notion pages with a long-lived owner-bound token', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const notionRow = {
+      id: CONNECTION_ID, ownerUserId: OWNER_ID, providerId: 'notion', status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('notion-secret', KEY, `plugin-token:notion:${OWNER_ID}`),
+      accessTokenExpiresAt: null,
+      grantedScopes: ['pages.read', 'pages.write'], revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => notionRow) } } as unknown as PrismaClient;
+    const calls: Array<{ url: string; method: string; headers: Headers; body: Record<string, unknown> }> = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input), method: String(init?.method), headers: new Headers(init?.headers),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      if (calls.length === 1) return response({ id: '11111111-1111-4111-8111-111111111111', url: 'https://www.notion.so/new-page' });
+      if (calls.length === 2) return response({ id: '11111111-1111-4111-8111-111111111111', url: 'https://www.notion.so/new-page' });
+      return response({ results: [{ id: 'block-1' }] });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'notion');
+    const created = await adapter!.execute(
+      { capabilityId: 'pages.write', input: {
+        operation: 'create', parentPageId: '22222222-2222-4222-8222-222222222222',
+        title: 'RyanAI integration notes', bodyText: 'Provider writes are HumanGate protected.',
+      } },
+      context({ capabilityId: 'pages.write' }),
+    );
+    const titleUpdated = await adapter!.execute(
+      { capabilityId: 'pages.write', input: {
+        operation: 'update', pageId: '11111111-1111-4111-8111-111111111111', title: 'Updated RyanAI notes',
+      } },
+      context({ capabilityId: 'pages.write' }),
+    );
+    const contentUpdated = await adapter!.execute(
+      { capabilityId: 'pages.write', input: {
+        operation: 'update', pageId: '11111111-1111-4111-8111-111111111111', bodyText: 'A new approved paragraph.',
+      } },
+      context({ capabilityId: 'pages.write' }),
+    );
+    expect(calls[0]).toMatchObject({
+      url: 'https://api.notion.com/v1/pages', method: 'POST',
+      body: {
+        parent: { type: 'page_id', page_id: '22222222-2222-4222-8222-222222222222' },
+        properties: { title: { title: [{ type: 'text', text: { content: 'RyanAI integration notes' } }] } },
+      },
+    });
+    expect(calls[0].headers.get('notion-version')).toBe('2022-06-28');
+    expect(calls[1]).toMatchObject({
+      url: 'https://api.notion.com/v1/pages/11111111-1111-4111-8111-111111111111',
+      method: 'PATCH',
+    });
+    expect(calls[2]).toMatchObject({
+      url: 'https://api.notion.com/v1/blocks/11111111-1111-4111-8111-111111111111/children',
+      method: 'PATCH',
+    });
+    expect(created.output).toMatchObject({ provider: 'notion', operation: 'create', pageId: '11111111-1111-4111-8111-111111111111' });
+    expect(titleUpdated.output).toMatchObject({ provider: 'notion', operation: 'update', pageId: '11111111-1111-4111-8111-111111111111' });
+    expect(contentUpdated.output).toMatchObject({ provider: 'notion', operation: 'update', appendedBlocks: 1 });
+  });
+
+  it('rejects Notion page writes with invalid page IDs or multiple update modes', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const notionRow = {
+      id: CONNECTION_ID, ownerUserId: OWNER_ID, providerId: 'notion', status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('notion-secret', KEY, `plugin-token:notion:${OWNER_ID}`),
+      accessTokenExpiresAt: null, grantedScopes: ['pages.write'], revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => notionRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async () => response({ id: 'never' }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch).find((item) => item.providerId === 'notion');
+    await expect(adapter!.execute(
+      { capabilityId: 'pages.write', input: { operation: 'update', pageId: 'bad-id', title: 'x' } },
+      context({ capabilityId: 'pages.write' }),
+    )).rejects.toThrow('page update requires a page UUID');
+    await expect(adapter!.execute(
+      { capabilityId: 'pages.write', input: {
+        operation: 'update', pageId: '11111111-1111-4111-8111-111111111111', title: 'x', bodyText: 'y',
+      } },
+      context({ capabilityId: 'pages.write' }),
+    )).rejects.toThrow('exactly one title or bodyText');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
 });
