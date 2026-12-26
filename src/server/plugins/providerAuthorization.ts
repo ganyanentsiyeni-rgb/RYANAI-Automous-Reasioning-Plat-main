@@ -27,6 +27,9 @@ export interface ProviderOAuthPolicy {
   readonly redirectUri: string;
   readonly allowedScopes: readonly string[];
   readonly requiredScopes: readonly string[];
+  readonly scopeSeparator?: string;
+  readonly supportsPkce?: boolean;
+  readonly includeScopeParam?: boolean;
 }
 
 export interface ProviderOAuthTransaction {
