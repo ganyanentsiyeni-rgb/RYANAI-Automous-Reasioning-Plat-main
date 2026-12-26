@@ -52,6 +52,11 @@ describe('RyanAI Cockpit account boundary', () => {
             { providerId: 'qwen', status: 'UNCONFIGURED', model: null, latencyMs: null, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Provider credentials, local endpoint, or model allowlist are not configured.' },
             { providerId: 'openai', status: 'DEGRADED', model: 'gpt-test', latencyMs: 300, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Provider inference timed out.' },
           ],
+          brainRoles: [
+            { brain: 'primary', providerId: 'nvidia', model: 'runtime-nvidia-model', status: 'HEALTHY', latencyMs: 140, checkedAt: '2026-12-26T10:00:00.000Z', lastError: null },
+            { brain: 'secondary', providerId: 'qwen', model: 'runtime-qwen-model', status: 'DEGRADED', latencyMs: null, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Selected model is not allowlisted.' },
+            { brain: 'logic', providerId: 'openai', model: 'runtime-logic-model', status: 'UNCONFIGURED', latencyMs: null, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Provider credentials are missing.' },
+          ],
           summary: { total: 3, healthy: 1, unconfigured: 1, degraded: 1, deferred: 0 },
           note: 'HEALTHY requires a successful challenge inference.',
         }), { status: 200 });
@@ -78,6 +83,13 @@ describe('RyanAI Cockpit account boundary', () => {
     expect(container.textContent).toContain('openai');
     expect(container.textContent).toContain('DEGRADED');
     expect(container.textContent).toContain('Provider inference timed out.');
+    expect(container.textContent).toContain('Selected brain runtime · exact model probes');
+    expect(container.textContent).toContain('primary · nvidia');
+    expect(container.textContent).toContain('runtime-nvidia-model');
+    expect(container.textContent).toContain('secondary · qwen');
+    expect(container.textContent).toContain('runtime-qwen-model');
+    expect(container.textContent).toContain('logic · openai');
+    expect(container.textContent).toContain('runtime-logic-model');
   });
 
   it('renders the API-owned three-brain configuration without exposing credentials', async () => {
