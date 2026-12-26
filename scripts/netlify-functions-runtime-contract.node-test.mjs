@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const [
   netlifyToml, bootstrap, agentBackground, studioBackground,
-  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, phoneLinkPrismaShim, humanGateResume, providerAdapters, packageJson,
+  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, phoneLinkPrismaShim, serverTsconfig, humanGateResume, providerAdapters, packageJson,
 ] = await Promise.all([
   read('netlify.toml'),
   read('netlify/runtime-bootstrap.mjs'),
@@ -17,6 +17,7 @@ const [
   read('netlify/functions/phonelink-fcm-recovery.mjs'),
   read('src/server/phoneLink/fcmDeliveryWorker.ts'),
   read('src/server/lib/prisma.ts'),
+  read('tsconfig.server.json').then(JSON.parse),
   read('src/server/comms/paHumanGateCommsResume.ts'),
   read('src/server/comms/governedProviderAdapters.ts'),
   read('package.json').then(JSON.parse),
@@ -99,6 +100,8 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkRecovery.includes('../../dist/server/phoneLink/fcmDeliveryWorker.js'));
   assert.ok(phoneLinkWorker.includes("import { prisma } from '../lib/prisma.js'"));
   assert.ok(phoneLinkPrismaShim.includes("export { prisma } from '../../lib/prisma.js'"));
+  assert.ok(serverTsconfig.files.includes('src/server/lib/prisma.ts'));
+  assert.ok(serverTsconfig.files.includes('src/server/phoneLink/fcmDeliveryWorker.ts'));
   assert.ok(phoneLinkWorker.includes('LIMIT $2 FOR UPDATE OF pd SKIP LOCKED'));
   assert.ok(phoneLinkWorker.includes("status = 'sending'"));
   assert.ok(phoneLinkWorker.includes('lease_token = $3::uuid'));
