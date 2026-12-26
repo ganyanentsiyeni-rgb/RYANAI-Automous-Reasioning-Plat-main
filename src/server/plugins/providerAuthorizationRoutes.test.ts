@@ -831,7 +831,8 @@ describe('provider authorization HTTP lifecycle', () => {
     });
     expect(callback.statusCode).toBe(200);
     const saved = connectionRows.get(`${owner.id}:asana`)!;
-    expect(saved.grantedScopes).toEqual(['tasks:read', 'tasks:write', 'projects:read']);
+    expect(saved.grantedScopes).toHaveLength(3);
+    expect(saved.grantedScopes).toEqual(expect.arrayContaining(['tasks:read', 'tasks:write', 'projects:read']));
     expect(saved.encryptedRefreshToken).not.toContain('synthetic-asana-refresh');
     await app.close();
   });

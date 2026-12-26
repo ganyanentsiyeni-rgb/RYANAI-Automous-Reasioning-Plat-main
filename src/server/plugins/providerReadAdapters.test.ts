@@ -57,7 +57,7 @@ describe('provider adapters', () => {
     const adapters = createProviderAdapters({} as PrismaClient, vi.fn() as unknown as typeof fetch);
     const capabilities = new Map(adapters.map(adapter => [adapter.providerId, adapter.capabilities]));
     expect([...capabilities.keys()].sort()).toEqual([
-      'asana', 'github', 'google-calendar', 'gmail', 'linear',
+      'asana', 'github', 'gmail', 'google-calendar', 'linear',
       'microsoft-365-calendar', 'notion', 'slack',
     ]);
     expect(capabilities.get('google-calendar')).toContain('events.write');
