@@ -91,6 +91,16 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
     }
+    if (request.body.providerId === 'ezkielyna') {
+      const evaluationApproved = process.env.EZKIELYNA_EVAL_APPROVED === 'true';
+      const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
+      if (!evaluationApproved || !explicitEvaluationRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
+        return reply.code(403).send({
+          success: false,
+          error: 'Ezkielyna is restricted to explicitly approved human development/evaluation traffic.',
+        });
+      }
+    }
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
