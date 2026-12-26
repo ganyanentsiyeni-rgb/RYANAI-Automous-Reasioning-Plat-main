@@ -37,7 +37,7 @@ async function sha256(value: unknown): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function examplePayload(providerId: string, capabilityId: string): string {
+function examplePayload(providerId: string, _capabilityId: string): string {
   if (providerId === 'google-calendar' || providerId === 'microsoft-365-calendar') {
     return JSON.stringify({
       operation: 'create',
