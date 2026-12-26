@@ -237,6 +237,9 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent({
       ...write, target: 'plugin-provider:linear:issues.write',
     })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:notion:pages.write',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
   });
 
   it('allows only the explicitly user-initiated configured reasoning network action', () => {
