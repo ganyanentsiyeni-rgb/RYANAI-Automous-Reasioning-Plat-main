@@ -152,6 +152,29 @@
       }
     },
     {
+      "name": "openai_web_search",
+      "owner": "reasoning",
+      "risk": "external-model-request",
+      "capability": "reasoning.openai.web_search",
+      "execution": "approved-provider-request",
+      "approval": "user-requested-task",
+      "audit": "required",
+      "timeoutMs": 120000,
+      "idempotency": "non-idempotent",
+      "productionAccess": false,
+      "secretAccess": false,
+      "description": "Use only the OpenAI GPT-6.3 Astra hosted web_search capability after separate human delegation and Gen-X authorization.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "prompt": { "type": "string", "maxLength": 20000 },
+          "model": { "type": "string", "const": "gpt-6.3-astra" },
+          "hosted_tools": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "type": "string", "const": "web_search" } }
+        },
+        "required": ["prompt", "model", "hosted_tools"]
+      }
+    },
+    {
       "name": "comms_policy_read",
       "owner": "communications",
       "risk": "read-only",
