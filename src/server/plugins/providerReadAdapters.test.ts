@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { encryptProviderCredential } from './providerAuthorization.js';
 import type { PluginAdapterExecutionContext } from './pluginRegistry.js';
-import { createReadOnlyProviderAdapters } from './providerReadAdapters.js';
+import { createProviderAdapters } from './providerReadAdapters.js';
 
 const KEY_HEX = 'a'.repeat(64);
 const KEY = Buffer.from(KEY_HEX, 'hex');
@@ -66,7 +66,7 @@ describe('read-only provider adapters', () => {
         status: 'confirmed',
       }],
     }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
       .find((item) => item.providerId === 'google-calendar');
     expect(adapter).toBeDefined();
 
@@ -92,7 +92,7 @@ describe('read-only provider adapters', () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ items: [] }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -105,7 +105,7 @@ describe('read-only provider adapters', () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma({ grantedScopes: [] });
     const fetcher = vi.fn(async () => response({ items: [] }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -118,7 +118,7 @@ describe('read-only provider adapters', () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma({ accessTokenExpiresAt: null });
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ items: [] }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -141,7 +141,7 @@ describe('read-only provider adapters', () => {
     });
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response(oversizedBody, { status: 200, headers: { 'content-type': 'application/json' } }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -155,7 +155,7 @@ describe('read-only provider adapters', () => {
     const { prisma } = makePrisma();
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>
       new Response('{not-json', { status: 200 }));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -167,7 +167,7 @@ describe('read-only provider adapters', () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ error: 'too many requests' }, 429));
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     const failure = await adapter.execute(
       { capabilityId: 'events.read', input: {} },
@@ -207,7 +207,7 @@ describe('read-only provider adapters', () => {
         location: { displayName: 'Pretoria office' },
       }] });
     });
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
       .find((item) => item.providerId === 'microsoft-365-calendar');
 
     const result = await adapter!.execute(
@@ -247,7 +247,7 @@ describe('read-only provider adapters', () => {
       }),
     ];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => replies.shift()!);
-    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
       .find((item) => item.providerId === 'gmail');
 
     const result = await adapter!.execute(
