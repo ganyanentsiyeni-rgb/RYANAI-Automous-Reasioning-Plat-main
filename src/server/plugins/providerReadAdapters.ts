@@ -6,6 +6,7 @@ import {
 } from './pluginRegistry.js';
 import { readProviderEncryptionKey } from './providerAuthorization.js';
 import { resolveProviderAccessCredential } from './providerCredentialVault.js';
+import { pluginRegistry } from './pluginCatalog.js';
 
 const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'google-calendar': ['https://www.googleapis.com/auth/calendar.readonly'],
@@ -183,7 +184,6 @@ function gmailAdapter(prisma: PrismaClient): PluginAdapter {
 
 /** Register only read-only adapters backed by existing owner-authorized OAuth connections. */
 export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
-  const { pluginRegistry } = requirePluginRegistry();
   for (const adapter of [
     calendarAdapter(prisma, 'google-calendar'),
     calendarAdapter(prisma, 'microsoft-365-calendar'),
@@ -191,9 +191,3 @@ export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
   ]) pluginRegistry.registerAdapter(adapter);
 }
 
-function requirePluginRegistry() {
-  // Keep the registry singleton shared with the Settings catalogue and executor.
-  return { pluginRegistry: registrySingleton };
-}
-
-import { pluginRegistry as registrySingleton } from './pluginCatalog.js';
