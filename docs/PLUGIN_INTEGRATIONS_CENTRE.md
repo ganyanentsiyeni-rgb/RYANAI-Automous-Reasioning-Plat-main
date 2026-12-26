@@ -1,5 +1,7 @@
 # RyanAI Plugin & Integrations Centre
 
+> **Historical baseline notice (26 December 2026):** The initial sections below describe the original read-only integration increment and are retained as historical context. They are superseded by the current implementation matrix and governance contract in [PLUGIN_PROVIDER_WRITE_CAPABILITIES.md](./PLUGIN_PROVIDER_WRITE_CAPABILITIES.md). Do not use the older “read-only only” or “adapter-required” statements below as the current provider status.
+
 ## Purpose
 
 The Settings page exposes a discoverable catalogue of integrations relevant to the PA Agent, workforce, workflows, Agentic Communications, knowledge retrieval, engineering and research.
