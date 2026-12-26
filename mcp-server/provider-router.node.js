@@ -161,12 +161,15 @@ test('aborting the MCP request cancels an in-flight provider gateway fetch', asy
 });
 
 
-test('forwards explicitly requested Astra web search and returns gateway citations', async () => {
-  let request;
+test('requires separate delegated Gen-X authorization before Astra web search', async () => {
+  const requests = [];
   const result = await routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
     env, delegatedToken, hostedTools: ['web_search'],
     fetch: async (url, init) => {
-      request = { url: String(url), body: JSON.parse(init.body) };
+      requests.push({ url: String(url), body: JSON.parse(init.body) });
+      if (String(url).endsWith('/api/internal/mcp/authorize')) {
+        return new Response(JSON.stringify({ allowed: true, scope: 'openai_web_search' }), { status: 200 });
+      }
       return new Response(JSON.stringify({
         success: true, providerId: 'openai', model: 'gpt-6.3-astra',
         response: 'A sourced response.',
@@ -174,12 +177,28 @@ test('forwards explicitly requested Astra web search and returns gateway citatio
       }), { status: 200 });
     },
   });
-  assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
-  assert.deepEqual(request.body, {
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].url, 'http://api:3000/api/internal/mcp/authorize');
+  assert.deepEqual(requests[0].body, { scope: 'openai_web_search' });
+  assert.equal(requests[1].url, 'http://api:3000/api/internal/mcp/reasoning');
+  assert.deepEqual(requests[1].body, {
     providerId: 'openai', model: 'gpt-6.3-astra',
     prompt: 'Research this topic', responseFormat: 'text', hostedTools: ['web_search'],
   });
   assert.deepEqual(result.citations, [{ url: 'https://docs.example.org/page', title: 'Official documentation' }]);
+});
+
+test('does not send Astra web search to the reasoning gateway when separate Gen-X authorization fails', async () => {
+  let reasoningCalled = false;
+  await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
+    env, delegatedToken, hostedTools: ['web_search'],
+    fetch: async (url) => {
+      if (String(url).endsWith('/api/internal/mcp/authorize')) return new Response('{}', { status: 403 });
+      reasoningCalled = true;
+      throw new Error('reasoning endpoint must not be called');
+    },
+  }), /denied the delegated OpenAI hosted web-search capability/);
+  assert.equal(reasoningCalled, false);
 });
 
 test('rejects unsupported hosted tool requests before calling the API', async () => {
