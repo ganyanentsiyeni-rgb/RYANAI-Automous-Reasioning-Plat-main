@@ -11,7 +11,10 @@ function step(name) {
   return workflow.slice(start, next === -1 ? workflow.length : next);
 }
 
-const signing = step('Sign and verify standalone APK bundle');
+const debugBuild = step('Assemble installable Android debug APK');
+const debugVerify = step('Verify Android debug APK identity and signature');
+const debugUpload = step('Upload installable Android debug APK and checksum');
+const signing = step('Sign and verify standalone APK with persistent release key');
 const upload = step('Upload standalone RyanAI Android APK and checksum');
 
 assert.match(workflow, /run: node \.\.\/\.\.\/scripts\/mobile-app-firebase-release-gate\.node-test\.mjs/,
@@ -24,4 +27,4 @@ assert.match(upload, /if: steps\.firebase_config\.outputs\.available == 'true'/,
 assert.match(upload, /github\.event_name != 'pull_request'.*github\.event\.pull_request\.head\.repo\.full_name == github\.repository/,
   'APK publication must retain the same-repository pull-request restriction');
 
-console.log('Android Firebase release artifact gates: PASS');
+console.log('Android debug and persistent release signing gates: PASS');
