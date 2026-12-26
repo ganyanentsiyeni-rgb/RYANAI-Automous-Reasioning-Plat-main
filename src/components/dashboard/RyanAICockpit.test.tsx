@@ -93,7 +93,7 @@ describe('RyanAI Cockpit account boundary', () => {
   });
 
   it('renders the API-owned three-brain configuration without exposing credentials', async () => {
-    api.mockImplementation(async (url: RequestInfo | URL, _options?: RequestInit, userId?: string) => {
+    api.mockImplementation(async (url: RequestInfo | URL, _options?: RequestInit, _userId?: string) => {
       if (String(url).includes('/api/agent/ops/brains/configuration')) {
         return new Response(JSON.stringify({
           roles: [
