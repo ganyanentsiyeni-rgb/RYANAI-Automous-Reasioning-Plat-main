@@ -177,15 +177,22 @@ export function buildProviderAuthorizationUrl(
       [...required].some((scope) => !scopes.includes(scope))) {
     throw new Error('Requested OAuth scopes exceed the provider allowlist or omit a required scope.');
   }
-  if (!transaction.state || !transaction.codeChallenge) throw new Error('OAuth state and PKCE challenge are required.');
+  if (!transaction.state) throw new Error('OAuth state is required.');
+  if (policy.supportsPkce !== false && !transaction.codeChallenge) {
+    throw new Error('OAuth PKCE challenge is required for this provider.');
+  }
 
   authorizationEndpoint.searchParams.set('response_type', 'code');
   authorizationEndpoint.searchParams.set('client_id', policy.clientId);
   authorizationEndpoint.searchParams.set('redirect_uri', redirectUri.toString());
   authorizationEndpoint.searchParams.set('state', transaction.state);
-  authorizationEndpoint.searchParams.set('code_challenge', transaction.codeChallenge);
-  authorizationEndpoint.searchParams.set('code_challenge_method', 'S256');
-  authorizationEndpoint.searchParams.set('scope', scopes.join(' '));
+  if (policy.supportsPkce !== false) {
+    authorizationEndpoint.searchParams.set('code_challenge', transaction.codeChallenge);
+    authorizationEndpoint.searchParams.set('code_challenge_method', 'S256');
+  }
+  if (policy.includeScopeParam !== false) {
+    authorizationEndpoint.searchParams.set('scope', scopes.join(policy.scopeSeparator ?? ' '));
+  }
   return authorizationEndpoint.toString();
 }
 
