@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { encryptProviderCredential } from './providerAuthorization.js';
-import { resolveProviderAccessCredential, type ProviderCredentialConnectionRecord } from './providerCredentialVault.js';
+import { resolveProviderAccessCredential, type ProviderCredentialConnectionRecord, type ResolveProviderCredentialInput } from './providerCredentialVault.js';
 
 const ownerUserId = 'owner-1';
 const providerId = 'google-calendar';
@@ -25,7 +25,7 @@ function row(overrides: Partial<ProviderCredentialConnectionRecord> = {}): Provi
   };
 }
 
-function input(record: ProviderCredentialConnectionRecord | null, overrides: Record<string, unknown> = {}) {
+function input(record: ProviderCredentialConnectionRecord | null, overrides: Partial<Pick<ResolveProviderCredentialInput, 'connectionRef' | 'ownerUserId' | 'providerId' | 'requiredScopes' | 'preferenceEnabled' | 'now'>> = {}) {
   const findUnique = vi.fn(async () => record);
   return {
     findUnique,
