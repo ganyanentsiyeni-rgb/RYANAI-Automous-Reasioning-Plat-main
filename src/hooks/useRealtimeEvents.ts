@@ -58,6 +58,10 @@ export function cursorKey(channel: string, scopeId?: string): string {
   return `ryanai:realtime-cursor:${scope}${channel}`;
 }
 
+function readStoredCursor(key: string): string {
+  try { return canonicalCursor(localStorage.getItem(key)) ?? '0'; } catch { return '0'; }
+}
+
 export interface UseRealtimeEventsResult {
   connected: boolean;
   resyncRequired: boolean;
@@ -72,9 +76,12 @@ export function useRealtimeEvents(
   baseUrl?: string,
   scopeId?: string,
 ): UseRealtimeEventsResult {
+  const storageKey = cursorKey(channel, scopeId);
   const [connected, setConnected] = useState(false);
-  const [resyncRequired, setResyncRequired] = useState(false);
-  const [cursor, setCursor] = useState('0');
+  const [cursorState, setCursorState] = useState(() => ({ key: storageKey, value: readStoredCursor(storageKey) }));
+  const [resyncState, setResyncState] = useState<{ key: string; value: boolean }>(() => ({ key: storageKey, value: false }));
+  const cursor = cursorState.key === storageKey ? cursorState.value : readStoredCursor(storageKey);
+  const resyncRequired = resyncState.key === storageKey && resyncState.value;
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const connectionStableTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -93,13 +100,13 @@ export function useRealtimeEvents(
     const current = canonicalCursor(cursorRef.current);
     if (!allowRegression && current !== null && BigInt(next) < BigInt(current)) return;
     cursorRef.current = next;
-    setCursor(next);
+    setCursorState({ key: storageKey, value: next });
     try {
       localStorage.setItem(cursorKey(channel, scopeId), next);
     } catch {
       // Browser storage is optional; durable replay remains authoritative.
     }
-  }, [channel, scopeId]);
+  }, [storageKey]);
 
   const subscribe = useCallback((socket: WebSocket, afterSequence: string) => {
     socket.send(JSON.stringify({
@@ -114,15 +121,8 @@ export function useRealtimeEvents(
     if (!enabled || !channel) return;
 
     stoppedRef.current = false;
-    let initialCursor: string;
-    try {
-      initialCursor = canonicalCursor(localStorage.getItem(cursorKey(channel, scopeId))) ?? '0';
-    } catch {
-      initialCursor = '0';
-    }
+    const initialCursor = readStoredCursor(storageKey);
     cursorRef.current = initialCursor;
-    setCursor(initialCursor);
-    setResyncRequired(false);
 
     const scheduleReconnect = () => {
       if (stoppedRef.current) return;
@@ -202,7 +202,7 @@ export function useRealtimeEvents(
         if (message.type === 'response' && message.channel === 'subscribe' && message.data && typeof message.data === 'object') {
           const response = message.data as ReplayResponse;
           if (response.cursorExpired || response.resyncRequired) {
-            setResyncRequired(true);
+            setResyncState({ key: storageKey, value: true });
             // Expired-cursor recovery is the one intentional path that may
             // reset the local cursor to a server-provided resync position.
             setCursorValue(response.nextCursor ?? '0', true);
@@ -214,7 +214,7 @@ export function useRealtimeEvents(
         }
 
         if (message.type === 'error' && message.error?.code === 'REPLAY_BACKLOG_EXCEEDED') {
-          setResyncRequired(true);
+          setResyncState({ key: storageKey, value: true });
         }
       };
 
@@ -240,11 +240,11 @@ export function useRealtimeEvents(
       socketRef.current?.close();
       socketRef.current = null;
     };
-  }, [baseUrl, channel, enabled, scopeId, setCursorValue, subscribe]);
+  }, [baseUrl, channel, enabled, scopeId, storageKey, setCursorValue, subscribe]);
 
   const acknowledgeResync = useCallback(() => {
-    setResyncRequired(false);
-  }, []);
+    setResyncState({ key: storageKey, value: false });
+  }, [storageKey]);
 
   return { connected, resyncRequired, cursor, acknowledgeResync };
 }
