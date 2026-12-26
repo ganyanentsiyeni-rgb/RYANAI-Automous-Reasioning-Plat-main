@@ -264,11 +264,12 @@ function calendarAdapter(
   prisma: PrismaClient,
   providerId: 'google-calendar' | 'microsoft-365-calendar',
   fetcher: typeof fetch,
+  readOnly = false,
 ): PluginAdapter {
   return {
     providerId,
     adapterVersion: '1.1.0',
-    capabilities: ['events.read', 'events.write'],
+    capabilities: readOnly ? ['events.read'] : ['events.read', 'events.write'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
       const input = record(request.input);
       const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
@@ -300,14 +301,6 @@ function calendarAdapter(
       if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const { start, end } = dateRange(input);
       const limit = boundedLimit(input.limit, 50, 100);
-    adapterVersion: '1.0.0',
-    capabilities: ['events.read'],
-    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
-      const input = record(request.input);
-      const { start, end } = dateRange(input);
-      const limit = boundedLimit(input.limit, 50, 100);
-      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
       const endpoint = providerId === 'google-calendar'
         ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
         : new URL('https://graph.microsoft.com/v1.0/me/calendarView');
@@ -824,11 +817,11 @@ function gmailMessageRaw(input: Record<string, unknown>): string {
   return Buffer.from(`${header}\r\n\r\n${bodyText}`, 'utf8').toString('base64url');
 }
 
-function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = false): PluginAdapter {
   return {
     providerId: 'gmail',
     adapterVersion: '1.1.0',
-    capabilities: ['messages.read', 'messages.draft', 'messages.send'],
+    capabilities: readOnly ? ['messages.read'] : ['messages.read', 'messages.draft', 'messages.send'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
       const input = record(request.input);
       if (request.capabilityId === 'messages.draft' || request.capabilityId === 'messages.send') {
@@ -859,18 +852,6 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
       if (query.length > 200) throw new Error('Gmail search query must be at most 200 characters.');
       const limit = boundedLimit(input.limit, 20, 25);
       const token = await accessToken(prisma, 'gmail', context, GMAIL_READ_SCOPES);
-function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
-  return {
-    providerId: 'gmail',
-    adapterVersion: '1.0.0',
-    capabilities: ['messages.read'],
-    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'messages.read') throw new Error('Unsupported Gmail capability.');
-      const input = record(request.input);
-      const query = input.query === undefined ? '' : String(input.query).trim();
-      if (query.length > 200) throw new Error('Gmail search query must be at most 200 characters.');
-      const limit = boundedLimit(input.limit, 20, 25);
-      const token = await accessToken(prisma, 'gmail', context, GMAIL_SCOPES);
       const listUrl = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
       listUrl.searchParams.set('maxResults', String(limit));
       if (query) listUrl.searchParams.set('q', query);
@@ -973,7 +954,11 @@ export function createReadOnlyProviderAdapters(
   prisma: PrismaClient,
   fetcher: typeof fetch = fetch,
 ): readonly PluginAdapter[] {
-  return createProviderAdapters(prisma, fetcher);
+  return Object.freeze([
+    calendarAdapter(prisma, 'google-calendar', fetcher, true),
+    calendarAdapter(prisma, 'microsoft-365-calendar', fetcher, true),
+    gmailAdapter(prisma, fetcher, true),
+  ]);
 }
 
 /** Compatibility registration retained for the existing server bootstrap contract. */
