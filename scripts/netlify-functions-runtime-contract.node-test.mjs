@@ -46,7 +46,7 @@ test('every Netlify worker entrypoint bootstraps the database contract before lo
 
 test('all five Netlify worker bundles include compiled runtime code and the database manifest', () => {
   for (const [name] of workerEntrypoints) {
-    const section = netlifyToml.match(new RegExp('\\[functions\\."' + name + '"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]'));
+    const section = netlifyToml.match(new RegExp('\\[functions\\."' + name + '"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\n]+)\\]'));
     assert.ok(section, name + ' must declare included_files');
     assert.match(section[1], /"database\.yml"/, name + ' must include database.yml');
     assert.match(section[1], /"dist\/server\/\*\*"/, name + ' must include compiled server modules');
@@ -78,7 +78,7 @@ test('PA HumanGate Comms continuations use a scheduled Netlify worker and govern
   assert.match(providerAdapters, /attachmentIds\.length && !input\.attachments/);
   assert.match(providerAdapters, /input\.attachments\?\.emailAttachments\?\.length !== attachmentIds\.length/);
   assert.match(providerAdapters, /input\.attachments\?\.mediaUrls\?\.length !== attachmentIds\.length/);
-  const section = netlifyToml.match(/\[functions\."pa-human-gate-comms-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
+  const section = netlifyToml.match(/\[functions\."pa-human-gate-comms-recovery"\][\s\S]*?included_files\s*=\s*\[([^\n]+)\]/);
   assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\/server\/\*\*"/);
   assert.match(section[1], /"database\.yml"/);
@@ -104,7 +104,7 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkWorker.includes('Math.min(3600'));
   assert.ok(phoneLinkWorker.includes("code === 'UNREGISTERED'"));
   assert.ok(phoneLinkWorker.includes("status = 'sent'"));
-  const section = netlifyToml.match(/\\[functions\\."phonelink-fcm-recovery"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]/);
+  const section = netlifyToml.match(/\\[functions\\."phonelink-fcm-recovery"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\n]+)\\]/);
   assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
   assert.match(section[1], /"database\\.yml"/);
@@ -112,7 +112,7 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
 });
 
 test('the Netlify Server bundle includes the compiled Fastify API runtime', () => {
-  const section = netlifyToml.match(/\[server\][\s\S]*?includedFiles\s*=\s*\[([^\]]+)\]/);
+  const section = netlifyToml.match(/\[server\][\s\S]*?includedFiles\s*=\s*\[([^\n]+)\]/);
   assert.ok(section, 'Netlify Server must declare includedFiles');
   assert.ok(section[1].includes('"dist/server/**"'));
   assert.ok(section[1].includes('"database.yml"'));
