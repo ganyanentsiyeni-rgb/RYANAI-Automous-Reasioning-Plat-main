@@ -57,6 +57,7 @@ describe('approved PA HumanGate Comms resume bridge', () => {
   afterEach(() => vi.unstubAllEnvs());
 
   beforeEach(() => {
+    vi.stubEnv('RYANAI_SMS_PROVIDER', '');
     vi.clearAllMocks();
     dependencies.assertLease.mockResolvedValue(true);
     dependencies.sendProvider.mockResolvedValue({
