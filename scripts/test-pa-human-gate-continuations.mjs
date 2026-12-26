@@ -17,8 +17,6 @@ import { markOutboundCommsDispatchUncertain } from '../dist/server/server/comms/
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must target a disposable PostgreSQL database.');
 
 const ids = [];
-const humanGateIds = [];
-const commsIds = [];
 const userId = randomUUID();
 const reviewerUserId = randomUUID();
 const evidenceRunId = randomUUID();
@@ -28,7 +26,6 @@ async function insert(overrides = {}) {
   const id = randomUUID();
   const humanGateId = randomUUID();
   ids.push(id);
-  humanGateIds.push(humanGateId);
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gates
       (id, owner_user_id, requester_kind, scope, action, status, binding,
@@ -56,6 +53,21 @@ async function state(id) {
   return rows[0];
 }
 
+// The worker claims by available_at. A failed attempt is retried after 1s
+// (1s * 2^(attempt - 1)) and an expired lease becomes claimable again, so a
+// leftover fixture would be picked ahead of the row a later block asserts on.
+// Close every fixture still open before those blocks run.
+async function closeOpenFixtureContinuations() {
+  if (!ids.length) return;
+  await prisma.$executeRawUnsafe(
+    `UPDATE public.pa_human_gate_continuations
+        SET status = 'failed', last_error = 'ci_fixture_isolated',
+            completed_at = NOW(), updated_at = NOW()
+      WHERE id = ANY($1::text[]) AND status IN ('pending', 'claimed')`,
+    ids,
+  );
+}
+
 try {
   await prisma.$executeRawUnsafe(
     'INSERT INTO public.users (id, email, created_at, updated_at) VALUES ($1, $2, NOW(), NOW())',
@@ -80,7 +92,6 @@ try {
     reviewerUserId, 'pa-reviewer-ci-' + reviewerUserId + '@example.invalid',
   );
   const reviewerGateId = randomUUID();
-  humanGateIds.push(reviewerGateId);
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gates
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
@@ -158,7 +169,6 @@ try {
 
   // Expired gates must reject reviewer decisions at the database boundary.
   const expiredGateId = randomUUID();
-  humanGateIds.push(expiredGateId);
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gates
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
@@ -180,7 +190,6 @@ try {
 
   // A rejected reviewer decision cannot be converted into owner approval.
   const rejectedGateId = randomUUID();
-  humanGateIds.push(rejectedGateId);
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gates
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
@@ -206,6 +215,17 @@ try {
     ),
     (error) => String(error?.message ?? '').includes('Illegal HumanGate transition'),
   );
+  // A direct owner approval row is refused while the gate is still pending_review,
+  // so the rejected review cannot reach the approval table by any path.
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_approvals
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'approve', $4, NOW())`,
+      randomUUID(), rejectedGateId, userId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('not awaiting owner approval'),
+  );
   const rejectedApprovalCount = await prisma.$queryRawUnsafe(
     'SELECT count(*)::int AS count FROM public.human_gate_approvals WHERE human_gate_id = $1',
     rejectedGateId,
@@ -215,7 +235,6 @@ try {
   // Two simultaneous reviewer writes serialize on the HumanGate row lock:
   // exactly one decision commits and the competing direct SQL write is rejected.
   const concurrentGateId = randomUUID();
-  humanGateIds.push(concurrentGateId);
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gates
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
@@ -315,6 +334,7 @@ try {
   assert.equal(retryState.status, 'pending');
   assert.equal(retryState.attempt_count, 1);
   assert.ok(retryState.available_at > new Date());
+  await closeOpenFixtureContinuations();
 
   // Exhausted approved work is terminally failed (approve rows may not be closed), not left in the poll queue.
   const exhaustedId = await insert({ attemptCount: 8 });
@@ -342,7 +362,6 @@ try {
   const messageId = randomUUID();
   const dispatchId = randomUUID();
   const providerMessageId = 'ci-provider-' + randomUUID();
-  commsIds.push(conversationId, messageId, dispatchId);
   await prisma.$executeRawUnsafe(
     'INSERT INTO public.communication_conversations (id, channel, external_address, created_at, updated_at) VALUES ($1, $2, $3, NOW(), NOW())',
     conversationId, 'sms', '+27000000000',
@@ -409,41 +428,17 @@ try {
   assert.equal(linkedReceiptEvidence[0].payload.providerMessageId, providerMessageId);
 
   // Durable polling discovers pending work without relying on NOTIFY delivery.
+  await closeOpenFixtureContinuations();
   const polledId = await insert();
   const polled = await claimNextPaHumanGateContinuation(prisma);
   assert.equal(polled?.id, polledId);
 
   console.log('PA HumanGate continuation, AgentRun evidence and Comms receipt PostgreSQL integration passed.');
 } finally {
-  if (ids.length) {
-    await prisma.$executeRawUnsafe(
-      'DELETE FROM public.pa_human_gate_continuations WHERE id = ANY($1::text[])',
-      ids,
-    );
-  }
-  if (humanGateIds.length) {
-    await prisma.$executeRawUnsafe(
-      'DELETE FROM public.human_gate_approvals WHERE human_gate_id = ANY($1::text[])',
-      humanGateIds,
-    );
-    await prisma.$executeRawUnsafe(
-      'DELETE FROM public.human_gate_reviews WHERE human_gate_id = ANY($1::text[])',
-      humanGateIds,
-    );
-    await prisma.$executeRawUnsafe(
-      'DELETE FROM public.human_gates WHERE id = ANY($1::text[])',
-      humanGateIds,
-    );
-  }
-  await prisma.$executeRawUnsafe('DELETE FROM public.pa_delegations WHERE id = $1::uuid', delegationId);
-  if (commsIds.length) {
-    await prisma.$executeRawUnsafe('DELETE FROM public.comms_delivery_receipts WHERE dispatch_id = $1', commsIds[2]);
-    await prisma.$executeRawUnsafe('DELETE FROM public.outbound_comms_dispatches WHERE id = $1', commsIds[2]);
-    await prisma.$executeRawUnsafe('DELETE FROM public.communication_messages WHERE id = $1', commsIds[1]);
-    await prisma.$executeRawUnsafe('DELETE FROM public.communication_conversations WHERE id = $1', commsIds[0]);
-  }
-  await prisma.$executeRawUnsafe('DELETE FROM public.agent_runs WHERE id = $1', evidenceRunId);
-  await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', reviewerUserId);
-  await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', userId);
+  // Fixture rows are retained, not deleted. HumanGate reviews, approvals and
+  // events reject UPDATE and DELETE by trigger, human_gates is ON DELETE RESTRICT
+  // from them and from continuations, and Comms receipts are append-only by
+  // migration. Every fixture uses fresh UUIDs in a disposable CI database, so
+  // deleting parents after children would only fail and hide the test result.
   await prisma.$disconnect();
 }
