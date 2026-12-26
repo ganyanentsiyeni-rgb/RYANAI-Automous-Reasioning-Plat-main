@@ -7,6 +7,7 @@ export const MCP_TOOL_SCOPES = Object.freeze({
   ryanai_stack_manifest: 'ryanai_stack_manifest',
   database_health: 'database_health',
   reasoning_route: 'reasoning_request',
+  reasoning_route_web_search: 'openai_web_search',
 });
 
 const MAX_TTL_SECONDS = 120;
