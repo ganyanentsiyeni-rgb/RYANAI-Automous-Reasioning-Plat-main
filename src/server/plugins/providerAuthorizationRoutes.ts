@@ -609,7 +609,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     async (request, reply) => {
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in to read calendar events.' });
-      const providerPreference = request.authUser?.pluginPreferences?.[request.params.provider];
+      const preferenceId = request.params.provider === 'microsoft-365-calendar' ? 'microsoft-calendar' : request.params.provider;
+      const providerPreference = request.authUser?.pluginPreferences?.[preferenceId];
       if (providerPreference?.enabled !== true) return reply.code(403).send({ error: 'Enable this integration in Plugin & integrations settings before reading calendar events.' });
       const config = providerConfig(request.params.provider);
       if (!config || !['google-calendar', 'microsoft-365-calendar'].includes(config.id)) {
@@ -716,7 +717,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     async (request, reply) => {
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in to read mailbox messages.' });
-      const providerPreference = request.authUser?.pluginPreferences?.[request.params.provider];
+      const preferenceId = request.params.provider === 'microsoft-365-calendar' ? 'microsoft-calendar' : request.params.provider;
+      const providerPreference = request.authUser?.pluginPreferences?.[preferenceId];
       if (providerPreference?.enabled !== true) return reply.code(403).send({ error: 'Enable this integration in Plugin & integrations settings before reading mailbox messages.' });
       const config = providerConfig(request.params.provider);
       if (!config || config.id !== 'gmail') {
