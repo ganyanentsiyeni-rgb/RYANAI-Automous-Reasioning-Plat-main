@@ -57,8 +57,18 @@ interface ProviderHealth {
   checkedAt: string;
   lastError: string | null;
 }
+interface BrainRoleHealth {
+  brain: BrainId;
+  providerId: string;
+  model: string | null;
+  status: 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
+  latencyMs: number | null;
+  checkedAt: string;
+  lastError: string | null;
+}
 interface ProviderHealthResponse {
   providers?: ProviderHealth[];
+  brainRoles?: BrainRoleHealth[];
   summary?: { total: number; healthy: number; unconfigured: number; degraded: number; deferred: number };
   note?: string;
 }
@@ -245,6 +255,7 @@ export default function RyanAICockpit({
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeSummary, setProbeSummary] = useState<string | null>(null);
   const [providerHealthResults, setProviderHealthResults] = useState<ProviderHealth[]>([]);
+  const [brainRoleHealthResults, setBrainRoleHealthResults] = useState<BrainRoleHealth[]>([]);
   const [brainConfiguration, setBrainConfiguration] = useState<BrainRuntimeRole[]>([]);
   const [brainConfigurationError, setBrainConfigurationError] = useState<string | null>(null);
   const [candidateBrain, setCandidateBrain] = useState<BrainId>('primary');
@@ -414,6 +425,7 @@ export default function RyanAICockpit({
         throw new Error('The provider probe service returned an invalid response.');
       }
       setProviderHealthResults(payload.providers);
+      setBrainRoleHealthResults(Array.isArray(payload.brainRoles) ? payload.brainRoles : []);
       const summary = payload.summary;
       setProbeSummary(summary
         ? `Live provider inference: ${summary.healthy}/${summary.total} healthy · ${summary.unconfigured} unconfigured · ${summary.degraded} degraded. ${payload.note || ''}`
@@ -1003,6 +1015,25 @@ export default function RyanAICockpit({
         {brainError && <Alert tone="warning">{brainError}</Alert>}
         {probeError && <Alert tone="error">{probeError}</Alert>}
         {probeSummary && <p role="status" className="mt-3 text-xs text-emerald-200">{probeSummary}</p>}
+        {brainRoleHealthResults.length > 0 && (
+          <section aria-label="Selected brain runtime inference" className="mt-3 rounded-xl border border-cyan-300/20 bg-cyan-300/[0.03] p-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-cyan-100">Selected brain runtime · exact model probes</h3>
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              {brainRoleHealthResults.map((role) => (
+                <div key={role.brain} className="rounded-lg border border-white/10 bg-slate-900/70 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold capitalize text-white">{role.brain} · {role.providerId}</span>
+                    <span className={role.status === 'HEALTHY' ? 'text-emerald-300' : role.status === 'UNCONFIGURED' ? 'text-slate-400' : 'text-rose-300'}>{role.status}</span>
+                  </div>
+                  <p className="mt-1 break-all text-slate-400">Runtime model: {role.model || 'Not configured'}</p>
+                  <p className="text-slate-400">Inference latency: {typeof role.latencyMs === 'number' ? role.latencyMs + ' ms' : 'Not measured'}</p>
+                  {role.lastError && <p className="mt-1 text-amber-200">{role.lastError}</p>}
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">These results probe the provider and model selected by the live brain resolver. A healthy registry provider does not imply a healthy selected brain.</p>
+          </section>
+        )}
         {providerHealthResults.length > 0 && (
           <div aria-label="Live provider inference results" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {providerHealthResults.map((provider) => (
