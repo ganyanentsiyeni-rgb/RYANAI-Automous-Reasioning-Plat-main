@@ -4,7 +4,7 @@ import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { requireUser } from '../routes/auth.js';
 import { executePluginCapability } from './pluginExecutor.js';
 import { pluginRegistry } from './pluginCatalog.js';
-import { createPluginHumanGateVerifier } from './pluginHumanGate.js';
+import { createPluginHumanGateVerifier, finishPluginHumanGateExecution } from './pluginHumanGate.js';
 
 interface ExecutePluginBody {
   providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail';
@@ -81,8 +81,17 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
     const requestId = randomUUID();
     const environment = process.env.NODE_ENV === 'production' ? 'production'
       : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    let consumedApprovalId: string | null = null;
+    const baseVerifier = createPluginHumanGateVerifier(fastify.prisma);
+    const trackingVerifier = async (input: Parameters<typeof baseVerifier>[0]) => {
+      const verified = await baseVerifier(input);
+      consumedApprovalId = verified.approvalId;
+      return verified;
+    };
     try {
-      const result = await executePluginCapability(
+      let result;
+      try {
+        result = await executePluginCapability(
         pluginRegistry,
         async (authorization) => {
           const policy = evaluateGenXSecurityEvent({
@@ -110,8 +119,23 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
           ...(request.body.humanApproval ? { humanApproval: request.body.humanApproval } : {}),
           signal: AbortSignal.timeout(20_000),
         },
-        createPluginHumanGateVerifier(fastify.prisma),
+        trackingVerifier,
       );
+      } catch (executionError) {
+        if (consumedApprovalId) {
+          await fastify.prisma.$transaction((tx) => finishPluginHumanGateExecution(
+            tx, actor.id, consumedApprovalId!, 'failed',
+          ));
+          consumedApprovalId = null;
+        }
+        throw executionError;
+      }
+      if (consumedApprovalId) {
+        await fastify.prisma.$transaction((tx) => finishPluginHumanGateExecution(
+          tx, actor.id, consumedApprovalId!, 'completed',
+        ));
+        consumedApprovalId = null;
+      }
       return { success: true, requestId, providerId: request.body.providerId,
         capabilityId: request.body.capabilityId, result };
     } catch (error) {
