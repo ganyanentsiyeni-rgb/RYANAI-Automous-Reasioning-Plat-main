@@ -716,4 +716,72 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('connects Asana with tasks:read, tasks:write and rotating refresh tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID', 'synthetic-asana-client');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET', 'synthetic-asana-secret');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/asana/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/asana/connect' });
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://app.asana.com');
+    expect(authorizationUrl.pathname).toBe('/-/oauth_authorize');
+    expect(authorizationUrl.searchParams.get('scope')).toContain('tasks:write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = new URLSearchParams(String(init?.body));
+      expect(body.get('code_verifier')).toBeTruthy();
+      return new Response(JSON.stringify({
+        access_token: 'synthetic-asana-access',
+        token_type: 'bearer',
+        expires_in: 3600,
+        refresh_token: 'synthetic-asana-refresh',
+        scope: 'tasks:read tasks:write projects:read',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/asana/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    const saved = connectionRows.get(`${owner.id}:asana`)!;
+    expect(saved.grantedScopes).toEqual(['tasks:read', 'tasks:write', 'projects:read']);
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-asana-refresh');
+    await app.close();
+  });
+
+  it('connects Linear with comma-separated OAuth write scope and rotating tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_CLIENT_ID', 'synthetic-linear-client');
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_CLIENT_SECRET', 'synthetic-linear-secret');
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/linear/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/linear/connect' });
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://linear.app');
+    expect(authorizationUrl.pathname).toBe('/oauth/authorize');
+    expect(authorizationUrl.searchParams.get('scope')).toBe('read,write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      access_token: 'synthetic-linear-access',
+      token_type: 'Bearer',
+      expires_in: 86_399,
+      refresh_token: 'synthetic-linear-refresh',
+      scope: 'read write',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/linear/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    const saved = connectionRows.get(`${owner.id}:linear`)!;
+    expect(saved.grantedScopes).toEqual(['read', 'write']);
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-linear-refresh');
+    await app.close();
+  });
+
 });
