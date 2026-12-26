@@ -81,6 +81,8 @@ providers:
     endpoint_env: "EZKIELYNA_API_ENDPOINT"
     credential_env: "EZKIELYNA_API_KEY"
     model_allowlist_env: "EZKIELYNA_MODEL_ALLOWLIST"
+    activation_gate_env: "EZKIELYNA_EVAL_APPROVED"
+    restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_eval_header: "X-RyanAI-Eval-Mode: true", require_human_actor: true}
     data_retention_policy: "PROVIDER_ROUTING_AND_UPSTREAM_RETENTION_UNVERIFIED"
     certification_checks: ["authenticated live inference", "exact model allowlist", "upstream model identity", "routing metadata", "provider retention review"]
   orca:
