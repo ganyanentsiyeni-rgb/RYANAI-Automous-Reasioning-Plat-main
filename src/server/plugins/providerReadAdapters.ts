@@ -900,6 +900,29 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
   };
 }
 
-  }
+ 
+/** Build the complete set of owner-scoped provider adapters, including HumanGate-governed writes. */
+export function createProviderAdapters(
+  prisma: PrismaClient,
+  fetcher: typeof fetch = fetch,
+): readonly PluginAdapter[] {
+  return Object.freeze([
+    calendarAdapter(prisma, 'google-calendar', fetcher),
+    calendarAdapter(prisma, 'microsoft-365-calendar', fetcher),
+    gmailAdapter(prisma, fetcher),
+    githubAdapter(prisma, fetcher),
+    slackAdapter(prisma, fetcher),
+    asanaAdapter(prisma, fetcher),
+    linearAdapter(prisma, fetcher),
+    notionAdapter(prisma, fetcher),
+  ]);
 }
 
+/** Register each provider exactly once; adapters expose only manifest-declared capabilities. */
+export function registerProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createProviderAdapters(prisma)) {
+    if (!pluginRegistry.hasAdapter(adapter.providerId)) {
+      pluginRegistry.registerAdapter(adapter);
+    }
+  }
+}
