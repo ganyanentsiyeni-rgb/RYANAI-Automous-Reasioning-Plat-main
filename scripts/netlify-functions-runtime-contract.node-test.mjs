@@ -107,6 +107,14 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkRecovery.includes('../../dist/server/server/phoneLink/fcmDeliveryWorker.js'));
   assert.ok(phoneLinkWorker.includes('LIMIT $2 FOR UPDATE OF pd SKIP LOCKED'));
   assert.ok(phoneLinkWorker.includes("status = 'sending'"));
+  assert.ok(phoneLinkWorker.includes("status = 'skipped'"));
+  assert.ok(phoneLinkWorker.includes("EVENT_EXPIRED"));
+  assert.ok(phoneLinkWorker.includes("EVENT_NOT_PENDING"));
+  assert.ok(phoneLinkWorker.includes("DEVICE_NOT_PAIRED"));
+  assert.ok(phoneLinkWorker.includes("NOTIFICATIONS_DISABLED"));
+  assert.ok(phoneLinkWorker.includes("FCM_NOT_REGISTERED"));
+  assert.ok(phoneLinkWorker.includes("d.push_token_hash IS NOT NULL"));
+  assert.ok(phoneLinkWorker.includes("const skipped = await prisma.$executeRawUnsafe"));
   assert.ok(phoneLinkWorker.includes('lease_token = $3::uuid'));
   assert.ok(phoneLinkWorker.includes('lease_expires_at <= NOW()'));
   assert.ok(phoneLinkWorker.includes('MAX_ATTEMPTS = 8'));
