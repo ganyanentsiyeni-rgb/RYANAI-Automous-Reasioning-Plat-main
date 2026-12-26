@@ -35,6 +35,13 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     throw new Error('Prompt must contain 1–20,000 characters.');
   }
   const responseFormat = options.responseFormat || 'text';
+  const hostedTools = options.hostedTools;
+  if (hostedTools !== undefined && (!Array.isArray(hostedTools) || hostedTools.length !== 1 || hostedTools[0] !== 'web_search')) {
+    throw new Error('hostedTools must contain only the supported web_search capability.');
+  }
+  if (hostedTools?.length && (providerId !== 'openai' || model.trim() !== 'gpt-6.3-astra')) {
+    throw new Error('Hosted tools are supported only for the OpenAI GPT-6.3 Astra model.');
+  }
   if (!['text', 'json_object'].includes(responseFormat)) {
     throw new Error('responseFormat must be text or json_object.');
   }
@@ -65,6 +72,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       model: model.trim(),
       prompt: normalizedPrompt,
       responseFormat,
+      ...(hostedTools?.length ? { hostedTools } : {}),
     }),
     signal: options.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(60_000)])
@@ -88,6 +96,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     model: payload.model,
     response: payload.response,
     usage: payload.usage ?? null,
+    ...(Array.isArray(payload.citations) ? { citations: payload.citations } : {}),
     responseFormat,
   };
 }

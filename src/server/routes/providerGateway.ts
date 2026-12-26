@@ -2,13 +2,14 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { listProviderRegistry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { hasValidMcpServiceToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
-import { invokeConfiguredProvider } from '../../agent/providerInvocation.js';
+import { invokeConfiguredProvider, type OpenAIHostedTool } from '../../agent/providerInvocation.js';
 
 interface GatewayBody {
   providerId: ProviderId;
   model: string;
   prompt: string;
   responseFormat?: 'text' | 'json_object';
+  hostedTools?: OpenAIHostedTool[];
 }
 
 async function requireMcpService(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -36,6 +37,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
           model: { type: 'string', minLength: 1, maxLength: 200 },
           prompt: { type: 'string', minLength: 1, maxLength: 20000 },
           responseFormat: { type: 'string', enum: ['text', 'json_object'] },
+          hostedTools: { type: 'array', minItems: 1, maxItems: 1, uniqueItems: true, items: { type: 'string', enum: ['web_search'] } },
         },
       },
     },
@@ -102,6 +104,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         model: request.body.model,
         response: result.response,
         usage: result.usage,
+        ...(result.citations?.length ? { citations: result.citations } : {}),
         policyDecision: policy.decision,
         ruleId: policy.ruleId,
       };
