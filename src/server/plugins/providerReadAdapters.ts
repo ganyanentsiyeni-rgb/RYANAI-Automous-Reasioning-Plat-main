@@ -13,6 +13,7 @@ const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.free
   'microsoft-365-calendar': ['Calendars.ReadWrite'],
 });
 const GITHUB_SCOPES = ['public_repo'] as const;
+const SLACK_SCOPES = ['chat:write'] as const;
 const GMAIL_READ_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 const GMAIL_WRITE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
@@ -335,6 +336,54 @@ function calendarAdapter(
   };
 }
 
+function slackMessageInput(input: Record<string, unknown>) {
+  const allowed = new Set(['channel', 'text']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Slack message input contains unsupported fields.');
+  }
+  const channel = typeof input.channel === 'string' ? input.channel.trim() : '';
+  const text = typeof input.text === 'string' ? input.text : '';
+  if (!/^[CGD][A-Z0-9]{8,20}$/.test(channel)) {
+    throw new Error('Slack posting requires a valid channel or conversation ID.');
+  }
+  if (!text.trim() || text.length > 40_000) {
+    throw new Error('Slack message text is required and must be at most 40,000 characters.');
+  }
+  return { channel, text };
+}
+
+function slackAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+  return {
+    providerId: 'slack',
+    adapterVersion: '1.0.0',
+    capabilities: ['messages.post'],
+    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
+      if (request.capabilityId !== 'messages.post') throw new Error('Unsupported Slack capability.');
+      const message = slackMessageInput(record(request.input));
+      const token = await accessToken(prisma, 'slack', context, SLACK_SCOPES);
+      const result = await providerMutation(
+        fetcher,
+        new URL('https://slack.com/api/chat.postMessage'),
+        token,
+        context.signal,
+        'POST',
+        { channel: message.channel, text: message.text, unfurl_links: false, unfurl_media: false },
+      );
+      if (result.ok !== true) throw new Error('Slack rejected the message post request.');
+      return {
+        status: 'completed',
+        output: {
+          provider: 'slack',
+          channel: typeof result.channel === 'string' ? result.channel : message.channel,
+          timestamp: typeof result.ts === 'string' ? result.ts : null,
+          text: message.text,
+        },
+        ...(typeof result.ts === 'string' ? { providerRequestId: result.ts } : {}),
+      };
+    },
+  };
+}
+
 const RYANAI_GITHUB_REPOSITORY = 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main';
 
 function githubPullRequestInput(input: Record<string, unknown>) {
@@ -535,6 +584,7 @@ export function createProviderAdapters(
     calendarAdapter(prisma, 'microsoft-365-calendar', fetcher),
     gmailAdapter(prisma, fetcher),
     githubAdapter(prisma, fetcher),
+    slackAdapter(prisma, fetcher),
   ]);
 }
 
