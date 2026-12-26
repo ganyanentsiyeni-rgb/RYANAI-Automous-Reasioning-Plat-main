@@ -598,7 +598,9 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         const unique = { ownerUserId_providerId: { ownerUserId: pending.ownerUserId, providerId: config.id } };
         const existing = await fastify.prisma.pluginProviderConnection.findUnique({ where: unique });
         const refreshCiphertext = encrypted.encryptedRefreshToken ?? existing?.encryptedRefreshToken ?? null;
-        if (!refreshCiphertext) throw new Error('Provider did not issue a refresh token.');
+        if (config.refreshTokenRequired && !refreshCiphertext) {
+          throw new Error('Provider did not issue a refresh token.');
+        }
 
         const connectionData = {
           status: 'connected',
@@ -778,15 +780,23 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       // Capture the short-lived access token before purging it, but establish the
       // local deny barrier FIRST. New executions and refreshes now fail closed
       // while the network revocation request is in flight.
-      let accessToken: string | null = null;
-      if (config && connection.encryptedAccessToken) {
+      let revocationToken: string | null = null;
+      const usesRefreshTokenForRevocation = config?.revokeMode === 'asana-refresh' ||
+        config?.revokeMode === 'linear-refresh';
+      const encryptedRevocationToken = usesRefreshTokenForRevocation
+        ? connection.encryptedRefreshToken
+        : connection.encryptedAccessToken;
+      if (config && encryptedRevocationToken) {
         try {
-          accessToken = decryptProviderCredential(
-            connection.encryptedAccessToken, encryptionKey(),
-            connectionEncryptionContext(providerId, ownerUserId),
+          revocationToken = decryptProviderCredential(
+            encryptedRevocationToken,
+            encryptionKey(),
+            usesRefreshTokenForRevocation
+              ? `${connectionEncryptionContext(providerId, ownerUserId)}:refresh`
+              : connectionEncryptionContext(providerId, ownerUserId),
           );
         } catch {
-          accessToken = null;
+          revocationToken = null;
         }
       }
 
@@ -802,9 +812,9 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       });
 
       let remoteRevoked = false;
-      if (config && accessToken) {
+      if (config && revocationToken) {
         try {
-          remoteRevoked = await revokeRemoteGrant(config, accessToken);
+          remoteRevoked = await revokeRemoteGrant(config, revocationToken);
         } catch {
           remoteRevoked = false;
         }
