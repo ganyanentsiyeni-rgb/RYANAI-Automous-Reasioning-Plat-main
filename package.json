@@ -195,7 +195,7 @@
     "provider:probe:local": "node --import tsx scripts/provider-registry-probe.mjs",
     "test:docker:local-stores": "node --test scripts/docker-local-stores-contract.node-test.mjs scripts/artifact-manifest-inventory.node-test.mjs",
     "test:openfrognano": "node --test src/engineering/openFrogNanoEvalAdapter.test.mjs",
-    "test:main-human-approval-gate": "node --test scripts/ci/pr-human-approval-gate-contract.test.mjs"
+    "test:main-human-approval-gate": "node --test scripts/ci/human-gate-review-check.test.mjs scripts/ci/pr-human-approval-gate-contract.test.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1194.0",
