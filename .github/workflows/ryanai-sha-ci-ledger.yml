@@ -1,0 +1,106 @@
+name: RyanAI SHA CI Evidence Ledger
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to inventory (optional; defaults to current main SHA)"
+        required: false
+        type: string
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  checks: read
+
+concurrency:
+  group: ryanai-sha-ci-ledger-${{ github.event.pull_request.number || inputs.pr_number || github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  inventory:
+    name: Inventory relevant SHA evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Resolve PR lineage
+        id: lineage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_PR: ${{ github.event.pull_request.number }}
+          INPUT_PR: ${{ inputs.pr_number }}
+          EVENT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr="${EVENT_PR:-${INPUT_PR:-}}"
+          mkdir -p evidence
+          if [[ -n "$pr" ]]; then
+            gh api "repos/$GH_REPO/pulls/$pr" > evidence/pr.json
+            base="$(jq -r '.base.sha' evidence/pr.json)"
+            head="$(jq -r '.head.sha' evidence/pr.json)"
+            gh api --paginate "repos/$GH_REPO/pulls/$pr/commits?per_page=100" --jq '.[].sha' > evidence/pr-commits.txt
+            git_base="$base"
+            {
+              printf '%s\n' "$base" "$head"
+              cat evidence/pr-commits.txt
+            } | awk 'NF && !seen[$0]++' > evidence/shas.txt
+            echo "pr_number=$pr" >> "$GITHUB_OUTPUT"
+            echo "base_sha=$git_base" >> "$GITHUB_OUTPUT"
+            echo "head_sha=$head" >> "$GITHUB_OUTPUT"
+          else
+            printf '%s\n' "$EVENT_SHA" > evidence/shas.txt
+            echo "pr_number=" >> "$GITHUB_OUTPUT"
+            echo "base_sha=" >> "$GITHUB_OUTPUT"
+            echo "head_sha=$EVENT_SHA" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'sha_count=%s\n' "$(wc -l < evidence/shas.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: Collect every available run and check for each SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > evidence/ci-ledger.jsonl
+          while IFS= read -r sha; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid SHA: $sha" >&2; exit 1; }
+            gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$sha&per_page=100" \
+              --jq '.workflow_runs[] | {tested_sha: .head_sha, workflow: .name, run_id: .id, run_attempt: .run_attempt, event: .event, ref: .head_branch, status: .status, conclusion: .conclusion, url: .html_url}' \
+              | jq -c --arg sha "$sha" '. + {queried_sha:$sha, evidence_type:"workflow_run"}' >> evidence/ci-ledger.jsonl
+            gh api "repos/$GH_REPO/commits/$sha/status" \
+              | jq -c --arg sha "$sha" '.statuses[]? | {queried_sha:$sha, evidence_type:"commit_status", name:.context, status:.state, description:.description, url:.target_url}' >> evidence/ci-ledger.jsonl
+            gh api --paginate "repos/$GH_REPO/commits/$sha/check-runs?per_page=100" \
+              --jq '.check_runs[] | {name, id, app: .app.slug, status, conclusion, url: .html_url, started_at, completed_at}' \
+              | jq -c --arg sha "$sha" '. + {queried_sha:$sha, evidence_type:"check_run"}' >> evidence/ci-ledger.jsonl
+          done < evidence/shas.txt
+          jq -s '.' evidence/ci-ledger.jsonl > evidence/ci-ledger.json
+          {
+            echo "# RyanAI SHA CI Evidence Ledger"
+            echo
+            echo "- Repository: $GH_REPO"
+            echo "- PR: ${{ steps.lineage.outputs.pr_number || 'not specified' }}"
+            echo "- Base SHA: ${{ steps.lineage.outputs.base_sha || 'not applicable' }}"
+            echo "- Candidate SHA: ${{ steps.lineage.outputs.head_sha }}"
+            echo "- SHA count: ${{ steps.lineage.outputs.sha_count }}"
+            echo "- Collection time (UTC): $(date -u +%FT%TZ)"
+            echo
+            echo "| SHA | Evidence type | Workflow/check | Run/check ID | Status | Conclusion |"
+            echo "|---|---|---|---:|---|---|"
+            jq -r '.[] | [.queried_sha,.evidence_type,(.workflow // .name // "commit status"),(.run_id // .id // "-"),(.status // "-"),(.conclusion // .status // "-")] | @tsv' evidence/ci-ledger.json | while IFS=$'\t' read -r sha kind name id status conclusion; do
+              printf '| %s | %s | %s | %s | %s | %s |\n' "$sha" "$kind" "$name" "$id" "$status" "$conclusion"
+            done
+          } > evidence/ci-ledger.md
+
+      - name: Upload evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: ryanai-sha-ci-ledger-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 90
