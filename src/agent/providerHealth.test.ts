@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
+import { probeConfiguredBrainRoles, probeConfiguredProviders, PROVIDER_HEALTH_CHALLENGE } from './providerHealth.js';
 
 describe('registered provider health probes', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -281,6 +281,77 @@ describe('registered provider health probes', () => {
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
     expect(invoke).toHaveBeenCalledTimes(9);
+  });
+
+
+  it('probes the exact provider and model selected by each runtime brain', async () => {
+    const env = {
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'nvidia-secret',
+      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1',
+      PRIMARY_REASONING_MODEL: 'nvidia-selected-model',
+      NVIDIA_MODEL_ALLOWLIST: 'nvidia-selected-model,nvidia-other-model',
+      SECONDARY_REASONING_PROVIDER: 'qwen',
+      QWEN_API_KEY: 'qwen-secret',
+      QWEN_API_ENDPOINT: 'https://api.together.xyz/v1',
+      SECONDARY_REASONING_MODEL: 'qwen-selected-model',
+      QWEN_MODEL_ALLOWLIST: 'qwen-selected-model',
+      LOGIC_REASONING_PROVIDER: 'logic',
+      OPENAI_API_KEY: 'openai-secret',
+      LOGIC_API_ENDPOINT: 'https://api.openai.com/v1',
+      LOGIC_REASONING_MODEL: 'logic-selected-model',
+      OPENAI_MODEL_ALLOWLIST: 'logic-selected-model',
+    };
+    const invoke = vi.fn(async (request: { providerId: string; model: string }, _signal: AbortSignal) => ({
+      response: PROVIDER_HEALTH_CHALLENGE,
+    }));
+
+    const results = await probeConfiguredBrainRoles(env, invoke);
+
+    expect(results).toMatchObject([
+      { brain: 'primary', providerId: 'nvidia', model: 'nvidia-selected-model', status: 'HEALTHY' },
+      { brain: 'secondary', providerId: 'qwen', model: 'qwen-selected-model', status: 'HEALTHY' },
+      { brain: 'logic', providerId: 'openai', model: 'logic-selected-model', status: 'HEALTHY' },
+    ]);
+    expect(invoke).toHaveBeenCalledTimes(3);
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'nvidia', model: 'nvidia-selected-model' }), expect.any(AbortSignal));
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'qwen', model: 'qwen-selected-model' }), expect.any(AbortSignal));
+    expect(invoke).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'openai', model: 'logic-selected-model' }), expect.any(AbortSignal));
+    expect(JSON.stringify(results)).not.toContain('secret');
+  });
+
+  it('marks a selected brain degraded when its runtime model is outside the provider allowlist', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredBrainRoles({
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'nvidia-secret',
+      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1',
+      PRIMARY_REASONING_MODEL: 'not-allowlisted-model',
+      NVIDIA_MODEL_ALLOWLIST: 'approved-model',
+    }, invoke);
+    expect(results[0]).toMatchObject({
+      brain: 'primary', providerId: 'nvidia', model: 'not-allowlisted-model',
+      status: 'DEGRADED',
+      lastError: 'The selected runtime model is not in the provider registry allowlist.',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('does not borrow a healthy provider result when the selected brain endpoint differs', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredBrainRoles({
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'nvidia-secret',
+      NVIDIA_API_ENDPOINT: 'https://private-other-endpoint.example/v1',
+      PRIMARY_REASONING_MODEL: 'approved-model',
+      NVIDIA_MODEL_ALLOWLIST: 'approved-model',
+    }, invoke);
+    expect(results[0]).toMatchObject({
+      brain: 'primary', status: 'DEGRADED',
+      lastError: 'The selected brain endpoint does not match its provider registry endpoint.',
+    });
+    expect(invoke).not.toHaveBeenCalled();
+    expect(JSON.stringify(results)).not.toContain('private-other-endpoint');
   });
 
 
