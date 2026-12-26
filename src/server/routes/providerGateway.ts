@@ -74,8 +74,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
       }
     }
 
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
