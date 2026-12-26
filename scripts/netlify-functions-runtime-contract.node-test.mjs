@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const [
   netlifyToml, bootstrap, agentBackground, studioBackground,
-  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, humanGateResume, providerAdapters, packageJson,
+  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, phoneLinkPrismaShim, serverTsconfig, phoneLinkMigration, humanGateResume, providerAdapters, packageJson,
 ] = await Promise.all([
   read('netlify.toml'),
   read('netlify/runtime-bootstrap.mjs'),
@@ -16,6 +16,9 @@ const [
   read('netlify/functions/pa-human-gate-comms-recovery.mjs'),
   read('netlify/functions/phonelink-fcm-recovery.mjs'),
   read('src/server/phoneLink/fcmDeliveryWorker.ts'),
+  read('src/server/lib/prisma.ts'),
+  read('tsconfig.server.json').then(JSON.parse),
+  read('supabase/migrations/20261226100000_phonelink_durable_fcm_delivery.sql'),
   read('src/server/comms/paHumanGateCommsResume.ts'),
   read('src/server/comms/governedProviderAdapters.ts'),
   read('package.json').then(JSON.parse),
@@ -80,9 +83,9 @@ test('PA HumanGate Comms continuations use a scheduled Netlify worker and govern
   assert.match(providerAdapters, /input\.attachments\?\.mediaUrls\?\.length !== attachmentIds\.length/);
   const section = netlifyToml.match(/\[functions\."pa-human-gate-comms-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
-  assert.match(section[1], /"dist\/server\/\*\*"/);
+  assert.ok(section[1].includes('"dist/server/**"'));
   assert.match(section[1], /"database\.yml"/);
-  assert.match(section[1], /"netlify\/runtime-bootstrap\.mjs"/);
+  assert.ok(section[1].includes('"netlify/runtime-bootstrap.mjs"'));
 });
 
 test('the Netlify server regression suite runs the worker-runtime contract', () => {
@@ -95,15 +98,29 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkRecovery.includes("PHONELINK_FCM_WORKER_ENABLED !== 'true'"));
   assert.ok(phoneLinkRecovery.includes("PHONELINK_FCM_ENABLED !== 'true'"));
   assert.ok(phoneLinkRecovery.includes('processPhoneLinkPushDeliveryBatch(8)'));
-  assert.ok(phoneLinkRecovery.includes('../../dist/server/phoneLink/fcmDeliveryWorker.js'));
-  assert.ok(phoneLinkWorker.includes('FOR UPDATE OF pd SKIP LOCKED'));
+  assert.ok(phoneLinkRecovery.includes("import('../../dist/server/server/phoneLink/fcmDeliveryWorker.js')"));
+  assert.ok(phoneLinkRecovery.includes("import('../../dist/server/lib/prisma.js')"));
+  assert.ok(phoneLinkWorker.includes("import { prisma } from '../lib/prisma.js'"));
+  assert.ok(phoneLinkPrismaShim.includes("export { prisma } from '../../lib/prisma.js'"));
+  assert.ok(serverTsconfig.files.includes('src/server/lib/prisma.ts'));
+  assert.ok(serverTsconfig.files.includes('src/server/phoneLink/fcmDeliveryWorker.ts'));
+  assert.ok(phoneLinkRecovery.includes('../../dist/server/server/phoneLink/fcmDeliveryWorker.js'));
+  assert.ok(phoneLinkWorker.includes('LIMIT $2 FOR UPDATE OF pd SKIP LOCKED'));
   assert.ok(phoneLinkWorker.includes("status = 'sending'"));
   assert.ok(phoneLinkWorker.includes('lease_token = $3::uuid'));
   assert.ok(phoneLinkWorker.includes('lease_expires_at <= NOW()'));
   assert.ok(phoneLinkWorker.includes('MAX_ATTEMPTS = 8'));
+  assert.ok(phoneLinkMigration.includes("CHECK (status IN ('queued', 'sending', 'sent', 'failed', 'skipped'))"));
+  assert.ok(phoneLinkMigration.includes("ELSE 'NO_VALID_REGISTRATION'"));
+  assert.ok(phoneLinkMigration.includes("THEN 'LEGACY_RETRY'"));
   assert.ok(phoneLinkWorker.includes('Math.min(3600'));
   assert.ok(phoneLinkWorker.includes("code === 'UNREGISTERED'"));
   assert.ok(phoneLinkWorker.includes("status = 'sent'"));
+  const section = netlifyToml.match(/\[functions\.\"phonelink-fcm-recovery\"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
+  assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
+  assert.ok(section[1].includes('"dist/server/**"'));
+  assert.ok(section[1].includes('"database.yml"'));
+  assert.ok(section[1].includes('"netlify/runtime-bootstrap.mjs"'));
   const section = netlifyToml.match(/\[functions\."phonelink-fcm-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\/server\/\*\*"/);

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { prisma } from '../../lib/prisma.js';
+import { prisma } from '../lib/prisma.js';
 import { decryptFcmToken, sendFcmNotification } from './fcm.js';
 
 const MAX_ATTEMPTS = 8;
@@ -30,7 +30,7 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
          AND e.status = 'queued' AND e.expires_at > NOW() AND d.status = 'paired'
          AND d.notifications_enabled = TRUE AND d.push_provider = 'fcm'
          AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL
-       ORDER BY pd.created_at ASC FOR UPDATE OF pd SKIP LOCKED LIMIT $2
+       ORDER BY pd.created_at ASC LIMIT $2 FOR UPDATE OF pd SKIP LOCKED
      ), claimed AS (
        UPDATE phonelink_push_deliveries pd
        SET status = 'sending', attempts = pd.attempts + 1, lease_token = $3::uuid,
