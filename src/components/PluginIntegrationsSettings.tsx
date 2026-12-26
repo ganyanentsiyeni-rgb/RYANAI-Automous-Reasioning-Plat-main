@@ -625,7 +625,7 @@ function PluginIntegrationsSettingsContent({
             {githubStatus.repository?.fullName && <p className="mt-2 text-[10px] text-slate-500">Verified repository: {githubStatus.repository.fullName}</p>}
             {githubStatusError && <p role="alert" className="mt-2 text-xs text-rose-200">{githubStatusError}</p>}
             {githubStatus.message && <p className="mt-2 text-[10px] leading-4 text-amber-200">{githubStatus.message}</p>}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Separate repository-inspection access is verified independently. Governed PR writes use the plugin OAuth connection shown below.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">GitHub repository inspection is a separate connection. Governed pull-request updates use the plugin OAuth connection shown below.</p>
           </div>}
           {providerId && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
