@@ -18,7 +18,6 @@ export interface PluginExecutionAuthorizationInput {
 export interface PluginExecutionAuthorization {
   readonly allowed: boolean;
   readonly reason?: string;
-  readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
 }
 
 export type PluginExecutionAuthorizer = (
