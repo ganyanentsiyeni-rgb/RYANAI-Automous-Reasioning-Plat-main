@@ -10,7 +10,6 @@ import {
   decryptProviderCredential,
   encryptProviderCredential,
   encryptProviderTokenSet,
-  nextProviderRevocationStatus,
   readProviderEncryptionKey,
   validateProviderGrantedScopes,
   type ProviderOAuthPolicy,
@@ -487,32 +486,55 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const connection = await fastify.prisma.pluginProviderConnection.findUnique({ where: unique });
       if (!connection) return { disconnected: true, remoteRevocation: 'not_required' };
 
-      let remoteRevoked = false;
+      // Idempotent disconnect: once local authorization is revoked/pending, do not
+      // reopen the connection or attempt to use credentials that have been purged.
+      if (connection.status === 'revoked' && connection.revokedAt) {
+        return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed' };
+      }
+      if (connection.status === 'revocation_pending') {
+        return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'pending' };
+      }
+
+      // Capture the short-lived access token before purging it, but establish the
+      // local deny barrier FIRST. New executions and refreshes now fail closed
+      // while the network revocation request is in flight.
+      let accessToken: string | null = null;
       if (config && connection.encryptedAccessToken) {
         try {
-          const token = decryptProviderCredential(
+          accessToken = decryptProviderCredential(
             connection.encryptedAccessToken, encryptionKey(),
             connectionEncryptionContext(providerId, ownerUserId),
           );
-          remoteRevoked = await revokeRemoteGrant(config, token);
+        } catch {
+          accessToken = null;
+        }
+      }
+
+      await fastify.prisma.pluginProviderConnection.update({
+        where: unique,
+        data: {
+          status: 'revocation_pending',
+          encryptedAccessToken: null,
+          encryptedRefreshToken: null,
+          revokedAt: null,
+          updatedAt: new Date(),
+        },
+      });
+
+      let remoteRevoked = false;
+      if (config && accessToken) {
+        try {
+          remoteRevoked = await revokeRemoteGrant(config, accessToken);
         } catch {
           remoteRevoked = false;
         }
       }
-      const status = nextProviderRevocationStatus(
-        connection.status === 'connected' ? 'connected' : 'reauthorization_required',
-        remoteRevoked,
-      );
-      await fastify.prisma.pluginProviderConnection.update({
-        where: unique,
-        data: {
-          status,
-          encryptedAccessToken: null,
-          encryptedRefreshToken: null,
-          revokedAt: remoteRevoked ? new Date() : null,
-          updatedAt: new Date(),
-        },
-      });
+      if (remoteRevoked) {
+        await fastify.prisma.pluginProviderConnection.update({
+          where: unique,
+          data: { status: 'revoked', revokedAt: new Date(), updatedAt: new Date() },
+        });
+      }
       await fastify.prisma.pluginAuthorizationEvent.create({
         data: {
           ownerUserId,
