@@ -357,6 +357,7 @@ describe('governed provider gateway', () => {
       { providerId: 'qwen', model: 'qwen-test', key: 'QWEN_API_KEY', allowlist: 'QWEN_MODEL_ALLOWLIST' },
       { providerId: 'xai', model: 'grok-test', key: 'GROK_API_KEY', allowlist: 'GROK_MODEL_ALLOWLIST' },
       { providerId: 'ollama', model: 'ollama-test', key: null, allowlist: 'OLLAMA_MODEL_ALLOWLIST' },
+      { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', key: 'ORCAROUTER_API_KEY', allowlist: 'ORCA_MODEL_ALLOWLIST' },
     ] as const;
     for (const item of cases) {
       if (item.key) vi.stubEnv(item.key, 'provider-test-credential');
