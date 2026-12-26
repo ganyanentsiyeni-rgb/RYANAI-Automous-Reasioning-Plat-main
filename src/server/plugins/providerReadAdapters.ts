@@ -891,7 +891,7 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
           from: typeof header('From') === 'string' ? header('From') : null,
           subject: typeof header('Subject') === 'string' ? header('Subject') : null,
           snippet: typeof detail.snippet === 'string' ? detail.snippet.slice(0, 500) : '',
-          receivedAt: /^\\d{1,16}$/.test(internalDate)
+          receivedAt: /^[0-9]{1,16}$/.test(internalDate)
             ? new Date(Number(internalDate)).toISOString() : null,
         };
       }));
