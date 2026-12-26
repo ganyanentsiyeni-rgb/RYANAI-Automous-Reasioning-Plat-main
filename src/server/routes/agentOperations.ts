@@ -314,6 +314,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         endpoint: config.endpoint,
         model: config.model,
         credentialConfigured: config.credential,
+        readyForActivation: config.credential,
         reasons: config.credential ? [] : ['No matching runtime credential is currently configured. Add or update it through authorized Netlify secret management, then redeploy before activation.'],
         note: 'Validation does not save, activate, probe or persist this configuration.',
       };
