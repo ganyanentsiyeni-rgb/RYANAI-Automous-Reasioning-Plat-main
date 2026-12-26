@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import PluginWriteActionPanel from './PluginWriteActionPanel';
 
 type PluginCategory = 'Workflows' | 'PA Agent' | 'Communications' | 'Knowledge & files' | 'Engineering' | 'Research' | 'Media & audio';
 type PluginPreference = { enabled: boolean; scopes: string[] };
@@ -624,7 +625,7 @@ function PluginIntegrationsSettingsContent({
             {githubStatus.repository?.fullName && <p className="mt-2 text-[10px] text-slate-500">Verified repository: {githubStatus.repository.fullName}</p>}
             {githubStatusError && <p role="alert" className="mt-2 text-xs text-rose-200">{githubStatusError}</p>}
             {githubStatus.message && <p className="mt-2 text-[10px] leading-4 text-amber-200">{githubStatus.message}</p>}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Connection is shown as verified only after the API confirms the signed-in GitHub identity and repository access. OAuth credentials remain server-side.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">Separate repository-inspection access is verified independently. Governed PR writes use the plugin OAuth connection shown below.</p>
           </div>}
           {providerId && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -658,6 +659,14 @@ function PluginIntegrationsSettingsContent({
               {providerHealthErrors[providerId] && <p role="alert" className="mt-2 text-xs text-rose-200">{providerHealthErrors[providerId]}</p>}
             </div>}
           </div>}
+          {providerId && connected && registry?.adapterStatus === 'adapter_registered' && connection?.id && <PluginWriteActionPanel
+            userId={userId}
+            pluginId={plugin.id}
+            providerId={providerId}
+            connectionId={connection.id}
+            enabled={enabled}
+            capabilities={approvalCapabilities.filter(capability => (registry.adapterCapabilities ?? []).includes(capability.id))}
+          />}
           <p className="mt-2 text-[11px] text-slate-500">Intended scopes: {plugin.scopes.join(' · ')}</p>
           {plugin.id === 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
             <form onSubmit={event => { event.preventDefault(); void loadGmailMessages(); }} className="flex flex-col gap-2 sm:flex-row">
@@ -679,9 +688,9 @@ function PluginIntegrationsSettingsContent({
                   {message.snippet && <p className="mt-1 text-slate-500">{message.snippet}</p>}
                 </li>)}
             </ul>}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Read-only access: RyanAI retrieves message metadata and short snippets only. It cannot read full message bodies, create drafts or send email from this integration.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">Mailbox search returns message metadata and short snippets. Draft creation and sending use the separate HumanGate-gated write panel.</p>
           </div>}
-          {providerId && providerId !== 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
+          {(plugin.id === 'google-calendar' || plugin.id === 'microsoft-calendar') && connected && <div className="mt-3 border-t border-white/5 pt-3">
             <button type="button" onClick={() => void loadCalendarEvents(plugin.id)} disabled={calendarLoadingId === plugin.id || connectionsLoading || !enabled} className="rounded-md border border-cyan-300/20 px-2.5 py-1.5 text-xs text-cyan-100 disabled:opacity-50">
               {calendarLoadingId === plugin.id ? 'Loading events…' : 'Load next 7 days'}
             </button>
@@ -696,7 +705,7 @@ function PluginIntegrationsSettingsContent({
                   {event.location && <p className="mt-1 text-slate-500">{event.location}</p>}
                 </li>)}
             </ul>}
-            <p className="mt-2 text-[10px] text-slate-500">Read-only calendar access. RyanAI does not create, edit or delete events here.</p>
+            <p className="mt-2 text-[10px] text-slate-500">Calendar retrieval is read-only. Create and update actions require the separate HumanGate-gated write panel.</p>
           </div>}
           <label className={`mt-3 flex items-center gap-2 text-xs ${allowed ? 'text-slate-200' : 'text-slate-500'}`}>
             <input type="checkbox" aria-label={`Request ${plugin.name} for eligible workers`} checked={enabled} disabled={!allowed || saving} onChange={event => toggle(plugin.id, event.target.checked)} className="h-4 w-4 accent-cyan-400" />
