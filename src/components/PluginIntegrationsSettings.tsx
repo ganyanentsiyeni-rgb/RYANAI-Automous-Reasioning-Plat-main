@@ -42,10 +42,15 @@ const OAUTH_PROVIDER_IDS: Record<string, string> = {
   'google-calendar': 'google-calendar',
   'microsoft-calendar': 'microsoft-365-calendar',
   gmail: 'gmail',
+  github: 'github',
+  slack: 'slack',
+  notion: 'notion',
+  asana: 'asana',
+  linear: 'linear',
 };
 const CATALOG: PluginDefinition[] = [
   { id: 'phonelink', name: 'RyanAI PhoneLink', category: 'Communications', description: 'Trusted mobile device pairing and permission-scoped event intake. Native device operations require the Android companion.', scopes: ['Mobile workspace', 'Approved event intake'], availability: 'adapter-required' },
-  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context, issues, pull requests and CI evidence.', scopes: ['PA Agent', 'Engineering workers'], availability: 'adapter-required' },
+  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context and governed pull-request creation or updates for the canonical RyanAI repository.', scopes: ['public_repo', 'HumanGate-approved PR writes'], availability: 'oauth-supported' },
   { id: 'vscode-web', name: 'Visual Studio Code for the Web', category: 'Engineering', description: 'Open the RyanAI repository in the browser-based VS Code editor. GitHub sign-in and repository permissions are handled by GitHub.', scopes: ['RyanAI Studio', 'Engineering'], availability: 'native-planned' },
   { id: 'jetbrains', name: 'JetBrains IDEs', category: 'Engineering', description: 'IntelliJ IDEA, PyCharm and other desktop IDEs. External app handoff; no remote IDE control is enabled.', scopes: ['RyanAI Studio'], availability: 'native-planned' },
   { id: 'sublime-vim', name: 'Sublime Text / Vim', category: 'Engineering', description: 'Lightweight local editors. Open externally; RyanAI does not control local applications.', scopes: ['Developer workspace'], availability: 'native-planned' },
@@ -62,20 +67,20 @@ const CATALOG: PluginDefinition[] = [
   { id: 'vlc', name: 'VLC Media Player', category: 'Media & audio', description: 'Planned external VLC app handoff and embedded media playback through separately reviewed adapters.', scopes: ['Music UI', 'RyanAI Studio'], availability: 'adapter-required' },
   { id: 'spotify', name: 'Spotify', category: 'Media & audio', description: 'Optional music provider; playback requires provider authorization and a reviewed adapter.', scopes: ['Music UI'], availability: 'adapter-required' },
   { id: 'youtube-music', name: 'YouTube Music', category: 'Media & audio', description: 'Optional music provider; playback requires provider authorization and a reviewed adapter.', scopes: ['Music UI'], availability: 'adapter-required' },
-  { id: 'google-calendar', name: 'Google Calendar', category: 'PA Agent', description: 'Calendar context, availability and scheduling workflows.', scopes: ['PA Agent', 'Scheduling workers'], availability: 'oauth-supported' },
+  { id: 'google-calendar', name: 'Google Calendar', category: 'PA Agent', description: 'Read, create and update calendar events after exact-payload approval for writes.', scopes: ['calendar.events', 'HumanGate-approved event writes'], availability: 'oauth-supported' },
   { id: 'google-meet', name: 'Google Meet', category: 'Communications', description: 'Create and join Google Meet conferences through an authorized Google Calendar / Meet integration. Meeting creation remains unavailable until its provider adapter is registered.', scopes: ['Conference scheduling', 'Meeting links'], availability: 'adapter-required' },
-  { id: 'microsoft-calendar', name: 'Microsoft 365 Calendar', category: 'PA Agent', description: 'Outlook calendar context and scheduling workflows.', scopes: ['PA Agent', 'Scheduling workers'], availability: 'oauth-supported' },
-  { id: 'gmail', name: 'Gmail', category: 'Communications', description: 'Read-only mailbox search and message metadata. Drafting and sending are not enabled.', scopes: ['Gmail read-only'], availability: 'oauth-supported' },
+  { id: 'microsoft-calendar', name: 'Microsoft 365 Calendar', category: 'PA Agent', description: 'Read, create and update Outlook calendar events after exact-payload approval for writes.', scopes: ['Calendars.ReadWrite', 'HumanGate-approved event writes'], availability: 'oauth-supported' },
+  { id: 'gmail', name: 'Gmail', category: 'Communications', description: 'Search messages, create drafts and send exact approved message payloads.', scopes: ['gmail.readonly', 'gmail.compose', 'HumanGate-approved send'], availability: 'oauth-supported' },
   { id: 'outlook-mail', name: 'Outlook Mail', category: 'Communications', description: 'Mailbox context, drafting and explicitly approved dispatch.', scopes: ['PA Agent', 'Comms workers'], availability: 'adapter-required' },
-  { id: 'slack', name: 'Slack', category: 'Communications', description: 'Team messages, channels and human-reviewed workflows.', scopes: ['Comms workers', 'Workforce'], availability: 'adapter-required' },
+  { id: 'slack', name: 'Slack', category: 'Communications', description: 'Post messages to owner-authorized channels after exact-payload HumanGate approval.', scopes: ['chat:write', 'HumanGate-approved message posting'], availability: 'oauth-supported' },
   { id: 'microsoft-teams', name: 'Microsoft Teams', category: 'Communications', description: 'Team collaboration, meeting creation and approved message workflows. Meeting actions require a separately authorized Microsoft Graph adapter.', scopes: ['Comms workers', 'Workforce', 'Conference scheduling'], availability: 'adapter-required' },
   { id: 'whatsapp-business', name: 'WhatsApp Business', category: 'Communications', description: 'Business messaging through an approved provider adapter. Video calls use a user-initiated WhatsApp app handoff; the Business Platform is not represented as an embedded group-video API.', scopes: ['Comms workers', 'User-initiated call handoff'], access: 'admin', availability: 'adapter-required' },
   { id: 'twilio', name: 'Twilio', category: 'Communications', description: 'SMS and voice provider connectivity; outbound actions require human approval.', scopes: ['Comms workers'], access: 'owner', availability: 'adapter-required' },
-  { id: 'notion', name: 'Notion', category: 'Knowledge & files', description: 'Workspace pages, knowledge retrieval and approved updates.', scopes: ['PA Agent', 'Knowledge workers'], availability: 'adapter-required' },
+  { id: 'notion', name: 'Notion', category: 'Knowledge & files', description: 'Create pages, update page titles and append approved text blocks.', scopes: ['Notion page content access', 'HumanGate-approved page writes'], availability: 'oauth-supported' },
   { id: 'dropbox', name: 'Dropbox', category: 'Knowledge & files', description: 'Authorised file discovery and document retrieval.', scopes: ['PA Agent', 'Knowledge workers'], availability: 'adapter-required' },
   { id: 'sharepoint', name: 'SharePoint', category: 'Knowledge & files', description: 'Enterprise document and knowledge access.', scopes: ['Knowledge workers', 'Workforce'], availability: 'adapter-required' },
-  { id: 'asana', name: 'Asana', category: 'Workflows', description: 'Project tasks, assignments and status synchronisation.', scopes: ['Workforce', 'PA Agent'], availability: 'adapter-required' },
-  { id: 'linear', name: 'Linear', category: 'Workflows', description: 'Engineering issue tracking and workflow handoffs.', scopes: ['Engineering workers', 'Workforce'], availability: 'adapter-required' },
+  { id: 'asana', name: 'Asana', category: 'Workflows', description: 'Create and update project tasks, notes, due dates, assignees and completion state.', scopes: ['tasks:read', 'tasks:write', 'projects:read'], availability: 'oauth-supported' },
+  { id: 'linear', name: 'Linear', category: 'Workflows', description: 'Create and update engineering issues, descriptions, assignees, priorities and workflow states.', scopes: ['read', 'write'], availability: 'oauth-supported' },
   { id: 'trello', name: 'Trello', category: 'Workflows', description: 'Boards, cards and lightweight task automation.', scopes: ['Workforce', 'PA Agent'], availability: 'adapter-required' },
   { id: 'zapier', name: 'Zapier', category: 'Workflows', description: 'External workflow triggers and action orchestration.', scopes: ['Workflow engine'], availability: 'adapter-required' },
   { id: 'firecrawl', name: 'Firecrawl', category: 'Research', description: 'Structured web research and page extraction.', scopes: ['PA Agent', 'Research workers'], availability: 'adapter-required' },
@@ -375,9 +380,18 @@ function PluginIntegrationsSettingsContent({
       const payload = await response.json().catch(() => ({})) as { authorizationUrl?: string; error?: string };
       if (!response.ok || !payload.authorizationUrl) throw new Error(payload.error || 'Provider authorization is not configured.');
       const authorizationUrl = new URL(payload.authorizationUrl);
-      const allowedHost = pluginId === 'google-calendar' || pluginId === 'gmail'
-        ? authorizationUrl.hostname === 'accounts.google.com'
-        : authorizationUrl.hostname === 'login.microsoftonline.com';
+      const allowedHosts: Record<string, { host: string; path: string }> = {
+        'google-calendar': { host: 'accounts.google.com', path: '/o/oauth2/v2/auth' },
+        gmail: { host: 'accounts.google.com', path: '/o/oauth2/v2/auth' },
+        'microsoft-calendar': { host: 'login.microsoftonline.com', path: '/common/oauth2/v2.0/authorize' },
+        github: { host: 'github.com', path: '/login/oauth/authorize' },
+        slack: { host: 'slack.com', path: '/oauth/v2/authorize' },
+        notion: { host: 'api.notion.com', path: '/v1/oauth/authorize' },
+        asana: { host: 'app.asana.com', path: '/-/oauth_authorize' },
+        linear: { host: 'linear.app', path: '/oauth/authorize' },
+      };
+      const expected = allowedHosts[pluginId];
+      const allowedHost = expected?.host === authorizationUrl.hostname && expected.path === authorizationUrl.pathname;
       if (authorizationUrl.protocol !== 'https:' || !allowedHost || authorizationUrl.username || authorizationUrl.password) {
         throw new Error('The server returned an untrusted provider authorization URL.');
       }
@@ -559,17 +573,15 @@ function PluginIntegrationsSettingsContent({
         const connection = providerId ? connections.find(item => item.providerId === providerId) : undefined;
         const reauthorizationRequired = Boolean(connection && REAUTHORIZATION_STATES.has(connection.credentialState));
         const registry = registryProviders.find(item => item.id === (OAUTH_PROVIDER_IDS[plugin.id] ?? plugin.id));
-        const adapterLabel = plugin.id === 'gmail'
-          ? 'Read-only mailbox API'
-          : registry?.adapterStatus === 'adapter_registered'
-            ? 'Adapter registered'
-            : registry
-              ? 'Adapter required'
-              : registryLoading
-                ? 'Checking backend registry…'
-                : registryError
-                  ? 'Registry unavailable'
-                  : 'Not in backend registry';
+        const adapterLabel = registry?.adapterStatus === 'adapter_registered'
+          ? 'Adapter registered'
+          : registry
+            ? 'Adapter required'
+            : registryLoading
+              ? 'Checking backend registry…'
+              : registryError
+                ? 'Registry unavailable'
+                : 'Not in backend registry';
         const connected = connection?.connectionState === 'connected';
         const capabilities = registry?.capabilities ?? [];
         const approvalCapabilities = capabilities.filter(capability => capability.risk !== 'read' || capability.requiresHumanApproval);
