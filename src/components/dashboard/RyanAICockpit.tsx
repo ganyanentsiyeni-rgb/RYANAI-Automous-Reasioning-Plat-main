@@ -49,6 +49,23 @@ interface BrainHealthResponse {
   timestamp?: string;
 }
 
+interface ProviderProbeResult {
+  providerId: string;
+  status: 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
+  model: string | null;
+  latencyMs: number | null;
+  checkedAt: string;
+  lastError: string | null;
+  endpointReachable?: boolean;
+  modelCount?: number;
+  modelAvailable?: boolean | null;
+}
+
+interface ProviderProbeResponse {
+  providers?: ProviderProbeResult[];
+  summary?: { total: number; healthy: number; unconfigured: number; degraded: number; deferred: number };
+}
+
 interface HandoffSnapshot {
   fromAgent: string;
   toAgent: string;
@@ -201,6 +218,7 @@ export default function RyanAICockpit({
   const [probingBrains, setProbingBrains] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeSummary, setProbeSummary] = useState<string | null>(null);
+  const [providerProbeResults, setProviderProbeResults] = useState<ProviderProbeResult[]>([]);
 
   const [handoffs, setHandoffs] = useState<HandoffSnapshot[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -301,21 +319,22 @@ export default function RyanAICockpit({
     setProbingBrains(true);
     setProbeError(null);
     setProbeSummary(null);
+    setProviderProbeResults([]);
     try {
-      const response = await request(API_BASE_URL + '/api/agent/ops/brains/probe', { method: 'POST', headers: { Accept: 'application/json' } });
+      const response = await request(API_BASE_URL + '/api/agent/ops/providers/probe', {
+        method: 'POST', headers: { Accept: 'application/json' },
+      });
       if (!response.ok) {
         const detail = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(detail?.error || `Brain probe failed (HTTP ${response.status}).`);
+        throw new Error(detail?.error || `Provider probe failed (HTTP ${response.status}).`);
       }
-      const payload = await response.json() as BrainHealthResponse;
-      const results = Array.isArray(payload.brains) ? payload.brains : [];
-      const snapshotMs = parseTimestamp(payload.timestamp);
-      setBrains(results);
-      setCheckedAt(snapshotMs !== null && snapshotMs <= Date.now()
-        ? new Date(snapshotMs).toISOString()
-        : null);
-      const healthy = results.filter((brain) => brain.status === 'HEALTHY').length;
-      setProbeSummary(`Provider inference probes completed: ${healthy}/${results.length} healthy. This does not mean a queued AgentRun has executed.`);
+      const payload = await response.json() as ProviderProbeResponse;
+      const results = Array.isArray(payload.providers) ? payload.providers : [];
+      setProviderProbeResults(results);
+      const summary = payload.summary;
+      setProbeSummary(summary
+        ? `Live provider inference: ${summary.healthy} healthy, ${summary.unconfigured} unconfigured, ${summary.degraded} degraded, ${summary.deferred} deferred. AgentRun execution is reported separately.`
+        : `Live provider inference returned ${results.length} provider result(s). AgentRun execution is reported separately.`);
     } catch (cause) {
       setProbeError(errorMessage(cause));
       await refreshBrains();
@@ -894,7 +913,7 @@ export default function RyanAICockpit({
             {isAdmin && <button type="button" onClick={() => void probeBrains()} disabled={probingBrains}
               className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-50">
               {probingBrains && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {probingBrains ? 'Probing providers…' : 'Probe all brains'}
+              {probingBrains ? 'Probing providers…' : 'Probe registered providers'}
             </button>}
           </div>
         </div>
@@ -902,7 +921,22 @@ export default function RyanAICockpit({
         {brainError && <Alert tone="warning">{brainError}</Alert>}
         {probeError && <Alert tone="error">{probeError}</Alert>}
         {probeSummary && <p role="status" className="mt-3 text-xs text-emerald-200">{probeSummary}</p>}
-        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes call all configured providers and update their persisted health records.</p>}
+        {providerProbeResults.length > 0 && (
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Live provider inference results">
+            {providerProbeResults.map((provider) => (
+              <div key={provider.providerId} className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-semibold text-slate-100">{provider.providerId}</span>
+                  <span className={provider.status === 'HEALTHY' ? 'text-xs text-emerald-300' : provider.status === 'UNCONFIGURED' ? 'text-xs text-amber-300' : 'text-xs text-rose-300'}>{provider.status}</span>
+                </div>
+                <p className="mt-1 text-xs text-slate-400">{provider.model || 'No model configured'}{provider.latencyMs !== null ? ` · ${provider.latencyMs} ms` : ''}</p>
+                {provider.lastError && <p className="mt-1 text-xs text-slate-500">{provider.lastError}</p>}
+                {provider.providerId === 'ollama' && provider.endpointReachable === true && <p className="mt-1 text-xs text-slate-400">Local endpoint reachable · {provider.modelCount ?? 0} model(s) found</p>}
+              </div>
+            ))}
+          </div>
+        )}
+        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes send bounded challenge inference requests. Results do not certify production readiness.</p>}
 
         {brainSnapshotStale && (
           <Alert tone="warning">
