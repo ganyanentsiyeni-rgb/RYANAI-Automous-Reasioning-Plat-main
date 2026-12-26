@@ -5,7 +5,7 @@ import { test } from 'node:test';
 const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
 const [
   netlifyToml, bootstrap, agentBackground, studioBackground,
-  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, phoneLinkPrismaShim, serverTsconfig, humanGateResume, providerAdapters, packageJson,
+  agentRecovery, studioRecovery, humanGateRecovery, phoneLinkRecovery, phoneLinkWorker, phoneLinkPrismaShim, serverTsconfig, phoneLinkMigration, humanGateResume, providerAdapters, packageJson,
 ] = await Promise.all([
   read('netlify.toml'),
   read('netlify/runtime-bootstrap.mjs'),
@@ -18,6 +18,7 @@ const [
   read('src/server/phoneLink/fcmDeliveryWorker.ts'),
   read('src/server/lib/prisma.ts'),
   read('tsconfig.server.json').then(JSON.parse),
+  read('supabase/migrations/20261226100000_phonelink_durable_fcm_delivery.sql'),
   read('src/server/comms/paHumanGateCommsResume.ts'),
   read('src/server/comms/governedProviderAdapters.ts'),
   read('package.json').then(JSON.parse),
@@ -109,6 +110,9 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkWorker.includes('lease_token = $3::uuid'));
   assert.ok(phoneLinkWorker.includes('lease_expires_at <= NOW()'));
   assert.ok(phoneLinkWorker.includes('MAX_ATTEMPTS = 8'));
+  assert.ok(phoneLinkMigration.includes("CHECK (status IN ('queued', 'sending', 'sent', 'failed', 'skipped'))"));
+  assert.ok(phoneLinkMigration.includes("ELSE 'NO_VALID_REGISTRATION'"));
+  assert.ok(phoneLinkMigration.includes("THEN 'LEGACY_RETRY'"));
   assert.ok(phoneLinkWorker.includes('Math.min(3600'));
   assert.ok(phoneLinkWorker.includes("code === 'UNREGISTERED'"));
   assert.ok(phoneLinkWorker.includes("status = 'sent'"));
