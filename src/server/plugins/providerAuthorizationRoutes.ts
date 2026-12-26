@@ -104,6 +104,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
       requestedScopes: scopes,
       extraAuthorizationParams: { access_type: 'offline', prompt: 'consent' },
       revokeEndpoint: 'https://oauth2.googleapis.com/revoke',
+      refreshTokenRequired: true,
     };
   }
 
