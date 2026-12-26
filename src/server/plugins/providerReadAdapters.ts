@@ -14,6 +14,8 @@ const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.free
 });
 const GITHUB_SCOPES = ['public_repo'] as const;
 const SLACK_SCOPES = ['chat:write'] as const;
+const ASANA_SCOPES = ['tasks:write'] as const;
+const LINEAR_SCOPES = ['read', 'write'] as const;
 const GMAIL_READ_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 const GMAIL_WRITE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
@@ -133,7 +135,7 @@ async function providerMutation(
   url: URL,
   token: string,
   signal: AbortSignal,
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   body: Record<string, unknown>,
   extraHeaders: Record<string, string> = {},
 ): Promise<Record<string, unknown>> {
@@ -332,6 +334,211 @@ function calendarAdapter(
         };
       });
       return { status: 'completed', output: { provider: providerId, range: { start: start.toISOString(), end: end.toISOString() }, events } };
+    },
+  };
+}
+
+function asanaTaskMutation(input: Record<string, unknown>) {
+  const operation = input.operation;
+  if (operation !== 'create' && operation !== 'update') {
+    throw new Error('Asana task operation must be create or update.');
+  }
+  const common = ['operation', 'name', 'notes', 'dueOn', 'assigneeGid'];
+  const allowed = new Set(operation === 'create' ? ['operation', 'projectId', ...common.slice(1)]
+    : ['operation', 'taskId', ...common.slice(1), 'completed']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Asana task input contains unsupported fields.');
+  }
+  const name = input.name === undefined ? undefined : String(input.name).trim();
+  const notes = input.notes === undefined ? undefined : String(input.notes);
+  const dueOn = input.dueOn;
+  const assignee = input.assigneeGid;
+  if (name !== undefined && (!name || name.length > 200)) throw new Error('Asana task name must be 1 to 200 characters.');
+  if (notes !== undefined && notes.length > 10_000) throw new Error('Asana task notes must be at most 10,000 characters.');
+  if (dueOn !== undefined && dueOn !== null
+    && (typeof dueOn !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)
+      || !Number.isFinite(new Date(`${dueOn}T00:00:00Z`).getTime()))) {
+    throw new Error('Asana due date must use YYYY-MM-DD or null.');
+  }
+  if (assignee !== undefined && assignee !== null
+    && (typeof assignee !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(assignee))) {
+    throw new Error('Asana assignee GID is invalid.');
+  }
+  if (operation === 'create') {
+    const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
+    if (!projectId || !/^[A-Za-z0-9_-]{1,64}$/.test(projectId) || !name) {
+      throw new Error('Asana task creation requires a project GID and task name.');
+    }
+    return {
+      operation,
+      taskId: null as string | null,
+      body: {
+        data: {
+          name,
+          projects: [projectId],
+          ...(notes !== undefined ? { notes } : {}),
+          ...(dueOn !== undefined ? { due_on: dueOn } : {}),
+          ...(assignee !== undefined ? { assignee } : {}),
+        },
+      },
+    };
+  }
+  const taskId = typeof input.taskId === 'string' ? input.taskId.trim() : '';
+  const completed = input.completed;
+  const data: Record<string, unknown> = {};
+  if (name !== undefined) data.name = name;
+  if (notes !== undefined) data.notes = notes;
+  if (dueOn !== undefined) data.due_on = dueOn;
+  if (assignee !== undefined) data.assignee = assignee;
+  if (completed !== undefined) {
+    if (typeof completed !== 'boolean') throw new Error('Asana completed must be a boolean.');
+    data.completed = completed;
+  }
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(taskId) || Object.keys(data).length === 0) {
+    throw new Error('Asana task update requires a task GID and at least one supported field.');
+  }
+  return { operation, taskId, body: { data } };
+}
+
+function asanaAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+  return {
+    providerId: 'asana',
+    adapterVersion: '1.0.0',
+    capabilities: ['tasks.write'],
+    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
+      if (request.capabilityId !== 'tasks.write') throw new Error('Unsupported Asana capability.');
+      const mutation = asanaTaskMutation(record(request.input));
+      const token = await accessToken(prisma, 'asana', context, ASANA_SCOPES);
+      const base = new URL('https://app.asana.com/api/1.0/tasks');
+      const endpoint = mutation.operation === 'update'
+        ? new URL(`${base.toString().replace(/\/$/, '')}/${encodeURIComponent(mutation.taskId!)}`)
+        : base;
+      const result = await providerMutation(
+        fetcher, endpoint, token, context.signal,
+        mutation.operation === 'create' ? 'POST' : 'PUT',
+        mutation.body,
+      );
+      const task = result.data && typeof result.data === 'object'
+        ? result.data as Record<string, unknown> : {};
+      return {
+        status: 'completed',
+        output: {
+          provider: 'asana',
+          operation: mutation.operation,
+          taskId: typeof task.gid === 'string' ? task.gid : mutation.taskId,
+          name: typeof task.name === 'string' ? task.name : mutation.body.data.name ?? null,
+          url: typeof task.permalink_url === 'string' ? task.permalink_url : null,
+          completed: typeof task.completed === 'boolean' ? task.completed : null,
+        },
+        ...(typeof task.gid === 'string' ? { providerRequestId: task.gid } : {}),
+      };
+    },
+  };
+}
+
+function linearIssueMutation(input: Record<string, unknown>) {
+  const operation = input.operation;
+  if (operation !== 'create' && operation !== 'update') {
+    throw new Error('Linear issue operation must be create or update.');
+  }
+  const common = ['title', 'description', 'assigneeId', 'priority', 'stateId'];
+  const allowed = new Set(operation === 'create'
+    ? ['operation', 'teamId', 'projectId', ...common]
+    : ['operation', 'issueId', ...common]);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Linear issue input contains unsupported fields.');
+  }
+  const title = input.title === undefined ? undefined : String(input.title).trim();
+  const description = input.description === undefined ? undefined : String(input.description);
+  const assigneeId = input.assigneeId;
+  const priority = input.priority;
+  const stateId = input.stateId;
+  if (title !== undefined && (!title || title.length > 250)) throw new Error('Linear issue title must be 1 to 250 characters.');
+  if (description !== undefined && description.length > 20_000) throw new Error('Linear issue description must be at most 20,000 characters.');
+  if (assigneeId !== undefined && assigneeId !== null
+    && (typeof assigneeId !== 'string' || !/^[0-9a-f-]{36}$/i.test(assigneeId))) {
+    throw new Error('Linear assignee ID must be a UUID or null.');
+  }
+  if (stateId !== undefined && stateId !== null
+    && (typeof stateId !== 'string' || !/^[0-9a-f-]{36}$/i.test(stateId))) {
+    throw new Error('Linear state ID must be a UUID or null.');
+  }
+  if (priority !== undefined && (!Number.isInteger(priority) || Number(priority) < 0 || Number(priority) > 4)) {
+    throw new Error('Linear priority must be an integer from 0 to 4.');
+  }
+  const inputBody: Record<string, unknown> = {};
+  if (title !== undefined) inputBody.title = title;
+  if (description !== undefined) inputBody.description = description;
+  if (assigneeId !== undefined) inputBody.assigneeId = assigneeId;
+  if (priority !== undefined) inputBody.priority = priority;
+  if (stateId !== undefined) inputBody.stateId = stateId;
+  if (operation === 'create') {
+    const teamId = typeof input.teamId === 'string' ? input.teamId.trim() : '';
+    if (!/^[0-9a-f-]{36}$/i.test(teamId) || !title) {
+      throw new Error('Linear issue creation requires a team UUID and title.');
+    }
+    const projectId = input.projectId;
+    if (projectId !== undefined && projectId !== null
+      && (typeof projectId !== 'string' || !/^[0-9a-f-]{36}$/i.test(projectId))) {
+      throw new Error('Linear project ID must be a UUID or null.');
+    }
+    return {
+      operation,
+      issueId: null as string | null,
+      query: 'mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier title url } } }',
+      variables: { input: { teamId, ...inputBody, ...(projectId !== undefined ? { projectId } : {}) } },
+    };
+  }
+  const issueId = typeof input.issueId === 'string' ? input.issueId.trim() : '';
+  if (!/^[0-9a-f-]{36}$/i.test(issueId) || Object.keys(inputBody).length === 0) {
+    throw new Error('Linear issue update requires an issue UUID and at least one supported field.');
+  }
+  return {
+    operation,
+    issueId,
+    query: 'mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { id identifier title url } } }',
+    variables: { id: issueId, input: inputBody },
+  };
+}
+
+function linearAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+  return {
+    providerId: 'linear',
+    adapterVersion: '1.0.0',
+    capabilities: ['issues.write'],
+    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
+      if (request.capabilityId !== 'issues.write') throw new Error('Unsupported Linear capability.');
+      const mutation = linearIssueMutation(record(request.input));
+      const token = await accessToken(prisma, 'linear', context, LINEAR_SCOPES);
+      const result = await providerMutation(
+        fetcher, new URL('https://api.linear.app/graphql'), token, context.signal,
+        'POST', { query: mutation.query, variables: mutation.variables },
+      );
+      if (Array.isArray(result.errors) && result.errors.length > 0) {
+        throw new Error('Linear rejected the issue mutation.');
+      }
+      const root = result.data && typeof result.data === 'object'
+        ? result.data as Record<string, unknown> : {};
+      const mutationResult = root[mutation.operation === 'create' ? 'issueCreate' : 'issueUpdate'];
+      const payload = mutationResult && typeof mutationResult === 'object'
+        ? mutationResult as Record<string, unknown> : {};
+      const issue = payload.issue && typeof payload.issue === 'object'
+        ? payload.issue as Record<string, unknown> : {};
+      if (payload.success !== true || typeof issue.id !== 'string') {
+        throw new Error('Linear did not confirm the issue mutation.');
+      }
+      return {
+        status: 'completed',
+        output: {
+          provider: 'linear',
+          operation: mutation.operation,
+          issueId: issue.id,
+          identifier: typeof issue.identifier === 'string' ? issue.identifier : null,
+          title: typeof issue.title === 'string' ? issue.title : null,
+          url: typeof issue.url === 'string' ? issue.url : null,
+        },
+        providerRequestId: issue.id,
+      };
     },
   };
 }
@@ -585,6 +792,8 @@ export function createProviderAdapters(
     gmailAdapter(prisma, fetcher),
     githubAdapter(prisma, fetcher),
     slackAdapter(prisma, fetcher),
+    asanaAdapter(prisma, fetcher),
+    linearAdapter(prisma, fetcher),
   ]);
 }
 
