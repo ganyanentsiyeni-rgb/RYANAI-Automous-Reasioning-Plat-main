@@ -74,6 +74,7 @@ async function requestAs(actorId: string, method: 'POST' | 'GET', url: string, p
 
 describe('HumanGate independent reviewer authorization', () => {
   it('lets only the owner assign a different registered reviewer', async () => {
+    database.humanGate.findFirst.mockResolvedValue(gate);
     database.humanGate.findFirst.mockResolvedValue({ ...gate, reviewerUserId: null });
     database.user.findFirst.mockResolvedValue({ id: reviewerId });
     database.humanGateReview.findFirst.mockResolvedValue(null);
