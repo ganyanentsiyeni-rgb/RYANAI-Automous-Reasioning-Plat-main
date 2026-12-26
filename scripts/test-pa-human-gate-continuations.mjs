@@ -321,9 +321,12 @@ try {
     concurrentApprovalGateId,
   );
   assert.equal(committedApprovals.length, 1);
-  assert.ok(['approve', 'reject'].includes(committedApprovals[0].decision));
+  const committedDecision = committedApprovals[0].decision;
+  assert.ok(['approve', 'reject'].includes(committedDecision));
+  // The immutable winning decision determines the only legal terminal transition.
   await prisma.$executeRawUnsafe(
-    "UPDATE public.human_gates SET status = 'approved', updated_at = NOW() WHERE id = $1",
+    'UPDATE public.human_gates SET status = $1, updated_at = NOW() WHERE id = $2',
+    committedDecision === 'approve' ? 'approved' : 'rejected',
     concurrentApprovalGateId,
   );
 
