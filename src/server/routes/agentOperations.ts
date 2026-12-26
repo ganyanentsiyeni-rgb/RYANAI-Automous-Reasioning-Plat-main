@@ -3,6 +3,7 @@ import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAg
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
+import { listProviderRegistry } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -302,6 +303,12 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       if (config.adapter !== 'ollama' && provider === 'ollama') reasons.push('Ollama selection did not resolve to the Ollama adapter.');
       if (config.endpoint !== endpoint) reasons.push('The runtime resolver selected a different endpoint; the proposed endpoint cannot become active as submitted.');
       if (config.model !== model) reasons.push('The runtime resolver selected a different model; the proposed model cannot become active as submitted.');
+      if (brain === 'logic' && (provider === 'grok' || provider === 'xai')) {
+        const registryEntry = listProviderRegistry(candidateEnv).find((entry) => entry.providerId === 'xai');
+        if (!registryEntry || registryEntry.endpoint !== endpoint || !registryEntry.modelAllowlist.includes(model)) {
+          reasons.push('The xAI/Grok model or endpoint does not match the provider registry allowlist; configure GROK_MODEL_ALLOWLIST or the matching model before activation.');
+        }
+      }
       if (reasons.length) return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
       return {
         valid: true,
