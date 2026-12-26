@@ -50,6 +50,9 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     } catch {
       return reply.code(401).send({ success: false, error: 'Delegated user identity is invalid or expired.' });
     }
+    const environment = process.env.NODE_ENV === 'production' ? 'production'
+      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
     }
