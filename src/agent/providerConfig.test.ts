@@ -540,6 +540,41 @@ describe('OpenAI GPT-6.3 Astra explicit Logic selection', () => {
 });
 
 
+describe('Logic model selection stays aligned with its selected endpoint', () => {
+  it('does not inherit the LM Studio model when Logic is routed to a cloud endpoint', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'openai',
+      LOGIC_API_ENDPOINT: 'https://api.openai.com/v1',
+      LM_STUDIO_URL: 'http://localhost:1234/v1',
+      LM_STUDIO_MODEL: 'local-only-model',
+      OPENAI_API_KEY: 'openai-test-key',
+    };
+    const config = resolveBrainProviderConfig('logic', env);
+    expect(config).toMatchObject({
+      endpoint: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      credential: true,
+    });
+    expect(resolveProviderRuntime('openai', config.model, env)).toMatchObject({
+      endpoint: config.endpoint,
+      model: config.model,
+    });
+  });
+
+  it('uses the LM Studio model only when Logic actually targets LM Studio', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'openai-compatible',
+      LM_STUDIO_URL: 'http://localhost:1234/v1',
+      LM_STUDIO_MODEL: 'local-logic-model',
+      LM_STUDIO_API_KEY: 'local-test-key',
+    };
+    expect(resolveBrainProviderConfig('logic', env)).toMatchObject({
+      endpoint: 'http://localhost:1234/v1',
+      model: 'local-logic-model',
+    });
+  });
+});
+
 describe('canonical brain provider selection policy', () => {
   it('exposes only provider selectors accepted by the three-brain runtime', () => {
     expect(isSupportedBrainProviderSelection('primary', 'nvidia')).toBe(true);
