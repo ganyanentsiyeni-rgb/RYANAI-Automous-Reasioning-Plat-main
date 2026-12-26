@@ -17,14 +17,15 @@ import {
   type ProviderOAuthTokenSet,
 } from './providerAuthorization.js';
 
-type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github';
+type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack';
 type ProviderConfig = {
   id: ProviderId;
   policy: ProviderOAuthPolicy;
   requestedScopes: readonly string[];
   extraAuthorizationParams?: Readonly<Record<string, string>>;
   revokeEndpoint?: string;
-  revokeMode?: 'oauth2-token' | 'github-grant';
+  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack';
+  acceptedTokenTypes?: readonly string[];
   refreshTokenRequired?: boolean;
   includeScopeOnRefresh?: boolean;
 };
@@ -150,6 +151,33 @@ function providerConfig(providerId: string): ProviderConfig | null {
     };
   }
 
+  if (providerId === 'slack') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_SLACK_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_SLACK_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_SLACK_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['chat:write'];
+    return {
+      id: 'slack',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://slack.com/oauth/v2/authorize',
+        tokenEndpoint: 'https://slack.com/api/oauth.v2.access',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://slack.com/api/auth.revoke',
+      revokeMode: 'slack',
+      acceptedTokenTypes: ['bot'],
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
   return null;
 }
 
@@ -186,7 +214,8 @@ async function exchangeAuthorizationCode(
   });
   const payload = await parseProviderTokenResponse(response);
   if (!response.ok || typeof payload.access_token !== 'string' ||
-      typeof payload.token_type !== 'string' || payload.token_type.toLowerCase() !== 'bearer' ||
+      typeof payload.token_type !== 'string' ||
+      !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
       typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0 ||
       (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new Error('Provider authorization code exchange failed.');
@@ -239,7 +268,8 @@ async function refreshProviderToken(
     );
   }
   if (typeof payload.access_token !== 'string' ||
-      typeof payload.token_type !== 'string' || payload.token_type.toLowerCase() !== 'bearer' ||
+      typeof payload.token_type !== 'string' ||
+      !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
       typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
     throw new ProviderOAuthFailure('Provider returned an invalid refresh token response.', false);
   }
@@ -261,6 +291,16 @@ async function revokeRemoteGrant(config: ProviderConfig, token: string): Promise
   const endpoint = new URL(config.revokeEndpoint);
   if (endpoint.protocol !== 'https:') return false;
   try {
+    if (config.revokeMode === 'slack') {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const payload = await parseProviderTokenResponse(response);
+      return response.ok && payload.ok === true;
+    }
     if (config.revokeMode === 'github-grant') {
       const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
       const response = await fetch(endpoint, {
