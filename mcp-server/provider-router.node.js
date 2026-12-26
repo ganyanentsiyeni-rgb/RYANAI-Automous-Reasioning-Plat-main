@@ -6,7 +6,7 @@ const env = {
   RYANAI_API_BASE_URL: 'http://api:3000',
   RYANAI_MCP_SERVICE_TOKEN: 'service-token-for-tests-with-at-least-32-bytes',
 };
-const delegatedToken = 'api-issued-short-lived-delegation-token';
+const delegatedToken = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.' + Buffer.from(JSON.stringify({ sub: 'verified-user' })).toString('base64url') + '.test-signature';
 const fetchOk = async () => new Response(JSON.stringify({
   success: true, providerId: 'deepseek', model: 'deepseek-test-model',
   response: 'central response', usage: { inputTokens: 4, outputTokens: 7 },
@@ -168,7 +168,7 @@ test('requires separate delegated Gen-X authorization before Astra web search', 
     fetch: async (url, init) => {
       requests.push({ url: String(url), body: JSON.parse(init.body) });
       if (String(url).endsWith('/api/internal/mcp/authorize')) {
-        return new Response(JSON.stringify({ allowed: true, scope: 'openai_web_search' }), { status: 200 });
+        return new Response(JSON.stringify({ allowed: true, scope: 'openai_web_search', principalId: 'verified-user' }), { status: 200 });
       }
       return new Response(JSON.stringify({
         success: true, providerId: 'openai', model: 'gpt-6.3-astra',
@@ -186,6 +186,21 @@ test('requires separate delegated Gen-X authorization before Astra web search', 
     prompt: 'Research this topic', responseFormat: 'text', hostedTools: ['web_search'],
   });
   assert.deepEqual(result.citations, [{ url: 'https://docs.example.org/page', title: 'Official documentation' }]);
+});
+
+test('rejects Astra web search authorization for a different delegated principal', async () => {
+  let reasoningCalled = false;
+  await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
+    env, delegatedToken, hostedTools: ['web_search'],
+    fetch: async (url) => {
+      if (String(url).endsWith('/api/internal/mcp/authorize')) {
+        return new Response(JSON.stringify({ allowed: true, scope: 'openai_web_search', principalId: 'different-user' }), { status: 200 });
+      }
+      reasoningCalled = true;
+      throw new Error('reasoning endpoint must not be called');
+    },
+  }), /for this identity/);
+  assert.equal(reasoningCalled, false);
 });
 
 test('does not send Astra web search to the reasoning gateway when separate Gen-X authorization fails', async () => {
