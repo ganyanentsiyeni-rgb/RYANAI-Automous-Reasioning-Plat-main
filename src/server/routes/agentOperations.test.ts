@@ -202,6 +202,27 @@ describe('agent operations routes', () => {
     expect(grokOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/registry allowlist/i);
     vi.stubEnv('GROK_MODEL_ALLOWLIST', '');
 
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', 'nvidia-approved-model');
+    const nvidiaOutsideRegistryAllowlist = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'nvidia-unapproved-model' },
+    });
+    expect(nvidiaOutsideRegistryAllowlist.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(nvidiaOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/provider model allowlist/i);
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', '');
+
+    vi.stubEnv('QWEN_API_KEY', 'qwen-validation-key');
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-approved-model');
+    const qwenOutsideRegistryAllowlist = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'qwen', endpoint: 'https://api.together.xyz/v1', model: 'qwen-unapproved-model' },
+    });
+    expect(qwenOutsideRegistryAllowlist.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(qwenOutsideRegistryAllowlist.json().reasons.join(' ')).toMatch(/provider model allowlist/i);
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', '');
+
     const malformed = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
