@@ -164,7 +164,8 @@ try {
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
        binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
      VALUES ($1, $2, $3, 'human', 'engineering', 'ci_expired_gate_test',
-       'pending_review', '{}'::jsonb, $4, $5, NOW() - INTERVAL '1 minute', NOW(), NOW())`,
+       'pending_review', '{}'::jsonb, $4, $5,
+       NOW() - INTERVAL '1 minute', NOW() - INTERVAL '2 hours', NOW())`,
     expiredGateId, userId, reviewerUserId, 'd'.repeat(64), 'ci-expired-' + expiredGateId,
   );
   await assert.rejects(
