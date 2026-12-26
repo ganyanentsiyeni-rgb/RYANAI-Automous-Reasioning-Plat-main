@@ -10,6 +10,47 @@ type ClaimedDelivery = { id: string; event_id: string; device_id: string; event_
 /** One bounded Netlify invocation; PostgreSQL SKIP LOCKED and lease fencing coordinate overlapping schedules. */
 export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ claimed: number; sent: number; retried: number; terminal: number }> {
   const safeLimit = Math.max(1, Math.min(20, Math.trunc(limit)));
+  // Close queued or abandoned deliveries that can no longer be sent. Keep
+  // cleanup bounded so one scheduled invocation cannot monopolize the DB.
+  const skipped = await prisma.$executeRawUnsafe(
+    `WITH stale AS (
+       SELECT pd.id
+       FROM phonelink_push_deliveries pd
+       JOIN phonelink_events e ON e.id = pd.event_id
+       JOIN phonelink_devices d ON d.id = pd.device_id
+       WHERE (pd.status = 'queued' OR (pd.status = 'sending' AND pd.lease_expires_at <= NOW()))
+         AND (
+           e.status <> 'queued' OR e.expires_at <= NOW()
+           OR d.status <> 'paired'
+           OR d.notifications_enabled IS DISTINCT FROM TRUE
+           OR d.push_provider IS DISTINCT FROM 'fcm'
+           OR d.push_opted_in_at IS NULL
+           OR d.push_token_ciphertext IS NULL
+           OR d.push_token_hash IS NULL
+         )
+       ORDER BY pd.created_at ASC
+       LIMIT $1 FOR UPDATE OF pd SKIP LOCKED
+     )
+     UPDATE phonelink_push_deliveries pd
+     SET status = 'skipped',
+         error_code = CASE
+           WHEN e.expires_at <= NOW() OR e.status = 'expired' THEN 'EVENT_EXPIRED'
+           WHEN e.status <> 'queued' THEN 'EVENT_NOT_PENDING'
+           WHEN d.status <> 'paired' THEN 'DEVICE_NOT_PAIRED'
+           WHEN d.notifications_enabled IS DISTINCT FROM TRUE THEN 'NOTIFICATIONS_DISABLED'
+           WHEN d.push_provider IS DISTINCT FROM 'fcm'
+             OR d.push_opted_in_at IS NULL
+             OR d.push_token_ciphertext IS NULL
+             OR d.push_token_hash IS NULL THEN 'FCM_NOT_REGISTERED'
+           ELSE 'DELIVERY_NOT_ELIGIBLE'
+         END,
+         lease_token = NULL, lease_expires_at = NULL, next_attempt_at = NULL, updated_at = NOW()
+     FROM stale s
+     JOIN phonelink_events e ON e.id = (SELECT event_id FROM phonelink_push_deliveries WHERE id = s.id)
+     JOIN phonelink_devices d ON d.id = (SELECT device_id FROM phonelink_push_deliveries WHERE id = s.id)
+     WHERE pd.id = s.id`,
+    safeLimit,
+  );
   // A process may disappear after taking its final lease. Close that row on
   // the next tick rather than leaving an exhausted delivery stuck as sending.
   await prisma.$executeRawUnsafe(
@@ -29,7 +70,7 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
          AND (pd.next_attempt_at IS NULL OR pd.next_attempt_at <= NOW())
          AND e.status = 'queued' AND e.expires_at > NOW() AND d.status = 'paired'
          AND d.notifications_enabled = TRUE AND d.push_provider = 'fcm'
-         AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL
+         AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL AND d.push_token_hash IS NOT NULL
        ORDER BY pd.created_at ASC LIMIT $2 FOR UPDATE OF pd SKIP LOCKED
      ), claimed AS (
        UPDATE phonelink_push_deliveries pd
@@ -80,5 +121,5 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
       if (updated) { if (exhausted) terminal += 1; else retried += 1; }
     }
   }
-  return { claimed: claims.length, sent, retried, terminal };
+  return { claimed: claims.length, sent, retried, terminal, skipped };
 }
