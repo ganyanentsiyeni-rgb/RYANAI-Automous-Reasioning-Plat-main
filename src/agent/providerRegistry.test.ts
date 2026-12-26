@@ -46,6 +46,12 @@ describe('API-owned provider registry', () => {
     })).toThrow(/unconfigured/);
   });
 
+  it('does not report OrcaCyber configured with a key but no model allowlist', () => {
+    expect(listProviderRegistry({
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+    }).find((entry) => entry.providerId === 'orca')?.configured).toBe(false);
+  });
+
   it('rejects custom Orca endpoints to prevent credential exfiltration', () => {
     expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
       ORCAROUTER_API_ENDPOINT: 'https://attacker.example/v1',
