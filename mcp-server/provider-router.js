@@ -25,6 +25,9 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
   if (typeof serviceToken !== 'string' || serviceToken.length < 32) {
     throw new Error('RyanAI MCP service authentication is not configured.');
   }
+  if (providerId === 'orca' && options.securityResearchMode !== true) {
+    throw new Error('OrcaCyber requires explicit securityResearchMode intent.');
+  }
   if (!SUPPORTED_REASONING_PROVIDERS.includes(providerId)) {
     throw new Error('Unsupported provider selection.');
   }
@@ -99,6 +102,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       authorization: 'Bearer ' + delegatedToken,
       'x-ryanai-service-token': serviceToken,
       ...(providerId === 'gigachat' && options.evaluationMode === true ? { 'x-ryanai-eval-mode': 'true' } : {}),
+      ...(providerId === 'orca' && options.securityResearchMode === true ? { 'x-ryanai-security-research-mode': 'true' } : {}),
     },
     body: JSON.stringify({
       providerId,
