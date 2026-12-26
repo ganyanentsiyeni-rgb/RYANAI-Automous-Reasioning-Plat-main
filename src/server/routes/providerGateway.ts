@@ -84,7 +84,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.body.providerId === 'orca') {
       const evaluationApproved = process.env.ORCA_SECURITY_RESEARCH_APPROVED === 'true';
       const explicitResearchRequest = request.headers['x-ryanai-security-research-mode'] === 'true';
-      if (!evaluationApproved || !explicitResearchRequest || environment === 'production' || environment === 'staging') {
+      if (!evaluationApproved || !explicitResearchRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
         return reply.code(403).send({
           success: false,
           error: 'OrcaCyber is restricted to explicitly approved development security-research evaluation.',
