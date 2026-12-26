@@ -15,7 +15,7 @@ const job = workflow.jobs?.['human-approval'];
 test('HumanGate merge workflow runs on main PR lifecycle and review changes', () => {
   assert.deepEqual(workflow.on?.pull_request_target?.branches, ['main']);
   assert.ok(workflow.on.pull_request_target.types.includes('opened'));
-  assert.ok(workflow.on.pull_request.types.includes('synchronize'));
+  assert.ok(workflow.on.pull_request_target.types.includes('synchronize'));
   assert.ok(workflow.on.pull_request_review.types.includes('submitted'));
   assert.ok(workflow.on.pull_request_review.types.includes('edited'));
   assert.ok(workflow.on.pull_request_review.types.includes('dismissed'));
