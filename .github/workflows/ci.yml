@@ -89,6 +89,15 @@ jobs:
           src/App.test.tsx
       - name: Run plugin integrations centre regression tests
         run: npx vitest run src/components/PluginIntegrationsSettings.test.tsx
+      - name: Run governed plugin provider and execution route tests
+        run: >-
+          npx vitest run
+          src/server/plugins/executionRoutes.test.ts
+          src/server/plugins/providerReadAdapters.test.ts
+          src/server/plugins/providerCredentialVault.test.ts
+          src/server/plugins/providerAuthorizationRoutes.test.ts
+          src/server/plugins/pluginExecutor.test.ts
+          src/server/plugins/pluginRegistry.test.ts
       - name: Run Basic Programming Tools container regression tests
         run: npx vitest run src/pages/BasicProgrammingTools.test.tsx
       - name: Run intelligence-event inbox lifecycle unit tests
