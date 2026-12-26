@@ -159,3 +159,36 @@ test('aborting the MCP request cancels an in-flight provider gateway fetch', asy
   await assert.rejects(pending, (error) => error?.name === 'AbortError');
   assert.equal(downstreamSignal.aborted, true);
 });
+
+
+test('forwards explicitly requested Astra web search and returns gateway citations', async () => {
+  let request;
+  const result = await routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
+    env, delegatedToken, hostedTools: ['web_search'],
+    fetch: async (url, init) => {
+      request = { url: String(url), body: JSON.parse(init.body) };
+      return new Response(JSON.stringify({
+        success: true, providerId: 'openai', model: 'gpt-6.3-astra',
+        response: 'A sourced response.',
+        citations: [{ url: 'https://docs.example.org/page', title: 'Official documentation' }],
+      }), { status: 200 });
+    },
+  });
+  assert.equal(request.url, 'http://api:3000/api/internal/mcp/reasoning');
+  assert.deepEqual(request.body, {
+    providerId: 'openai', model: 'gpt-6.3-astra',
+    prompt: 'Research this topic', responseFormat: 'text', hostedTools: ['web_search'],
+  });
+  assert.deepEqual(result.citations, [{ url: 'https://docs.example.org/page', title: 'Official documentation' }]);
+});
+
+test('rejects unsupported hosted tool requests before calling the API', async () => {
+  await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
+    env, delegatedToken, hostedTools: ['computer_use'],
+    fetch: async () => { throw new Error('fetch must not be called'); },
+  }), /only the supported web_search capability/);
+  await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-4o-mini', {
+    env, delegatedToken, hostedTools: ['web_search'],
+    fetch: async () => { throw new Error('fetch must not be called'); },
+  }), /only for the OpenAI GPT-6.3 Astra model/);
+});
