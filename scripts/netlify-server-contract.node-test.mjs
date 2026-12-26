@@ -176,6 +176,56 @@ test('Netlify replaces Redis ticket and rate-limit state with atomic PostgreSQL 
 });
 
 
+test('Netlify AgentRun recovery fails closed when workers are disabled', async (context) => {
+  const previousEnabled = process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+  const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  const previousUrl = process.env.URL;
+  const previousDeployUrl = process.env.DEPLOY_PRIME_URL;
+  delete process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+  process.env.RYANAI_NETLIFY_WORKER_TOKEN = 'contract-test-worker-token';
+  process.env.URL = 'https://ryanai.invalid';
+  delete process.env.DEPLOY_PRIME_URL;
+  context.after(() => {
+    if (previousEnabled === undefined) delete process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+    else process.env.RYANAI_NETLIFY_WORKERS_ENABLED = previousEnabled;
+    if (previousToken === undefined) delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+    else process.env.RYANAI_NETLIFY_WORKER_TOKEN = previousToken;
+    if (previousUrl === undefined) delete process.env.URL;
+    else process.env.URL = previousUrl;
+    if (previousDeployUrl === undefined) delete process.env.DEPLOY_PRIME_URL;
+    else process.env.DEPLOY_PRIME_URL = previousDeployUrl;
+  });
+
+  const response = await agentRunRecoveryHandler();
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { skipped: true, reason: 'workers_disabled' });
+});
+
+test('Netlify AgentRun recovery reports missing dispatch configuration without querying or claiming work', async (context) => {
+  const previousEnabled = process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+  const previousToken = process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  const previousUrl = process.env.URL;
+  const previousDeployUrl = process.env.DEPLOY_PRIME_URL;
+  process.env.RYANAI_NETLIFY_WORKERS_ENABLED = 'true';
+  delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+  delete process.env.URL;
+  delete process.env.DEPLOY_PRIME_URL;
+  context.after(() => {
+    if (previousEnabled === undefined) delete process.env.RYANAI_NETLIFY_WORKERS_ENABLED;
+    else process.env.RYANAI_NETLIFY_WORKERS_ENABLED = previousEnabled;
+    if (previousToken === undefined) delete process.env.RYANAI_NETLIFY_WORKER_TOKEN;
+    else process.env.RYANAI_NETLIFY_WORKER_TOKEN = previousToken;
+    if (previousUrl === undefined) delete process.env.URL;
+    else process.env.URL = previousUrl;
+    if (previousDeployUrl === undefined) delete process.env.DEPLOY_PRIME_URL;
+    else process.env.DEPLOY_PRIME_URL = previousDeployUrl;
+  });
+
+  const response = await agentRunRecoveryHandler();
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { skipped: true, reason: 'worker_dispatch_not_configured' });
+});
+
 test('Netlify scheduled recovery modules are importable and run on the documented minute cadence', () => {
   assert.equal(typeof agentRunRecoveryHandler, 'function');
   assert.equal(typeof studioTaskRecoveryHandler, 'function');
