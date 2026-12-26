@@ -730,7 +730,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         try {
           const token = decryptProviderCredential(
             encryptedRevocationToken, encryptionKey(),
-            connectionEncryptionContext(providerId, ownerUserId),
+            `${connectionEncryptionContext(providerId, ownerUserId)}${revokeRefreshToken ? ':refresh' : ''}`,
           );
           remoteRevoked = await revokeRemoteGrant(config, token);
         } catch {
