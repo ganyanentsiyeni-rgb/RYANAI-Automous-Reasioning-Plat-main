@@ -687,7 +687,11 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(authorizationUrl.searchParams.get('scope')).toBe('chat:write');
     expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
     const state = authorizationUrl.searchParams.get('state')!;
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const exchangeBody = new URLSearchParams(String(init?.body));
+      expect(exchangeBody.has('client_secret')).toBe(false);
+      expect(exchangeBody.has('code_verifier')).toBe(true);
+      return new Response(JSON.stringify({
       ok: true,
       access_token: 'xoxb-synthetic-access-token',
       token_type: 'bot',
@@ -695,7 +699,8 @@ describe('provider authorization HTTP lifecycle', () => {
       refresh_token: 'xoxe-synthetic-refresh-token',
       refresh_token_expires_in: 15_552_000,
       scope: 'chat:write',
-    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
     vi.stubGlobal('fetch', fetchMock);
     const callback = await app.inject({
       method: 'GET',
