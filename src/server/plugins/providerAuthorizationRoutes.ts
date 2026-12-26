@@ -17,14 +17,14 @@ import {
   type ProviderOAuthTokenSet,
 } from './providerAuthorization.js';
 
-type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack';
+type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear';
 type ProviderConfig = {
   id: ProviderId;
   policy: ProviderOAuthPolicy;
   requestedScopes: readonly string[];
   extraAuthorizationParams?: Readonly<Record<string, string>>;
   revokeEndpoint?: string;
-  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack';
+  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack' | 'asana-refresh' | 'linear-refresh';
   acceptedTokenTypes?: readonly string[];
   refreshTokenRequired?: boolean;
   includeScopeOnRefresh?: boolean;
@@ -183,6 +183,59 @@ function providerConfig(providerId: string): ProviderConfig | null {
     };
   }
 
+  if (providerId === 'asana') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['tasks:read', 'tasks:write', 'projects:read'];
+    return {
+      id: 'asana',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://app.asana.com/-/oauth_authorize',
+        tokenEndpoint: 'https://app.asana.com/-/oauth_token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://app.asana.com/-/oauth_revoke',
+      revokeMode: 'asana-refresh',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
+  if (providerId === 'linear') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_LINEAR_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_LINEAR_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_LINEAR_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['read', 'write'];
+    return {
+      id: 'linear',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://linear.app/oauth/authorize',
+        tokenEndpoint: 'https://api.linear.app/oauth/token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+        scopeSeparator: ',',
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://api.linear.app/oauth/revoke',
+      revokeMode: 'linear-refresh',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
   return null;
 }
 
@@ -306,6 +359,20 @@ async function revokeRemoteGrant(config: ProviderConfig, token: string): Promise
       });
       const payload = await parseProviderTokenResponse(response);
       return response.ok && payload.ok === true;
+    }
+    if (config.revokeMode === 'linear-refresh') {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          token,
+          token_type_hint: 'refresh_token',
+          client_id: config.policy.clientId,
+          client_secret: config.policy.clientSecret,
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
     }
     if (config.revokeMode === 'github-grant') {
       const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
@@ -445,6 +512,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       }
 
       let exchangedAccessToken: string | null = null;
+      let exchangedRevocationToken: string | null = null;
       try {
         const key = encryptionKey();
         const verifier = decryptProviderCredential(
@@ -452,6 +520,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         );
         const tokens = await exchangeAuthorizationCode(config, code!, verifier);
         exchangedAccessToken = tokens.accessToken;
+        exchangedRevocationToken = (config.revokeMode === 'asana-refresh' || config.revokeMode === 'linear-refresh')
+          ? tokens.refreshToken : tokens.accessToken;
         const encrypted = encryptProviderTokenSet(
           tokens, key, config.id, pending.ownerUserId, pending.requestedScopes, config.policy,
         );
@@ -512,7 +582,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         }
         return { connected: true, provider: config.id, grantedScopes: encrypted.grantedScopes };
       } catch {
-        if (exchangedAccessToken) await revokeRemoteGrant(config, exchangedAccessToken);
+        if (exchangedRevocationToken ?? exchangedAccessToken) await revokeRemoteGrant(config, exchangedRevocationToken ?? exchangedAccessToken!);
         request.log.warn({ providerId: config.id }, 'Provider OAuth callback did not complete');
         await fastify.prisma.pluginAuthorizationEvent.create({
           data: {
@@ -585,10 +655,13 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       if (!connection) return { disconnected: true, remoteRevocation: 'not_required' };
 
       let remoteRevoked = false;
-      if (config && connection.encryptedAccessToken) {
+      const revokeRefreshToken = config?.revokeMode === 'asana-refresh' || config?.revokeMode === 'linear-refresh';
+      const encryptedRevocationToken = revokeRefreshToken
+        ? connection.encryptedRefreshToken : connection.encryptedAccessToken;
+      if (config && encryptedRevocationToken) {
         try {
           const token = decryptProviderCredential(
-            connection.encryptedAccessToken, encryptionKey(),
+            encryptedRevocationToken, encryptionKey(),
             connectionEncryptionContext(providerId, ownerUserId),
           );
           remoteRevoked = await revokeRemoteGrant(config, token);
