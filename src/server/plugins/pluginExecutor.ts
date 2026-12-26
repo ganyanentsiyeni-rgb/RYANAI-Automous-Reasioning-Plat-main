@@ -12,6 +12,7 @@ export interface PluginExecutionAuthorizationInput {
   readonly requestId: string;
   readonly connectionRef: string;
   readonly payload: unknown;
+  readonly humanApproval?: { readonly approvalId: string; readonly payloadHash: string };
 }
 
 export interface PluginExecutionAuthorization {
@@ -23,6 +24,28 @@ export interface PluginExecutionAuthorization {
 export type PluginExecutionAuthorizer = (
   input: PluginExecutionAuthorizationInput,
 ) => Promise<PluginExecutionAuthorization>;
+
+export interface PluginHumanApprovalVerificationInput {
+  readonly ownerUserId: string;
+  readonly providerId: string;
+  readonly capabilityId: string;
+  readonly connectionId: string;
+  readonly payload: unknown;
+  readonly approvalId: string;
+  readonly payloadHash: string;
+}
+
+export interface PluginHumanApprovalVerification {
+  readonly approvalId: string;
+  readonly payloadHash: string;
+  readonly providerId: string;
+  readonly capabilityId: string;
+  readonly connectionId: string;
+}
+
+export type PluginHumanApprovalVerifier = (
+  input: PluginHumanApprovalVerificationInput,
+) => Promise<PluginHumanApprovalVerification>;
 
 export interface ExecutePluginCapabilityInput {
   readonly providerId: string;
@@ -39,6 +62,7 @@ export async function executePluginCapability(
   registry: PluginRegistry,
   authorizer: PluginExecutionAuthorizer,
   input: ExecutePluginCapabilityInput,
+  humanApprovalVerifier?: PluginHumanApprovalVerifier,
 ): Promise<PluginAdapterExecutionResult> {
   const manifest = registry.get(input.providerId);
   if (!manifest) throw new Error(`Unknown plugin provider: ${input.providerId}.`);
@@ -69,15 +93,29 @@ export async function executePluginCapability(
   }
   if (capability.requiresHumanApproval) {
     const requestedApproval = input.humanApproval;
-    const authorizedApproval = authorization.humanApproval;
-    if (
-      !requestedApproval?.approvalId.trim()
-      || !requestedApproval.payloadHash.trim()
-      || !authorizedApproval
-      || authorizedApproval.approvalId !== requestedApproval.approvalId
-      || authorizedApproval.payloadHash !== requestedApproval.payloadHash
-    ) {
+    if (!requestedApproval?.approvalId.trim() || !requestedApproval.payloadHash.trim()) {
       throw new Error('Human approval is required: a verified, payload-bound approval is required for this plugin capability.');
+    }
+    if (!humanApprovalVerifier) {
+      throw new Error('Plugin HumanGate verifier is not configured; mutating plugin execution remains blocked.');
+    }
+    const verified = await humanApprovalVerifier({
+      ownerUserId: input.actorId,
+      providerId: input.providerId,
+      capabilityId: input.request.capabilityId,
+      connectionId: input.connectionRef,
+      payload: input.request.input,
+      approvalId: requestedApproval.approvalId,
+      payloadHash: requestedApproval.payloadHash,
+    });
+    if (
+      verified.approvalId !== requestedApproval.approvalId
+      || verified.payloadHash !== requestedApproval.payloadHash
+      || verified.providerId !== input.providerId
+      || verified.capabilityId !== input.request.capabilityId
+      || verified.connectionId !== input.connectionRef
+    ) {
+      throw new Error('Plugin HumanGate verifier returned approval evidence for a different action or connection.');
     }
   }
 
