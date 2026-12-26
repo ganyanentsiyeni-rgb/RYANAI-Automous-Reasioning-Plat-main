@@ -2,6 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
+import { resolveBrainProviderConfig } from '../../agent/providerConfig.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -189,6 +190,44 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       select: { id: true, userId: true, objective: true, requestedModel: true, status: true, approvalStatus: true, planSnapshot: true, planHash: true, baseCommitSha: true, proposedDiffHash: true, createdAt: true },
     });
     return { approvals: runs };
+  });
+
+  // Safe, read-only view of the exact three-brain runtime configuration.
+  // Never serialize provider credentials or mutate environment configuration.
+  fastify.get('/api/agent/ops/brains/configuration', async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+    const roles = (['primary', 'secondary', 'logic'] as const).map((brain) => {
+      try {
+        const config = resolveBrainProviderConfig(brain);
+        return {
+          brain,
+          provider: config.role,
+          adapter: config.adapter,
+          model: config.model || null,
+          credentialConfigured: config.credential,
+          configurationStatus: config.model && config.credential ? 'configured' : 'incomplete',
+        };
+      } catch {
+        return {
+          brain,
+          provider: brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'logic',
+          adapter: null,
+          model: null,
+          credentialConfigured: false,
+          configurationStatus: 'invalid',
+        };
+      }
+    });
+    return {
+      roles,
+      policy: {
+        automaticFallback: false,
+        logicIsIndependentRole: true,
+        gigachat: 'evaluation_only',
+      },
+      checkedAt: new Date().toISOString(),
+    };
   });
 
   // Live inference health for every provider in the API-owned registry. Admin-only because this sends billable probes.
