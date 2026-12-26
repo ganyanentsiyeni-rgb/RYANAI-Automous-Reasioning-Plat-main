@@ -449,7 +449,10 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     });
     return {
       connections: rows.map((row) => {
-        const { encryptedRefreshToken, ...safeRow } = row;
+        const { encryptedRefreshToken, connectionMetadata, ...safeRow } = row;
+        // Health is projected into an allowlisted response below; never expose
+        // the raw internal metadata object to the owner-facing API.
+        void connectionMetadata;
         return {
           ...safeRow,
           ...describeProviderConnectionState({
