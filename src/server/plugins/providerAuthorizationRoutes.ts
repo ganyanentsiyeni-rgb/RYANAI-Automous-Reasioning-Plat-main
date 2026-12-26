@@ -17,13 +17,16 @@ import {
   type ProviderOAuthTokenSet,
 } from './providerAuthorization.js';
 
-type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail';
+type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github';
 type ProviderConfig = {
   id: ProviderId;
   policy: ProviderOAuthPolicy;
   requestedScopes: readonly string[];
   extraAuthorizationParams?: Readonly<Record<string, string>>;
   revokeEndpoint?: string;
+  revokeMode?: 'oauth2-token' | 'github-grant';
+  refreshTokenRequired?: boolean;
+  includeScopeOnRefresh?: boolean;
 };
 
 type OAuthTokenResponse = {
@@ -120,6 +123,33 @@ function providerConfig(providerId: string): ProviderConfig | null {
     };
   }
 
+  if (providerId === 'github') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['public_repo'];
+    return {
+      id: 'github',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://github.com/login/oauth/authorize',
+        tokenEndpoint: 'https://github.com/login/oauth/access_token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      extraAuthorizationParams: { allow_signup: 'false' },
+      revokeEndpoint: `https://api.github.com/applications/${encodeURIComponent(clientId)}/grant`,
+      revokeMode: 'github-grant',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
   return null;
 }
 
@@ -157,7 +187,8 @@ async function exchangeAuthorizationCode(
   const payload = await parseProviderTokenResponse(response);
   if (!response.ok || typeof payload.access_token !== 'string' ||
       typeof payload.token_type !== 'string' || payload.token_type.toLowerCase() !== 'bearer' ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
+      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0 ||
+      (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new Error('Provider authorization code exchange failed.');
   }
   const grantedScopes = typeof payload.scope === 'string'
@@ -192,7 +223,7 @@ async function refreshProviderToken(
     refresh_token: refreshToken,
     client_id: config.policy.clientId,
     client_secret: config.policy.clientSecret,
-    scope: config.requestedScopes.join(' '),
+    ...(config.includeScopeOnRefresh === false ? {} : { scope: config.requestedScopes.join(' ') }),
   });
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -230,6 +261,20 @@ async function revokeRemoteGrant(config: ProviderConfig, token: string): Promise
   const endpoint = new URL(config.revokeEndpoint);
   if (endpoint.protocol !== 'https:') return false;
   try {
+    if (config.revokeMode === 'github-grant') {
+      const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+      const response = await fetch(endpoint, {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ access_token: token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
+    }
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
