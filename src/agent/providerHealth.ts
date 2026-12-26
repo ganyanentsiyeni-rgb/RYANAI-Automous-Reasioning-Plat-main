@@ -85,8 +85,12 @@ export async function probeConfiguredProviders(
         latencyMs: null, checkedAt, lastError: 'OrcaCyber security-research evaluation is not approved for this environment.',
       };
     }
+    const runtimeEnvironment = String(env.NODE_ENV ?? '').trim().toLowerCase();
+    const ryanaiEnvironment = String(env.RYANAI_ENV ?? '').trim().toLowerCase();
     if (provider.providerId === 'ezkielyna' &&
-        (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.EZKIELYNA_EVAL_APPROVED !== 'true')) {
+        (['production', 'staging'].includes(runtimeEnvironment) ||
+         ['production', 'staging'].includes(ryanaiEnvironment) ||
+         env.EZKIELYNA_EVAL_APPROVED !== 'true')) {
       return {
         providerId: provider.providerId,
         status: 'DEGRADED',
