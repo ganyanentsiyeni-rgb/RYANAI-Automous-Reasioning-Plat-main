@@ -321,6 +321,7 @@ describe('plugin execution HTTP gateway', () => {
         capabilityId: 'pull_requests.write',
         input: {
           operation: 'update',
+          repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
           pullNumber: 123,
           title: 'Updated existing feature', body: 'Approved payload',
         },
