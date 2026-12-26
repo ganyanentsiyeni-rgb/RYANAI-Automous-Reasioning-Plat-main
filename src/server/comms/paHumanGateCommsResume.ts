@@ -88,7 +88,7 @@ export async function resumeApprovedPaHumanGateComms(
 
   let action: Awaited<ReturnType<typeof revalidateApprovedPaCommsContinuation>>;
   let attachments: PreparedAttachments | undefined;
-  let provider: string;
+  let provider: 'twilio' | 'httpsms' | 'resend';
   try {
     action = await revalidateApprovedPaCommsContinuation(dependencies.db, continuation);
     if (!await dependencies.assertLease()) {
