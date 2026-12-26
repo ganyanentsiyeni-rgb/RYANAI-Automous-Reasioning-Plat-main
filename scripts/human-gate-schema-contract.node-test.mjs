@@ -4,6 +4,9 @@ import { readFile } from 'node:fs/promises';
 
 const schema = await readFile(new URL('../prisma/schema.prisma', import.meta.url), 'utf8');
 const migration = await readFile(new URL('../prisma/migrations/20261218150000_durable_human_gate/migration.sql', import.meta.url), 'utf8');
+const pluginScopeMigration = await readFile(new URL('../prisma/migrations/20261226160000_plugin_human_gate_scope/migration.sql', import.meta.url), 'utf8');
+const pluginHumanGate = await readFile(new URL('../src/server/plugins/pluginHumanGate.ts', import.meta.url), 'utf8');
+const pluginHumanGateTests = await readFile(new URL('../src/server/plugins/pluginHumanGate.test.ts', import.meta.url), 'utf8');
 const continuationMigration = await readFile(new URL('../prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql', import.meta.url), 'utf8');
 const humanGateRoutes = await readFile(new URL('../src/server/routes/humanGates.ts', import.meta.url), 'utf8');
 const continuationStart = schema.indexOf('model PaHumanGateContinuation {');
@@ -106,4 +109,28 @@ test('database guard serializes one unexpired reviewer decision and gates approv
   assert.match(singleDecisionMigration, /ORDER BY r\.created_at DESC, r\.id DESC/);
   assert.match(singleDecisionMigration, /latest_review_decision IS DISTINCT FROM 'accept_for_approval'/);
   assert.match(singleDecisionMigration, /gate_status IS DISTINCT FROM 'pending_approval'/);
+});
+
+
+test('plugin approvals have a dedicated scope and cannot reuse Comms or engineering bindings', () => {
+  assert.match(pluginScopeMigration, /scope IN \\('engineering', 'comms', 'plugin'\\)/);
+  assert.match(pluginScopeMigration, /scope = 'plugin' AND binding->>'kind' = 'plugin'/);
+  assert.match(humanGateRoutes, /scope !== 'plugin'/);
+  assert.match(humanGateRoutes, /action !== 'plugin.execute'/);
+  assert.match(humanGateRoutes, /connection_id/);
+  assert.match(humanGateRoutes, /pluginProviderConnection.findFirst/);
+});
+
+test('plugin approval consumption verifies the independent reviewer, owner, exact payload and live owner connection', () => {
+  assert.match(pluginHumanGate, /scope: 'plugin'/);
+  assert.match(pluginHumanGate, /status: 'approved'/);
+  assert.match(pluginHumanGate, /review.actorUserId !== gate.reviewerUserId/);
+  assert.match(pluginHumanGate, /gate.approvals.actorUserId !== ownerUserId/);
+  assert.match(pluginHumanGate, /digest\\(canonical\\(expected.payload\\)\\)/);
+  assert.match(pluginHumanGate, /ownerUserId,[\\s\\S]*?providerId: expected.providerId/);
+  assert.match(pluginHumanGate, /status: 'executing', consumedAt: now/);
+  assert.match(pluginHumanGate, /plugin_execution_claimed/);
+  assert.match(pluginHumanGate, /plugin_execution_\\$\\{outcome\\}/);
+  assert.match(pluginHumanGateTests, /rejects concurrent replay/);
+  assert.match(pluginHumanGateTests, /rejects a different payload/);
 });
