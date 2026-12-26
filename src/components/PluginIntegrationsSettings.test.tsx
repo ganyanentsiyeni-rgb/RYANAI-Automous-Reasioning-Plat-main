@@ -86,7 +86,7 @@ describe('Plugin integrations centre', () => {
     }));
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
     await mount();
-    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Connect GitHub') ?? null);
+    await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Connect repository inspection') ?? null);
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/github/connect', { method: 'POST', headers: { Accept: 'application/json' } }, 'user-a');
     expect(assign).toHaveBeenCalledWith(expect.stringContaining('https://github.com/login/oauth/authorize'));
   });
