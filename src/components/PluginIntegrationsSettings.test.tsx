@@ -462,7 +462,11 @@ describe('Plugin integrations centre', () => {
   it('connects Gmail through Google OAuth and searches read-only mailbox metadata', async () => {
     api.authenticatedFetch.mockImplementation(async (url: string) => ({
       ok: true,
-      json: async () => url === '/api/plugins/registry' ? { providers: [] }
+      json: async () => url === '/api/plugins/registry' ? { providers: [{ id: 'gmail', adapterStatus: 'adapter_registered', adapterCapabilities: ['messages.read', 'messages.draft', 'messages.send'], capabilities: [
+          { id: 'messages.read', risk: 'read', requiresHumanApproval: false },
+          { id: 'messages.draft', risk: 'write', requiresHumanApproval: true },
+          { id: 'messages.send', risk: 'outbound', requiresHumanApproval: true },
+        ] }] }
         : url === '/api/plugins/gmail/connect' ? { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test&scope=gmail.readonly' }
           : url === '/api/plugins/execute' ? { success: true, result: { status: 'completed', output: { messages: [{
             id: 'message-1', threadId: 'thread-1', subject: 'RyanAI update',
@@ -475,8 +479,8 @@ describe('Plugin integrations centre', () => {
     await mount({ initialPreferences: { gmail: { enabled: true, scopes: ['Gmail read-only'] } } });
     const gmailCard = container.querySelector('[data-plugin-id="gmail"]') as HTMLElement;
     await vi.waitFor(() => expect(gmailCard.textContent).toContain('Connected · provider health not checked'));
-    expect(gmailCard.textContent).toContain('Read-only mailbox API');
-    expect(gmailCard.textContent).toContain('Drafting and sending are not enabled');
+    expect(gmailCard.textContent).toContain('Adapter registered');
+    expect(gmailCard.textContent).toContain('Search messages, create drafts and send exact approved message payloads.');
     await click([...gmailCard.querySelectorAll('button')].find(button => button.textContent === 'Search mailbox') ?? null);
     await vi.waitFor(() => expect(gmailCard.textContent).toContain('RyanAI update'));
     expect(gmailCard.textContent).toContain('Short preview only');
