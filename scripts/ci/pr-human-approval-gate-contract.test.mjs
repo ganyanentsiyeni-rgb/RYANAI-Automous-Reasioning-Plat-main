@@ -7,7 +7,9 @@ const workflowPath = new URL('../../.github/workflows/pr-human-approval-gate.yml
 const policyPath = new URL('../../docs/governance/MAIN_BRANCH_REVIEW_AND_CI_ENFORCEMENT.md', import.meta.url);
 const evaluatorPath = new URL('./human-gate-review-check.mjs', import.meta.url);
 const workflowText = await readFile(workflowPath, 'utf8');
-const workflow = parse(workflowText);
+// GitHub Actions uses the literal `on` mapping key; parse as YAML 1.2 so
+// YAML 1.1 boolean-key coercion cannot turn it into `true`.
+const workflow = parse(workflowText, { version: '1.2' });
 const policy = await readFile(policyPath, 'utf8');
 const evaluator = await readFile(evaluatorPath, 'utf8');
 const job = workflow.jobs?.['human-approval'];
