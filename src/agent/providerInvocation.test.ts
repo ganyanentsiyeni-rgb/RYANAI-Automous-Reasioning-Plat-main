@@ -78,6 +78,45 @@ describe('API-owned provider invocation adapter', () => {
     expect(JSON.stringify(result)).not.toContain('openai-responses-test-key');
   });
 
+  it('enables only allowlisted Astra web search and returns validated HTTPS citations', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-web-search-test-key');
+    vi.stubEnv('OPENAI_HOSTED_TOOLS_ALLOWLIST', 'web_search');
+    let outbound: { url: string; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        id: 'resp_web_search', status: 'completed', output_text: 'Found two useful sources.',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Found two useful sources.', annotations: [
+          { type: 'url_citation', url: 'https://docs.example.org/guide', title: 'Official guide', start_index: 10, end_index: 20 },
+          { type: 'url_citation', url: 'javascript:alert(1)', title: 'Unsafe link' },
+        ] }] }],
+        usage: { input_tokens: 30, output_tokens: 12 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const result = await invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Research the documented integration.',
+      hostedTools: ['web_search'],
+    }, AbortSignal.timeout(5_000));
+    expect(outbound?.url).toBe('https://api.openai.com/v1/responses');
+    expect(outbound?.body.tools).toEqual([{ type: 'web_search' }]);
+    expect(outbound?.body.store).toBe(false);
+    expect(result.response).toBe('Found two useful sources.');
+    expect(result.citations).toEqual([{
+      url: 'https://docs.example.org/guide', title: 'Official guide', startIndex: 10, endIndex: 20,
+    }]);
+  });
+
+  it('fails closed when Astra hosted web search is not explicitly allowlisted', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-web-search-test-key');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    await expect(invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Research this.',
+      hostedTools: ['web_search'],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/not enabled by the server-side capability allowlist/);
+    expect(outbound).not.toHaveBeenCalled();
+  });
+
   it('maps prior function calls and outputs into Responses API input items', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'openai-responses-test-key');
     let outbound: Record<string, unknown> | undefined;
