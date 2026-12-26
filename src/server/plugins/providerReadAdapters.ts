@@ -952,9 +952,6 @@ export function registerProviderAdapters(prisma: PrismaClient): void {
     if (!pluginRegistry.hasAdapter(adapter.providerId)) {
       pluginRegistry.registerAdapter(adapter);
     }
-export function registerProviderAdapters(prisma: PrismaClient): void {
-  for (const adapter of createProviderAdapters(prisma)) {
-    pluginRegistry.registerAdapter(adapter);
   }
 }
 
