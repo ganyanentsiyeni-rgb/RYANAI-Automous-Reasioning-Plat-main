@@ -2,7 +2,7 @@ name: Agent API Regression Tests
 
 on:
   push:
-    branches: [main, "repair/**"]
+    branches: [main, "repair/**", "fix/**"]
   pull_request:
     branches: [main, "repair/**"]
   schedule:
