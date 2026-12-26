@@ -24,10 +24,14 @@ let root: Root;
 let container: HTMLDivElement;
 let state: ReturnType<typeof useRealtimeEvents>;
 
-function Probe({ onEvent }: { onEvent: (event: DurableRealtimeEvent) => void }) {
+function Probe({ onEvent, channel = 'tasks.updates', scopeId = 'user-a' }: {
+  onEvent: (event: DurableRealtimeEvent) => void;
+  channel?: string;
+  scopeId?: string;
+}) {
   // The test captures the hook result after each React render.
   // eslint-disable-next-line react-hooks/globals
-  state = useRealtimeEvents('tasks.updates', onEvent, true, 'https://api.example.test', 'user-a');
+  state = useRealtimeEvents(channel, onEvent, true, 'https://api.example.test', scopeId);
   return null;
 }
 
@@ -345,6 +349,33 @@ describe('useRealtimeEvents connection lifecycle', () => {
 
     await act(async () => state.acknowledgeResync());
     expect(state.resyncRequired).toBe(false);
+  });
+
+  it('switches cursor and resync state immediately when the account scope changes', async () => {
+    localStorage.setItem('ryanai:realtime-cursor:user-a:tasks.updates', '8');
+    localStorage.setItem('ryanai:realtime-cursor:user-b:tasks.updates', '22');
+    const onEvent = vi.fn();
+    await act(async () => root.render(<Probe onEvent={onEvent} />));
+    await flushPromises();
+    const first = MockWebSocket.instances[0];
+    await act(async () => first.onopen?.(new Event('open')));
+    await act(async () => first.onmessage?.({
+      data: JSON.stringify({
+        type: 'error',
+        error: { code: 'REPLAY_BACKLOG_EXCEEDED', message: 'Replay backlog exceeded.' },
+      }),
+    } as MessageEvent));
+    expect(state.cursor).toBe('8');
+    expect(state.resyncRequired).toBe(true);
+
+    await act(async () => root.render(<Probe onEvent={onEvent} scopeId="user-b" />));
+    await flushPromises();
+
+    expect(state.cursor).toBe('22');
+    expect(state.resyncRequired).toBe(false);
+    const second = MockWebSocket.instances[1];
+    await act(async () => second.onopen?.(new Event('open')));
+    expect(JSON.parse(second.send.mock.calls[0][0]).data.afterSequence).toBe('22');
   });
 
   it('does not open a socket when the ticket request resolves after unmount', async () => {
