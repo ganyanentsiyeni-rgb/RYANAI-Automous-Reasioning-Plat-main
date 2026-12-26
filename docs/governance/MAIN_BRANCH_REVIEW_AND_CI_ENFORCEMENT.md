@@ -194,3 +194,22 @@ Status of each record:
 - **CI for #2403 and #2405:** the check runs on their heads were queued at the last observation. The repository had 390 queued Actions runs at that time, on GitHub-hosted runners.
 
 Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
+
+
+## Governance exceptions: additional zero-review merges (26 December 2026)
+
+A follow-up read after the preceding section found three more PRs merged to `main` with empty GitHub review collections. These are additional exceptions, not approvals. The merge commit IDs and timestamps are from the GitHub commit and pull-request search records.
+
+| PR | Title (at merge) | Merge commit | Merged (UTC) | Recorded reviews |
+| --- | --- | --- | --- | --- |
+| #2407 | feat(agent): track CI evidence across all relevant commit SHAs | `28126a5cc9726ba001a482a3ef21fac6ea135c89` | 2026-12-26 05:12:22Z | 0 |
+| #2409 | test(governance): fix false-red contract test and declare openai_web_search | `563ee5febfc44cd887d77a6d6b37d1ae15af7468` | 2026-12-26 05:18:14Z | 0 |
+| #2408 | docs(governance): record zero-review merges as governance exceptions | `7d5d68a4d4e3ea0c76dff8cf225f71686b3f2c2f` | 2026-12-26 05:18:51Z | 0 |
+
+The review API returned an empty review list for each PR. The commit workflow-run query and combined-status query returned no records for each of these merge commits; this is missing CI evidence, not a passing result. In particular, #2408 is itself a zero-review merge of the governance record and does not constitute independent review of the exceptions it documents.
+
+- **Retrospective review:** requested as a follow-up for all three PRs; no review is implied by this record.
+- **Reverts:** none made. No revert PR is proposed under the standing owner direction.
+- **CI:** exact-SHA workflow/status evidence remains unavailable for these merge commits through the connected GitHub API.
+
+Authorization boundary: no ruleset change, workflow dispatch, deployment, secret change or production database write was made.
