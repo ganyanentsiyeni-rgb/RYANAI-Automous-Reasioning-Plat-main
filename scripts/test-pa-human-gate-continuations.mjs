@@ -261,7 +261,7 @@ try {
   });
   const competingReviews = await Promise.allSettled([
     insertCompetingReview('accept_for_approval'),
-    insertCompetingReview('reject'),
+    insertCompetingReview('request_changes'),
   ]);
   assert.equal(reviewTransactionsReady, 2);
   assert.equal(competingReviews.filter((result) => result.status === 'fulfilled').length, 1);
