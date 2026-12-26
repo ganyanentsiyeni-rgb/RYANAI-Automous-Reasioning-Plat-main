@@ -65,6 +65,10 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
           request.body.hostedTools.length !== 1 || request.body.hostedTools[0] !== 'web_search' || claims.actorType !== 'human') {
         return reply.code(403).send({ success: false, error: 'OpenAI hosted web search is restricted to explicit human Astra web_search requests.' });
       }
+      const configuredHostedTools = (process.env.OPENAI_HOSTED_TOOLS_ALLOWLIST ?? '').split(',').map((tool) => tool.trim()).filter(Boolean);
+      if (configuredHostedTools.some((tool) => tool !== 'web_search') || !configuredHostedTools.includes('web_search')) {
+        return reply.code(403).send({ success: false, error: 'OpenAI hosted tool is not enabled by the server-side capability allowlist.' });
+      }
       const webSearchPolicy = evaluateGenXSecurityEvent({
         agentId: 'ryanai-api', principal: claims.sub,
         toolName: 'api_openai_hosted_web_search', action: 'NETWORK',
