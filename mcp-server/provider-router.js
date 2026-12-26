@@ -9,6 +9,7 @@ export const SUPPORTED_REASONING_PROVIDERS = Object.freeze([
   'ollama',
   'gigachat',
   'orca',
+  'ezkielyna',
 ]);
 
 /**
