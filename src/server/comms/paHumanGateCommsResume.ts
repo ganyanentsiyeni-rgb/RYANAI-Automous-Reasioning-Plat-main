@@ -1,5 +1,5 @@
 import type { Prisma } from '@prisma/client';
-import { reserveGovernedCommsDispatch } from './governedDispatch.js';
+import { reserveGovernedCommsDispatch, type GovernedCommsProvider } from './governedDispatch.js';
 import { sendGovernedCommsProvider } from './governedProviderAdapters.js';
 import type { CommsActionPayload } from './authorization.js';
 import { executeGovernedProviderLifecycle } from './governedProviderLifecycle.js';
@@ -88,7 +88,7 @@ export async function resumeApprovedPaHumanGateComms(
 
   let action: Awaited<ReturnType<typeof revalidateApprovedPaCommsContinuation>>;
   let attachments: PreparedAttachments | undefined;
-  let provider: 'twilio' | 'httpsms' | 'resend';
+  let provider: GovernedCommsProvider;
   try {
     action = await revalidateApprovedPaCommsContinuation(dependencies.db, continuation);
     if (!await dependencies.assertLease()) {
