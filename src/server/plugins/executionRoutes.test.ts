@@ -419,4 +419,29 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
+  it('routes Notion page updates through the HumanGate approval boundary', async () => {
+    state.actor = makeActor({ pluginPreferences: { notion: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '823e4567-e89b-42d3-a456-426614174000',
+      payloadHash: '9'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST', url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'notion', capabilityId: 'pages.write',
+        input: { operation: 'update', pageId: '11111111-1111-4111-8111-111111111111', title: 'Approved page title' },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write', action: 'UPDATE',
+      target: 'plugin-provider:notion:pages.write', ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
 });
