@@ -97,11 +97,13 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkRecovery.includes("PHONELINK_FCM_WORKER_ENABLED !== 'true'"));
   assert.ok(phoneLinkRecovery.includes("PHONELINK_FCM_ENABLED !== 'true'"));
   assert.ok(phoneLinkRecovery.includes('processPhoneLinkPushDeliveryBatch(8)'));
-  assert.ok(phoneLinkRecovery.includes('../../dist/server/phoneLink/fcmDeliveryWorker.js'));
+  assert.ok(phoneLinkRecovery.includes('../../dist/server/server/phoneLink/fcmDeliveryWorker.js'));
   assert.ok(phoneLinkWorker.includes("import { prisma } from '../lib/prisma.js'"));
   assert.ok(phoneLinkPrismaShim.includes("export { prisma } from '../../lib/prisma.js'"));
   assert.ok(serverTsconfig.files.includes('src/server/lib/prisma.ts'));
   assert.ok(serverTsconfig.files.includes('src/server/phoneLink/fcmDeliveryWorker.ts'));
+  assert.ok(phoneLinkRecovery.includes('../../dist/server/server/phoneLink/fcmDeliveryWorker.js'));
+  assert.ok(phoneLinkWorker.includes("import { prisma } from '../lib/prisma.js'"));
   assert.ok(phoneLinkWorker.includes('LIMIT $2 FOR UPDATE OF pd SKIP LOCKED'));
   assert.ok(phoneLinkWorker.includes("status = 'sending'"));
   assert.ok(phoneLinkWorker.includes('lease_token = $3::uuid'));
