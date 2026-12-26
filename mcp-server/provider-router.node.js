@@ -94,7 +94,7 @@ test('rejects a response whose provider/model does not match the request', async
   }), /invalid response/);
 });
 
-test('each of the ten provider selections is forwarded unchanged to the API gateway', async () => {
+test('each supported provider selection is forwarded unchanged to the API gateway', async () => {
   for (const providerId of SUPPORTED_REASONING_PROVIDERS) {
     let request;
     const result = await routeReasoning('provider parity challenge', providerId, 'allowlisted-test-model', {
@@ -133,6 +133,29 @@ test('OrcaCyber requires explicit research intent and forwards the dedicated mod
     },
   });
   assert.equal(headers['x-ryanai-security-research-mode'], 'true');
+});
+
+test('Ezkielyna evaluation intent is explicit and never inferred by MCP', async () => {
+  let headers;
+  await routeReasoning('evaluation challenge', 'ezkielyna', 'glm-5.3', {
+    env, delegatedToken, evaluationMode: true,
+    fetch: async (_url, init) => {
+      headers = init.headers;
+      return new Response(JSON.stringify({
+        success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'evaluation response',
+      }), { status: 200 });
+    },
+  });
+  assert.equal(headers['x-ryanai-eval-mode'], 'true');
+  await routeReasoning('ordinary challenge', 'ezkielyna', 'glm-5.3', {
+    env, delegatedToken,
+    fetch: async (_url, init) => {
+      assert.equal(init.headers['x-ryanai-eval-mode'], undefined);
+      return new Response(JSON.stringify({
+        success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'ordinary response',
+      }), { status: 200 });
+    },
+  });
 });
 
 test('GigaChat evaluation intent is explicit and never inferred by MCP', async () => {
