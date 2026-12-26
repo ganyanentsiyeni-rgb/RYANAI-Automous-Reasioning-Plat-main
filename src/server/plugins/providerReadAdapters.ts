@@ -341,12 +341,12 @@ function gmailMessageRaw(input: Record<string, unknown>): string {
   if (recipients.length < 1 || recipients.length > 10
     || recipients.some((value) => typeof value !== 'string'
       || value.length > 254
-      || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value.trim()))) {
+      || !/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(value.trim()))) {
     throw new Error('Provide between 1 and 10 valid Gmail recipient addresses.');
   }
   const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
   const bodyText = typeof input.bodyText === 'string' ? input.bodyText : '';
-  if (!subject || subject.length > 200 || /[\\r\\n]/.test(subject)) {
+  if (!subject || subject.length > 200 || /[\r\n]/.test(subject)) {
     throw new Error('Gmail subject is required, must be at most 200 characters, and cannot contain line breaks.');
   }
   if (!bodyText.trim() || bodyText.length > 10_000) {
@@ -358,8 +358,8 @@ function gmailMessageRaw(input: Record<string, unknown>): string {
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: 8bit',
-  ].join('\\r\\n');
-  return Buffer.from(`${header}\\r\\n\\r\\n${bodyText}`, 'utf8').toString('base64url');
+  ].join('\r\n');
+  return Buffer.from(`${header}\r\n\r\n${bodyText}`, 'utf8').toString('base64url');
 }
 
 function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
