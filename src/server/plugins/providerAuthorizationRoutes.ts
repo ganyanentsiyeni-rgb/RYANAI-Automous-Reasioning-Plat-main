@@ -501,8 +501,9 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       if (!connection) {
         // Persist a deny tombstone so an OAuth callback started before this
         // disconnect cannot create a fresh connection after the user opted out.
-        await fastify.prisma.pluginProviderConnection.create({
-          data: {
+        await fastify.prisma.pluginProviderConnection.upsert({
+          where: unique,
+          create: {
             ownerUserId,
             providerId,
             status: 'revocation_pending',
@@ -511,7 +512,14 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
             revokedAt: null,
             updatedAt: new Date(),
           },
-        }).catch(() => undefined);
+          update: {
+            status: 'revocation_pending',
+            encryptedAccessToken: null,
+            encryptedRefreshToken: null,
+            revokedAt: null,
+            updatedAt: new Date(),
+          },
+        });
         return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'not_required' };
       }
 
