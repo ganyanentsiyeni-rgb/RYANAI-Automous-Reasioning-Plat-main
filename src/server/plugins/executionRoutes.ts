@@ -52,15 +52,15 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(400).send({ error: 'A valid provider connection reference is required.' });
     }
     // Settings retains the public catalogue ID for Microsoft Calendar; the OAuth provider uses its canonical ID.
+    if ((request.body.providerId === 'gmail' && request.body.capabilityId !== 'messages.read')
+      || (request.body.providerId !== 'gmail' && request.body.capabilityId !== 'events.read')) {
+      return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
+    }
     const preferenceId = request.body.providerId === 'microsoft-365-calendar'
       ? 'microsoft-calendar' : request.body.providerId;
     const preferenceEnabled = actor.pluginPreferences?.[preferenceId]?.enabled === true;
     if (!preferenceEnabled) {
       return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
-    }
-    if ((request.body.providerId === 'gmail' && request.body.capabilityId !== 'messages.read')
-      || (request.body.providerId !== 'gmail' && request.body.capabilityId !== 'events.read')) {
-      return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
     }
     // Establish the owner/provider binding before asserting ownerAuthorized to Gen-X.
     // The adapter vault repeats this check and additionally validates expiry and scopes.
