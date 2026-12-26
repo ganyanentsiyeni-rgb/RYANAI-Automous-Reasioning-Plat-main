@@ -323,7 +323,7 @@ async function exchangeAuthorizationCode(
   const grantedScopes = config.id === 'notion'
     ? [...config.requestedScopes]
     : typeof payload.scope === 'string'
-      ? payload.scope.split(/\s+/).filter(Boolean)
+      ? payload.scope.split(/[,\s]+/).filter(Boolean)
       : [...config.requestedScopes];
   return {
     accessToken: payload.access_token,
