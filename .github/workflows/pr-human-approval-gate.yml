@@ -5,7 +5,7 @@ on:
   # and has read-only token permissions. Never execute PR-head code here.
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, closed]
   pull_request_review:
     types: [submitted, edited, dismissed]
 
@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   human-approval:
+    if: github.event.action != 'closed'
     name: Human approval and review resolution
     runs-on: ubuntu-latest
     timeout-minutes: 8
