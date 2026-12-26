@@ -1007,7 +1007,7 @@ export default function RyanAICockpit({
             {isAdmin && <button type="button" onClick={() => void probeBrains()} disabled={probingBrains}
               className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-50">
               {probingBrains && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {probingBrains ? 'Probing providers…' : 'Probe all registered providers'}
+              {probingBrains ? 'Probing providers…' : 'Probe providers + selected brains'}
             </button>}
           </div>
         </div>
@@ -1050,7 +1050,7 @@ export default function RyanAICockpit({
             ))}
           </div>
         )}
-        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes send a challenge inference to configured registry providers. Configuration alone never means healthy; evidence is persisted only when the server-side evidence flag is enabled.</p>}
+        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes send challenge inferences to configured registry providers and separately to the exact selected brain models; this can send additional billable requests. Configuration alone never means healthy; evidence is persisted only when the server-side evidence flag is enabled.</p>}
         {isAdmin && (
           <section aria-label="Runtime brain configuration" className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
