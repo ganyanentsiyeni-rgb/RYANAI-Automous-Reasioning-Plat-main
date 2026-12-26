@@ -14,7 +14,8 @@ export type ProviderId =
   | 'qwen'
   | 'xai'
   | 'ollama'
-  | 'gigachat';
+  | 'gigachat'
+  | 'orca';
 
 export type ProviderAdapter =
   | 'openai-compatible'
@@ -147,6 +148,18 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     modelEnv: 'GIGACHAT_MODEL_ALLOWLIST',
     modelFallbackEnv: 'GIGACHAT_MODEL',
     defaultModels: ['GigaChat'],
+  },
+  // OrcaCyber is a separately gated security-research provider, never a core brain.
+  orca: {
+    adapter: 'openai-compatible',
+    endpointEnv: 'ORCAROUTER_API_ENDPOINT',
+    defaultEndpoint: 'https://api.orcarouter.ai/v1',
+    credentialEnv: 'ORCAROUTER_API_KEY',
+    credentialFallbackEnv: 'ORCA_API_KEY',
+    modelEnv: 'ORCA_MODEL_ALLOWLIST',
+    modelFallbackEnv: 'ORCA_MODEL',
+    // No default model: Security Research access and an explicit model allowlist are required.
+    defaultModels: [],
   },
 };
 
