@@ -99,6 +99,8 @@ jobs:
           src/server/plugins/providerHealth.test.ts
           src/server/plugins/providerHealthRoutes.test.ts
           src/server/plugins/providerCapabilityState.test.ts
+          src/server/plugins/providerHealthGenxGate.test.ts
+          src/server/plugins/pluginHumanGate.test.ts
           src/server/plugins/pluginExecutor.test.ts
           src/server/plugins/pluginRegistry.test.ts
       - name: Run Basic Programming Tools container regression tests
