@@ -218,7 +218,7 @@ describe('Gen-X deterministic security enforcement', () => {
       .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
     expect(evaluateGenXSecurityEvent({ ...write, actorType: 'agent' }).decision).not.toBe('ALLOW');
     expect(evaluateGenXSecurityEvent({ ...write, ownerAuthorized: false }).decision).not.toBe('ALLOW');
-    expect(evaluateGenXSecurityEvent({ ...write, target: 'plugin-provider:slack:messages.post' }).decision).not.toBe('ALLOW');
+    expect(evaluateGenXSecurityEvent({ ...write, target: 'plugin-provider:slack:messages.delete' }).decision).not.toBe('ALLOW');
     expect(evaluateGenXSecurityEvent({
       ...write, target: 'plugin-provider:gmail:messages.draft',
     })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
