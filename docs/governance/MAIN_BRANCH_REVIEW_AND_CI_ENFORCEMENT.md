@@ -175,7 +175,7 @@ Authorization boundary: no ruleset change, no dispatch of `enforce-main-protecti
 
 AGENTS.md requires independent human review on every PR. The pull requests below were merged to `main` with zero recorded reviews. Each record is an exception, not an approval. No review or approval is implied by this section.
 
-These six PRs changed HumanGate approval logic, its tests, or the agent tooling. The merge facts below come from the GitHub REST API on 26 December 2026. Whether each was opened as a draft is not verified for every row, so the table does not say.
+These six PRs changed HumanGate approval logic, its tests, or the agent tooling. #2408 changed this governance record. #2409 changed a contract test and the governance policy. #2409 put the `openai_web_search` policy declaration on `main`, and its posture has not been confirmed by an owner review. The merge facts below come from the GitHub REST API on 26 December 2026. Whether each was opened as a draft is not verified for every row, so the table does not say.
 
 | PR | Title (at merge) | Merge commit | Merged (UTC) | Merged by | Recorded reviews |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +185,8 @@ These six PRs changed HumanGate approval logic, its tests, or the agent tooling.
 | #2404 | feat(agents): add RyanAI Git and PR specialist agent | `5711079` | 2026-12-26 05:09:12Z | owner account | 0 |
 | #2403 | [Draft] test(humangate): follow guarded review state transitions | `882e2f8` | 2026-12-26 05:10:04Z | owner account | 0 |
 | #2405 | [Draft] test(humangate): isolate PA continuation fixtures and fix cleanup | `a9ab2ba` | 2026-12-26 05:10:30Z | owner account | 0 |
+| #2408 | docs(governance): record zero-review merges as governance exceptions | `7d5d68a` | 2026-12-26 05:18:51Z | owner account | 0 |
+| #2409 | test(governance): fix false-red contract test and declare openai_web_search | `563ee5f` | 2026-12-26 05:18:14Z (marked ready for review at 05:18:05Z) | owner account | 0 |
 
 Status of each record:
 
@@ -194,3 +196,22 @@ Status of each record:
 - **CI for #2403 and #2405:** the check runs on their heads were queued at the last observation. The repository had 390 queued Actions runs at that time, on GitHub-hosted runners.
 
 Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
+
+
+## Governance exceptions: additional zero-review merges (26 December 2026)
+
+A follow-up read after the preceding section found three more PRs merged to `main` with empty GitHub review collections. These are additional exceptions, not approvals. The merge commit IDs and timestamps are from the GitHub commit and pull-request search records.
+
+| PR | Title (at merge) | Merge commit | Merged (UTC) | Recorded reviews |
+| --- | --- | --- | --- | --- |
+| #2407 | feat(agent): track CI evidence across all relevant commit SHAs | `28126a5cc9726ba001a482a3ef21fac6ea135c89` | 2026-12-26 05:12:22Z | 0 |
+| #2409 | test(governance): fix false-red contract test and declare openai_web_search | `563ee5febfc44cd887d77a6d6b37d1ae15af7468` | 2026-12-26 05:18:14Z | 0 |
+| #2408 | docs(governance): record zero-review merges as governance exceptions | `7d5d68a4d4e3ea0c76dff8cf225f71686b3f2c2f` | 2026-12-26 05:18:51Z | 0 |
+
+The review API returned an empty review list for each PR. The commit workflow-run query and combined-status query returned no records for each of these merge commits; this is missing CI evidence, not a passing result. In particular, #2408 is itself a zero-review merge of the governance record and does not constitute independent review of the exceptions it documents.
+
+- **Retrospective review:** requested as a follow-up for all three PRs; no review is implied by this record.
+- **Reverts:** none made. No revert PR is proposed under the standing owner direction.
+- **CI:** exact-SHA workflow/status evidence remains unavailable for these merge commits through the connected GitHub API.
+
+Authorization boundary: no ruleset change, workflow dispatch, deployment, secret change or production database write was made.
