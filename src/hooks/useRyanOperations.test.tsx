@@ -63,6 +63,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+describe('useRyanOperations refresh lifecycle', () => {
+  it('does not show the manual refresh indicator during the initial mount fetch', async () => {
+    authenticatedFetch.mockImplementation(() => new Promise<Response>(() => {}));
+    await act(async () => root.render(<Probe />));
+
+    expect(state.loading).toBe(true);
+    expect(state.refreshing).toBe(false);
+  });
+});
+
 describe('useRyanOperations PA delegation contract', () => {
   it('sends the caller-stable delegation ID and waits for backend confirmation', async () => {
     await act(async () => root.render(<Probe />));
