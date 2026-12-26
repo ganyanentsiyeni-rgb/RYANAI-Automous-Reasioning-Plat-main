@@ -88,7 +88,6 @@ import {
   providerHealthRoutes,
   pluginExecutionRoutes,
   registerProviderAdapters,
-  registerReadOnlyProviderAdapters,
 } from './plugins/index.js';
 import { phoneLinkRoutes } from './routes/phoneLink.js';
 import { eventIngestionRoutes } from './routes/eventIngestionRoutes.js';
@@ -1215,7 +1214,6 @@ async function registerPlugins() {
   await fastify.register(authSigninRoute);
   await fastify.register(githubIntegrationRoutes);
   registerProviderAdapters(prisma);
-  registerReadOnlyProviderAdapters(prisma);
   await fastify.register(pluginRegistryRoutes);
   await fastify.register(pluginExecutionRoutes);
   await fastify.register(providerAuthorizationRoutes);
