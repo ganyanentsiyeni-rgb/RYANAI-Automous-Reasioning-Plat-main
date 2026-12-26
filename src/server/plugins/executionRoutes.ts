@@ -5,6 +5,7 @@ import { requireUser } from '../routes/auth.js';
 import { executePluginCapability } from './pluginExecutor.js';
 import { pluginRegistry } from './pluginCatalog.js';
 import { createPluginHumanGateVerifier, finishPluginHumanGateExecution } from './pluginHumanGate.js';
+import { validateProviderWriteInput } from './providerReadAdapters.js';
 
 interface ExecutePluginBody {
   providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
@@ -62,6 +63,23 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
       || (!['gmail', 'github', 'slack', 'asana', 'linear', 'notion'].includes(request.body.providerId)
         && request.body.capabilityId !== 'events.read' && request.body.capabilityId !== 'events.write')) {
       return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
+    }
+    const writeCapabilities = new Set([
+      'events.write', 'messages.draft', 'messages.send', 'pull_requests.write',
+      'messages.post', 'tasks.write', 'issues.write', 'pages.write',
+    ]);
+    if (writeCapabilities.has(request.body.capabilityId)) {
+      try {
+        validateProviderWriteInput(request.body.providerId, request.body.capabilityId, request.body.input);
+      } catch (error) {
+        return reply.code(400).send({
+          error: error instanceof Error ? error.message : 'Provider write payload is invalid.',
+        });
+      }
+      if (request.body.providerId === 'github'
+        && (request.body.input as Record<string, unknown>).operation === 'create') {
+        return reply.code(409).send({ error: 'Creating new GitHub pull requests is paused by the current repository instruction.' });
+      }
     }
     const preferenceId = request.body.providerId === 'microsoft-365-calendar'
       ? 'microsoft-calendar' : request.body.providerId;
