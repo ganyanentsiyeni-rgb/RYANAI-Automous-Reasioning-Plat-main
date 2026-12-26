@@ -123,6 +123,10 @@ try {
     (error) => String(error?.message ?? '').includes('already has a reviewer decision'),
   );
   await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'reviewed', updated_at = NOW() WHERE id = $1",
+    reviewerGateId,
+  );
+  await prisma.$executeRawUnsafe(
     "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
     reviewerGateId,
   );
@@ -160,7 +164,8 @@ try {
       (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
        binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
      VALUES ($1, $2, $3, 'human', 'engineering', 'ci_expired_gate_test',
-       'pending_review', '{}'::jsonb, $4, $5, NOW() - INTERVAL '1 minute', NOW(), NOW())`,
+       'pending_review', '{}'::jsonb, $4, $5,
+       NOW() - INTERVAL '1 minute', NOW() - INTERVAL '2 hours', NOW())`,
     expiredGateId, userId, reviewerUserId, 'd'.repeat(64), 'ci-expired-' + expiredGateId,
   );
   await assert.rejects(
@@ -190,19 +195,22 @@ try {
      VALUES ($1, $2, $3, 'reject', $4, NOW())`,
     randomUUID(), rejectedGateId, reviewerUserId, provenanceHash,
   );
-  await prisma.$executeRawUnsafe(
-    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
-    rejectedGateId,
-  );
+  // A rejected review cannot be promoted to owner approval. The state
+  // machine must reject the attempted transition before an approval row can
+  // even be submitted; approval insertion is independently gated on
+  // pending_approval and the latest accepted reviewer decision.
   await assert.rejects(
     prisma.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_approvals
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'approve', $4, NOW())`,
-      randomUUID(), rejectedGateId, userId, provenanceHash,
+      "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
+      rejectedGateId,
     ),
-    (error) => String(error?.message ?? '').includes('latest accepted review'),
+    (error) => String(error?.message ?? '').includes('Illegal HumanGate transition'),
   );
+  const rejectedApprovalCount = await prisma.$queryRawUnsafe(
+    'SELECT count(*)::int AS count FROM public.human_gate_approvals WHERE human_gate_id = $1',
+    rejectedGateId,
+  );
+  assert.equal(rejectedApprovalCount[0].count, 0);
 
   // Two simultaneous reviewer writes serialize on the HumanGate row lock:
   // exactly one decision commits and the competing direct SQL write is rejected.
