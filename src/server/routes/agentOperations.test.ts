@@ -19,7 +19,7 @@ const evaluation = vi.hoisted(() => ({ approveRyanAIEvaluationRun: vi.fn() }));
 const providerHealth = vi.hoisted(() => ({
   probeConfiguredProviders: vi.fn(),
   probeConfiguredBrainRoles: vi.fn(),
-  RYANAI_PROVIDER_PROBE_IDS: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const,
+  RYANAI_PROVIDER_PROBE_IDS: ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca'] as const,
 }));
 const operations = vi.hoisted(() => ({
   dispatchAutonomousTask: vi.fn(),
@@ -99,7 +99,7 @@ describe('agent operations routes', () => {
     ]);
     expect(JSON.stringify(allowed.json())).not.toContain('nvidia-secret-must-not-leak');
     expect(JSON.stringify(allowed.json())).not.toContain('openai-secret-must-not-leak');
-    expect(allowed.json().policy).toEqual({ automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' });
+    expect(allowed.json().policy).toEqual({ automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only', orca: 'evaluation_only' });
 
     vi.stubEnv('PRIMARY_REASONING_PROVIDER', 'ollama');
     vi.stubEnv('OLLAMA_BASE_URL', 'http://127.0.0.1:11434/v1');
@@ -286,7 +286,7 @@ describe('agent operations routes', () => {
     expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledTimes(1);
     expect(providerHealth.probeConfiguredBrainRoles).toHaveBeenCalledTimes(1);
     expect(allowed.json().brainRoles).toEqual([]);
-    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat']);
+    expect(providerHealth.probeConfiguredProviders).toHaveBeenCalledWith(process.env, undefined, ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca']);
     expect(database.systemTelemetry.create).not.toHaveBeenCalled();
   });
 
