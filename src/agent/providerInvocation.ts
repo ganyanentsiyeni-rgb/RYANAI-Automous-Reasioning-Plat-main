@@ -240,7 +240,7 @@ export async function invokeConfiguredProvider(
         || !tool.function.parameters || typeof tool.function.parameters !== 'object' || Array.isArray(tool.function.parameters)))) {
     throw new Error('Provider tool definitions are invalid or exceed the bounded tool limit.');
   }
-  if (body.tools && body.responseFormat === 'json_object') throw new Error('Tool calling and JSON response mode cannot be combined.');
+  if ((body.tools || requestedHostedTools.length) && body.responseFormat === 'json_object') throw new Error('Tool calling and JSON response mode cannot be combined.');
   if (body.temperature !== undefined && (!Number.isFinite(body.temperature) || body.temperature < 0 || body.temperature > 2)) {
     throw new Error('Provider temperature must be a finite value between 0 and 2.');
   }
