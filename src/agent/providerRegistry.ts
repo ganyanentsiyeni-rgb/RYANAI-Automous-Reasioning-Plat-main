@@ -300,7 +300,7 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   if (providerId === 'ezkielyna' && (hostname !== 'api.ezkielyna.store' || !['/v1', '/v1/'].includes(parsed.pathname))) {
     throw new Error('Ezkielyna provider endpoint must use the verified API host and /v1 path.');
   }
-  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname)))
+  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname))) {
     throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host and /v1 path.');
   }
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
