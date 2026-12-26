@@ -52,7 +52,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('read-only provider adapters', () => {
+describe('provider adapters', () => {
   it('reads Google Calendar events only after resolving the owner-bound encrypted credential', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma, findUnique } = makePrisma();
