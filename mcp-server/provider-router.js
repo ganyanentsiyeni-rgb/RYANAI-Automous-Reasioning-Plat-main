@@ -74,8 +74,19 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     });
     if (!authorization.ok) throw new Error('Gen-X denied the delegated OpenAI hosted web-search capability.');
     const authorizationResult = await authorization.json();
-    if (authorizationResult?.allowed !== true || authorizationResult?.scope !== 'openai_web_search') {
-      throw new Error('RyanAI API did not confirm the delegated OpenAI hosted web-search capability.');
+    let delegatedSubject;
+    try {
+      const tokenParts = delegatedToken.split('.');
+      if (tokenParts.length !== 3) throw new Error('invalid token shape');
+      const delegatedClaims = JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
+      if (typeof delegatedClaims?.sub !== 'string' || !delegatedClaims.sub) throw new Error('missing delegated subject');
+      delegatedSubject = delegatedClaims.sub;
+    } catch {
+      throw new Error('The delegated identity cannot be bound to the hosted web-search authorization.');
+    }
+    if (authorizationResult?.allowed !== true || authorizationResult?.scope !== 'openai_web_search'
+        || authorizationResult?.principalId !== delegatedSubject) {
+      throw new Error('RyanAI API did not confirm the delegated OpenAI hosted web-search capability for this identity.');
     }
   }
 
