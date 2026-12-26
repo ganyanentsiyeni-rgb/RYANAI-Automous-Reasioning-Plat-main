@@ -46,9 +46,9 @@ export default function PluginCapabilityCatalog({ userId }: { userId: string }) 
   const [loaded, setLoaded] = useState(false);
   const requestSequence = useRef(0);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback(async (signal?: AbortSignal, showRefreshIndicator = true) => {
     const sequence = ++requestSequence.current;
-    setRefreshing(true);
+    if (showRefreshIndicator) setRefreshing(true);
     try {
       const response = await authenticatedFetch('/api/plugins/registry', {
         method: 'GET',
@@ -80,7 +80,7 @@ export default function PluginCapabilityCatalog({ userId }: { userId: string }) 
 
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal);
+    void refresh(controller.signal, false);
     return () => {
       controller.abort();
       requestSequence.current += 1;
