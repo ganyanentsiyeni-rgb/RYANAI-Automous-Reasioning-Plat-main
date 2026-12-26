@@ -462,7 +462,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     });
     return {
       connections: rows.map((row) => {
-        const { encryptedRefreshToken, ...safeRow } = row;
+        const { encryptedRefreshToken, connectionMetadata, ...safeRow } = row;
         return {
           ...safeRow,
           ...describeProviderConnectionState({
@@ -472,7 +472,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
             revokedAt: row.revokedAt,
           }),
           ...(() => {
-            const health = readStoredProviderHealthEvidence(row.connectionMetadata);
+            const health = readStoredProviderHealthEvidence(connectionMetadata);
             return {
               healthState: health.status,
               lastHealthCheckAt: health.checkedAt,

@@ -49,6 +49,59 @@ interface BrainHealthResponse {
   timestamp?: string;
 }
 
+interface ProviderHealth {
+  providerId: string;
+  status: 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
+  model: string | null;
+  latencyMs: number | null;
+  checkedAt: string;
+  lastError: string | null;
+}
+interface BrainRoleHealth {
+  brain: BrainId;
+  providerId: string;
+  model: string | null;
+  status: 'HEALTHY' | 'UNCONFIGURED' | 'DEGRADED';
+  latencyMs: number | null;
+  checkedAt: string;
+  lastError: string | null;
+}
+interface ProviderHealthResponse {
+  providers?: ProviderHealth[];
+  brainRoles?: BrainRoleHealth[];
+  summary?: { total: number; healthy: number; unconfigured: number; degraded: number; deferred: number };
+  note?: string;
+}
+
+interface BrainRuntimeRole {
+  brain: BrainId;
+  provider: string;
+  adapter: string | null;
+  endpoint?: string | null;
+  model: string | null;
+  credentialConfigured: boolean;
+  configurationStatus: 'configured' | 'incomplete' | 'invalid';
+}
+
+interface BrainCandidateValidation {
+  valid: boolean;
+  activation: 'not_activated';
+  brain?: BrainId;
+  provider?: string;
+  adapter?: string;
+  endpoint?: string;
+  model?: string;
+  credentialConfigured?: boolean;
+  readyForActivation?: boolean;
+  reasons: string[];
+  note?: string;
+}
+
+interface BrainRuntimeConfigurationResponse {
+  roles?: BrainRuntimeRole[];
+  policy?: { automaticFallback?: boolean; logicIsIndependentRole?: boolean; gigachat?: string };
+}
+
 interface HandoffSnapshot {
   fromAgent: string;
   toAgent: string;
@@ -201,6 +254,17 @@ export default function RyanAICockpit({
   const [probingBrains, setProbingBrains] = useState(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeSummary, setProbeSummary] = useState<string | null>(null);
+  const [providerHealthResults, setProviderHealthResults] = useState<ProviderHealth[]>([]);
+  const [brainRoleHealthResults, setBrainRoleHealthResults] = useState<BrainRoleHealth[]>([]);
+  const [brainConfiguration, setBrainConfiguration] = useState<BrainRuntimeRole[]>([]);
+  const [brainConfigurationError, setBrainConfigurationError] = useState<string | null>(null);
+  const [candidateBrain, setCandidateBrain] = useState<BrainId>('primary');
+  const [candidateProvider, setCandidateProvider] = useState('nvidia');
+  const [candidateEndpoint, setCandidateEndpoint] = useState('https://integrate.api.nvidia.com/v1');
+  const [candidateModel, setCandidateModel] = useState('');
+  const [validatingCandidate, setValidatingCandidate] = useState(false);
+  const [candidateValidation, setCandidateValidation] = useState<BrainCandidateValidation | null>(null);
+  const [candidateValidationError, setCandidateValidationError] = useState<string | null>(null);
 
   const [handoffs, setHandoffs] = useState<HandoffSnapshot[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -232,6 +296,56 @@ export default function RyanAICockpit({
 
     return () => window.clearInterval(timer);
   }, []);
+
+  // Read the server-resolved role mapping without exposing provider credentials.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    void request(API_BASE_URL + '/api/agent/ops/brains/configuration', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Brain configuration request failed (HTTP ' + response.status + ').');
+      const payload = await response.json() as BrainRuntimeConfigurationResponse;
+      setBrainConfiguration(Array.isArray(payload.roles) ? payload.roles : []);
+      setBrainConfigurationError(null);
+    }).catch((cause) => {
+      if (!controller.signal.aborted) setBrainConfigurationError(errorMessage(cause));
+    });
+    return () => controller.abort();
+  }, [isAdmin, request]);
+
+  const validateBrainCandidate = useCallback(async () => {
+    if (validatingCandidate) return;
+    setValidatingCandidate(true);
+    setCandidateValidation(null);
+    setCandidateValidationError(null);
+    try {
+      const response = await request(API_BASE_URL + '/api/agent/ops/brains/configuration/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          brain: candidateBrain,
+          provider: candidateProvider,
+          endpoint: candidateEndpoint,
+          model: candidateModel,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as BrainCandidateValidation | { error?: string } | null;
+      if (!response.ok && response.status !== 400) {
+        throw new Error((payload && 'error' in payload && payload.error) || 'Candidate validation failed (HTTP ' + response.status + ').');
+      }
+      if (!payload || !('valid' in payload) || !Array.isArray(payload.reasons)) {
+        throw new Error('The validation service returned an invalid response.');
+      }
+      setCandidateValidation(payload);
+    } catch (cause) {
+      setCandidateValidationError(errorMessage(cause));
+    } finally {
+      setValidatingCandidate(false);
+    }
+  }, [validatingCandidate, request, candidateBrain, candidateProvider, candidateEndpoint, candidateModel]);
 
   // Retrieve the three-brain health snapshot.
   const refreshBrains = useCallback(
@@ -302,27 +416,26 @@ export default function RyanAICockpit({
     setProbeError(null);
     setProbeSummary(null);
     try {
-      const response = await request(API_BASE_URL + '/api/agent/ops/brains/probe', { method: 'POST', headers: { Accept: 'application/json' } });
+      const response = await request(API_BASE_URL + '/api/agent/ops/providers/probe', { method: 'POST', headers: { Accept: 'application/json' } });
+      const payload = await response.json().catch(() => null) as ProviderHealthResponse | { error?: string } | null;
       if (!response.ok) {
-        const detail = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(detail?.error || `Brain probe failed (HTTP ${response.status}).`);
+        throw new Error((payload && 'error' in payload && payload.error) || `Provider probe failed (HTTP ${response.status}).`);
       }
-      const payload = await response.json() as BrainHealthResponse;
-      const results = Array.isArray(payload.brains) ? payload.brains : [];
-      const snapshotMs = parseTimestamp(payload.timestamp);
-      setBrains(results);
-      setCheckedAt(snapshotMs !== null && snapshotMs <= Date.now()
-        ? new Date(snapshotMs).toISOString()
-        : null);
-      const healthy = results.filter((brain) => brain.status === 'HEALTHY').length;
-      setProbeSummary(`Provider inference probes completed: ${healthy}/${results.length} healthy. This does not mean a queued AgentRun has executed.`);
+      if (!payload || !('providers' in payload) || !Array.isArray(payload.providers)) {
+        throw new Error('The provider probe service returned an invalid response.');
+      }
+      setProviderHealthResults(payload.providers);
+      setBrainRoleHealthResults(Array.isArray(payload.brainRoles) ? payload.brainRoles : []);
+      const summary = payload.summary;
+      setProbeSummary(summary
+        ? `Live provider inference: ${summary.healthy}/${summary.total} healthy · ${summary.unconfigured} unconfigured · ${summary.degraded} degraded. ${payload.note || ''}`
+        : `Live provider inference completed for ${payload.providers.length} registered providers.`);
     } catch (cause) {
       setProbeError(errorMessage(cause));
-      await refreshBrains();
     } finally {
       setProbingBrains(false);
     }
-  }, [probingBrains, request, refreshBrains]);
+  }, [probingBrains, request]);
   // Retrieve persisted task, queue and worker telemetry.
   const refreshOperation = useCallback(
     async (signal?: AbortSignal) => {
@@ -894,7 +1007,7 @@ export default function RyanAICockpit({
             {isAdmin && <button type="button" onClick={() => void probeBrains()} disabled={probingBrains}
               className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 hover:bg-cyan-300/10 disabled:cursor-not-allowed disabled:opacity-50">
               {probingBrains && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-              {probingBrains ? 'Probing providers…' : 'Probe all brains'}
+              {probingBrains ? 'Probing providers…' : 'Probe providers + selected brains'}
             </button>}
           </div>
         </div>
@@ -902,7 +1015,102 @@ export default function RyanAICockpit({
         {brainError && <Alert tone="warning">{brainError}</Alert>}
         {probeError && <Alert tone="error">{probeError}</Alert>}
         {probeSummary && <p role="status" className="mt-3 text-xs text-emerald-200">{probeSummary}</p>}
-        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes call all configured providers and update their persisted health records.</p>}
+        {brainRoleHealthResults.length > 0 && (
+          <section aria-label="Selected brain runtime inference" className="mt-3 rounded-xl border border-cyan-300/20 bg-cyan-300/[0.03] p-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-cyan-100">Selected brain runtime · exact model probes</h3>
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              {brainRoleHealthResults.map((role) => (
+                <div key={role.brain} className="rounded-lg border border-white/10 bg-slate-900/70 p-3 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold capitalize text-white">{role.brain} · {role.providerId}</span>
+                    <span className={role.status === 'HEALTHY' ? 'text-emerald-300' : role.status === 'UNCONFIGURED' ? 'text-slate-400' : 'text-rose-300'}>{role.status}</span>
+                  </div>
+                  <p className="mt-1 break-all text-slate-400">Runtime model: {role.model || 'Not configured'}</p>
+                  <p className="text-slate-400">Inference latency: {typeof role.latencyMs === 'number' ? role.latencyMs + ' ms' : 'Not measured'}</p>
+                  {role.lastError && <p className="mt-1 text-amber-200">{role.lastError}</p>}
+                </div>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">These results probe the provider and model selected by the live brain resolver. A healthy registry provider does not imply a healthy selected brain.</p>
+          </section>
+        )}
+        {providerHealthResults.length > 0 && (
+          <div aria-label="Live provider inference results" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {providerHealthResults.map((provider) => (
+              <div key={provider.providerId} className="rounded-lg border border-white/10 bg-slate-900/60 p-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold capitalize text-slate-100">{provider.providerId}</span>
+                  <span className={provider.status === 'HEALTHY' ? 'text-emerald-300' : provider.status === 'UNCONFIGURED' ? 'text-slate-400' : 'text-rose-300'}>{provider.status}</span>
+                </div>
+                <p className="mt-1 break-all text-slate-400">Model: {provider.model || 'Not configured'}</p>
+                <p className="text-slate-400">Inference latency: {typeof provider.latencyMs === 'number' ? provider.latencyMs + ' ms' : 'Not measured'}</p>
+                {provider.lastError && <p className="mt-1 text-amber-200">{provider.lastError}</p>}
+                <p className="mt-1 text-slate-600">Checked: {new Date(provider.checkedAt).toLocaleTimeString()}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {isAdmin && <p className="mt-2 text-xs text-slate-500">Live probes send challenge inferences to configured registry providers and separately to the exact selected brain models; this can send additional billable requests. Configuration alone never means healthy; evidence is persisted only when the server-side evidence flag is enabled.</p>}
+        {isAdmin && (
+          <section aria-label="Runtime brain configuration" className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-300">Server-resolved brain configuration</h3>
+              <span className="text-[11px] text-slate-500">Read-only · credentials never returned</span>
+            </div>
+            {brainConfigurationError && <p role="alert" className="mt-2 text-xs text-amber-200">{brainConfigurationError}</p>}
+            {brainConfiguration.length === 0 && !brainConfigurationError && <p className="mt-2 text-xs text-slate-500">Loading runtime configuration…</p>}
+            <div className="mt-2 grid gap-2 md:grid-cols-3">
+              {brainConfiguration.map((role) => (
+                <div key={role.brain} className="rounded-lg border border-white/10 p-2 text-xs">
+                  <div className="font-semibold capitalize text-white">{role.brain} · {role.provider}</div>
+                  <div className="mt-1 text-slate-400">Adapter: {role.adapter ?? 'invalid'}</div>
+                  <div className="break-all text-slate-400">Endpoint: {role.endpoint ?? 'invalid or unavailable'}</div>
+                  <div className="text-slate-400">Model: {role.model ?? 'not configured'}</div>
+                  <div className={role.configurationStatus === 'configured' ? 'mt-1 text-emerald-300' : 'mt-1 text-amber-200'}>
+                    {role.configurationStatus === 'configured' ? 'Configuration present' : role.configurationStatus === 'invalid' ? 'Configuration invalid' : 'Configuration incomplete'}
+                    {' · Credential '}{role.credentialConfigured ? 'present' : 'missing'}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 border-t border-white/10 pt-3">
+              <h4 className="text-xs font-semibold text-slate-200">Validate a proposed configuration</h4>
+              <p className="mt-1 text-[11px] text-slate-500">Checks provider compatibility and endpoint policy against the server runtime. Does not save, activate or test inference.</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-slate-400">Brain
+                  <select aria-label="Candidate brain" value={candidateBrain} onChange={(event) => { const next = event.target.value as BrainId; setCandidateBrain(next); setCandidateProvider(next === 'primary' ? 'nvidia' : next === 'secondary' ? 'qwen' : 'logic'); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white">
+                    <option value="primary">Primary</option><option value="secondary">Secondary</option><option value="logic">Logic</option>
+                  </select>
+                </label>
+                <label className="text-xs text-slate-400">Provider
+                  <input aria-label="Candidate provider" value={candidateProvider} onChange={(event) => { setCandidateProvider(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+                <label className="text-xs text-slate-400 sm:col-span-2">Inference endpoint
+                  <input aria-label="Candidate endpoint" value={candidateEndpoint} onChange={(event) => { setCandidateEndpoint(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+                <label className="text-xs text-slate-400 sm:col-span-2">Model
+                  <input aria-label="Candidate model" value={candidateModel} onChange={(event) => { setCandidateModel(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+              </div>
+              <button type="button" onClick={() => { void validateBrainCandidate(); }} disabled={validatingCandidate || !candidateProvider.trim() || !candidateEndpoint.trim() || !candidateModel.trim()} className="mt-3 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+                {validatingCandidate ? 'Validating…' : 'Validate candidate'}
+              </button>
+              {candidateValidationError && <p role="alert" className="mt-2 text-xs text-rose-200">{candidateValidationError}</p>}
+              {candidateValidation && (
+                <div role="status" className="mt-2 rounded-lg border border-white/10 bg-slate-950/70 p-3 text-xs">
+                  <p className={candidateValidation.valid ? 'font-semibold text-emerald-300' : 'font-semibold text-rose-300'}>
+                    {candidateValidation.valid ? 'Candidate passes configuration validation' : 'Candidate rejected'}
+                  </p>
+                  <p className="mt-1 text-slate-400">Activation: not activated · Credential: {candidateValidation.credentialConfigured ? 'present' : 'missing or unavailable'} · Ready: {candidateValidation.readyForActivation ? 'yes' : 'no'}</p>
+                  {candidateValidation.reasons.map((reason, index) => <p key={index} className="mt-1 text-amber-200">{reason}</p>)}
+                  {candidateValidation.note && <p className="mt-1 text-slate-500">{candidateValidation.note}</p>}
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-slate-500">API credentials must be configured through authorized Netlify secret management. This panel never accepts or stores secrets.</p>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500">Configuration presence is not a successful inference test. Automatic provider fallback is disabled; GigaChat remains evaluation-only.</p>
+          </section>
+        )}
 
         {brainSnapshotStale && (
           <Alert tone="warning">
