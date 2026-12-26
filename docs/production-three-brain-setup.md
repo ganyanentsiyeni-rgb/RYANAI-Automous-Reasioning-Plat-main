@@ -65,7 +65,23 @@ The explicit Ollama selector never falls back to NVIDIA, Qwen, OpenAI, or anothe
 
 The dedicated `ollama-verification.yml` workflow is manual-only and tests an authenticated remote Ollama endpoint. Its hosted runner cannot verify a model installed only on a developer's loopback machine; local host connectivity must be verified in the intended Docker/runtime environment.
 
-## 3. GigaChat — evaluation only
+## 3. OrcaCyber Zero 1.5 — security-research evaluation only
+
+OrcaCyber is a separately governed security-analysis specialist, **not a fourth reasoning brain** and not a replacement for NVIDIA primary, Qwen secondary or OpenAI Logic.
+
+- Provider ID: `orca`; model ID: `orca/orcacyber-zero-1.5`.
+- Endpoint is pinned to `https://api.orcarouter.ai/v1`; custom endpoints are rejected.
+- Server-only credential: `ORCAROUTER_API_KEY`. Do not use the shared generic model key.
+- Explicit allowlist: `ORCA_MODEL_ALLOWLIST=orca/orcacyber-zero-1.5`.
+- Development-only approval: `ORCA_SECURITY_RESEARCH_APPROVED=true`, plus the explicit per-request `X-RyanAI-Security-Research-Mode: true` intent.
+- Staging and production probes/requests are blocked. The default approval flag is false.
+- Responses are capped at 4,096 output tokens. The model receives analysis prompts only; the current gateway does not pass scanner, shell, browser, exploit or arbitrary function tools to it.
+- Use only synthetic findings or code from repositories and systems you own or are authorized to assess. Keep active testing inside an isolated lab; no production target scanning or autonomous exploit execution is enabled.
+- OrcaRouter lists Zero 1.5 as access-gated to its Security Research tier. RyanAI configuration does not grant that vendor entitlement. A live test remains blocked until the account has been approved and a server-side key is privately provisioned.
+
+The provider's advertised benchmarks and 1M context are vendor claims; they are not RyanAI certification. The listed rate is USD $3/M input and $7.50/M output, so live evaluation must be deliberately budgeted. Do not enable paid usage by merely adding the model ID to source control.
+
+## 4. GigaChat — evaluation only
 
 GigaChat is a separately registered evaluation provider, not a canonical brain role and not a production fallback.
 
