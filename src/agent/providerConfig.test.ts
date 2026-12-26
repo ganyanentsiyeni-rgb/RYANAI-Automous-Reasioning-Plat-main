@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLocalInferenceEndpoint, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
+import { isLocalInferenceEndpoint, isSupportedBrainProviderSelection, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveProviderProbeConfig } from './providerProbeConfig.js';
 import { resolveProviderRuntime } from './providerRegistry.js';
 
@@ -536,5 +536,20 @@ describe('OpenAI GPT-6.3 Astra explicit Logic selection', () => {
 
   it('keeps the lower-cost existing Logic default unless Astra is explicitly selected', () => {
     expect(resolveBrainProviderConfig('logic', { OPENAI_API_KEY: 'openai-test-key' }).model).toBe('gpt-4o-mini');
+  });
+});
+
+
+describe('canonical brain provider selection policy', () => {
+  it('exposes only provider selectors accepted by the three-brain runtime', () => {
+    expect(isSupportedBrainProviderSelection('primary', 'nvidia')).toBe(true);
+    expect(isSupportedBrainProviderSelection('primary', 'ollama')).toBe(true);
+    expect(isSupportedBrainProviderSelection('secondary', 'qwen')).toBe(true);
+    expect(isSupportedBrainProviderSelection('logic', 'openai-compatible')).toBe(true);
+    expect(isSupportedBrainProviderSelection('logic', 'grok')).toBe(true);
+    expect(isSupportedBrainProviderSelection('primary', 'deepseek')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'anthropic')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'gigachat')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'OPENAI')).toBe(true);
   });
 });
