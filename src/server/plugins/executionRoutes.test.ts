@@ -305,4 +305,38 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
+  it('routes GitHub PR creation through the exact HumanGate approval boundary without invoking GitHub', async () => {
+    state.actor = makeActor({ pluginPreferences: { github: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '423e4567-e89b-42d3-a456-426614174000',
+      payloadHash: 'c'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'github',
+        capabilityId: 'pull_requests.write',
+        input: {
+          operation: 'create',
+          repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
+          head: 'fix/example-feature', base: 'main', title: 'Example feature', body: 'Approved payload', draft: true,
+        },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write',
+      action: 'CREATE',
+      target: 'plugin-provider:github:pull_requests.write',
+      actorType: 'human',
+      ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
 });
