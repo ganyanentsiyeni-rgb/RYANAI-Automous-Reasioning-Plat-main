@@ -106,7 +106,7 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
             principal: actor.id,
             toolName: ['events.write', 'messages.draft', 'messages.send', 'pull_requests.write', 'messages.post', 'tasks.write', 'issues.write', 'pages.write'].includes(authorization.capabilityId)
               ? 'plugin_provider_write' : 'plugin_provider_read',
-            action: ['events.write', 'pull_requests.write', 'tasks.write', 'issues.write'].includes(authorization.capabilityId)
+            action: ['events.write', 'pull_requests.write', 'tasks.write', 'issues.write', 'pages.write'].includes(authorization.capabilityId)
               ? (authorization.payload && typeof authorization.payload === 'object'
                 && (authorization.payload as Record<string, unknown>).operation === 'update' ? 'UPDATE' : 'CREATE')
               : ['messages.draft', 'messages.send', 'messages.post'].includes(authorization.capabilityId) ? 'CREATE' : 'NETWORK',
