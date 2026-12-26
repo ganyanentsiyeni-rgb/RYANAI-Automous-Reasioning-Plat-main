@@ -133,6 +133,12 @@ export async function resumeApprovedPaHumanGateComms(
     approvalId: action.approvalId,
     payload: action.payload,
     provider,
+    humanGateAuthorization: {
+      humanGateId: continuation.humanGateId,
+      bindingHash: continuation.bindingHash,
+      continuationId: continuation.id,
+      leaseToken: continuation.leaseToken,
+    },
   });
 
   if (governed.dispatch.replayed) {

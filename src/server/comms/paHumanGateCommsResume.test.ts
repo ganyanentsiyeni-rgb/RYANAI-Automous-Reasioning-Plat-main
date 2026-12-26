@@ -81,6 +81,10 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(mocks.revalidate).toHaveBeenCalledWith(db, continuation);
     expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({
       ownerUserId: 'owner-1', agentRunId: 'run-1', approvalId: 'approval-1',
+      humanGateAuthorization: {
+        humanGateId: 'gate-1', bindingHash: continuation.bindingHash,
+        continuationId: continuation.id, leaseToken: continuation.leaseToken,
+      },
     }));
     expect(mocks.lifecycle).toHaveBeenCalledOnce();
     expect(dependencies.sendProvider).toHaveBeenCalledWith(expect.objectContaining({
