@@ -35,6 +35,7 @@ describe('server plugin registry', () => {
       ...manifest,
       capabilities: manifest.capabilities,
       adapterStatus: 'adapter_required',
+      adapterCapabilities: [],
     }]);
     expect(registry.hasAdapter('github')).toBe(false);
   });
@@ -44,6 +45,16 @@ describe('server plugin registry', () => {
     registry.registerAdapter(adapter());
     expect(registry.hasAdapter('github')).toBe(true);
     expect(registry.get('github')?.adapterStatus).toBe('adapter_registered');
+  });
+
+  it('reports only the capabilities implemented by a partial adapter', () => {
+    const registry = createPluginRegistry([manifest]);
+    registry.registerAdapter(adapter({ capabilities: ['repositories.read'] }));
+    expect(registry.get('github')).toMatchObject({
+      adapterStatus: 'adapter_registered',
+      adapterCapabilities: ['repositories.read'],
+    });
+    expect(registry.get('github')?.adapterCapabilities).not.toContain('pull_requests.write');
   });
 
   it('rejects an adapter for an unknown provider', () => {
