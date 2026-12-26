@@ -12,7 +12,7 @@ const owner = {
   actorType: 'human' as const,
   pluginPreferences: {
     'google-calendar': { enabled: true, scopes: [] },
-    'microsoft-365-calendar': { enabled: true, scopes: [] },
+    'microsoft-calendar': { enabled: true, scopes: [] },
     gmail: { enabled: true, scopes: [] },
   },
 };
