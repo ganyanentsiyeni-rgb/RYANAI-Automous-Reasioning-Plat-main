@@ -17,19 +17,21 @@ import {
   type ProviderOAuthTokenSet,
 } from './providerAuthorization.js';
 
-type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear';
+type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
 type ProviderConfig = {
   id: ProviderId;
   policy: ProviderOAuthPolicy;
   requestedScopes: readonly string[];
   extraAuthorizationParams?: Readonly<Record<string, string>>;
   revokeEndpoint?: string;
-  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack' | 'asana-refresh' | 'linear-refresh';
+  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack' | 'asana-refresh' | 'linear-refresh' | 'notion';
   acceptedTokenTypes?: readonly string[];
   refreshTokenRequired?: boolean;
   includeScopeOnRefresh?: boolean;
   omitClientSecretOnExchange?: boolean;
   omitClientSecretOnRefresh?: boolean;
+  tokenExchangeMode?: 'form' | 'basic-json';
+  nonExpiringAccessToken?: boolean;
 };
 
 type OAuthTokenResponse = {
@@ -236,6 +238,38 @@ function providerConfig(providerId: string): ProviderConfig | null {
     };
   }
 
+  if (providerId === 'notion') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_NOTION_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_NOTION_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_NOTION_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    // Notion's integration capabilities are configured in its developer
+    // dashboard; these internal scopes bind the RyanAI adapter contract.
+    const scopes = ['pages.read', 'pages.write'];
+    return {
+      id: 'notion',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://api.notion.com/v1/oauth/authorize',
+        tokenEndpoint: 'https://api.notion.com/v1/oauth/token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+        supportsPkce: false,
+        includeScopeParam: false,
+      },
+      requestedScopes: scopes,
+      extraAuthorizationParams: { owner: 'user' },
+      revokeEndpoint: 'https://api.notion.com/v1/oauth/revoke',
+      revokeMode: 'notion',
+      tokenExchangeMode: 'basic-json',
+      nonExpiringAccessToken: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
   return null;
 }
 
@@ -256,17 +290,24 @@ async function exchangeAuthorizationCode(
 ): Promise<ProviderOAuthTokenSet> {
   const endpoint = new URL(config.policy.tokenEndpoint);
   if (endpoint.protocol !== 'https:') throw new Error('OAuth token endpoint must use HTTPS.');
-  const body = new URLSearchParams({
-    grant_type: 'authorization_code',
-    code,
-    client_id: config.policy.clientId,
-    ...(config.omitClientSecretOnExchange ? {} : { client_secret: config.policy.clientSecret }),
-    redirect_uri: config.policy.redirectUri,
-    code_verifier: codeVerifier,
-  });
+  const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+  const body = config.tokenExchangeMode === 'basic-json'
+    ? JSON.stringify({ grant_type: 'authorization_code', code, redirect_uri: config.policy.redirectUri })
+    : new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: config.policy.clientId,
+      ...(config.omitClientSecretOnExchange ? {} : { client_secret: config.policy.clientSecret }),
+      redirect_uri: config.policy.redirectUri,
+      ...(config.policy.supportsPkce === false ? {} : { code_verifier: codeVerifier }),
+    });
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': config.tokenExchangeMode === 'basic-json' ? 'application/json' : 'application/x-www-form-urlencoded',
+      ...(config.tokenExchangeMode === 'basic-json' ? { Authorization: `Basic ${basic}` } : {}),
+    },
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -274,7 +315,8 @@ async function exchangeAuthorizationCode(
   if (!response.ok || typeof payload.access_token !== 'string' ||
       typeof payload.token_type !== 'string' ||
       !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0 ||
+      (!config.nonExpiringAccessToken &&
+        (typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0)) ||
       (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new Error('Provider authorization code exchange failed.');
   }
@@ -305,16 +347,23 @@ async function refreshProviderToken(
 ): Promise<ProviderOAuthTokenSet> {
   const endpoint = new URL(config.policy.tokenEndpoint);
   if (endpoint.protocol !== 'https:') throw new Error('OAuth token endpoint must use HTTPS.');
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-    client_id: config.policy.clientId,
-    ...(config.omitClientSecretOnRefresh ? {} : { client_secret: config.policy.clientSecret }),
-    ...(config.includeScopeOnRefresh === false ? {} : { scope: config.requestedScopes.join(' ') }),
-  });
+  const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+  const body = config.tokenExchangeMode === 'basic-json'
+    ? JSON.stringify({ grant_type: 'refresh_token', refresh_token: refreshToken })
+    : new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: config.policy.clientId,
+      ...(config.omitClientSecretOnRefresh ? {} : { client_secret: config.policy.clientSecret }),
+      ...(config.includeScopeOnRefresh === false ? {} : { scope: config.requestedScopes.join(' ') }),
+    });
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': config.tokenExchangeMode === 'basic-json' ? 'application/json' : 'application/x-www-form-urlencoded',
+      ...(config.tokenExchangeMode === 'basic-json' ? { Authorization: `Basic ${basic}` } : {}),
+    },
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -328,7 +377,8 @@ async function refreshProviderToken(
   if (typeof payload.access_token !== 'string' ||
       typeof payload.token_type !== 'string' ||
       !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0 ||
+      (!config.nonExpiringAccessToken &&
+        (typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0)) ||
       (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new ProviderOAuthFailure('Provider returned an invalid refresh token response.', false);
   }
@@ -350,6 +400,20 @@ async function revokeRemoteGrant(config: ProviderConfig, token: string): Promise
   const endpoint = new URL(config.revokeEndpoint);
   if (endpoint.protocol !== 'https:') return false;
   try {
+    if (config.revokeMode === 'notion') {
+      const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
+    }
     if (config.revokeMode === 'slack') {
       const response = await fetch(endpoint, {
         method: 'POST',
