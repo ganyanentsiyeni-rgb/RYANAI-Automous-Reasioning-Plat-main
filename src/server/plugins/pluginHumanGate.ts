@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { PluginHumanApprovalVerifier } from './pluginExecutor.js';
 
 export interface PluginHumanGateBinding {
   readonly providerId: string;
@@ -189,4 +190,21 @@ export async function finishPluginHumanGateExecution(
     throw new Error('Plugin HumanGate execution is not in a finalizable state.');
   }
   await appendPluginGateEvent(tx, approvalId, ownerUserId, `plugin_execution_${outcome}`, { outcome });
+}
+
+
+/** Bind the database-backed verifier to a Prisma client for plugin execution. */
+export function createPluginHumanGateVerifier(prisma: PrismaClient): PluginHumanApprovalVerifier {
+  return async (input) => prisma.$transaction((tx) => consumePluginHumanGateApproval(
+    tx,
+    input.ownerUserId,
+    input.approvalId,
+    {
+      providerId: input.providerId,
+      capabilityId: input.capabilityId,
+      connectionId: input.connectionId,
+      payload: input.payload,
+      payloadHash: input.payloadHash,
+    },
+  ));
 }
