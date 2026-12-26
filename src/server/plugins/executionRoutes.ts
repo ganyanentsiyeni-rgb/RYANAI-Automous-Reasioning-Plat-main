@@ -140,7 +140,7 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
             principal: actor.id,
             toolName: isWrite ? 'plugin_provider_write' : 'plugin_provider_read',
             action: isWrite ? (operation === 'update' ? 'UPDATE' : 'CREATE') : 'NETWORK',
-            target: \`plugin-provider:\${authorization.providerId}:\${authorization.capabilityId}\`,
+            target: 'plugin-provider:' + authorization.providerId + ':' + authorization.capabilityId,
             environment,
             actorType: actor.actorType,
             ownerAuthorized: true,
