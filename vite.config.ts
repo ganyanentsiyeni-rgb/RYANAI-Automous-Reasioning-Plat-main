@@ -185,6 +185,10 @@ export default defineConfig(({ mode }) => {
         'scripts/ci/postgres-url.test.mjs',
         // Migration-history reconciliation uses node:test and runs via `node --test` in the Supabase agent-run staging workflow.
         'scripts/ci/reconcile-supabase-migration-history.test.mjs',
+        // HumanGate and OpenFrogNano contract suites use node:test and run in their dedicated Node workflows.
+        'scripts/ci/human-gate-review-check.test.mjs',
+        'scripts/ci/pr-human-approval-gate-contract.test.mjs',
+        'src/engineering/openFrogNanoEvalAdapter.test.mjs',
       ],
       env: {
         RYAN_PATCH_VERIFIER_IMAGE:
