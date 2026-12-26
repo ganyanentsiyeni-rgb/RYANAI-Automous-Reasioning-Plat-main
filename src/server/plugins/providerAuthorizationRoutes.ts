@@ -52,7 +52,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['https://www.googleapis.com/auth/calendar.readonly'];
+    const scopes = ['https://www.googleapis.com/auth/calendar.events'];
     return {
       id: 'google-calendar',
       policy: {
@@ -100,7 +100,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_MICROSOFT_365_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['offline_access', 'User.Read', 'Calendars.Read'];
+    const scopes = ['offline_access', 'User.Read', 'Calendars.ReadWrite'];
     return {
       id: 'microsoft-365-calendar',
       policy: {
@@ -111,7 +111,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
         tokenEndpoint: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
         redirectUri,
         allowedScopes: scopes,
-        requiredScopes: ['User.Read', 'Calendars.Read'],
+        requiredScopes: ['User.Read', 'Calendars.ReadWrite'],
       },
       requestedScopes: scopes,
     };
