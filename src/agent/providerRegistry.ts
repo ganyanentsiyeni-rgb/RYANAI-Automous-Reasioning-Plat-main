@@ -209,7 +209,8 @@ function providerCredential(providerId: ProviderId, endpoint: string, env: Provi
       || hostname === 'together.xyz' || hostname.endsWith('.together.xyz') ? 'TOGETHER_API_KEY'
       : hostname === 'openrouter.ai' || hostname.endsWith('.openrouter.ai') ? 'OPENROUTER_API_KEY'
         : hostname === 'dashscope-intl.aliyuncs.com' || hostname.endsWith('.dashscope-intl.aliyuncs.com')
-          || hostname === 'dashscope.aliyuncs.com' || hostname.endsWith('.dashscope.aliyuncs.com') ? 'DASHSCOPE_API_KEY'
+          || hostname === 'dashscope.aliyuncs.com' || hostname.endsWith('.dashscope.aliyuncs.com')
+          || hostname === 'maas.aliyuncs.com' || hostname.endsWith('.maas.aliyuncs.com') ? 'DASHSCOPE_API_KEY'
           : hostname === 'siliconflow.com' || hostname.endsWith('.siliconflow.com')
             || hostname === 'siliconflow.cn' || hostname.endsWith('.siliconflow.cn') ? 'SILICONFLOW_API_KEY'
             : null;
