@@ -249,8 +249,8 @@ jobs:
           set -euo pipefail
           echo "available=false" >> "$GITHUB_OUTPUT"
           if [[ -z "${ANDROID_RELEASE_KEYSTORE_BASE64:-}" || -z "${ANDROID_RELEASE_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_RELEASE_KEY_ALIAS:-}" || -z "${ANDROID_RELEASE_KEY_PASSWORD:-}" ]]; then
-            echo "::notice::A persistent Android release keystore is not configured; publishing only the installable debug APK."
-            exit 0
+            echo "::error::A distributable Android APK requires the persistent release keystore and all signing credentials."
+            exit 1
           fi
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' -print -quit)"
