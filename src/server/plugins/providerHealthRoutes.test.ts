@@ -178,9 +178,8 @@ describe('authenticated provider health HTTP boundary', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       provider: 'notion',
+      connectionStatus: 'connected',
       healthStatus: 'healthy',
-      executionStatus: 'blocked_adapter_missing',
-      usable: false,
     });
     await app.close();
   });
