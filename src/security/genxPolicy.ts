@@ -133,7 +133,8 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   if (event.actorType === 'human' && event.ownerAuthorized === true &&
       event.toolName === 'plugin_provider_write' &&
       (event.action === 'CREATE' || event.action === 'UPDATE') &&
-      /^plugin-provider:(google-calendar|microsoft-365-calendar):events\.write$/.test(event.target ?? '')) {
+      (/^plugin-provider:(google-calendar|microsoft-365-calendar):events\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:gmail:(messages\.draft|messages\.send)$/.test(event.target ?? ''))) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001', reason: 'Verified owner may submit a calendar event mutation to the plugin executor; a separate exact-payload HumanGate approval is mandatory before provider dispatch.', severity: 'HIGH' };
   }
   // Provider reads are allowed only for a verified human acting on their own
