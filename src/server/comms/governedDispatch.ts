@@ -31,7 +31,7 @@ async function assertHumanGateDispatchAuthorization(
         AND g.owner_user_id = $2
         AND g.status = 'approved'
         AND g.invalidated_at IS NULL
-        AND g.expires_at > NOW()
+        AND g.expires_at > clock_timestamp()
         AND g.binding_hash = $3
         AND c.id = $4::uuid
         AND c.owner_user_id = $2
@@ -39,7 +39,7 @@ async function assertHumanGateDispatchAuthorization(
         AND c.decision = 'approve'
         AND c.status = 'claimed'
         AND c.lease_token = $5
-        AND c.lease_expires_at > NOW()
+        AND c.lease_expires_at > clock_timestamp()
       LIMIT 1
       FOR UPDATE OF g, c`,
     authorization.humanGateId,
