@@ -85,6 +85,8 @@ jobs:
           'VITE_APP_ENV=production' >> $env:GITHUB_ENV
           "VITE_SUPABASE_URL=$supabaseUrl" >> $env:GITHUB_ENV
           "VITE_SUPABASE_PUBLISHABLE_KEY=$publishableKey" >> $env:GITHUB_ENV
+      - name: Verify Windows installer packaging contract
+        run: node scripts/desktop-installer-contract.node-test.mjs
       # Repository-wide ESLint currently fails on unrelated provider/server source parse errors.
       # Keep desktop packaging gated by app TypeScript validation and the Tauri production build;
       # the repository-wide lint gate remains enforced by the main CI workflow.
@@ -189,6 +191,8 @@ jobs:
           'VITE_APP_ENV=production' >> $env:GITHUB_ENV
           "VITE_SUPABASE_URL=$supabaseUrl" >> $env:GITHUB_ENV
           "VITE_SUPABASE_PUBLISHABLE_KEY=$publishableKey" >> $env:GITHUB_ENV
+      - name: Verify Windows installer packaging contract
+        run: node scripts/desktop-installer-contract.node-test.mjs
       # Repository-wide lint remains enforced by the main CI workflow.
       # Installer validation uses app typecheck, Tauri build, and install/uninstall smoke tests.
       - name: Typecheck frontend
