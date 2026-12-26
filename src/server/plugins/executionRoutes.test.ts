@@ -369,4 +369,54 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
+  it('routes Asana task writes through the HumanGate approval boundary', async () => {
+    state.actor = makeActor({ pluginPreferences: { asana: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '623e4567-e89b-42d3-a456-426614174000',
+      payloadHash: 'e'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST', url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'asana', capabilityId: 'tasks.write',
+        input: { operation: 'update', taskId: 'task-123', completed: true },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write', action: 'UPDATE',
+      target: 'plugin-provider:asana:tasks.write', ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
+  it('routes Linear issue writes through the HumanGate approval boundary', async () => {
+    state.actor = makeActor({ pluginPreferences: { linear: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '723e4567-e89b-42d3-a456-426614174000',
+      payloadHash: 'f'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST', url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'linear', capabilityId: 'issues.write',
+        input: { operation: 'update', issueId: '11111111-1111-4111-8111-111111111111', title: 'Approved update' },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write', action: 'UPDATE',
+      target: 'plugin-provider:linear:issues.write', ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
 });
