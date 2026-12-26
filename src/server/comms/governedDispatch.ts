@@ -53,12 +53,14 @@ async function assertHumanGateDispatchAuthorization(
   if (rows.length !== 1) throw new Error('human_gate_expired_or_invalidated');
 }
 
+export type GovernedCommsProvider = 'twilio' | 'httpsms' | 'resend';
+
 export type GovernedCommsDispatchInput = {
   ownerUserId: string;
   agentRunId: string | null;
   approvalId: string;
   payload: CommsActionPayload;
-  provider: 'twilio' | 'httpsms' | 'resend';
+  provider: GovernedCommsProvider;
   humanGateAuthorization?: HumanGateDispatchAuthorization;
 };
 
