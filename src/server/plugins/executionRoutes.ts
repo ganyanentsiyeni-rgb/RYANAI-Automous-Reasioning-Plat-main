@@ -13,6 +13,10 @@ type CapabilityId = 'events.read' | 'events.write' | 'messages.read' | 'messages
 interface ExecutePluginBody {
   providerId: ProviderId;
   capabilityId: CapabilityId;
+interface ExecutePluginBody {
+  providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
+  capabilityId: 'events.read' | 'events.write' | 'messages.read' | 'messages.draft' | 'messages.send'
+    | 'pull_requests.write' | 'messages.post' | 'tasks.write' | 'issues.write' | 'pages.write';
   connectionRef: string;
   input: Record<string, unknown>;
   humanApproval?: { approvalId: string; payloadHash: string };
@@ -33,6 +37,20 @@ const CAPABILITIES: Record<ProviderId, readonly CapabilityId[]> = {
   linear: ['issues.write'],
   notion: ['pages.write'],
 };
+const WRITE_CAPABILITIES = new Set([
+  'events.write', 'messages.draft', 'messages.send', 'pull_requests.write',
+  'messages.post', 'tasks.write', 'issues.write', 'pages.write',
+]);
+
+function capabilityMatchesProvider(providerId: ExecutePluginBody['providerId'], capabilityId: ExecutePluginBody['capabilityId']): boolean {
+  if (providerId === 'gmail') return ['messages.read', 'messages.draft', 'messages.send'].includes(capabilityId);
+  if (providerId === 'github') return capabilityId === 'pull_requests.write';
+  if (providerId === 'slack') return capabilityId === 'messages.post';
+  if (providerId === 'asana') return capabilityId === 'tasks.write';
+  if (providerId === 'linear') return capabilityId === 'issues.write';
+  if (providerId === 'notion') return capabilityId === 'pages.write';
+  return capabilityId === 'events.read' || capabilityId === 'events.write';
+}
 
 export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{ Body: ExecutePluginBody }>('/api/plugins/execute', {
@@ -46,6 +64,15 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         properties: {
           providerId: { type: 'string', enum: Object.keys(CAPABILITIES) },
           capabilityId: { type: 'string', enum: [...new Set(Object.values(CAPABILITIES).flat())] },
+          providerId: {
+            type: 'string',
+            enum: ['google-calendar', 'microsoft-365-calendar', 'gmail', 'github', 'slack', 'asana', 'linear', 'notion'],
+          },
+          capabilityId: {
+            type: 'string',
+            enum: ['events.read', 'events.write', 'messages.read', 'messages.draft', 'messages.send',
+              'pull_requests.write', 'messages.post', 'tasks.write', 'issues.write', 'pages.write'],
+          },
           connectionRef: { type: 'string', format: 'uuid' },
           input: { type: 'object', additionalProperties: true, maxProperties: 12 },
           humanApproval: {
@@ -75,6 +102,11 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
     }
 
     if (WRITE_CAPABILITIES.has(body.capabilityId)) {
+    if (!capabilityMatchesProvider(request.body.providerId, request.body.capabilityId)) {
+      return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
+    }
+
+    if (WRITE_CAPABILITIES.has(request.body.capabilityId)) {
       try {
         validateProviderWriteInput(body.providerId, body.capabilityId, body.input);
       } catch (error) {
@@ -90,11 +122,25 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
 
     const preferenceId = body.providerId === 'microsoft-365-calendar'
       ? 'microsoft-calendar' : body.providerId;
+      // New PR creation is intentionally paused; updates to existing PRs remain governed.
+      if (request.body.providerId === 'github'
+        && (request.body.input as Record<string, unknown>).operation === 'create') {
+        return reply.code(409).send({
+          error: 'Creating new GitHub pull requests is paused by the current repository instruction.',
+        });
+      }
+    }
+
+    // Settings retains this public catalogue alias while OAuth uses the canonical provider ID.
+    const preferenceId = request.body.providerId === 'microsoft-365-calendar'
+      ? 'microsoft-calendar' : request.body.providerId;
     const preferenceEnabled = actor.pluginPreferences?.[preferenceId]?.enabled === true;
     if (!preferenceEnabled) {
       return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
     }
 
+    // Establish the owner/provider binding before asserting ownerAuthorized to Gen-X.
+    // The adapter credential vault repeats this check and validates expiry and scopes.
     const ownedConnection = await fastify.prisma.pluginProviderConnection.findFirst({
       where: {
         id: body.connectionRef,
@@ -127,12 +173,17 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
             ? (authorization.payload && typeof authorization.payload === 'object'
               && (authorization.payload as Record<string, unknown>).operation === 'update' ? 'UPDATE' : 'CREATE')
             : 'NETWORK';
+          const isWrite = WRITE_CAPABILITIES.has(authorization.capabilityId);
+          const operation = authorization.payload && typeof authorization.payload === 'object'
+            ? (authorization.payload as Record<string, unknown>).operation : undefined;
           const policy = evaluateGenXSecurityEvent({
             agentId: 'ryanai-api',
             principal: actor.id,
             toolName: isWrite ? 'plugin_provider_write' : 'plugin_provider_read',
             action,
             target: `plugin-provider:${authorization.providerId}:${authorization.capabilityId}`,
+            action: isWrite ? (operation === 'update' ? 'UPDATE' : 'CREATE') : 'NETWORK',
+            target: \`plugin-provider:\${authorization.providerId}:\${authorization.capabilityId}\`,
             environment,
             actorType: actor.actorType,
             ownerAuthorized: true,
@@ -143,6 +194,7 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
             providerId: authorization.providerId,
             capabilityId: authorization.capabilityId,
           }, 'Gen-X denied plugin execution');
+          }, 'Gen-X denied generic plugin execution');
           return {
             allowed: false,
             reason: isWrite ? 'Gen-X denied this provider write request.' : 'Gen-X denied this provider read request.',
@@ -172,6 +224,8 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         requestId,
         providerId: body.providerId,
         capabilityId: body.capabilityId,
+        providerId: request.body.providerId,
+        capabilityId: request.body.capabilityId,
         result,
       };
     } catch (error) {
@@ -192,6 +246,14 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
         requestId,
         providerId: body.providerId,
         capabilityId: body.capabilityId,
+          : /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
+            ? 403
+            : /limit|range|input|unsupported|capability|requires|must be|is required|exactly one|valid Gmail recipient|valid channel|valid branch|draft flag is invalid|due date|GID|UUID|recipient addresses/.test(message)
+              ? 400 : 502;
+      request.log.warn({
+        requestId,
+        providerId: request.body.providerId,
+        capabilityId: request.body.capabilityId,
       }, 'Governed plugin execution failed');
       return reply.code(status).send({ success: false, requestId, error: message });
     }
