@@ -25,7 +25,12 @@ SET status = CASE
     END,
     attempts = 0,
     next_attempt_at = NOW(),
-    error_code = CASE WHEN d.push_token_ciphertext IS NOT NULL THEN 'LEGACY_RETRY' ELSE 'NO_VALID_REGISTRATION' END,
+    error_code = CASE
+      WHEN d.status = 'paired' AND d.notifications_enabled = TRUE
+       AND d.push_provider = 'fcm' AND d.push_opted_in_at IS NOT NULL
+       AND d.push_token_ciphertext IS NOT NULL THEN 'LEGACY_RETRY'
+      ELSE 'NO_VALID_REGISTRATION'
+    END,
     updated_at = NOW()
 FROM public.phonelink_devices d
 WHERE pd.device_id = d.id AND pd.status = 'failed';
