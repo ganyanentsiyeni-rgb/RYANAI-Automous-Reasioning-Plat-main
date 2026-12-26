@@ -562,4 +562,61 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+
+  it('returns declared function tool calls to the MCP caller without executing them', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('OPENAI_API_KEY', 'openai-provider-secret');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: null, tool_calls: [
+          { id: 'call_weather_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Johannesburg"}' } },
+        ] } }],
+        usage: { prompt_tokens: 6, completion_tokens: 4 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: {
+        providerId: 'openai', model: 'gpt-4o-mini', prompt: 'Check the weather.',
+        tools: [{ type: 'function', function: {
+          name: 'get_weather', description: 'Get weather for a city.',
+          parameters: { type: 'object', properties: { city: { type: 'string' } }, required: ['city'], additionalProperties: false },
+        } }],
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(outbound.body.tools).toHaveLength(1);
+    expect(response.json().toolCalls).toEqual([
+      { id: 'call_weather_1', name: 'get_weather', args: { city: 'Johannesburg' } },
+    ]);
+    expect(response.json().response).toBe('');
+    await app.close();
+  });
+
+  it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: {
+        providerId: 'anthropic', model: 'claude-test-model', prompt: 'hello',
+        tools: [{ type: 'function', function: { name: 'lookup', description: 'Lookup data.', parameters: { type: 'object' } } }],
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toContain('not supported');
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
 });
