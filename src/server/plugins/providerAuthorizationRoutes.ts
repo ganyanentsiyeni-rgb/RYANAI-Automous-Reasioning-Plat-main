@@ -320,9 +320,11 @@ async function exchangeAuthorizationCode(
       (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new Error('Provider authorization code exchange failed.');
   }
-  const grantedScopes = typeof payload.scope === 'string'
-    ? payload.scope.split(/\s+/).filter(Boolean)
-    : [...config.requestedScopes];
+  const grantedScopes = config.id === 'notion'
+    ? [...config.requestedScopes]
+    : typeof payload.scope === 'string'
+      ? payload.scope.split(/\s+/).filter(Boolean)
+      : [...config.requestedScopes];
   return {
     accessToken: payload.access_token,
     refreshToken: typeof payload.refresh_token === 'string' ? payload.refresh_token : null,
@@ -389,9 +391,11 @@ async function refreshProviderToken(
       ? new Date(Date.now() + payload.expires_in * 1000) : null,
     refreshTokenExpiresAt: typeof payload.refresh_token_expires_in === 'number'
       ? new Date(Date.now() + payload.refresh_token_expires_in * 1000) : null,
-    grantedScopes: typeof payload.scope === 'string'
-      ? payload.scope.split(/\s+/).filter(Boolean)
-      : [...config.requestedScopes],
+    grantedScopes: config.id === 'notion'
+      ? [...config.requestedScopes]
+      : typeof payload.scope === 'string'
+        ? payload.scope.split(/\s+/).filter(Boolean)
+        : [...config.requestedScopes],
   };
 }
 
