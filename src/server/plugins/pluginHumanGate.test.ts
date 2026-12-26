@@ -111,6 +111,32 @@ describe('plugin HumanGate approval verifier', () => {
     expect(tx.humanGate.updateMany).not.toHaveBeenCalled();
   });
 
+  it('rejects an approval without the assigned independent reviewer decision', async () => {
+    const tx = createTransaction({
+      humanGate: {
+        findFirst: vi.fn().mockResolvedValue({ ...gate, reviews: [{ actorUserId: ownerId, decision: 'accept_for_approval' }] }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    });
+    await expect(consumePluginHumanGateApproval(tx, ownerId, gateId, {
+      providerId: 'github', capabilityId: 'pull_requests.write', connectionId, payload, payloadHash,
+    })).rejects.toThrow('independent accepted review');
+    expect(tx.humanGate.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects an approval decision made by anyone other than the owner', async () => {
+    const tx = createTransaction({
+      humanGate: {
+        findFirst: vi.fn().mockResolvedValue({ ...gate, approvals: { actorUserId: reviewerId, decision: 'approve' } }),
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      },
+    });
+    await expect(consumePluginHumanGateApproval(tx, ownerId, gateId, {
+      providerId: 'github', capabilityId: 'pull_requests.write', connectionId, payload, payloadHash,
+    })).rejects.toThrow('independent accepted review and owner approval');
+    expect(tx.humanGate.updateMany).not.toHaveBeenCalled();
+  });
+
   it('rejects concurrent replay when another request consumes the gate first', async () => {
     const tx = createTransaction({
       humanGate: {
