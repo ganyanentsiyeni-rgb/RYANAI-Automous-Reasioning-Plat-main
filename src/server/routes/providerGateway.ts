@@ -56,6 +56,8 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
     }
+    const environment = process.env.NODE_ENV === 'production' ? 'production'
+      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
     if (request.body.hostedTools?.length) {
       if (!claims.scope.includes('openai_web_search')) {
         return reply.code(403).send({ success: false, error: 'Delegated identity does not grant OpenAI hosted web search.' });
@@ -74,6 +76,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(403).send({ success: false, error: 'Gen-X denied OpenAI hosted web search.', ruleId: webSearchPolicy.ruleId });
       }
     }
+
 
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
