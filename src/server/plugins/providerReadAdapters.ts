@@ -12,6 +12,7 @@ const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.free
   'google-calendar': ['https://www.googleapis.com/auth/calendar.events'],
   'microsoft-365-calendar': ['Calendars.ReadWrite'],
 });
+const GITHUB_SCOPES = ['public_repo'] as const;
 const GMAIL_READ_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 const GMAIL_WRITE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
@@ -133,6 +134,7 @@ async function providerMutation(
   signal: AbortSignal,
   method: 'POST' | 'PATCH',
   body: Record<string, unknown>,
+  extraHeaders: Record<string, string> = {},
 ): Promise<Record<string, unknown>> {
   const response = await fetcher(url, {
     method,
@@ -140,6 +142,7 @@ async function providerMutation(
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
+      ...extraHeaders,
     },
     body: JSON.stringify(body),
     signal,
@@ -152,7 +155,7 @@ async function providerMutation(
     if (response.status === 409) throw new Error('The calendar event changed concurrently; reload it before retrying.');
     if (response.status === 429) throw new Error('Provider rate limit reached; retry later.');
     if (response.status >= 500) throw new Error('Provider is temporarily unavailable.');
-    throw new Error('Provider calendar write request was rejected.');
+    throw new Error('Provider write request was rejected.');
   }
   const declaredLength = Number(response.headers.get('content-length') ?? 0);
   if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
@@ -332,6 +335,97 @@ function calendarAdapter(
   };
 }
 
+const RYANAI_GITHUB_REPOSITORY = 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main';
+
+function githubPullRequestInput(input: Record<string, unknown>) {
+  const allowed = new Set(['operation', 'repository', 'head', 'base', 'title', 'body', 'draft', 'pullNumber']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('GitHub pull request input contains unsupported fields.');
+  }
+  if (input.repository !== RYANAI_GITHUB_REPOSITORY) {
+    throw new Error('GitHub write operations are restricted to the canonical RyanAI repository.');
+  }
+  const operation = input.operation;
+  if (operation !== 'create' && operation !== 'update') {
+    throw new Error('GitHub pull request operation must be create or update.');
+  }
+  if (operation === 'create') {
+    const head = typeof input.head === 'string' ? input.head.trim() : '';
+    const title = typeof input.title === 'string' ? input.title.trim() : '';
+    const body = typeof input.body === 'string' ? input.body : '';
+    const draft = input.draft === undefined ? true : input.draft;
+    if (!/^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(head) || head.includes('..') || head.endsWith('/')) {
+      throw new Error('GitHub pull request head must be a valid branch name.');
+    }
+    if (input.base !== undefined && input.base !== 'main') {
+      throw new Error('GitHub pull requests must target the protected main branch.');
+    }
+    if (!title || title.length > 256 || body.length > 20_000 || typeof draft !== 'boolean') {
+      throw new Error('GitHub pull request title, body or draft flag is invalid.');
+    }
+    return {
+      operation,
+      pullNumber: null as number | null,
+      body: { head, base: 'main', title, body, draft },
+    };
+  }
+  const pullNumber = input.pullNumber;
+  const title = input.title === undefined ? undefined : String(input.title).trim();
+  const body = input.body === undefined ? undefined : String(input.body);
+  if (!Number.isSafeInteger(pullNumber) || Number(pullNumber) < 1
+    || (title === undefined && body === undefined)
+    || (title !== undefined && (!title || title.length > 256))
+    || (body !== undefined && body.length > 20_000)
+    || input.head !== undefined || input.base !== undefined || input.draft !== undefined) {
+    throw new Error('GitHub pull request update requires a valid PR number and title or body only.');
+  }
+  return {
+    operation,
+    pullNumber: Number(pullNumber),
+    body: {
+      ...(title !== undefined ? { title } : {}),
+      ...(body !== undefined ? { body } : {}),
+    },
+  };
+}
+
+function githubAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+  return {
+    providerId: 'github',
+    adapterVersion: '1.0.0',
+    capabilities: ['pull_requests.write'],
+    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
+      if (request.capabilityId !== 'pull_requests.write') throw new Error('Unsupported GitHub capability.');
+      const input = record(request.input);
+      const mutation = githubPullRequestInput(input);
+      const token = await accessToken(prisma, 'github', context, GITHUB_SCOPES);
+      const base = new URL(`https://api.github.com/repos/${RYANAI_GITHUB_REPOSITORY}/pulls`);
+      const endpoint = mutation.operation === 'update'
+        ? new URL(`${base.toString().replace(/\/$/, '')}/${mutation.pullNumber}`)
+        : base;
+      const result = await providerMutation(
+        fetcher, endpoint, token, context.signal,
+        mutation.operation === 'create' ? 'POST' : 'PATCH',
+        mutation.body,
+        { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+      );
+      return {
+        status: 'completed',
+        output: {
+          provider: 'github',
+          operation: mutation.operation,
+          pullNumber: typeof result.number === 'number' ? result.number : mutation.pullNumber,
+          title: typeof result.title === 'string' ? result.title : mutation.body.title ?? null,
+          url: typeof result.html_url === 'string' ? result.html_url : null,
+          state: typeof result.state === 'string' ? result.state : null,
+          draft: typeof result.draft === 'boolean' ? result.draft : null,
+        },
+        ...(typeof result.id === 'number' ? { providerRequestId: String(result.id) } : {}),
+      };
+    },
+  };
+}
+
 function gmailMessageRaw(input: Record<string, unknown>): string {
   const allowed = new Set(['to', 'subject', 'bodyText']);
   if (Object.keys(input).some((key) => !allowed.has(key))) {
@@ -440,6 +534,7 @@ export function createProviderAdapters(
     calendarAdapter(prisma, 'google-calendar', fetcher),
     calendarAdapter(prisma, 'microsoft-365-calendar', fetcher),
     gmailAdapter(prisma, fetcher),
+    githubAdapter(prisma, fetcher),
   ]);
 }
 
