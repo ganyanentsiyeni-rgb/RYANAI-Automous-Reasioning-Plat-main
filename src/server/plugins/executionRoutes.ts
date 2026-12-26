@@ -1,0 +1,108 @@
+import { randomUUID } from 'node:crypto';
+import type { FastifyPluginAsync } from 'fastify';
+import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
+import { requireUser } from '../routes/auth.js';
+import { executePluginCapability } from './pluginExecutor.js';
+import { pluginRegistry } from './pluginCatalog.js';
+import { createPluginHumanGateVerifier } from './pluginHumanGate.js';
+
+interface ExecutePluginBody {
+  providerId: 'google-calendar' | 'microsoft-365-calendar' | 'gmail';
+  capabilityId: 'events.read' | 'messages.read';
+  connectionRef: string;
+  input: Record<string, unknown>;
+  humanApproval?: { approvalId: string; payloadHash: string };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
+  fastify.post<{ Body: ExecutePluginBody }>('/api/plugins/execute', {
+    preHandler: requireUser,
+    config: { rateLimit: { max: 30, timeWindow: '1 minute' } },
+    schema: {
+      body: {
+        type: 'object',
+        required: ['providerId', 'capabilityId', 'connectionRef', 'input'],
+        additionalProperties: false,
+        properties: {
+          providerId: { type: 'string', enum: ['google-calendar', 'microsoft-365-calendar', 'gmail'] },
+          capabilityId: { type: 'string', enum: ['events.read', 'messages.read'] },
+          connectionRef: { type: 'string', format: 'uuid' },
+          input: { type: 'object', additionalProperties: true, maxProperties: 12 },
+          humanApproval: {
+            type: 'object',
+            required: ['approvalId', 'payloadHash'],
+            additionalProperties: false,
+            properties: {
+              approvalId: { type: 'string', format: 'uuid' },
+              payloadHash: { type: 'string', pattern: '^[a-fA-F0-9]{64}$' },
+            },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const actor = request.authUser;
+    if (!actor?.id) return reply.code(401).send({ error: 'Sign in before executing a plugin capability.' });
+    if (actor.actorType !== 'human') {
+      return reply.code(403).send({ error: 'Provider integrations require an authenticated human session.' });
+    }
+    if (!UUID.test(request.body.connectionRef)) {
+      return reply.code(400).send({ error: 'A valid provider connection reference is required.' });
+    }
+    const preferenceEnabled = actor.pluginPreferences?.[request.body.providerId]?.enabled === true;
+    if (!preferenceEnabled) {
+      return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
+    }
+    if ((request.body.providerId === 'gmail' && request.body.capabilityId !== 'messages.read')
+      || (request.body.providerId !== 'gmail' && request.body.capabilityId !== 'events.read')) {
+      return reply.code(400).send({ error: 'The requested capability does not belong to this provider.' });
+    }
+
+    const requestId = randomUUID();
+    const environment = process.env.NODE_ENV === 'production' ? 'production'
+      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    try {
+      const result = await executePluginCapability(
+        pluginRegistry,
+        async (authorization) => {
+          const policy = evaluateGenXSecurityEvent({
+            agentId: 'ryanai-api',
+            principal: actor.id,
+            toolName: 'plugin_provider_read',
+            action: 'NETWORK',
+            target: `plugin-provider:${authorization.providerId}:${authorization.capabilityId}`,
+            environment,
+            actorType: actor.actorType,
+            ownerAuthorized: true,
+          });
+          if (policy.decision === 'ALLOW') return { allowed: true };
+          request.log.warn({ ruleId: policy.ruleId, providerId: authorization.providerId, capabilityId: authorization.capabilityId },
+            'Gen-X denied generic plugin execution');
+          return { allowed: false, reason: 'Gen-X denied this provider read request.' };
+        },
+        {
+          providerId: request.body.providerId,
+          request: { capabilityId: request.body.capabilityId, input: request.body.input },
+          actorId: actor.id,
+          connectionRef: request.body.connectionRef,
+          requestId,
+          providerPreferenceEnabled: preferenceEnabled,
+          ...(request.body.humanApproval ? { humanApproval: request.body.humanApproval } : {}),
+          signal: AbortSignal.timeout(20_000),
+        },
+        createPluginHumanGateVerifier(fastify.prisma),
+      );
+      return { success: true, requestId, providerId: request.body.providerId,
+        capabilityId: request.body.capabilityId, result };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Plugin execution failed.';
+      const status = /Gen-X denied|not enabled|not found|not active|missing a required OAuth scope|expired|authorization/.test(message)
+        ? 403 : /limit|range|input|unsupported|capability/.test(message) ? 400 : 502;
+      request.log.warn({ requestId, providerId: request.body.providerId, capabilityId: request.body.capabilityId },
+        'Governed plugin execution failed');
+      return reply.code(status).send({ success: false, requestId, error: message });
+    }
+  });
+};
