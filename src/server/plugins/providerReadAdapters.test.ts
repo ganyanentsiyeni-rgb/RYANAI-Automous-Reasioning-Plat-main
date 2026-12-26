@@ -129,6 +129,50 @@ describe('read-only provider adapters', () => {
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
+  it('uses the Microsoft Graph calendar view with the minimum required API scopes', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const microsoftRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'microsoft-365-calendar',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('microsoft-secret', KEY, `plugin-token:microsoft-365-calendar:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['User.Read', 'Calendars.Read'],
+      revokedAt: null,
+    };
+    const prisma = {
+      pluginProviderConnection: { findUnique: vi.fn(async () => microsoftRow) },
+    } as unknown as PrismaClient;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      expect(url.origin).toBe('https://graph.microsoft.com');
+      expect(url.pathname).toBe('/v1.0/me/calendarView');
+      expect(url.searchParams.get('$top')).toBe('5');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer microsoft-secret');
+      return response({ value: [{
+        id: 'graph-event-1',
+        subject: 'Architecture review',
+        start: { dateTime: '2026-12-27T10:00:00Z', timeZone: 'UTC' },
+        end: { dateTime: '2026-12-27T10:45:00Z', timeZone: 'UTC' },
+        location: { displayName: 'Pretoria office' },
+      }] });
+    });
+    const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'microsoft-365-calendar');
+
+    const result = await adapter!.execute(
+      { capabilityId: 'events.read', input: { limit: 5 } },
+      context(),
+    );
+
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(result.output).toMatchObject({
+      provider: 'microsoft-365-calendar',
+      events: [{ id: 'graph-event-1', title: 'Architecture review', location: 'Pretoria office' }],
+    });
+  });
+
   it('reads only Gmail metadata and bounds the returned preview', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const gmailRow = {
