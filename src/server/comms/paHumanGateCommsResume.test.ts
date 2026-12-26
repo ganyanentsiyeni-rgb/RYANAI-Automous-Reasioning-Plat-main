@@ -105,6 +105,26 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     }));
   });
 
+  it('returns a definite block when persisted HumanGate revalidation fails before reservation', async () => {
+    mocks.revalidate.mockRejectedValue(new Error('human_gate_expired_or_invalidated'));
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('blocked');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.lifecycle).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
+  it('returns a definite block for unsupported attachment policy before reservation', async () => {
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, channel: 'voice', attachmentIds: ['attachment-1'] },
+    });
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('blocked');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
   it('does not reserve or consume approval while an attachment scan is pending', async () => {
     mocks.revalidate.mockResolvedValue({
       ...action,
