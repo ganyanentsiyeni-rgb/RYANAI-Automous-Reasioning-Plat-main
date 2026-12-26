@@ -57,6 +57,8 @@ describe('plugin execution boundary', () => {
       capabilityId: 'repositories.read',
       actorId: 'user-1',
       requestId: 'req-1',
+      connectionRef: 'conn-1',
+      payload: { repo: 'example' },
     });
     expect(adapter.execute).toHaveBeenCalledOnce();
     expect(result.output).toEqual({ capability: 'repositories.read', actorId: 'user-1', connectionRef: 'conn-1' });
