@@ -114,8 +114,13 @@ test('Android APK and Windows installer builds follow the Netlify release contra
   }
   assert.ok(mobile.includes('NETLIFY_HEALTH_URL'));
   assert.ok(mobile.includes('Assemble standalone RyanAI Android release APK'));
-  assert.ok(mobile.includes('assembleRelease'), 'Android distributable must use the release variant.');
-  assert.ok(!mobile.includes('assembleDebug'), 'Android distributable must not depend on Metro through a debug APK.');
+  const releaseBuild = mobile.match(/- name: Assemble standalone RyanAI Android release APK[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
+  assert.ok(releaseBuild.includes('assembleRelease'), 'Android distributable must use the release variant.');
+  assert.ok(!releaseBuild.includes('assembleDebug'), 'the standalone release APK must not be assembled with the debug variant.');
+  assert.ok(mobile.includes('- name: Assemble installable Android debug APK'),
+    'a separately labelled debug APK may be built for CI installation checks.');
+  assert.ok(mobile.includes('Upload installable Android debug APK and checksum'),
+    'the CI debug artifact must remain separate from the standalone release APK.');
   assert.ok(mobile.includes("assets/index.android.bundle"), 'release APK must contain the embedded React Native JavaScript bundle.');
   assert.ok(mobile.includes('apksigner" verify --verbose'), 'release APK signature must be verified.');
   assert.ok(mobile.includes('Upload standalone RyanAI Android APK and checksum'));
