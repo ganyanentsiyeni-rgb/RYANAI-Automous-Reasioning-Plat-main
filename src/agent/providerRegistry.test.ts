@@ -52,12 +52,19 @@ describe('API-owned provider registry', () => {
     }).find((entry) => entry.providerId === 'orca')?.configured).toBe(false);
   });
 
+  it('allowlists only the verified OrcaCyber Zero 1.5 model ID', () => {
+    expect(() => resolveProviderRuntime('orca', 'another-model', {
+      ORCAROUTER_API_KEY: 'orca-only-secret',
+      ORCA_MODEL_ALLOWLIST: 'another-model',
+    })).toThrow(/not allowlisted/);
+  });
+
   it('rejects custom Orca endpoints to prevent credential exfiltration', () => {
     expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
       ORCAROUTER_API_ENDPOINT: 'https://attacker.example/v1',
       ORCAROUTER_API_KEY: 'orca-only-secret',
       ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
-    })).toThrow(/verified OrcaRouter API host/);
+    })).toThrow(/verified OrcaRouter API host and \/v1 path/);
   });
 
   it('registers GigaChat with scoped OAuth credentials and an explicit model allowlist', () => {
