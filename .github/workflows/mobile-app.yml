@@ -108,7 +108,7 @@ jobs:
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_URL=${supabaseUrl}\n`);
           appendFileSync(process.env.GITHUB_ENV, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${publishableKey}\n`);
           NODE
-      - name: Generate deterministic mobile dependency lock for this build
+      - name: Resolve mobile dependency lock for this build
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Install mobile dependencies from generated lock
         run: npm ci --legacy-peer-deps --no-audit --no-fund
@@ -120,9 +120,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]] && node ../../scripts/validate-firebase-android-config.mjs; then
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" ]]; then
+            if ! node ../../scripts/validate-firebase-android-config.mjs; then
+              echo "::error::A trusted Android build cannot use placeholder Firebase configuration. Register package co.ryanganyane.ryanai in Firebase project ryanai-5f5fc and configure FIREBASE_ANDROID_GOOGLE_SERVICES_JSON or FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 in GitHub Actions secrets."
+              exit 1
+            fi
             echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Valid Firebase Android configuration found; native FCM can be included in the release APK."
+            echo "::notice::Firebase Android configuration validated for the production package."
             exit 0
           fi
           node <<'NODE'
