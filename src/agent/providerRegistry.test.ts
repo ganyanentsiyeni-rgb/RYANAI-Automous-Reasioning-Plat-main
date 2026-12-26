@@ -18,11 +18,30 @@ describe('API-owned provider registry', () => {
       OPENROUTER_API_KEY: 'openrouter-secret',
     });
     expect(registry.map((entry) => entry.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca', 'ezkielyna',
     ]);
     expect(registry.find((entry) => entry.providerId === 'anthropic')?.adapter).toBe('anthropic-messages');
     expect(registry.find((entry) => entry.providerId === 'openai')?.endpoint).toBe('https://api.openai.com/v1');
     expect(registry.find((entry) => entry.providerId === 'openrouter')?.endpoint).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('requires Ezkielyna credentials and an explicit model allowlist without borrowing another provider key', () => {
+    expect(listProviderRegistry({ EZKIELYNA_API_KEY: 'ezk-only' }).find((entry) => entry.providerId === 'ezkielyna')?.configured).toBe(false);
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', { EZKIELYNA_API_KEY: 'ezk-only' })).toThrow(/not allowlisted/);
+    const runtime = resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      EZKIELYNA_API_KEY: 'ezk-only',
+      EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3,deepseek-v4.1-flash',
+    });
+    expect(runtime).toMatchObject({ providerId: 'ezkielyna', adapter: 'openai-compatible', endpoint: 'https://api.ezkielyna.store/v1', model: 'glm-5.3', credential: 'ezk-only' });
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      OPENAI_API_KEY: 'wrong-provider-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    })).toThrow(/unconfigured/);
+  });
+
+  it('rejects Ezkielyna endpoint overrides outside its verified API host', () => {
+    expect(() => resolveProviderRuntime('ezkielyna', 'glm-5.3', {
+      EZKIELYNA_API_ENDPOINT: 'https://attacker.example/v1', EZKIELYNA_API_KEY: 'ezk-only', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+    })).toThrow(/verified API host and \/v1 path/);
   });
 
   it('keeps OrcaCyber disabled until its Security Research model is explicitly allowlisted', () => {
