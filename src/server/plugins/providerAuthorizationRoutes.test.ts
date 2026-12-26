@@ -784,4 +784,50 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('connects Notion using its Basic-auth JSON token exchange and non-expiring credential contract', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_CLIENT_ID', 'synthetic-notion-client');
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_CLIENT_SECRET', 'synthetic-notion-secret');
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/notion/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/notion/connect' });
+    expect(start.statusCode).toBe(200);
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://api.notion.com');
+    expect(authorizationUrl.searchParams.get('owner')).toBe('user');
+    expect(authorizationUrl.searchParams.get('scope')).toBeNull();
+    expect(authorizationUrl.searchParams.get('code_challenge')).toBeNull();
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe(
+        `Basic ${Buffer.from('synthetic-notion-client:synthetic-notion-secret').toString('base64')}`,
+      );
+      expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        grant_type: 'authorization_code',
+        code: 'synthetic-code',
+        redirect_uri: 'https://api.example.test/api/plugins/oauth/notion/callback',
+      });
+      return new Response(JSON.stringify({
+        access_token: 'secret-notion-access-token',
+        token_type: 'bearer',
+        workspace_id: 'workspace-123',
+        bot_id: 'bot-123',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/notion/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'notion' });
+    const saved = connectionRows.get(`${owner.id}:notion`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.accessTokenExpiresAt).toBeNull();
+    expect(saved.grantedScopes).toEqual(['pages.read', 'pages.write']);
+    expect(saved.encryptedAccessToken).not.toContain('secret-notion-access-token');
+    await app.close();
+  });
+
 });
