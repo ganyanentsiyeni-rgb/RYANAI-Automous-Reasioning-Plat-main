@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLocalInferenceEndpoint, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
+import { isLocalInferenceEndpoint, isSupportedBrainProviderSelection, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveProviderProbeConfig } from './providerProbeConfig.js';
 import { resolveProviderRuntime } from './providerRegistry.js';
 
@@ -85,6 +85,17 @@ describe('independent brain provider credentials', () => {
     });
     expect(config.credential).toBe(true);
     expect(resolveBrainApiKey('primary', config, { OLLAMA_API_KEY: 'legacy-ollama-token' })).toBe('legacy-ollama-token');
+  });
+
+  it('maps regional DashScope MaaS endpoints to the DashScope credential', () => {
+    const env = {
+      QWEN_API_ENDPOINT: 'https://abc123.maas.aliyuncs.com/compatible-mode/v1',
+      DASHSCOPE_API_KEY: 'regional-dashscope-key',
+    };
+    const config = resolveBrainProviderConfig('secondary', env);
+    expect(config.model).toBe('qwen3-235b-a22b-instruct-2507');
+    expect(config.credential).toBe(true);
+    expect(resolveBrainApiKey('secondary', config, env)).toBe('regional-dashscope-key');
   });
 
   it('uses the provider-specific key for the configured Qwen endpoint', () => {
@@ -536,5 +547,55 @@ describe('OpenAI GPT-6.3 Astra explicit Logic selection', () => {
 
   it('keeps the lower-cost existing Logic default unless Astra is explicitly selected', () => {
     expect(resolveBrainProviderConfig('logic', { OPENAI_API_KEY: 'openai-test-key' }).model).toBe('gpt-4o-mini');
+  });
+});
+
+
+describe('Logic model selection stays aligned with its selected endpoint', () => {
+  it('does not inherit the LM Studio model when Logic is routed to a cloud endpoint', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'openai',
+      LOGIC_API_ENDPOINT: 'https://api.openai.com/v1',
+      LM_STUDIO_URL: 'http://localhost:1234/v1',
+      LM_STUDIO_MODEL: 'local-only-model',
+      OPENAI_API_KEY: 'openai-test-key',
+    };
+    const config = resolveBrainProviderConfig('logic', env);
+    expect(config).toMatchObject({
+      endpoint: 'https://api.openai.com/v1',
+      model: 'gpt-4o-mini',
+      credential: true,
+    });
+    expect(resolveProviderRuntime('openai', config.model, env)).toMatchObject({
+      endpoint: config.endpoint,
+      model: config.model,
+    });
+  });
+
+  it('uses the LM Studio model only when Logic actually targets LM Studio', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'openai-compatible',
+      LM_STUDIO_URL: 'http://localhost:1234/v1',
+      LM_STUDIO_MODEL: 'local-logic-model',
+      LM_STUDIO_API_KEY: 'local-test-key',
+    };
+    expect(resolveBrainProviderConfig('logic', env)).toMatchObject({
+      endpoint: 'http://localhost:1234/v1',
+      model: 'local-logic-model',
+    });
+  });
+});
+
+describe('canonical brain provider selection policy', () => {
+  it('exposes only provider selectors accepted by the three-brain runtime', () => {
+    expect(isSupportedBrainProviderSelection('primary', 'nvidia')).toBe(true);
+    expect(isSupportedBrainProviderSelection('primary', 'ollama')).toBe(true);
+    expect(isSupportedBrainProviderSelection('secondary', 'qwen')).toBe(true);
+    expect(isSupportedBrainProviderSelection('logic', 'openai-compatible')).toBe(true);
+    expect(isSupportedBrainProviderSelection('logic', 'grok')).toBe(true);
+    expect(isSupportedBrainProviderSelection('primary', 'deepseek')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'anthropic')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'gigachat')).toBe(false);
+    expect(isSupportedBrainProviderSelection('logic', 'OPENAI')).toBe(true);
   });
 });
