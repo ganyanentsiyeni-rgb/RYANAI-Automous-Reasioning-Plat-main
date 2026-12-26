@@ -219,6 +219,12 @@ describe('Gen-X deterministic security enforcement', () => {
     expect(evaluateGenXSecurityEvent({ ...write, actorType: 'agent' }).decision).not.toBe('ALLOW');
     expect(evaluateGenXSecurityEvent({ ...write, ownerAuthorized: false }).decision).not.toBe('ALLOW');
     expect(evaluateGenXSecurityEvent({ ...write, target: 'plugin-provider:slack:messages.post' }).decision).not.toBe('ALLOW');
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:gmail:messages.draft',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:gmail:messages.send',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
   });
 
   it('allows only the explicitly user-initiated configured reasoning network action', () => {
