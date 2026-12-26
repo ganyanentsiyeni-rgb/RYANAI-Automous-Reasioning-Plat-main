@@ -257,7 +257,7 @@ function calendarAdapter(
             operation: mutation.operation,
             eventId: typeof result.id === 'string' ? result.id : mutation.eventId || null,
             title: typeof result.summary === 'string' ? result.summary
-              : typeof result.subject === 'string' ? result.subject : mutation.body.summary ?? mutation.body.subject,
+              : typeof result.subject === 'string' ? result.subject : String(input.summary),
           },
           ...(typeof result.id === 'string' ? { providerRequestId: result.id } : {}),
         };
