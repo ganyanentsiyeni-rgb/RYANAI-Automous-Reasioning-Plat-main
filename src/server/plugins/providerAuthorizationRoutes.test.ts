@@ -542,7 +542,7 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
-  it('starts Gmail OAuth with only the Gmail read-only scope', async () => {
+  it('starts Gmail OAuth with read and compose scopes for governed drafts and sends', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_GMAIL_CLIENT_ID', 'synthetic-gmail-client');
     vi.stubEnv('RYANAI_PLUGIN_GMAIL_CLIENT_SECRET', 'synthetic-gmail-secret');
@@ -552,7 +552,8 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(response.statusCode).toBe(200);
     const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
     expect(url.origin).toBe('https://accounts.google.com');
-    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/gmail.readonly');
+    expect(url.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/gmail.readonly');
+    expect(url.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/gmail.compose');
     expect(url.searchParams.get('access_type')).toBe('offline');
     await app.close();
   });
