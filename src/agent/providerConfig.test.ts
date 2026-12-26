@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isLocalInferenceEndpoint, resolveBrainApiKey, resolveBrainProviderConfig } from './providerConfig.js';
 import { resolveProviderProbeConfig } from './providerProbeConfig.js';
+import { resolveProviderRuntime } from './providerRegistry.js';
 
 describe('independent brain provider credentials', () => {
   it('does not report cloud providers as configured without their own credentials', () => {
@@ -504,5 +505,36 @@ describe('strict local inference endpoint classification', () => {
     expect(isLocalInferenceEndpoint('http://host.docker.internal:11435/v1')).toBe(false);
     expect(isLocalInferenceEndpoint('http://ollama:8080/v1')).toBe(false);
     expect(isLocalInferenceEndpoint('not a URL')).toBe(false);
+  });
+});
+
+
+describe('OpenAI GPT-6.3 Astra explicit Logic selection', () => {
+  it('selects Astra only when explicitly configured and resolves it through the Responses API registry', () => {
+    const env = {
+      LOGIC_REASONING_PROVIDER: 'openai',
+      LOGIC_REASONING_MODEL: 'gpt-6.3-astra',
+      OPENAI_API_KEY: 'openai-test-key',
+    };
+    const config = resolveBrainProviderConfig('logic', env);
+    expect(config).toMatchObject({
+      role: 'logic',
+      adapter: 'openai-compatible',
+      model: 'gpt-6.3-astra',
+      endpoint: 'https://api.openai.com/v1',
+      credential: true,
+    });
+    const runtime = resolveProviderRuntime('openai', config.model, env);
+    expect(runtime).toMatchObject({
+      providerId: 'openai',
+      adapter: 'openai-compatible',
+      model: 'gpt-6.3-astra',
+      endpoint: 'https://api.openai.com/v1',
+      credential: 'openai-test-key',
+    });
+  });
+
+  it('keeps the lower-cost existing Logic default unless Astra is explicitly selected', () => {
+    expect(resolveBrainProviderConfig('logic', { OPENAI_API_KEY: 'openai-test-key' }).model).toBe('gpt-4o-mini');
   });
 });

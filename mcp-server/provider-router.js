@@ -35,6 +35,13 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     throw new Error('Prompt must contain 1–20,000 characters.');
   }
   const responseFormat = options.responseFormat || 'text';
+  const hostedTools = options.hostedTools;
+  if (hostedTools !== undefined && (!Array.isArray(hostedTools) || hostedTools.length !== 1 || hostedTools[0] !== 'web_search')) {
+    throw new Error('hostedTools must contain only the supported web_search capability.');
+  }
+  if (hostedTools?.length && (providerId !== 'openai' || model.trim() !== 'gpt-6.3-astra')) {
+    throw new Error('Hosted tools are supported only for the OpenAI GPT-6.3 Astra model.');
+  }
   if (!['text', 'json_object'].includes(responseFormat)) {
     throw new Error('responseFormat must be text or json_object.');
   }
@@ -51,8 +58,40 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     throw new Error('Remote RyanAI API endpoints must use HTTPS and a clean origin.');
   }
 
+  const fetchImpl = options.fetch || fetch;
+  if (hostedTools?.length) {
+    const authorization = await fetchImpl(new URL('/api/internal/mcp/authorize', base), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + delegatedToken,
+        'x-ryanai-service-token': serviceToken,
+      },
+      body: JSON.stringify({ scope: 'openai_web_search' }),
+      signal: options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(5000)])
+        : AbortSignal.timeout(5000),
+    });
+    if (!authorization.ok) throw new Error('Gen-X denied the delegated OpenAI hosted web-search capability.');
+    const authorizationResult = await authorization.json();
+    let delegatedSubject;
+    try {
+      const tokenParts = delegatedToken.split('.');
+      if (tokenParts.length !== 3) throw new Error('invalid token shape');
+      const delegatedClaims = JSON.parse(Buffer.from(tokenParts[1], 'base64url').toString('utf8'));
+      if (typeof delegatedClaims?.sub !== 'string' || !delegatedClaims.sub) throw new Error('missing delegated subject');
+      delegatedSubject = delegatedClaims.sub;
+    } catch {
+      throw new Error('The delegated identity cannot be bound to the hosted web-search authorization.');
+    }
+    if (authorizationResult?.allowed !== true || authorizationResult?.scope !== 'openai_web_search'
+        || authorizationResult?.principalId !== delegatedSubject) {
+      throw new Error('RyanAI API did not confirm the delegated OpenAI hosted web-search capability for this identity.');
+    }
+  }
+
   const endpoint = new URL('/api/internal/mcp/reasoning', base);
-  const response = await (options.fetch || fetch)(endpoint, {
+  const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -65,6 +104,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
       model: model.trim(),
       prompt: normalizedPrompt,
       responseFormat,
+      ...(hostedTools?.length ? { hostedTools } : {}),
     }),
     signal: options.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(60_000)])
@@ -88,6 +128,7 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     model: payload.model,
     response: payload.response,
     usage: payload.usage ?? null,
+    ...(Array.isArray(payload.citations) ? { citations: payload.citations } : {}),
     responseFormat,
   };
 }

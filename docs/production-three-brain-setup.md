@@ -41,10 +41,11 @@ The credential is selected against the configured endpoint host:
 ### Logic — OpenAI-compatible adapter
 
 - Default endpoint: `https://api.openai.com/v1`.
-- Default model: `gpt-4o-mini`.
+- Default model: `gpt-4o-mini`; this default is intentionally unchanged to avoid silently increasing inference cost.
 - Credential precedence: `LOGIC_API_KEY` first, then `OPENAI_API_KEY` only when the Logic key is unset or empty.
 - Endpoint overrides: `LOGIC_API_ENDPOINT`, then `OPENAI_BASE_URL`.
 - Model overrides: `LOGIC_REASONING_MODEL`, `LM_STUDIO_MODEL`, or `OPENAI_MODEL`.
+- To select GPT-6.3 Astra explicitly, set `LOGIC_REASONING_MODEL=gpt-6.3-astra` and keep `LOGIC_REASONING_PROVIDER=openai`. If `OPENAI_MODEL_ALLOWLIST` is explicitly populated, include `gpt-6.3-astra` in that allowlist. Astra routes through the native Responses API adapter; existing Logic authorization and server-side tool allowlists remain in force. Provider-hosted tools (web/file search, Code Interpreter, remote MCP, computer use and hosted shell) are not enabled by selecting this model.
 - Canonical selector: `LOGIC_REASONING_PROVIDER=openai` (the default).
 
 A non-empty but invalid `LOGIC_API_KEY` takes precedence over a valid `OPENAI_API_KEY`; correct the selected key rather than expecting an automatic fallback.

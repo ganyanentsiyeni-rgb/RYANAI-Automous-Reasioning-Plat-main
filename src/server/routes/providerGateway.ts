@@ -2,13 +2,14 @@ import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
 import { listProviderRegistry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { hasValidMcpServiceToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
-import { invokeConfiguredProvider } from '../../agent/providerInvocation.js';
+import { invokeConfiguredProvider, type OpenAIHostedTool } from '../../agent/providerInvocation.js';
 
 interface GatewayBody {
   providerId: ProviderId;
   model: string;
   prompt: string;
   responseFormat?: 'text' | 'json_object';
+  hostedTools?: OpenAIHostedTool[];
 }
 
 async function requireMcpService(request: FastifyRequest, reply: FastifyReply): Promise<void> {
@@ -36,6 +37,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
           model: { type: 'string', minLength: 1, maxLength: 200 },
           prompt: { type: 'string', minLength: 1, maxLength: 20000 },
           responseFormat: { type: 'string', enum: ['text', 'json_object'] },
+          hostedTools: { type: 'array', minItems: 1, maxItems: 1, uniqueItems: true, items: { type: 'string', enum: ['web_search'] } },
         },
       },
     },
@@ -48,12 +50,33 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     } catch {
       return reply.code(401).send({ success: false, error: 'Delegated user identity is invalid or expired.' });
     }
+    const environment = process.env.NODE_ENV === 'production' ? 'production'
+      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
     }
 
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    if (request.body.hostedTools?.length) {
+      if (!claims.scope.includes('openai_web_search')) {
+        return reply.code(403).send({ success: false, error: 'Delegated identity does not grant OpenAI hosted web search.' });
+      }
+      if (request.body.providerId !== 'openai' || request.body.model !== 'gpt-6.3-astra' ||
+          request.body.hostedTools.length !== 1 || request.body.hostedTools[0] !== 'web_search' || claims.actorType !== 'human') {
+        return reply.code(403).send({ success: false, error: 'OpenAI hosted web search is restricted to explicit human Astra web_search requests.' });
+      }
+      const webSearchPolicy = evaluateGenXSecurityEvent({
+        agentId: 'ryanai-api', principal: claims.sub,
+        toolName: 'api_openai_hosted_web_search', action: 'NETWORK',
+        target: 'openai-hosted:web_search:gpt-6.3-astra', environment, actorType: claims.actorType,
+      });
+      if (webSearchPolicy.decision !== 'ALLOW') {
+        fastify.log.warn({ ruleId: webSearchPolicy.ruleId, principal: claims.sub }, 'Gen-X denied delegated OpenAI hosted web search');
+        return reply.code(403).send({ success: false, error: 'Gen-X denied OpenAI hosted web search.', ruleId: webSearchPolicy.ruleId });
+      }
+    }
+
+
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
@@ -102,6 +125,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         model: request.body.model,
         response: result.response,
         usage: result.usage,
+        ...(result.citations?.length ? { citations: result.citations } : {}),
         policyDecision: policy.decision,
         ruleId: policy.ruleId,
       };

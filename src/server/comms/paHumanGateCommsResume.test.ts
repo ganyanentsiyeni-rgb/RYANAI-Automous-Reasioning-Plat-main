@@ -81,6 +81,10 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(mocks.revalidate).toHaveBeenCalledWith(db, continuation);
     expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({
       ownerUserId: 'owner-1', agentRunId: 'run-1', approvalId: 'approval-1',
+      humanGateAuthorization: {
+        humanGateId: 'gate-1', bindingHash: continuation.bindingHash,
+        continuationId: continuation.id, leaseToken: continuation.leaseToken,
+      },
     }));
     expect(mocks.lifecycle).toHaveBeenCalledOnce();
     expect(dependencies.sendProvider).toHaveBeenCalledWith(expect.objectContaining({
@@ -103,6 +107,35 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(dependencies.sendProvider).toHaveBeenCalledWith(expect.objectContaining({
       attachments: { mediaUrls: ['https://private.example/short-lived'] },
     }));
+  });
+
+  it('returns a definite block when persisted HumanGate revalidation fails before reservation', async () => {
+    mocks.revalidate.mockRejectedValue(new Error('human_gate_expired_or_invalidated'));
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('blocked');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.lifecycle).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
+  it('rethrows unexpected Comms-prefixed failures instead of classifying them as definite blocks', async () => {
+    mocks.revalidate.mockRejectedValue(new Error('comms_database_unavailable'));
+    await expect(resumeApprovedPaHumanGateComms(continuation, dependencies))
+      .rejects.toThrow('comms_database_unavailable');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.lifecycle).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
+  it('returns a definite block for unsupported attachment policy before reservation', async () => {
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, channel: 'voice', attachmentIds: ['attachment-1'] },
+    });
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('blocked');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
   });
 
   it('does not reserve or consume approval while an attachment scan is pending', async () => {

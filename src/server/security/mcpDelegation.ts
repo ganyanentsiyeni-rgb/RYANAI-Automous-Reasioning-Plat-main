@@ -9,7 +9,7 @@ export const MCP_READ_ONLY_SCOPES = [
   'database_health',
 ] as const;
 
-export const MCP_DELEGATED_SCOPES = [...MCP_READ_ONLY_SCOPES, 'reasoning_request'] as const;
+export const MCP_DELEGATED_SCOPES = [...MCP_READ_ONLY_SCOPES, 'reasoning_request', 'openai_web_search'] as const;
 
 const MCP_SCOPE_TO_CANONICAL_TOOL: Record<McpDelegatedScope, string> = {
   tool_registry: 'tool_registry',
@@ -18,6 +18,7 @@ const MCP_SCOPE_TO_CANONICAL_TOOL: Record<McpDelegatedScope, string> = {
   ryanai_stack_manifest: 'ryanai_stack_manifest',
   database_health: 'database_health',
   reasoning_request: 'reasoning_route',
+  openai_web_search: 'openai_web_search',
 };
 
 const MCP_SCOPE_TO_CAPABILITY: Record<McpDelegatedScope, string> = {
@@ -27,6 +28,7 @@ const MCP_SCOPE_TO_CAPABILITY: Record<McpDelegatedScope, string> = {
   ryanai_stack_manifest: 'platform.stack.read',
   database_health: 'database.health.read',
   reasoning_request: 'reasoning.request',
+  openai_web_search: 'reasoning.openai.web_search',
 };
 
 // The delegation contract is intentionally checked against the canonical MCP
@@ -159,13 +161,15 @@ export function verifyMcpDelegationToken(
   const value = claims as Partial<DelegationClaims>;
   if (
     value.iss !== 'ryanai-api' || value.aud !== 'ryanai-mcp' ||
-    typeof value.sub !== 'string' || !value.sub ||
+    typeof value.sub !== 'string' || !value.sub.trim() ||
     !['user', 'admin'].includes(value.role ?? '') ||
     !['human', 'agent', 'service'].includes(value.actorType ?? '') ||
     !Array.isArray(value.scope) || value.scope.length < 1 ||
+    value.scope.length > MCP_DELEGATED_SCOPES.length ||
+    new Set(value.scope).size !== value.scope.length ||
     value.scope.some((scope) => !MCP_DELEGATED_SCOPES.includes(scope)) ||
     !Number.isInteger(value.iat) || !Number.isInteger(value.exp) ||
-    typeof value.jti !== 'string' || !value.jti ||
+    typeof value.jti !== 'string' || !value.jti.trim() || value.jti.length > 200 ||
     (value.exp as number) <= nowSeconds ||
     (value.iat as number) > nowSeconds + 5 ||
     (value.exp as number) - (value.iat as number) > MAX_TTL_SECONDS

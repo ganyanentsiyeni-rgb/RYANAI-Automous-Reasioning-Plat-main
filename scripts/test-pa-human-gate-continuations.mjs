@@ -20,6 +20,7 @@ const ids = [];
 const humanGateIds = [];
 const commsIds = [];
 const userId = randomUUID();
+const reviewerUserId = randomUUID();
 const evidenceRunId = randomUUID();
 const delegationId = randomUUID();
 
@@ -70,6 +71,172 @@ try {
      VALUES ($1::uuid, $2, 'PA continuation CI fixture', '[]'::jsonb, 'queued', $3, NOW(), NOW())`,
     delegationId, userId, randomUUID(),
   );
+
+  // Exercise the real PostgreSQL reviewer-assignment and one-decision triggers.
+  // This is deliberately a database test: API/static contract tests cannot prove
+  // row-lock serialization or reject a direct SQL writer that bypasses the API.
+  await prisma.$executeRawUnsafe(
+    'INSERT INTO public.users (id, email, created_at, updated_at) VALUES ($1, $2, NOW(), NOW())',
+    reviewerUserId, 'pa-reviewer-ci-' + reviewerUserId + '@example.invalid',
+  );
+  const reviewerGateId = randomUUID();
+  humanGateIds.push(reviewerGateId);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
+       binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 'human', 'engineering', 'ci_reviewer_guard_test',
+       'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+    reviewerGateId, userId, reviewerUserId, 'b'.repeat(64), 'ci-reviewer-' + reviewerGateId,
+  );
+  const reviewRowId = randomUUID();
+  const provenanceHash = 'c'.repeat(64);
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
+      reviewRowId, reviewerGateId, userId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('assigned independent reviewer'),
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gate_reviews
+      (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+     VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
+    reviewRowId, reviewerGateId, reviewerUserId, provenanceHash,
+  );
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      'UPDATE public.human_gates SET reviewer_user_id = $2, updated_at = NOW() WHERE id = $1',
+      reviewerGateId, userId,
+    ),
+    (error) => String(error?.message ?? '').includes('reviewer assignment is immutable'),
+  );
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+      randomUUID(), reviewerGateId, reviewerUserId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('already has a reviewer decision'),
+  );
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
+    reviewerGateId,
+  );
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_approvals
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'approve', $4, NOW())`,
+      randomUUID(), reviewerGateId, reviewerUserId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('approval must be submitted by the request owner'),
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gate_approvals
+      (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+     VALUES ($1, $2, $3, 'approve', $4, NOW())`,
+    randomUUID(), reviewerGateId, userId, provenanceHash,
+  );
+  const acceptedReviewCount = await prisma.$queryRawUnsafe(
+    'SELECT count(*)::int AS count FROM public.human_gate_reviews WHERE human_gate_id = $1',
+    reviewerGateId,
+  );
+  const ownerApprovalCount = await prisma.$queryRawUnsafe(
+    'SELECT count(*)::int AS count FROM public.human_gate_approvals WHERE human_gate_id = $1',
+    reviewerGateId,
+  );
+  assert.equal(acceptedReviewCount[0].count, 1);
+  assert.equal(ownerApprovalCount[0].count, 1);
+
+  // Expired gates must reject reviewer decisions at the database boundary.
+  const expiredGateId = randomUUID();
+  humanGateIds.push(expiredGateId);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
+       binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 'human', 'engineering', 'ci_expired_gate_test',
+       'pending_review', '{}'::jsonb, $4, $5, NOW() - INTERVAL '1 minute', NOW(), NOW())`,
+    expiredGateId, userId, reviewerUserId, 'd'.repeat(64), 'ci-expired-' + expiredGateId,
+  );
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
+      randomUUID(), expiredGateId, reviewerUserId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('HumanGate has expired'),
+  );
+
+  // A rejected reviewer decision cannot be converted into owner approval.
+  const rejectedGateId = randomUUID();
+  humanGateIds.push(rejectedGateId);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
+       binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 'human', 'engineering', 'ci_rejected_gate_test',
+       'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+    rejectedGateId, userId, reviewerUserId, 'e'.repeat(64), 'ci-rejected-' + rejectedGateId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gate_reviews
+      (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+     VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+    randomUUID(), rejectedGateId, reviewerUserId, provenanceHash,
+  );
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
+    rejectedGateId,
+  );
+  await assert.rejects(
+    prisma.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_approvals
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'approve', $4, NOW())`,
+      randomUUID(), rejectedGateId, userId, provenanceHash,
+    ),
+    (error) => String(error?.message ?? '').includes('latest accepted review'),
+  );
+
+  // Two simultaneous reviewer writes serialize on the HumanGate row lock:
+  // exactly one decision commits and the competing direct SQL write is rejected.
+  const concurrentGateId = randomUUID();
+  humanGateIds.push(concurrentGateId);
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
+       binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 'human', 'engineering', 'ci_concurrent_review_test',
+       'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+    concurrentGateId, userId, reviewerUserId, 'f'.repeat(64), 'ci-concurrent-' + concurrentGateId,
+  );
+  const competingReviews = await Promise.allSettled([
+    prisma.$transaction((tx) => tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
+      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
+    )),
+    prisma.$transaction((tx) => tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
+    )),
+  ]);
+  assert.equal(competingReviews.filter((result) => result.status === 'fulfilled').length, 1);
+  assert.equal(competingReviews.filter((result) => result.status === 'rejected').length, 1);
+  const committedReviewCount = await prisma.$queryRawUnsafe(
+    'SELECT count(*)::int AS count FROM public.human_gate_reviews WHERE human_gate_id = $1',
+    concurrentGateId,
+  );
+  assert.equal(committedReviewCount[0].count, 1);
 
   // Two transactions contend for one row. SKIP LOCKED must yield one winner.
   const concurrentId = await insert();
@@ -248,6 +415,14 @@ try {
   }
   if (humanGateIds.length) {
     await prisma.$executeRawUnsafe(
+      'DELETE FROM public.human_gate_approvals WHERE human_gate_id = ANY($1::text[])',
+      humanGateIds,
+    );
+    await prisma.$executeRawUnsafe(
+      'DELETE FROM public.human_gate_reviews WHERE human_gate_id = ANY($1::text[])',
+      humanGateIds,
+    );
+    await prisma.$executeRawUnsafe(
       'DELETE FROM public.human_gates WHERE id = ANY($1::text[])',
       humanGateIds,
     );
@@ -260,6 +435,7 @@ try {
     await prisma.$executeRawUnsafe('DELETE FROM public.communication_conversations WHERE id = $1', commsIds[0]);
   }
   await prisma.$executeRawUnsafe('DELETE FROM public.agent_runs WHERE id = $1', evidenceRunId);
+  await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', reviewerUserId);
   await prisma.$executeRawUnsafe('DELETE FROM public.users WHERE id = $1', userId);
   await prisma.$disconnect();
 }

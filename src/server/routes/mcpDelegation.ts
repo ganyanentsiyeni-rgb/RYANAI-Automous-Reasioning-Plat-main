@@ -15,6 +15,7 @@ const scopeToolNames: Record<string, string> = {
   ryanai_stack_manifest: 'mcp_stack_manifest',
   database_health: 'mcp_database_health',
   reasoning_request: 'api_reasoning_request',
+  openai_web_search: 'api_openai_hosted_web_search',
 };
 
 /**
@@ -92,12 +93,13 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     const environment = toPolicyEnvironment(resolveDatabaseEnvironment());
     for (const scope of request.body.scopes) {
       const policy = evaluateGenXSecurityEvent({
-        agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
+        agentId: scope === 'reasoning_request' || scope === 'openai_web_search' ? 'ryanai-api' : 'mcp-gateway',
         principal: principal.id,
         toolName: scopeToolNames[scope],
-        action: scope === 'reasoning_request' ? 'NETWORK' : 'READ',
-        target: scope === 'reasoning_request' ? 'configured-approved-provider' : 'mcp:' + scope,
-        ...(scope === 'reasoning_request' ? { actorType: principal.actorType } : {}),
+        action: scope === 'reasoning_request' || scope === 'openai_web_search' ? 'NETWORK' : 'READ',
+        target: scope === 'reasoning_request' ? 'configured-approved-provider'
+          : scope === 'openai_web_search' ? 'openai-hosted:web_search:gpt-6.3-astra' : 'mcp:' + scope,
+        ...(scope === 'reasoning_request' || scope === 'openai_web_search' ? { actorType: principal.actorType } : {}),
         environment,
       });
       if (policy.decision !== 'ALLOW') {
@@ -306,12 +308,13 @@ export const mcpDelegationRoutes: FastifyPluginAsync = async (fastify) => {
     }
     const environment = toPolicyEnvironment(resolveDatabaseEnvironment());
     const policy = evaluateGenXSecurityEvent({
-      agentId: scope === 'reasoning_request' ? 'ryanai-api' : 'mcp-gateway',
+      agentId: scope === 'reasoning_request' || scope === 'openai_web_search' ? 'ryanai-api' : 'mcp-gateway',
       principal: claims.sub,
       toolName: scopeToolNames[scope],
-      action: scope === 'reasoning_request' ? 'NETWORK' : 'READ',
-      target: scope === 'reasoning_request' ? 'configured-approved-provider' : 'mcp:' + scope,
-      ...(scope === 'reasoning_request' ? { actorType: claims.actorType } : {}),
+      action: scope === 'reasoning_request' || scope === 'openai_web_search' ? 'NETWORK' : 'READ',
+      target: scope === 'reasoning_request' ? 'configured-approved-provider'
+        : scope === 'openai_web_search' ? 'openai-hosted:web_search:gpt-6.3-astra' : 'mcp:' + scope,
+      ...(scope === 'reasoning_request' || scope === 'openai_web_search' ? { actorType: claims.actorType } : {}),
       environment,
     });
     if (policy.decision !== 'ALLOW') {

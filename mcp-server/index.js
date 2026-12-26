@@ -173,8 +173,10 @@ export function createMcpServer({ delegatedToken, requireDelegation = false, tra
         if (prompt.length > 20000) throw new Error('prompt must be 20,000 characters or fewer.');
         if (!SUPPORTED_REASONING_PROVIDERS.includes(provider)) throw new Error(`Unsupported provider: ${provider}`);
         const responseFormat = typeof args.response_format === 'string' ? args.response_format : 'text';
+        const hostedTools = args.hosted_tools === undefined ? undefined : args.hosted_tools;
         return textResult(JSON.stringify(await routeReasoning(prompt, provider, model, {
           responseFormat,
+          ...(hostedTools === undefined ? {} : { hostedTools }),
           delegatedToken,
           env: process.env,
           signal: requestSignal,
