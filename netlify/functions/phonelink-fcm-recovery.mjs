@@ -12,7 +12,7 @@ export default async function phoneLinkFcmRecovery() {
   }
   const { prisma } = await import('../../dist/server/lib/prisma.js');
   try {
-    const { processPhoneLinkPushDeliveryBatch } = await import('../../dist/server/phoneLink/fcmDeliveryWorker.js');
+    const { processPhoneLinkPushDeliveryBatch } = await import('../../dist/server/server/phoneLink/fcmDeliveryWorker.js');
     return Response.json(await processPhoneLinkPushDeliveryBatch(8));
   } catch {
     console.error('[netlify-phonelink-fcm] Scheduled recovery invocation failed.');
