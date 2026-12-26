@@ -220,11 +220,13 @@ export function resolveBrainProviderConfig(
     return { ...config, credential: Boolean(resolveBrainApiKey(brain, config, env)) };
   }
 
+  const endpoint = validateEndpoint(env.LOGIC_API_ENDPOINT || env.OPENAI_API_ENDPOINT || env.OPENAI_BASE_URL || env.LM_STUDIO_URL || 'https://api.openai.com/v1', role);
+  const lmStudioModel = endpoint === env.LM_STUDIO_URL ? env.LM_STUDIO_MODEL : undefined;
   const config = {
     role,
     adapter: 'openai-compatible' as const,
-    model: env.LOGIC_REASONING_MODEL || env.LM_STUDIO_MODEL || env.OPENAI_MODEL || 'gpt-4o-mini',
-    endpoint: validateEndpoint(env.LOGIC_API_ENDPOINT || env.OPENAI_API_ENDPOINT || env.OPENAI_BASE_URL || env.LM_STUDIO_URL || 'https://api.openai.com/v1', role),
+    model: env.LOGIC_REASONING_MODEL || lmStudioModel || env.OPENAI_MODEL || 'gpt-4o-mini',
+    endpoint,
   };
   return { ...config, credential: Boolean(resolveBrainApiKey(brain, config, env)) };
 }
