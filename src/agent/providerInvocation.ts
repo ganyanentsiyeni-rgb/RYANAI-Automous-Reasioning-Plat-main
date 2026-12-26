@@ -164,7 +164,7 @@ function parseResponsesToolCalls(value: unknown, allowedTools: ProviderToolDefin
   });
 }
 function toResponsesInput(messages: ProviderChatMessage[]): Array<Record<string, unknown>> {
-  return messages.flatMap((message) => {
+  return messages.flatMap<Record<string, unknown>>((message) => {
     if (message.role === 'tool') return [{ type: 'function_call_output', call_id: message.tool_call_id, output: message.content }];
     if (message.role === 'assistant' && message.tool_calls?.length) return [
       ...(message.content ? [{ role: 'assistant', content: message.content }] : []),
