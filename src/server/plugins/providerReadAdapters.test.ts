@@ -53,6 +53,22 @@ afterEach(() => {
 });
 
 describe('provider adapters', () => {
+  it('registers every requested provider write capability with the adapter factory', () => {
+    const adapters = createProviderAdapters({} as PrismaClient, vi.fn() as unknown as typeof fetch);
+    const capabilities = new Map(adapters.map(adapter => [adapter.providerId, adapter.capabilities]));
+    expect([...capabilities.keys()].sort()).toEqual([
+      'asana', 'github', 'google-calendar', 'gmail', 'linear',
+      'microsoft-365-calendar', 'notion', 'slack',
+    ]);
+    expect(capabilities.get('google-calendar')).toContain('events.write');
+    expect(capabilities.get('microsoft-365-calendar')).toContain('events.write');
+    expect(capabilities.get('gmail')).toEqual(expect.arrayContaining(['messages.draft', 'messages.send']));
+    expect(capabilities.get('notion')).toContain('pages.write');
+    expect(capabilities.get('slack')).toContain('messages.post');
+    expect(capabilities.get('github')).toContain('pull_requests.write');
+    expect(capabilities.get('asana')).toContain('tasks.write');
+    expect(capabilities.get('linear')).toContain('issues.write');
+  });
   it('reads Google Calendar events only after resolving the owner-bound encrypted credential', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma, findUnique } = makePrisma();
