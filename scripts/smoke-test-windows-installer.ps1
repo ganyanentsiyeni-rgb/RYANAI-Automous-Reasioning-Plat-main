@@ -125,13 +125,21 @@ finally {
     if ($uninstall.ExitCode -notin @(0, 3010)) {
       throw "NSIS uninstaller exited with code $($uninstall.ExitCode)."
     }
-  } elseif ($installed -and $InstallerType -eq 'msi' -and $productCode) {
+  } elseif ($installed -and $InstallerType -eq 'msi') {
+    if ([string]::IsNullOrWhiteSpace($productCode)) {
+      throw 'MSI install succeeded but its product code could not be resolved; refusing to report an unverified uninstall.'
+    }
     Write-Host "Uninstalling smoke-test MSI product $productCode..."
     $arguments = '/x {0} /qn /norestart' -f $productCode
     $uninstall = Start-Process -FilePath 'msiexec.exe' -ArgumentList $arguments -Wait -PassThru
     if ($uninstall.ExitCode -notin @(0, 3010)) {
       throw "MSI uninstaller exited with code $($uninstall.ExitCode)."
     }
+    $remaining = Get-ItemProperty -Path @(
+      'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+      'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    ) -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -eq $productCode }
+    if ($remaining) { throw 'MSI product remains registered after uninstall.' }
   }
 
   if (Test-Path -LiteralPath $installRoot) {
