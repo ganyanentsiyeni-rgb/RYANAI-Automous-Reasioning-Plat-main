@@ -13,6 +13,7 @@ describe('model catalogue provider inventory', () => {
     )).toBe(true);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'gigachat')?.status).toBe('evaluation_only');
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'orca')?.status).toBe('evaluation_only');
+    expect(MODELS['orca/orcacyber-zero-1.5']).toBeUndefined();
   });
 
   it('keeps the static default inventory in parity with API registry defaults', () => {
