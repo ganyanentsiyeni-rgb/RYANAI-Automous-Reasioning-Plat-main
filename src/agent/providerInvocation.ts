@@ -141,6 +141,35 @@ function sanitizeChatMessages(messages: ProviderChatMessage[]): ProviderChatMess
   });
 }
 
+
+function parseResponsesToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 8) throw new Error('Provider returned an invalid tool-call list.');
+  const allowed = new Set((allowedTools ?? []).map((tool) => tool.function.name));
+  const ids = new Set<string>();
+  return value.filter((item) => item && typeof item === 'object' && (item as Record<string, unknown>).type === 'function_call').map((item) => {
+    const call = item as Record<string, unknown>;
+    if (typeof call.call_id !== 'string' || !call.call_id.trim() || call.call_id.length > 200 || typeof call.name !== 'string' || !allowed.has(call.name) || typeof call.arguments !== 'string' || call.arguments.length > 32_000) throw new Error('Provider returned a tool call outside the declared tool allowlist.');
+    if (ids.has(call.call_id)) throw new Error('Provider returned duplicate tool-call identities.');
+    ids.add(call.call_id);
+    const safeArguments = sanitizeProviderPrompt(call.arguments);
+    let args: unknown;
+    try { args = JSON.parse(safeArguments); } catch { throw new Error('Provider returned malformed tool arguments.'); }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Provider tool arguments must be a JSON object.');
+    return { id: call.call_id, name: call.name, args: args as Record<string, unknown> };
+  });
+}
+function toResponsesInput(messages: ProviderChatMessage[]): Array<Record<string, unknown>> {
+  return messages.flatMap((message) => {
+    if (message.role === 'tool') return [{ type: 'function_call_output', call_id: message.tool_call_id, output: message.content }];
+    if (message.role === 'assistant' && message.tool_calls?.length) return [
+      ...(message.content ? [{ role: 'assistant', content: message.content }] : []),
+      ...message.tool_calls.map((call) => ({ type: 'function_call', call_id: call.id, name: call.function.name, arguments: call.function.arguments })),
+    ];
+    return [{ role: message.role === 'system' ? 'developer' : message.role, content: message.content }];
+  });
+}
+
 function parseProviderToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 8) throw new Error('Provider returned an invalid tool-call list.');
@@ -232,6 +261,18 @@ export async function invokeConfiguredProvider(
       messages: [{ role: 'user', content: safePrompt }],
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
     };
+  } else if (body.providerId === 'openai' && runtime.model === 'gpt-6.3-astra') {
+    url = new URL('responses', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
+    if (runtime.credential) headers.authorization = 'Bearer ' + runtime.credential;
+    const messages = safeMessages ?? [
+      ...(safeSystemPrompt ? [{ role: 'system' as const, content: safeSystemPrompt }] : []),
+      { role: 'user' as const, content: safePrompt! },
+    ];
+    payload = {
+      model: runtime.model, input: toResponsesInput(messages), store: false,
+      ...(body.responseFormat === 'json_object' ? { text: { format: { type: 'json_object' } } } : {}),
+      ...(body.tools ? { tools: body.tools.map((tool) => ({ type: 'function', name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters })), tool_choice: 'auto' } : {}),
+    };
   } else {
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     if (runtime.credential) headers.authorization = 'Bearer ' + runtime.credential;
@@ -270,11 +311,16 @@ export async function invokeConfiguredProvider(
   const result = await response.json() as {
     choices?: Array<{ message?: { content?: unknown; tool_calls?: unknown[] } }>;
     content?: Array<{ type?: string; text?: string }>;
+    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }>; call_id?: string; name?: string; arguments?: string }>;
+    output_text?: string; status?: string;
     usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number };
   };
   const choiceMessage = result.choices?.[0]?.message;
-  const toolCalls = parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
-  const text = runtime.adapter === 'anthropic-messages'
+  const isResponses = body.providerId === 'openai' && runtime.model === 'gpt-6.3-astra';
+  if (isResponses && result.status !== 'completed') throw new Error('OpenAI Responses API did not complete the requested inference.');
+  const toolCalls = isResponses ? parseResponsesToolCalls(result.output, body.tools) : parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
+  const responsesText = isResponses ? result.output?.filter((item) => item.type === 'message').flatMap((item) => item.content ?? []).filter((item) => item.type === 'output_text').map((item) => item.text ?? '').join('') : undefined;
+  const text = isResponses ? (result.output_text ?? responsesText) : runtime.adapter === 'anthropic-messages'
     ? result.content?.filter((item) => item.type === 'text').map((item) => item.text ?? '').join('')
     : choiceMessage?.content;
   if ((typeof text !== 'string' || !text.trim()) && toolCalls.length === 0) {
