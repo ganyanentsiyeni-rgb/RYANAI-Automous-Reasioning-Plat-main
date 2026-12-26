@@ -683,4 +683,114 @@ describe('provider adapters', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('creates and updates Asana tasks with the tasks:write grant', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const asanaRow = {
+      id: CONNECTION_ID, ownerUserId: OWNER_ID, providerId: 'asana', status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('asana-secret', KEY, `plugin-token:asana:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['tasks:read', 'tasks:write', 'projects:read'], revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => asanaRow) } } as unknown as PrismaClient;
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: String(init?.method), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return response({ data: { gid: calls.length === 1 ? 'task-created' : 'task-updated', name: 'Release check', permalink_url: 'https://app.asana.com/0/task', completed: false } });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'asana');
+    const created = await adapter!.execute(
+      { capabilityId: 'tasks.write', input: {
+        operation: 'create', projectId: 'project-123', name: 'Release check',
+        notes: 'Verify the exact SHA.', dueOn: '2026-12-28',
+      } },
+      context({ capabilityId: 'tasks.write' }),
+    );
+    const updated = await adapter!.execute(
+      { capabilityId: 'tasks.write', input: {
+        operation: 'update', taskId: 'task-created', completed: true, notes: 'Verified.',
+      } },
+      context({ capabilityId: 'tasks.write' }),
+    );
+    expect(calls[0]).toMatchObject({
+      url: 'https://app.asana.com/api/1.0/tasks', method: 'POST',
+      body: { data: { name: 'Release check', projects: ['project-123'], due_on: '2026-12-28' } },
+    });
+    expect(calls[1]).toMatchObject({
+      url: 'https://app.asana.com/api/1.0/tasks/task-created', method: 'PUT',
+      body: { data: { completed: true, notes: 'Verified.' } },
+    });
+    expect(created.output).toMatchObject({ provider: 'asana', operation: 'create', taskId: 'task-created' });
+    expect(updated.output).toMatchObject({ provider: 'asana', operation: 'update', taskId: 'task-updated' });
+  });
+
+  it('rejects invalid Asana due dates and unsupported task fields before dispatch', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const asanaRow = {
+      id: CONNECTION_ID, ownerUserId: OWNER_ID, providerId: 'asana', status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('asana-secret', KEY, `plugin-token:asana:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['tasks:write'], revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => asanaRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async () => response({ data: {} }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch).find((item) => item.providerId === 'asana');
+    await expect(adapter!.execute(
+      { capabilityId: 'tasks.write', input: { operation: 'create', projectId: 'project-123', name: 'Task', dueOn: '2026-02-31' } },
+      context({ capabilityId: 'tasks.write' }),
+    )).rejects.toThrow('real calendar date');
+    await expect(adapter!.execute(
+      { capabilityId: 'tasks.write', input: { operation: 'update', taskId: 'task-1', delete: true } },
+      context({ capabilityId: 'tasks.write' }),
+    )).rejects.toThrow('unsupported fields');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('creates and updates Linear issues through typed GraphQL mutations', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const linearRow = {
+      id: CONNECTION_ID, ownerUserId: OWNER_ID, providerId: 'linear', status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('linear-secret', KEY, `plugin-token:linear:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['read', 'write'], revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => linearRow) } } as unknown as PrismaClient;
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      const create = calls.length === 1;
+      return response({ data: {
+        [create ? 'issueCreate' : 'issueUpdate']: {
+          success: true,
+          issue: { id: create ? '11111111-1111-4111-8111-111111111111' : '22222222-2222-4222-8222-222222222222', identifier: create ? 'RYAN-1' : 'RYAN-2', title: create ? 'Repair OAuth' : 'Updated OAuth', url: 'https://linear.app/issue' },
+        },
+      } });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch).find((item) => item.providerId === 'linear');
+    const created = await adapter!.execute(
+      { capabilityId: 'issues.write', input: {
+        operation: 'create', teamId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        title: 'Repair OAuth', description: 'Implement a scoped provider adapter.', priority: 2,
+      } },
+      context({ capabilityId: 'issues.write' }),
+    );
+    const updated = await adapter!.execute(
+      { capabilityId: 'issues.write', input: {
+        operation: 'update', issueId: '11111111-1111-4111-8111-111111111111', title: 'Updated OAuth',
+      } },
+      context({ capabilityId: 'issues.write' }),
+    );
+    expect(calls[0].url).toBe('https://api.linear.app/graphql');
+    expect(calls[0].body).toMatchObject({
+      query: expect.stringContaining('IssueCreate'),
+      variables: { input: { teamId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', title: 'Repair OAuth', priority: 2 } },
+    });
+    expect(calls[1].body).toMatchObject({
+      query: expect.stringContaining('IssueUpdate'),
+      variables: { id: '11111111-1111-4111-8111-111111111111', input: { title: 'Updated OAuth' } },
+    });
+    expect(created.output).toMatchObject({ provider: 'linear', operation: 'create', identifier: 'RYAN-1' });
+    expect(updated.output).toMatchObject({ provider: 'linear', operation: 'update', identifier: 'RYAN-2' });
+  });
+
 });
