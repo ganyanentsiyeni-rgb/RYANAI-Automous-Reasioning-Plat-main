@@ -118,6 +118,15 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(dependencies.sendProvider).not.toHaveBeenCalled();
   });
 
+  it('rethrows unexpected Comms-prefixed failures instead of classifying them as definite blocks', async () => {
+    mocks.revalidate.mockRejectedValue(new Error('comms_database_unavailable'));
+    await expect(resumeApprovedPaHumanGateComms(continuation, dependencies))
+      .rejects.toThrow('comms_database_unavailable');
+    expect(mocks.reserve).not.toHaveBeenCalled();
+    expect(mocks.lifecycle).not.toHaveBeenCalled();
+    expect(dependencies.sendProvider).not.toHaveBeenCalled();
+  });
+
   it('returns a definite block for unsupported attachment policy before reservation', async () => {
     mocks.revalidate.mockResolvedValue({
       ...action,
