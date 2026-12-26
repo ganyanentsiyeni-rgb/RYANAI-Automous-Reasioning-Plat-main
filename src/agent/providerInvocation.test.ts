@@ -39,6 +39,81 @@ describe('API-owned provider invocation adapter', () => {
     expect(JSON.stringify(result)).not.toContain('server-only-openrouter-secret');
   });
 
+
+  it('routes GPT-6.3 Astra through Responses API and validates function calls', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-responses-test-key');
+    let outbound: { url: string; headers: Record<string, string>; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        id: 'resp_test', status: 'completed',
+        output: [{ type: 'function_call', call_id: 'call_lookup_1', name: 'lookup_docs', arguments: '{"query":"safe topic"}' }],
+        usage: { input_tokens: 19, output_tokens: 5 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const tools = [{
+      type: 'function' as const,
+      function: { name: 'lookup_docs', description: 'Read-only docs lookup.',
+        parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false } },
+    }];
+    const result = await invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-6.3-astra', systemPrompt: 'Follow RyanAI governance.',
+      prompt: 'Find the deployment contract.', tools,
+    }, AbortSignal.timeout(5_000));
+    expect(outbound?.url).toBe('https://api.openai.com/v1/responses');
+    expect(outbound?.headers.authorization).toBe('Bearer openai-responses-test-key');
+    expect(outbound?.body.store).toBe(false);
+    expect(outbound?.body.input).toEqual([
+      { role: 'developer', content: 'Follow RyanAI governance.' },
+      { role: 'user', content: 'Find the deployment contract.' },
+    ]);
+    expect(outbound?.body.tools).toEqual([{
+      type: 'function', name: 'lookup_docs', description: 'Read-only docs lookup.',
+      parameters: tools[0].function.parameters,
+    }]);
+    expect(result).toEqual({
+      response: '', toolCalls: [{ id: 'call_lookup_1', name: 'lookup_docs', args: { query: 'safe topic' } }],
+      usage: { inputTokens: 19, outputTokens: 5 },
+    });
+    expect(JSON.stringify(result)).not.toContain('openai-responses-test-key');
+  });
+
+  it('maps prior function calls and outputs into Responses API input items', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-responses-test-key');
+    let outbound: Record<string, unknown> | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        id: 'resp_final', status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Documentation checked.' }] }],
+        output_text: 'Documentation checked.',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const result = await invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-6.3-astra',
+      messages: [
+        { role: 'assistant', content: '', tool_calls: [{ id: 'call_lookup_1', type: 'function', function: { name: 'lookup_docs', arguments: '{"query":"contract"}' } }] },
+        { role: 'tool', tool_call_id: 'call_lookup_1', name: 'lookup_docs', content: 'Found approved contract.' },
+      ],
+      tools: [{ type: 'function' as const, function: { name: 'lookup_docs', description: 'Read-only docs lookup.', parameters: { type: 'object' } } }],
+    }, AbortSignal.timeout(5_000));
+    expect(outbound?.input).toEqual([
+      { type: 'function_call', call_id: 'call_lookup_1', name: 'lookup_docs', arguments: '{"query":"contract"}' },
+      { type: 'function_call_output', call_id: 'call_lookup_1', output: 'Found approved contract.' },
+    ]);
+    expect(result.response).toBe('Documentation checked.');
+  });
+
+  it('rejects incomplete Responses API results instead of reporting success', async () => {
+    vi.stubEnv('OPENAI_API_KEY', 'openai-responses-test-key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      id: 'resp_incomplete', status: 'incomplete', output: [],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    await expect(invokeConfiguredProvider({
+      providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Run a bounded reasoning task.',
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/did not complete/);
+  });
+
   it('preserves the system role separately from user content for OpenAI-compatible providers', async () => {
     vi.stubEnv('OPENAI_API_KEY', 'openai-test-key');
     let outbound: { messages: Array<{ role: string; content: string }> } | undefined;
