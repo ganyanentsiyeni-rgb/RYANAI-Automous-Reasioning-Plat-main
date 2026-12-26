@@ -317,7 +317,9 @@ export function listProviderRegistry(
       && Boolean(env[genericKeyName]?.trim());
     const configured = providerId === 'ollama'
       ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
-      : Boolean(selectedCredential.value || genericKeySelected);
+      : providerId === 'orca'
+        ? modelAllowlist.length > 0 && Boolean(selectedCredential.value)
+        : Boolean(selectedCredential.value || genericKeySelected);
 
     return {
       providerId,
