@@ -201,10 +201,11 @@ export async function readPushNotificationStatus() {
     await clearPairedDevice();
     throw new Error('PhoneLink access has expired or been revoked. Pair this phone again from RyanAI.');
   }
-  const payload = await response.json().catch(() => ({})) as { capable?: boolean; consented?: boolean; enabled?: boolean; error?: string };
+  const payload = await response.json().catch(() => ({})) as { capable?: boolean; providerConfigured?: boolean; consented?: boolean; enabled?: boolean; error?: string };
   if (!response.ok) throw new Error(payload.error || `Could not read notification settings (HTTP ${response.status}).`);
   return {
     capable: payload.capable === true,
+    providerConfigured: payload.providerConfigured === true,
     consented: payload.consented === true,
     enabled: payload.enabled === true,
   };
