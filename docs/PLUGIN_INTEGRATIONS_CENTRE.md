@@ -46,7 +46,8 @@ Financial transactions, brokerage actions, production infrastructure changes, pr
 - Verify preferences are persisted only after matching the authenticated Supabase user ID.
 - Verify malformed preference metadata is normalized safely.
 - Verify the component never claims a provider is connected or installed.
-- Add adapter-level test suites separately for each provider before enabling runtime use.
+- `providerReadAdapters.test.ts` covers owner-bound Google Calendar, Microsoft Graph and Gmail reads, opt-in, OAuth scope enforcement, rate-limit handling and token redaction.
+- `PluginIntegrationsSettings.test.tsx` verifies Calendar and Gmail actions call the generic governed execution endpoint with the opaque connection reference.
 
 ## Server registry foundation
 
@@ -57,12 +58,13 @@ The server-side registry foundation is introduced in `src/server/plugins/`:
 - `routes.ts` exposes the authenticated, read-only `GET /api/plugins/registry` endpoint.
 - `providerReadAdapters.ts` registers read-only Google Calendar, Microsoft 365 Calendar and Gmail adapters at API startup.
 - `executionRoutes.ts` exposes `POST /api/plugins/execute`, requiring a verified human session, owner preference, Gen-X authorization and an owner/provider-bound connection.
+- The Settings screen uses this same execution route for Calendar event reads and Gmail metadata searches; it does not invoke the legacy provider-specific read endpoints for those actions.
 - `providerCredentialVault.ts` resolves encrypted credentials server-side and fails closed for missing, foreign, revoked, disconnected, expired or under-scoped connections.
 - The API authentication hook requires a verified Supabase user for registry and execution routes.
 
 The registry reports only `adapter_required` or `adapter_registered`. It does not report a provider as connected or healthy: those states require a later connection lifecycle and live provider verification. Registered adapter objects remain private to the server process; public catalogue methods expose metadata only.
 
-Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. The new invocation endpoint accepts only the provider ID, declared capability, connection reference and bounded capability input; the owner ID and enabled preference are derived from the verified server-side session. The read-only adapters revalidate connection ownership, status, expiry and exact OAuth scopes before decrypting a token.
+Adapter implementations receive an opaque server-side `connectionRef`, never raw browser-supplied credentials. The connection listing exposes the database connection ID as an opaque reference alongside safe status metadata; the ID is not a credential and every execution rechecks its owner/provider binding. The new invocation endpoint accepts only the provider ID, declared capability, connection reference and bounded capability input; the owner ID and enabled preference are derived from the verified server-side session. The read-only adapters revalidate connection ownership, status, expiry and exact OAuth scopes before decrypting a token.
 
 ## Initial API contract
 
@@ -98,7 +100,7 @@ Never log OAuth codes, raw state, PKCE verifiers, access/refresh tokens, client 
 
 ## Provider OAuth lifecycle routes
 
-The next authorization increment adds server-side OAuth lifecycle routes for Google Calendar (read-only) and Microsoft 365 Calendar (read-only):
+The server-side OAuth lifecycle routes support Google Calendar, Microsoft 365 Calendar and Gmail (all read-only):
 
 - `POST /api/plugins/:provider/connect` — requires a verified user, validates provider configuration, creates a ten-minute state/PKCE transaction and returns the provider authorization URL.
 - `GET /api/plugins/oauth/:provider/callback` — consumes the one-use state, exchanges the authorization code, validates granted scopes, encrypts tokens and persists an owner-bound connection.
@@ -110,6 +112,7 @@ The supported provider configurations are read only from server environment at r
 
 - Google Calendar: `RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_ID`, `RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET`, `RYANAI_PLUGIN_GOOGLE_CALENDAR_REDIRECT_URI`.
 - Microsoft 365 Calendar: `RYANAI_PLUGIN_MICROSOFT_365_CLIENT_ID`, `RYANAI_PLUGIN_MICROSOFT_365_CLIENT_SECRET`, `RYANAI_PLUGIN_MICROSOFT_365_REDIRECT_URI`.
+- Gmail: `RYANAI_PLUGIN_GMAIL_CLIENT_ID`, `RYANAI_PLUGIN_GMAIL_CLIENT_SECRET`, `RYANAI_PLUGIN_GMAIL_REDIRECT_URI`.
 - Both: `RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY` (64 hexadecimal characters representing 32 bytes), and optionally `RYANAI_APP_URL` for the post-callback Settings redirect.
 
 No secret values are included in source control, and this change does not create, alter or rotate any environment secret. OAuth callback logging is silent at the route level; application logs contain only provider identifiers and redacted event metadata.
