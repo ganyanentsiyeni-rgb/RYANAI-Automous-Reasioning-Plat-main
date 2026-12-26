@@ -78,6 +78,14 @@ export async function probeConfiguredProviders(
       };
     }
 
+    if (provider.providerId === 'orca' &&
+        (env.ORCA_SECURITY_RESEARCH_APPROVED !== 'true' || env.NODE_ENV === 'production' || env.NODE_ENV === 'staging')) {
+      results.push({
+        providerId: provider.providerId, status: 'DEGRADED', model,
+        latencyMs: null, checkedAt, lastError: 'OrcaCyber security-research evaluation is not approved for this environment.',
+      });
+      continue;
+    }
     if (provider.providerId === 'gigachat' &&
         (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
       return {
