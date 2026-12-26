@@ -40,8 +40,8 @@ async function assertHumanGateDispatchAuthorization(
         AND c.status = 'claimed'
         AND c.lease_token = $5
         AND c.lease_expires_at > NOW()
-      FOR UPDATE OF g, c
-      LIMIT 1`,
+      LIMIT 1
+      FOR UPDATE OF g, c`,
     authorization.humanGateId,
     ownerUserId,
     authorization.bindingHash,
