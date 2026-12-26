@@ -18,7 +18,9 @@ test('AgentRun approval is fail-closed by default', () => {
 });
 
 test('AgentRun worker requires explicit approved state', () => {
-  assert.match(operations, /"approval_status" = 'approved'/);
+  // The claim SQL is a single-quoted JS string, so its SQL quotes appear escaped
+  // in the source as \'approved\'. The runtime string is "approval_status" = 'approved'.
+  assert.match(operations, /"approval_status" = \\'approved\\'/);
   assert.match(operations, /approved_plan_hash/);
   assert.match(operations, /approved_commit_sha/);
   assert.match(operations, /approved_diff_hash/);

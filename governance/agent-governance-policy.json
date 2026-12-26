@@ -122,6 +122,16 @@
       "provider_scope": "configured_approved_providers_only",
       "http_availability": "NOT_GRANTED_BY_CURRENT_DELEGATION_SCOPE"
     },
+    "openai_web_search": {
+      "capability": "reasoning.openai.web_search",
+      "decision": "ALLOW_IF_OPERATOR_ALLOWLISTED_AND_DELEGATED",
+      "approval": "explicit_user_requested_task",
+      "provider_scope": "openai_hosted_web_search_gpt_6_3_astra_only",
+      "http_availability": "GRANTED_ONLY_BY_DELEGATED_SCOPE_openai_web_search",
+      "production_access": false,
+      "secret_access": false,
+      "rationale": "Describes the existing delegated HTTP scope for the hosted OpenAI web_search tool. Owner review is required to confirm this posture; the policy does not grant anything new."
+    },
     "comms_policy_read": {
       "capability": "communications.policy.read",
       "decision": "ALLOW_IF_OPERATOR_ALLOWLISTED_AND_DELEGATED",
