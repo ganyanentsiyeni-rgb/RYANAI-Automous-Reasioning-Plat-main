@@ -74,7 +74,7 @@ async function requestAs(actorId: string, method: 'POST' | 'GET', url: string, p
 
 describe('HumanGate independent reviewer authorization', () => {
   it('lets only the owner assign a different registered reviewer', async () => {
-    database.humanGate.findFirst.mockResolvedValue(gate);
+    database.humanGate.findFirst.mockResolvedValue({ ...gate, reviewerUserId: null });
     database.user.findFirst.mockResolvedValue({ id: reviewerId });
     database.humanGateReview.findFirst.mockResolvedValue(null);
 
@@ -89,6 +89,19 @@ describe('HumanGate independent reviewer authorization', () => {
     expect(database.humanGateEvent.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ eventType: 'reviewer_assigned', actorUserId: ownerId }),
     }));
+  });
+
+  it('rejects replacing an already assigned reviewer before review starts', async () => {
+    database.humanGate.findFirst.mockResolvedValue(gate);
+    database.user.findFirst.mockResolvedValue({ id: '44444444-4444-4444-8444-444444444444' });
+
+    const response = await requestAs(ownerId, 'POST', `/api/human-gates/${gateId}/reviewer`, {
+      reviewerEmail: 'replacement@example.test',
+    });
+
+    expect(response.statusCode).toBe(409);
+    expect(database.humanGate.update).not.toHaveBeenCalled();
+    expect(database.humanGateEvent.create).not.toHaveBeenCalled();
   });
 
   it('rejects assigning the owner as their own reviewer', async () => {
