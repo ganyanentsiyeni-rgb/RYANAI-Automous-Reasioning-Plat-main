@@ -967,3 +967,18 @@ export function registerProviderAdapters(prisma: PrismaClient): void {
     pluginRegistry.registerAdapter(adapter);
   }
 }
+
+/** Compatibility factory retained for the existing server bootstrap contract. */
+export function createReadOnlyProviderAdapters(
+  prisma: PrismaClient,
+  fetcher: typeof fetch = fetch,
+): readonly PluginAdapter[] {
+  return createProviderAdapters(prisma, fetcher);
+}
+
+/** Compatibility registration retained for the existing server bootstrap contract. */
+export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createReadOnlyProviderAdapters(prisma)) {
+    pluginRegistry.registerAdapter(adapter);
+  }
+}
