@@ -116,6 +116,8 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkWorker.includes('Math.min(3600'));
   assert.ok(phoneLinkWorker.includes("code === 'UNREGISTERED'"));
   assert.ok(phoneLinkWorker.includes("status = 'sent'"));
+  const section = netlifyToml.match(/\[functions\."phonelink-fcm-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
+  assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
   const section = netlifyToml.match(/\[functions\.\"phonelink-fcm-recovery\"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
   assert.ok(section[1].includes('"dist/server/**"'));
