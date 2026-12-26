@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       pr_number:
-        description: "Pull request number to inventory (optional; defaults to current main SHA)"
+        description: "PR number to inventory, including merge SHA when available"
         required: false
         type: string
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, closed]
 
 permissions:
   contents: read
@@ -24,9 +24,9 @@ jobs:
   inventory:
     name: Inventory relevant SHA evidence
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: Resolve PR lineage
+      - name: Resolve complete available SHA lineage
         id: lineage
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,30 +37,56 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pr="${EVENT_PR:-${INPUT_PR:-}}"
           mkdir -p evidence
+          : > evidence/shas.initial
+          add_sha() {
+            local sha="${1:-}"
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 0
+            printf '%s\n' "$sha" >> evidence/shas.initial
+          }
+          pr="${EVENT_PR:-${INPUT_PR:-}}"
           if [[ -n "$pr" ]]; then
             gh api "repos/$GH_REPO/pulls/$pr" > evidence/pr.json
-            base="$(jq -r '.base.sha' evidence/pr.json)"
-            head="$(jq -r '.head.sha' evidence/pr.json)"
+            base="$(jq -r '.base.sha // empty' evidence/pr.json)"
+            head="$(jq -r '.head.sha // empty' evidence/pr.json)"
+            merge="$(jq -r '.merge_commit_sha // empty' evidence/pr.json)"
+            merge_base="$(gh api "repos/$GH_REPO/compare/$base...$head" --jq '.merge_base_commit.sha // empty')"
             gh api --paginate "repos/$GH_REPO/pulls/$pr/commits?per_page=100" --jq '.[].sha' > evidence/pr-commits.txt
-            git_base="$base"
+            add_sha "$base"
+            add_sha "$merge_base"
+            add_sha "$head"
+            add_sha "$merge"
+            while IFS= read -r sha; do add_sha "$sha"; done < evidence/pr-commits.txt
             {
-              printf '%s\n' "$base" "$head"
-              cat evidence/pr-commits.txt
-            } | awk 'NF && !seen[$0]++' > evidence/shas.txt
-            echo "pr_number=$pr" >> "$GITHUB_OUTPUT"
-            echo "base_sha=$git_base" >> "$GITHUB_OUTPUT"
-            echo "head_sha=$head" >> "$GITHUB_OUTPUT"
+              echo "pr_number=$pr"
+              echo "base_sha=$base"
+              echo "merge_base_sha=$merge_base"
+              echo "head_sha=$head"
+              echo "merge_sha=$merge"
+            } >> "$GITHUB_OUTPUT"
           else
-            printf '%s\n' "$EVENT_SHA" > evidence/shas.txt
-            echo "pr_number=" >> "$GITHUB_OUTPUT"
-            echo "base_sha=" >> "$GITHUB_OUTPUT"
-            echo "head_sha=$EVENT_SHA" >> "$GITHUB_OUTPUT"
+            add_sha "$EVENT_SHA"
+            {
+              echo "pr_number="
+              echo "base_sha="
+              echo "merge_base_sha="
+              echo "head_sha=$EVENT_SHA"
+              echo "merge_sha="
+            } >> "$GITHUB_OUTPUT"
           fi
+          sort -u evidence/shas.initial > evidence/shas.seed
+          : > evidence/parents.jsonl
+          while IFS= read -r sha; do
+            gh api "repos/$GH_REPO/commits/$sha" > "evidence/commit-$sha.json"
+            jq -c --arg sha "$sha" '{sha:$sha, parents:[.parents[]?.sha]}' "evidence/commit-$sha.json" >> evidence/parents.jsonl
+            jq -r '.parents[]?.sha' "evidence/commit-$sha.json" >> evidence/shas.initial
+          done < evidence/shas.seed
+          sort -u evidence/shas.initial > evidence/shas.txt
+          jq -s '.' evidence/parents.jsonl > evidence/parents.json
           printf 'sha_count=%s\n' "$(wc -l < evidence/shas.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+          cp evidence/shas.txt evidence/lineage-shas.txt
 
-      - name: Collect every available run and check for each SHA
+      - name: Collect workflow runs, every run attempt, commit statuses and check runs
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -71,30 +97,56 @@ jobs:
           while IFS= read -r sha; do
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid SHA: $sha" >&2; exit 1; }
             gh api --paginate "repos/$GH_REPO/actions/runs?head_sha=$sha&per_page=100" \
-              --jq '.workflow_runs[] | {tested_sha: .head_sha, workflow: .name, run_id: .id, run_attempt: .run_attempt, event: .event, ref: .head_branch, status: .status, conclusion: .conclusion, url: .html_url}' \
-              | jq -c --arg sha "$sha" '. + {queried_sha:$sha, evidence_type:"workflow_run"}' >> evidence/ci-ledger.jsonl
-            gh api "repos/$GH_REPO/commits/$sha/status" \
-              | jq -c --arg sha "$sha" '.statuses[]? | {queried_sha:$sha, evidence_type:"commit_status", name:.context, status:.state, description:.description, url:.target_url}' >> evidence/ci-ledger.jsonl
-            gh api --paginate "repos/$GH_REPO/commits/$sha/check-runs?per_page=100" \
-              --jq '.check_runs[] | {name, id, app: .app.slug, status, conclusion, url: .html_url, started_at, completed_at}' \
-              | jq -c --arg sha "$sha" '. + {queried_sha:$sha, evidence_type:"check_run"}' >> evidence/ci-ledger.jsonl
+              --jq '.workflow_runs[] | {id:.id,name:.name,run_attempt:(.run_attempt // 1),event:.event,head_branch:.head_branch,head_sha:.head_sha,status:.status,conclusion:.conclusion,url:.html_url}' \
+              > "evidence/runs-$sha.jsonl"
+            while IFS= read -r run; do
+              [[ -n "$run" ]] || continue
+              run_id="$(jq -r '.id' <<< "$run")"
+              attempts="$(jq -r '.run_attempt' <<< "$run")"
+              for attempt in $(seq 1 "$attempts"); do
+                attempt_data="$(gh api "repos/$GH_REPO/actions/runs/$run_id/attempts/$attempt" 2>/dev/null || true)"
+                if [[ -n "$attempt_data" ]]; then
+                  jq -c --arg sha "$sha" --argjson attempt "$attempt" '{queried_sha:$sha,evidence_type:"workflow_run_attempt",workflow:.name,run_id:.id,run_attempt:$attempt,event:.event,head_branch:.head_branch,head_sha:.head_sha,status:.status,conclusion:.conclusion,url:.html_url}' <<< "$attempt_data" >> evidence/ci-ledger.jsonl
+                else
+                  jq -c --arg sha "$sha" --argjson attempt "$attempt" '{queried_sha:$sha,evidence_type:"workflow_run_attempt",workflow:.name,run_id:.id,run_attempt:$attempt,event:.event,head_branch:.head_branch,head_sha:.head_sha,status:"attempt_details_not_returned",conclusion:null,url:.html_url}' <<< "$run" >> evidence/ci-ledger.jsonl
+                fi
+              done
+            done < "evidence/runs-$sha.jsonl"
+            gh api --paginate "repos/$GH_REPO/commits/$sha/statuses?per_page=100" \
+              --jq '.[] | {name:.context,status:.state,description:.description,url:.target_url,created_at,updated_at}' \
+              | jq -c --arg sha "$sha" '. + {queried_sha:$sha,evidence_type:"commit_status"}' >> evidence/ci-ledger.jsonl
+            gh api --paginate "repos/$GH_REPO/commits/$sha/check-runs?per_page=100&filter=all" \
+              --jq '.check_runs[] | {name,id,app:.app.slug,status,conclusion,url:.html_url,started_at,completed_at,details_url}' \
+              | jq -c --arg sha "$sha" '. + {queried_sha:$sha,evidence_type:"check_run"}' >> evidence/ci-ledger.jsonl
           done < evidence/shas.txt
           jq -s '.' evidence/ci-ledger.jsonl > evidence/ci-ledger.json
+          jq -s 'group_by(.evidence_type) | map({evidence_type:.[0].evidence_type,total:length,passed:(map(select((.conclusion // .status) == "success"))|length),failed:(map(select((.conclusion // .status) == "failure"))|length),pending:(map(select((.status == "queued") or (.status == "in_progress") or (.status == "pending")))|length),skipped:(map(select((.conclusion // .status) == "skipped"))|length),cancelled:(map(select((.conclusion // .status) == "cancelled"))|length)})' evidence/ci-ledger.jsonl > evidence/summary.json
           {
             echo "# RyanAI SHA CI Evidence Ledger"
             echo
             echo "- Repository: $GH_REPO"
             echo "- PR: ${{ steps.lineage.outputs.pr_number || 'not specified' }}"
             echo "- Base SHA: ${{ steps.lineage.outputs.base_sha || 'not applicable' }}"
-            echo "- Candidate SHA: ${{ steps.lineage.outputs.head_sha }}"
-            echo "- SHA count: ${{ steps.lineage.outputs.sha_count }}"
+            echo "- Merge-base SHA: ${{ steps.lineage.outputs.merge_base_sha || 'not applicable' }}"
+            echo "- Candidate head SHA: ${{ steps.lineage.outputs.head_sha }}"
+            echo "- Merge SHA: ${{ steps.lineage.outputs.merge_sha || 'not available (PR may be open)' }}"
+            echo "- SHA count including discovered parents: ${{ steps.lineage.outputs.sha_count }}"
             echo "- Collection time (UTC): $(date -u +%FT%TZ)"
             echo
-            echo "| SHA | Evidence type | Workflow/check | Run/check ID | Status | Conclusion |"
-            echo "|---|---|---|---:|---|---|"
-            jq -r '.[] | [.queried_sha,.evidence_type,(.workflow // .name // "commit status"),(.run_id // .id // "-"),(.status // "-"),(.conclusion // .status // "-")] | @tsv' evidence/ci-ledger.json | while IFS=$'\t' read -r sha kind name id status conclusion; do
-              printf '| %s | %s | %s | %s | %s | %s |\n' "$sha" "$kind" "$name" "$id" "$status" "$conclusion"
+            echo "## Evidence totals"
+            jq -r '.[] | "| \(.evidence_type) | \(.total) | \(.passed) | \(.failed) | \(.pending) | \(.skipped) | \(.cancelled) |"' evidence/summary.json
+            echo
+            echo "| Queried SHA | Evidence type | Workflow/check | ID | Attempt | Tested SHA | Status | Conclusion |"
+            echo "|---|---|---|---:|---:|---|---|---|"
+            jq -r '.[] | [.queried_sha,.evidence_type,(.workflow // .name // "commit status"),(.run_id // .id // "-"),(.run_attempt // "-"),(.head_sha // .queried_sha),(.status // "-"),(.conclusion // "-")] | @tsv' evidence/ci-ledger.json | while IFS=$'\t' read -r sha kind name id attempt tested status conclusion; do
+              printf '| %s | %s | %s | %s | %s | %s | %s | %s |\n' "$sha" "$kind" "$name" "$id" "$attempt" "$tested" "$status" "$conclusion"
             done
+            echo
+            echo "## Completeness notes"
+            echo "- SHA lineage includes PR base, merge-base, head, all returned PR commits, merge commit when available, and discovered direct parents."
+            echo "- Workflow run attempts are enumerated individually where GitHub returns attempt details; unavailable attempt details are explicitly marked."
+            echo "- Workflow runs, commit statuses, and check runs are reported as separate evidence types and must not be added together as unique jobs."
+            echo "- This inventory is historical evidence; it does not declare a merge or deployment gate green."
           } > evidence/ci-ledger.md
 
       - name: Upload evidence
