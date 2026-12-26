@@ -96,6 +96,9 @@ jobs:
           src/server/plugins/providerReadAdapters.test.ts
           src/server/plugins/providerCredentialVault.test.ts
           src/server/plugins/providerAuthorizationRoutes.test.ts
+          src/server/plugins/providerHealth.test.ts
+          src/server/plugins/providerHealthRoutes.test.ts
+          src/server/plugins/providerCapabilityState.test.ts
           src/server/plugins/pluginExecutor.test.ts
           src/server/plugins/pluginRegistry.test.ts
       - name: Run Basic Programming Tools container regression tests
