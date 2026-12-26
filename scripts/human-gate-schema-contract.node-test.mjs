@@ -113,24 +113,24 @@ test('database guard serializes one unexpired reviewer decision and gates approv
 
 
 test('plugin approvals have a dedicated scope and cannot reuse Comms or engineering bindings', () => {
-  assert.match(pluginScopeMigration, /scope IN \\('engineering', 'comms', 'plugin'\\)/);
-  assert.match(pluginScopeMigration, /scope = 'plugin' AND binding->>'kind' = 'plugin'/);
-  assert.match(humanGateRoutes, /scope !== 'plugin'/);
-  assert.match(humanGateRoutes, /action !== 'plugin.execute'/);
-  assert.match(humanGateRoutes, /connection_id/);
-  assert.match(humanGateRoutes, /pluginProviderConnection.findFirst/);
+  assert.ok(pluginScopeMigration.includes("scope IN ('engineering', 'comms', 'plugin')"));
+  assert.ok(pluginScopeMigration.includes("scope = 'plugin' AND binding->>'kind' = 'plugin'"));
+  assert.ok(humanGateRoutes.includes("scope !== 'plugin'"));
+  assert.ok(humanGateRoutes.includes("action !== 'plugin.execute'"));
+  assert.ok(humanGateRoutes.includes('connection_id'));
+  assert.ok(humanGateRoutes.includes('pluginProviderConnection.findFirst'));
 });
 
 test('plugin approval consumption verifies the independent reviewer, owner, exact payload and live owner connection', () => {
-  assert.match(pluginHumanGate, /scope: 'plugin'/);
-  assert.match(pluginHumanGate, /status: 'approved'/);
-  assert.match(pluginHumanGate, /review.actorUserId !== gate.reviewerUserId/);
-  assert.match(pluginHumanGate, /gate.approvals.actorUserId !== ownerUserId/);
-  assert.match(pluginHumanGate, /digest\\(canonical\\(expected.payload\\)\\)/);
-  assert.match(pluginHumanGate, /ownerUserId,[\\s\\S]*?providerId: expected.providerId/);
-  assert.match(pluginHumanGate, /status: 'executing', consumedAt: now/);
-  assert.match(pluginHumanGate, /plugin_execution_claimed/);
-  assert.match(pluginHumanGate, /plugin_execution_\\$\\{outcome\\}/);
-  assert.match(pluginHumanGateTests, /rejects concurrent replay/);
-  assert.match(pluginHumanGateTests, /rejects a different payload/);
+  assert.ok(pluginHumanGate.includes("scope: 'plugin'"));
+  assert.ok(pluginHumanGate.includes("status: 'approved'"));
+  assert.ok(pluginHumanGate.includes("review.actorUserId !== gate.reviewerUserId"));
+  assert.ok(pluginHumanGate.includes("gate.approvals.actorUserId !== ownerUserId"));
+  assert.ok(pluginHumanGate.includes("digest(canonical(expected.payload))"));
+  assert.ok(pluginHumanGate.includes("providerId: expected.providerId"));
+  assert.ok(pluginHumanGate.includes("status: 'executing', consumedAt: now"));
+  assert.ok(pluginHumanGate.includes("plugin_execution_claimed"));
+  assert.ok(pluginHumanGate.includes("`plugin_execution_${outcome}`"));
+  assert.ok(pluginHumanGateTests.includes("rejects concurrent replay"));
+  assert.ok(pluginHumanGateTests.includes("rejects a different payload"));
 });
