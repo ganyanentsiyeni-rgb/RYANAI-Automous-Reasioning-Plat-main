@@ -714,7 +714,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in before disconnecting a provider.' });
       const providerId = request.params.provider as ProviderId;
-      if (!['google-calendar', 'microsoft-365-calendar', 'gmail'].includes(providerId)) {
+      if (!['google-calendar', 'microsoft-365-calendar', 'gmail', 'github', 'slack', 'notion', 'asana', 'linear'].includes(providerId)) {
         return reply.code(404).send({ error: 'Provider not found.' });
       }
       const config = providerConfig(providerId);
