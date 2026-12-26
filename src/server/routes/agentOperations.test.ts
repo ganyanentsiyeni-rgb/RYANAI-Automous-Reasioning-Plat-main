@@ -160,6 +160,24 @@ describe('agent operations routes', () => {
     expect(unsupported.json()).toMatchObject({ valid: false, activation: 'not_activated' });
     expect(unsupported.json().reasons.join(' ')).toMatch(/not supported/i);
 
+    const evaluationOnlyProvider = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'gigachat', endpoint: 'https://api.giga.chat/v1', model: 'GigaChat' },
+    });
+    expect(evaluationOnlyProvider.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(evaluationOnlyProvider.json().reasons.join(' ')).toMatch(/not supported/i);
+
+    const supportedLogicAlias = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'logic', provider: 'openai-compatible', endpoint: 'https://api.openai.com/v1', model: 'candidate-logic-model' },
+    });
+    expect(supportedLogicAlias.json()).toMatchObject({
+      valid: true, brain: 'logic', provider: 'openai-compatible',
+      endpoint: 'https://api.openai.com/v1', model: 'candidate-logic-model',
+    });
+
     const malformed = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
