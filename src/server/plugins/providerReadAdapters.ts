@@ -344,7 +344,7 @@ function asanaTaskMutation(input: Record<string, unknown>) {
     throw new Error('Asana task operation must be create or update.');
   }
   const common = ['operation', 'name', 'notes', 'dueOn', 'assigneeGid'];
-  const allowed = new Set(operation === 'create' ? ['operation', 'projectId', ...common.slice(1)]
+  const allowed = new Set(operation === 'create' ? ['operation', 'projectId', 'name', 'notes', 'dueOn', 'assigneeGid']
     : ['operation', 'taskId', ...common.slice(1), 'completed']);
   if (Object.keys(input).some((key) => !allowed.has(key))) {
     throw new Error('Asana task input contains unsupported fields.');
@@ -355,10 +355,14 @@ function asanaTaskMutation(input: Record<string, unknown>) {
   const assignee = input.assigneeGid;
   if (name !== undefined && (!name || name.length > 200)) throw new Error('Asana task name must be 1 to 200 characters.');
   if (notes !== undefined && notes.length > 10_000) throw new Error('Asana task notes must be at most 10,000 characters.');
-  if (dueOn !== undefined && dueOn !== null
-    && (typeof dueOn !== 'string' || !/^\\d{4}-\\d{2}-\\d{2}$/.test(dueOn)
-      || !Number.isFinite(new Date(`${dueOn}T00:00:00Z`).getTime()))) {
-    throw new Error('Asana due date must use YYYY-MM-DD or null.');
+  if (dueOn !== undefined && dueOn !== null) {
+    if (typeof dueOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueOn)) {
+      throw new Error('Asana due date must use YYYY-MM-DD or null.');
+    }
+    const parsedDueDate = new Date(`${dueOn}T00:00:00Z`);
+    if (!Number.isFinite(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== dueOn) {
+      throw new Error('Asana due date must be a real calendar date.');
+    }
   }
   if (assignee !== undefined && assignee !== null
     && (typeof assignee !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(assignee))) {
@@ -463,7 +467,7 @@ function linearIssueMutation(input: Record<string, unknown>) {
     && (typeof stateId !== 'string' || !/^[0-9a-f-]{36}$/i.test(stateId))) {
     throw new Error('Linear state ID must be a UUID or null.');
   }
-  if (priority !== undefined && (!Number.isInteger(priority) || Number(priority) < 0 || Number(priority) > 4)) {
+  if (priority !== undefined && (typeof priority !== 'number' || !Number.isInteger(priority) || priority < 0 || priority > 4)) {
     throw new Error('Linear priority must be an integer from 0 to 4.');
   }
   const inputBody: Record<string, unknown> = {};
