@@ -75,7 +75,7 @@ OrcaCyber is a separately governed security-analysis specialist, **not a fourth 
 - Explicit allowlist: `ORCA_MODEL_ALLOWLIST=orca/orcacyber-zero-1.5`.
 - Development-only approval: `ORCA_SECURITY_RESEARCH_APPROVED=true`, plus the explicit per-request `X-RyanAI-Security-Research-Mode: true` intent.
 - Staging and production probes/requests are blocked. The default approval flag is false.
-- Responses are capped at 4,096 output tokens. The model receives analysis prompts only; the current gateway does not pass scanner, shell, browser, exploit or arbitrary function tools to it.
+- Responses are capped at 4,096 output tokens. The model receives analysis prompts only; the current gateway does not pass scanner, shell, browser, exploit or arbitrary function tools to it. It is not yet wired to Strix or another autonomous pentest harness; that requires a separately reviewed harness adapter and explicit target-scope controls.
 - Use only synthetic findings or code from repositories and systems you own or are authorized to assess. Keep active testing inside an isolated lab; no production target scanning or autonomous exploit execution is enabled.
 - OrcaRouter lists Zero 1.5 as access-gated to its Security Research tier. RyanAI configuration does not grant that vendor entitlement. A live test remains blocked until the account has been approved and a server-side key is privately provisioned.
 
