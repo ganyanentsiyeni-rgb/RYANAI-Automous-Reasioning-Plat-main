@@ -88,6 +88,27 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
   let sent = 0, retried = 0, terminal = 0;
   for (const item of claims) {
     try {
+      // Re-check event and device consent after the lease is claimed. A user
+      // may acknowledge an event, revoke a device, or rotate its token while
+      // the row waits in this batch.
+      const eligible = await prisma.$executeRawUnsafe(
+        `UPDATE phonelink_push_deliveries pd
+         SET status = 'skipped', error_code = 'ELIGIBILITY_CHANGED',
+             lease_token = NULL, lease_expires_at = NULL, next_attempt_at = NULL, updated_at = NOW()
+         WHERE pd.id = $1 AND pd.status = 'sending' AND pd.lease_token = $2::uuid
+           AND pd.lease_expires_at > NOW()
+           AND NOT EXISTS (
+             SELECT 1
+             FROM phonelink_events e
+             JOIN phonelink_devices d ON d.id = pd.device_id
+             WHERE e.id = pd.event_id AND e.status = 'queued' AND e.expires_at > NOW()
+               AND d.status = 'paired' AND d.notifications_enabled = TRUE
+               AND d.push_provider = 'fcm' AND d.push_opted_in_at IS NOT NULL
+               AND d.push_token_ciphertext IS NOT NULL AND d.push_token_hash = $3
+           )`,
+        item.id, item.lease_token, item.push_token_hash,
+      );
+      if (eligible) { terminal += 1; continue; }
       const token = decryptFcmToken(item.push_token_ciphertext);
       const result = await sendFcmNotification({ token, eventId: item.event_id, eventType: item.event_type });
       const updated = await prisma.$executeRawUnsafe(
