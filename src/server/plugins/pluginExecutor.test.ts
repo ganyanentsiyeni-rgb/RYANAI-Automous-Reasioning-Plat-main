@@ -64,6 +64,35 @@ describe('plugin execution boundary', () => {
     expect(result.output).toEqual({ capability: 'repositories.read', actorId: 'user-1', connectionRef: 'conn-1' });
   });
 
+  it('rejects an unimplemented capability before authorization or HumanGate consumption', async () => {
+    const partialAdapter: PluginAdapter = {
+      ...adapter,
+      capabilities: ['repositories.read'],
+    };
+    const registry = createPluginRegistry([manifest]);
+    registry.registerAdapter(partialAdapter);
+    const authorizer = vi.fn(async () => ({ allowed: true }));
+    const humanApprovalVerifier = vi.fn(async () => ({
+      approvalId: 'approval-1',
+      payloadHash: 'a'.repeat(64),
+      providerId: 'github',
+      capabilityId: 'pull_requests.write',
+      connectionId: 'conn-1',
+    }));
+    await expect(executePluginCapability(registry, authorizer, {
+      providerId: 'github',
+      request: { capabilityId: 'pull_requests.write', input: { number: 7 } },
+      actorId: 'user-1',
+      connectionRef: 'conn-1',
+      requestId: 'req-1',
+      humanApproval: { approvalId: 'approval-1', payloadHash: 'a'.repeat(64) },
+      signal: new AbortController().signal,
+    }, humanApprovalVerifier)).rejects.toThrow('does not implement capability pull_requests.write');
+    expect(authorizer).not.toHaveBeenCalled();
+    expect(humanApprovalVerifier).not.toHaveBeenCalled();
+    expect(partialAdapter.execute).not.toHaveBeenCalled();
+  });
+
   it('fails closed when authorization denies execution', async () => {
     const registry = createPluginRegistry([manifest]);
     registry.registerAdapter(adapter);
