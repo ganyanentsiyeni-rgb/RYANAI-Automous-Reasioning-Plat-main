@@ -92,6 +92,11 @@ export async function resolveProviderAccessCredential(
   if (row.accessTokenExpiresAt
     ? row.accessTokenExpiresAt.getTime() <= now.getTime()
     : input.providerId !== 'notion') {
+  if (input.providerId === 'notion') {
+    if (row.accessTokenExpiresAt && row.accessTokenExpiresAt.getTime() <= now.getTime()) {
+      throw new Error('Provider access token is expired; reconnect before execution.');
+    }
+  } else if (!row.accessTokenExpiresAt || row.accessTokenExpiresAt.getTime() <= now.getTime()) {
     throw new Error('Provider access token is expired or has unknown expiry; refresh before execution.');
   }
   const granted = new Set(row.grantedScopes);

@@ -117,11 +117,10 @@ async function providerJson(
       reader.releaseLock();
     }
   }
+  if (!reader) body = await response.text();
   if (bytesRead > 2_000_000 || body.length > 2_000_000) {
     throw new Error('Provider response exceeded the 2 MB read limit.');
   }
-  const body = await response.text();
-  if (body.length > 2_000_000) throw new Error('Provider response exceeded the 2 MB read limit.');
   try {
     const parsed: unknown = JSON.parse(body);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -188,6 +187,7 @@ async function providerMutation(
       reader.releaseLock();
     }
   }
+  if (!reader) text = await response.text();
   if (bytesRead > 2_000_000 || text.length > 2_000_000) {
     throw new Error('Provider response exceeded the 2 MB read limit.');
   }
@@ -912,5 +912,23 @@ export function registerProviderAdapters(prisma: PrismaClient): void {
     if (!pluginRegistry.hasAdapter(adapter.providerId)) {
       pluginRegistry.registerAdapter(adapter);
     }
+export function registerProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createProviderAdapters(prisma)) {
+    pluginRegistry.registerAdapter(adapter);
+  }
+}
+
+/** Compatibility factory retained for the existing server bootstrap contract. */
+export function createReadOnlyProviderAdapters(
+  prisma: PrismaClient,
+  fetcher: typeof fetch = fetch,
+): readonly PluginAdapter[] {
+  return createProviderAdapters(prisma, fetcher);
+}
+
+/** Compatibility registration retained for the existing server bootstrap contract. */
+export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createReadOnlyProviderAdapters(prisma)) {
+    pluginRegistry.registerAdapter(adapter);
   }
 }
