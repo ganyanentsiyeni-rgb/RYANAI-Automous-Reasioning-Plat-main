@@ -352,8 +352,8 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
   };
 }
 
-/** Build isolated read-only adapters; fetch injection keeps provider behavior testable without network access. */
-export function createReadOnlyProviderAdapters(
+/** Build isolated provider adapters; fetch injection keeps provider behavior testable without network access. */
+export function createProviderAdapters(
   prisma: PrismaClient,
   fetcher: typeof fetch = fetch,
 ): readonly PluginAdapter[] {
@@ -364,9 +364,9 @@ export function createReadOnlyProviderAdapters(
   ]);
 }
 
-/** Register only read-only adapters backed by existing owner-authorized OAuth connections. */
-export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
-  for (const adapter of createReadOnlyProviderAdapters(prisma)) {
+/** Register only the currently implemented provider adapters backed by existing owner-authorized OAuth connections. */
+export function registerProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createProviderAdapters(prisma)) {
     pluginRegistry.registerAdapter(adapter);
   }
 }
