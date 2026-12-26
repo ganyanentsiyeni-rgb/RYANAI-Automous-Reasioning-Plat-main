@@ -9,6 +9,7 @@ const database = vi.hoisted(() => ({
   humanGateEvent: { findFirst: vi.fn(), create: vi.fn() },
   user: { findFirst: vi.fn() },
   agentRun: { findFirst: vi.fn() },
+  pluginProviderConnection: { findFirst: vi.fn() },
   paDelegation: { findFirst: vi.fn() },
   paHumanGateContinuation: { create: vi.fn() },
   $transaction: vi.fn(),
@@ -54,6 +55,7 @@ beforeEach(() => {
   database.humanGateEvent.create.mockResolvedValue({ id: 'event-1' });
   database.humanGateReview.create.mockResolvedValue({ id: 'review-1' });
   database.humanGateApproval.create.mockResolvedValue({ id: 'approval-1' });
+  database.pluginProviderConnection.findFirst.mockResolvedValue({ id: '55555555-5555-4555-8555-555555555555' });
   database.humanGate.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...gate, ...data }));
 });
 
@@ -170,5 +172,79 @@ describe('HumanGate independent reviewer authorization', () => {
 
     expect(response.statusCode).toBe(404);
     expect(database.humanGateApproval.create).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('HumanGate plugin approval binding', () => {
+  const connectionId = '55555555-5555-4555-8555-555555555555';
+  const pluginBinding = {
+    kind: 'plugin',
+    provider_id: 'github',
+    capability_id: 'pull_requests.write',
+    connection_id: connectionId,
+    payload_hash: 'a'.repeat(64),
+  };
+
+  it('creates a plugin gate only for a connected account owned by the requester', async () => {
+    database.humanGate.findFirst.mockResolvedValue(null);
+    database.pluginProviderConnection.findFirst.mockResolvedValue({ id: connectionId });
+    database.humanGate.create = vi.fn().mockResolvedValue({
+      ...gate, scope: 'plugin', action: 'plugin.execute', binding: pluginBinding,
+    });
+
+    const response = await requestAs(ownerId, 'POST', '/api/human-gates', {
+      scope: 'plugin',
+      action: 'plugin.execute',
+      binding: pluginBinding,
+      idempotencyKey: 'plugin-gate-test-0001',
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(database.pluginProviderConnection.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: connectionId,
+        ownerUserId: ownerId,
+        providerId: 'github',
+        status: 'connected',
+        revokedAt: null,
+      },
+      select: { id: true },
+    });
+    expect(database.humanGate.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        ownerUserId: ownerId,
+        scope: 'plugin',
+        action: 'plugin.execute',
+        binding: pluginBinding,
+      }),
+    });
+  });
+
+  it('rejects plugin approval when the connection is not owned and connected', async () => {
+    database.pluginProviderConnection.findFirst.mockResolvedValue(null);
+
+    const response = await requestAs(ownerId, 'POST', '/api/human-gates', {
+      scope: 'plugin',
+      action: 'plugin.execute',
+      binding: pluginBinding,
+      idempotencyKey: 'plugin-gate-test-0002',
+    });
+
+    expect(response.statusCode).toBe(404);
+    expect(database.humanGate.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects extra unbound fields in a plugin approval request', async () => {
+    const response = await requestAs(ownerId, 'POST', '/api/human-gates', {
+      scope: 'plugin',
+      action: 'plugin.execute',
+      binding: { ...pluginBinding, description: 'not included in the approved digest' },
+      idempotencyKey: 'plugin-gate-test-0003',
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(database.pluginProviderConnection.findFirst).not.toHaveBeenCalled();
+    expect(database.humanGate.create).not.toHaveBeenCalled();
   });
 });
