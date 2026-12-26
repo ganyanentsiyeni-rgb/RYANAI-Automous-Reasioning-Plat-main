@@ -155,7 +155,6 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointEnv: 'ORCAROUTER_API_ENDPOINT',
     defaultEndpoint: 'https://api.orcarouter.ai/v1',
     credentialEnv: 'ORCAROUTER_API_KEY',
-    credentialFallbackEnv: 'ORCA_API_KEY',
     modelEnv: 'ORCA_MODEL_ALLOWLIST',
     // No default model: Security Research access and an explicit model allowlist are required.
     defaultModels: [],
