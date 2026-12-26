@@ -314,7 +314,7 @@ try {
   );
   assert.equal(committedApprovalCount[0].count, 1);
   await prisma.$executeRawUnsafe(
-    "UPDATE public.human_gates SET status = 'approved', consumed_at = NOW(), updated_at = NOW() WHERE id = $1",
+    "UPDATE public.human_gates SET status = 'approved', updated_at = NOW() WHERE id = $1",
     concurrentApprovalGateId,
   );
 
