@@ -138,7 +138,8 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
        /^plugin-provider:github:pull_requests\.write$/.test(event.target ?? '') ||
        /^plugin-provider:slack:messages\.post$/.test(event.target ?? '') ||
        /^plugin-provider:asana:tasks\.write$/.test(event.target ?? '') ||
-       /^plugin-provider:linear:issues\.write$/.test(event.target ?? ''))) {
+       /^plugin-provider:linear:issues\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:notion:pages\.write$/.test(event.target ?? ''))) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001', reason: 'Verified owner may submit an allowlisted provider mutation to the plugin executor; a separate exact-payload HumanGate approval is mandatory before provider dispatch.', severity: 'HIGH' };
   }
   // Provider reads are allowed only for a verified human acting on their own
