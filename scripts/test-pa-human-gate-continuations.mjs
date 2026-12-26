@@ -243,20 +243,27 @@ try {
        'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
     concurrentGateId, userId, reviewerUserId, 'f'.repeat(64), 'ci-concurrent-' + concurrentGateId,
   );
+  let reviewTransactionsReady = 0;
+  let releaseReviewTransactions;
+  const reviewStartBarrier = new Promise((resolve) => {
+    releaseReviewTransactions = resolve;
+  });
+  const insertCompetingReview = (decision) => prisma.$transaction(async (tx) => {
+    reviewTransactionsReady += 1;
+    if (reviewTransactionsReady === 2) releaseReviewTransactions();
+    await reviewStartBarrier;
+    return tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())`,
+      randomUUID(), concurrentGateId, reviewerUserId, decision, provenanceHash,
+    );
+  });
   const competingReviews = await Promise.allSettled([
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_reviews
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
-      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
-    )),
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_reviews
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
-      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
-    )),
+    insertCompetingReview('accept_for_approval'),
+    insertCompetingReview('reject'),
   ]);
+  assert.equal(reviewTransactionsReady, 2);
   assert.equal(competingReviews.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(competingReviews.filter((result) => result.status === 'rejected').length, 1);
   const committedReviewCount = await prisma.$queryRawUnsafe(
