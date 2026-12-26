@@ -161,13 +161,15 @@ export function verifyMcpDelegationToken(
   const value = claims as Partial<DelegationClaims>;
   if (
     value.iss !== 'ryanai-api' || value.aud !== 'ryanai-mcp' ||
-    typeof value.sub !== 'string' || !value.sub ||
+    typeof value.sub !== 'string' || !value.sub.trim() ||
     !['user', 'admin'].includes(value.role ?? '') ||
     !['human', 'agent', 'service'].includes(value.actorType ?? '') ||
     !Array.isArray(value.scope) || value.scope.length < 1 ||
+    value.scope.length > MCP_DELEGATED_SCOPES.length ||
+    new Set(value.scope).size !== value.scope.length ||
     value.scope.some((scope) => !MCP_DELEGATED_SCOPES.includes(scope)) ||
     !Number.isInteger(value.iat) || !Number.isInteger(value.exp) ||
-    typeof value.jti !== 'string' || !value.jti ||
+    typeof value.jti !== 'string' || !value.jti.trim() || value.jti.length > 200 ||
     (value.exp as number) <= nowSeconds ||
     (value.iat as number) > nowSeconds + 5 ||
     (value.exp as number) - (value.iat as number) > MAX_TTL_SECONDS
