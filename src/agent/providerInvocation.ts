@@ -12,6 +12,8 @@ export type ProviderChatMessage =
   | { role: 'assistant'; content: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
   | { role: 'tool'; content: string; tool_call_id: string; name?: string };
 
+export type OpenAIHostedTool = 'web_search';
+
 export interface ProviderInvocationRequest {
   providerId: ProviderId;
   model: string;
@@ -19,12 +21,14 @@ export interface ProviderInvocationRequest {
   systemPrompt?: string;
   messages?: ProviderChatMessage[];
   tools?: ProviderToolDefinition[];
+  hostedTools?: OpenAIHostedTool[];
   responseFormat?: 'text' | 'json_object';
   temperature?: number;
 }
 export interface ProviderInvocationResult {
   response: string;
   toolCalls?: ProviderToolCall[];
+  citations?: Array<{ url: string; title?: string; startIndex?: number; endIndex?: number }>;
   usage: { inputTokens: number | null; outputTokens: number | null } | null;
 }
 
@@ -214,6 +218,21 @@ export async function invokeConfiguredProvider(
   const safePrompt = body.prompt === undefined ? undefined : sanitizeProviderPrompt(body.prompt);
   const safeSystemPrompt = body.systemPrompt?.trim() ? sanitizeProviderPrompt(body.systemPrompt) : undefined;
   const safeMessages = body.messages ? sanitizeChatMessages(body.messages) : undefined;
+  let requestedHostedTools: OpenAIHostedTool[] = [];
+  if (body.hostedTools !== undefined) {
+    if (!Array.isArray(body.hostedTools) || body.hostedTools.length < 1 || body.hostedTools.length > 1
+        || body.hostedTools.some((tool) => tool !== 'web_search') || new Set(body.hostedTools).size !== body.hostedTools.length) {
+      throw new Error('OpenAI hosted tool request is invalid or exceeds the bounded capability limit.');
+    }
+    if (body.providerId !== 'openai' || body.model !== 'gpt-6.3-astra') {
+      throw new Error('OpenAI hosted tools are supported only by the GPT-6.3 Astra Responses API adapter.');
+    }
+    const configuredHostedTools = (process.env.OPENAI_HOSTED_TOOLS_ALLOWLIST ?? '').split(',').map((tool) => tool.trim()).filter(Boolean);
+    if (configuredHostedTools.some((tool) => tool !== 'web_search') || !configuredHostedTools.includes('web_search')) {
+      throw new Error('OpenAI hosted tool is not enabled by the server-side capability allowlist.');
+    }
+    requestedHostedTools = body.hostedTools;
+  }
   if (body.tools && (body.tools.length < 1 || body.tools.length > 8
       || new Set(body.tools.map((tool) => tool.function.name)).size !== body.tools.length
       || body.tools.some((tool) => tool.type !== 'function'
@@ -271,7 +290,13 @@ export async function invokeConfiguredProvider(
     payload = {
       model: runtime.model, input: toResponsesInput(messages), store: false,
       ...(body.responseFormat === 'json_object' ? { text: { format: { type: 'json_object' } } } : {}),
-      ...(body.tools ? { tools: body.tools.map((tool) => ({ type: 'function', name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters })), tool_choice: 'auto' } : {}),
+      ...((body.tools?.length || requestedHostedTools.length) ? {
+        tools: [
+          ...(body.tools ?? []).map((tool) => ({ type: 'function', name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters })),
+          ...(requestedHostedTools.includes('web_search') ? [{ type: 'web_search' }] : []),
+        ],
+        tool_choice: 'auto',
+      } : {}),
     };
   } else {
     url = new URL('chat/completions', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
@@ -311,7 +336,7 @@ export async function invokeConfiguredProvider(
   const result = await response.json() as {
     choices?: Array<{ message?: { content?: unknown; tool_calls?: unknown[] } }>;
     content?: Array<{ type?: string; text?: string }>;
-    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }>; call_id?: string; name?: string; arguments?: string }>;
+    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string; annotations?: Array<{ type?: string; url?: string; title?: string; start_index?: number; end_index?: number }> }>; call_id?: string; name?: string; arguments?: string }>;
     output_text?: string; status?: string;
     usage?: { prompt_tokens?: number; completion_tokens?: number; input_tokens?: number; output_tokens?: number };
   };
@@ -329,11 +354,26 @@ export async function invokeConfiguredProvider(
   if (body.responseFormat === 'json_object') {
     try { JSON.parse(text as string); } catch { throw new Error('Provider did not return valid JSON.'); }
   }
+  const citations = isResponses ? (result.output ?? []).flatMap((item) => (item.content ?? []).flatMap((part) =>
+    (part.annotations ?? []).flatMap((annotation) => {
+      if (annotation.type !== 'url_citation' || typeof annotation.url !== 'string') return [];
+      let parsedUrl: URL;
+      try { parsedUrl = new URL(annotation.url); } catch { return []; }
+      if (parsedUrl.protocol !== 'https:') return [];
+      return [{
+        url: parsedUrl.toString(),
+        ...(typeof annotation.title === 'string' && annotation.title.length <= 300 ? { title: annotation.title } : {}),
+        ...(typeof annotation.start_index === 'number' && Number.isInteger(annotation.start_index) && annotation.start_index >= 0 ? { startIndex: annotation.start_index } : {}),
+        ...(typeof annotation.end_index === 'number' && Number.isInteger(annotation.end_index) && annotation.end_index >= 0 ? { endIndex: annotation.end_index } : {}),
+      }];
+    }))) : [];
+  const uniqueCitations = [...new Map(citations.map((citation) => [citation.url, citation])).values()];
   const inputTokens = result.usage?.prompt_tokens ?? result.usage?.input_tokens;
   const outputTokens = result.usage?.completion_tokens ?? result.usage?.output_tokens;
   return {
     response: typeof text === 'string' ? text : '',
     ...(toolCalls.length ? { toolCalls } : {}),
+    ...(uniqueCitations.length ? { citations: uniqueCitations } : {}),
     usage: result.usage ? {
       inputTokens: typeof inputTokens === 'number' && Number.isFinite(inputTokens) && inputTokens >= 0 ? Math.floor(inputTokens) : null,
       outputTokens: typeof outputTokens === 'number' && Number.isFinite(outputTokens) && outputTokens >= 0 ? Math.floor(outputTokens) : null,
