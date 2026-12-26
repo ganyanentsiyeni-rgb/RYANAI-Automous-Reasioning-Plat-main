@@ -112,7 +112,7 @@ jobs:
         run: npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
       - name: Install mobile dependencies from generated lock
         run: npm ci --legacy-peer-deps --no-audit --no-fund
-      - name: Resolve optional Firebase Android configuration
+      - name: Require and validate Firebase Android configuration
         id: firebase_config
         env:
           FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
