@@ -604,6 +604,26 @@ describe('governed provider gateway', () => {
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
     vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
+  it('rejects empty function tool descriptions before provider network dispatch', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('OPENAI_API_KEY', 'openai-provider-secret');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-4o-mini');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: {
+        providerId: 'openai', model: 'gpt-4o-mini', prompt: 'hello',
+        tools: [{ type: 'function', function: { name: 'lookup', description: '', parameters: { type: 'object' } } }],
+      },
+    });
+    expect(response.statusCode).toBe(400);
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
