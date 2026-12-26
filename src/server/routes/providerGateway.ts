@@ -50,8 +50,13 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     } catch {
       return reply.code(401).send({ success: false, error: 'Delegated user identity is invalid or expired.' });
     }
-    const environment = process.env.NODE_ENV === 'production' ? 'production'
-      : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
+    const runtimeEnvironment = String(process.env.NODE_ENV ?? '').trim().toLowerCase();
+    const ryanaiEnvironment = String(process.env.RYANAI_ENV ?? '').trim().toLowerCase();
+    // Fail closed: either environment marker can restrict evaluation-only providers.
+    const environment = runtimeEnvironment === 'production' || ryanaiEnvironment === 'production'
+      ? 'production'
+      : runtimeEnvironment === 'staging' || ryanaiEnvironment === 'staging'
+        ? 'staging' : 'development';
 
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
@@ -104,7 +109,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.body.providerId === 'gigachat') {
       const evaluationApproved = process.env.GIGACHAT_EVAL_APPROVED === 'true';
       const explicitEvaluationRequest = request.headers['x-ryanai-eval-mode'] === 'true';
-      if (!evaluationApproved || !explicitEvaluationRequest || environment === 'production' || environment === 'staging') {
+      if (!evaluationApproved || !explicitEvaluationRequest || claims.actorType !== 'human' || environment === 'production' || environment === 'staging') {
         return reply.code(403).send({
           success: false,
           error: 'GigaChat is restricted to explicitly approved development/evaluation traffic.',
