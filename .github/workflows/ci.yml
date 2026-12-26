@@ -1029,12 +1029,9 @@ jobs:
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
-          # Keep the disposable HumanGate integration schema aligned with the
-          # current Prisma contract, including reviewer assignment and race guards.
-          # Keep the disposable integration schema aligned with the current HumanGate contract.
-          # These migrations are test-only here; never apply them to hosted databases from CI.
-          psql "$DB_URL" -v ON_ERROR_STOP=1 \
-            -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
+          # The independent-reviewer migration was already applied above, before
+          # the PA continuation migration that depends on its reviewer column.
+          # Apply only the subsequent HumanGate guard migrations once.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261226100000_human_gate_review_race_guards/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
