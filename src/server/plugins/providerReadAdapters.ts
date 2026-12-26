@@ -22,10 +22,6 @@ const GMAIL_WRITE_SCOPES = [
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.compose',
 ] as const;
-  'google-calendar': ['https://www.googleapis.com/auth/calendar.readonly'],
-  'microsoft-365-calendar': ['Calendars.Read'],
-});
-const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -304,14 +300,6 @@ function calendarAdapter(
       if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const { start, end } = dateRange(input);
       const limit = boundedLimit(input.limit, 50, 100);
-    adapterVersion: '1.0.0',
-    capabilities: ['events.read'],
-    async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
-      const input = record(request.input);
-      const { start, end } = dateRange(input);
-      const limit = boundedLimit(input.limit, 50, 100);
-      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
       const endpoint = providerId === 'google-calendar'
         ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
         : new URL('https://graph.microsoft.com/v1.0/me/calendarView');
