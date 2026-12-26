@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const workflow = readFileSync(new URL('../.github/workflows/mobile-app.yml', import.meta.url), 'utf8');
+const mobileEnv = readFileSync(new URL('../apps/mobile/.env.example', import.meta.url), 'utf8');
 
 function step(name) {
   const marker = `      - name: ${name}\n`;
@@ -22,6 +23,17 @@ assert.match(firebaseConfig, /if \[\[ "\$GITHUB_EVENT_NAME" != "pull_request" \]
   'Trusted builds must take the strict Firebase validation path');
 assert.match(firebaseConfig, /A trusted Android build cannot use placeholder Firebase configuration/,
   'Trusted builds must fail closed rather than silently compile with fake Firebase metadata');
+assert.match(mobileEnv, /^EXPO_PUBLIC_RYANAI_API_URL=$/m,
+  'The mobile environment template must expose the API variable consumed by PhoneLink');
+assert.match(mobileEnv, /^EXPO_PUBLIC_RYANAI_WEB_URL=$/m,
+  'The mobile environment template must expose the trusted shared web-shell URL');
+assert.match(mobileEnv, /^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$/m,
+  'The mobile environment template must expose the public Supabase publishable key');
+assert.doesNotMatch(mobileEnv, /^EXPO_PUBLIC_RYAN_API_URL=/m,
+  'The obsolete API variable alias must not be presented as the supported mobile setting');
+assert.match(workflow, /EXPO_PUBLIC_RYANAI_API_URL=\$\{health\.origin\\n/s,
+  'The Android build must inject the API origin under the variable consumed by PhoneLink');
+
 assert.match(firebaseConfig, /validate-firebase-android-config\\.mjs/,
   'Trusted builds must validate the actual Firebase Android client registration');
 
