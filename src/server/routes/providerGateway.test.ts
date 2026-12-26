@@ -6,12 +6,12 @@ import { providerGatewayRoutes } from './providerGateway.js';
 const serviceToken = 'provider-gateway-service-token-with-at-least-32-bytes';
 const signingSecret = 'provider-gateway-signing-secret-with-at-least-32-bytes';
 
-function delegatedToken(actorType: 'human' | 'agent' | 'service' = 'human') {
+function delegatedToken(actorType: 'human' | 'agent' | 'service' = 'human', scopes: string[] = ['reasoning_request']) {
   return issueMcpDelegationToken({
     subject: 'verified-user',
     role: 'user',
     actorType,
-    scopes: ['reasoning_request'],
+    scopes,
     secret: signingSecret,
   }).token;
 }
@@ -107,7 +107,7 @@ describe('governed provider gateway', () => {
     }));
     const app = await makeApp();
     const response = await app.inject({
-      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(delegatedToken('human', ['reasoning_request', 'openai_web_search'])),
       payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
     });
     expect(response.statusCode).toBe(200);
@@ -119,6 +119,22 @@ describe('governed provider gateway', () => {
       citations: [{ url: 'https://docs.example.org/reference', title: 'Reference' }],
       policyDecision: 'ALLOW',
     });
+    await app.close();
+  });
+
+  it('rejects hosted web search when the delegated token grants reasoning only', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Search this.', hostedTools: ['web_search'] },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error).toContain('does not grant OpenAI hosted web search');
+    expect(outbound).not.toHaveBeenCalled();
     await app.close();
   });
 
