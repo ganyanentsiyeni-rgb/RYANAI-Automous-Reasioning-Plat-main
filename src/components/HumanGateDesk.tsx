@@ -136,7 +136,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
     if (!['whatsapp', 'sms', 'voice', 'email'].includes(String(channel))
       || typeof recipient !== 'string' || typeof message !== 'string'
       || typeof idempotencyKey !== 'string' || typeof approvalId !== 'string'
-      || !gate.requesterAgentRunId
+      || typeof (gate.requesterAgentRunId ?? binding.agent_run_id) !== 'string'
       || !attachmentIds.every((item) => typeof item === 'string')) {
       setError('This approved Comms request is missing its exact dispatch binding. No message was sent.');
       return;
@@ -160,7 +160,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
           idempotencyKey,
           attachmentIds,
           approvalId,
-          agentRunId: gate.requesterAgentRunId,
+          agentRunId: gate.requesterAgentRunId ?? binding.agent_run_id,
         }),
       });
       const payload = await response.json() as { success?: boolean; status?: string; error?: string; replayed?: boolean };
@@ -254,7 +254,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <button type="button" onClick={() => void decide(gate, 'approval', 'reject')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
               </div>}
               {gate.scope === 'comms' && gate.status === 'approved' && gate.ownerUserId === userId && <div className="space-y-2">
-                <p className="text-[11px] text-slate-400">Human approval is recorded. Dispatch now goes through the existing owner-authenticated Comms route, which rechecks the exact payload, verified destination, feature flags, idempotency and provider state.</p>
+                <p className="text-[11px] text-slate-400">Human approval is recorded. Dispatch goes through the owner-authenticated Comms route, which rechecks the exact payload, verified destination, feature flags, idempotency and provider state.</p>
                 <button type="button" onClick={() => void dispatchApprovedComms(gate)} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">Dispatch through Comms</button>
               </div>}
               {(expired || !active) && <p className="text-[11px] text-slate-500">{expired ? 'Expired request — decision controls are disabled.' : 'No decision controls are available for this state.'}</p>}

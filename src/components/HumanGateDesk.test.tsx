@@ -127,6 +127,8 @@ describe('Human Approval desk', () => {
   it('dispatches an approved Comms gate only through the authenticated Comms route', async () => {
     const approved = {
       ...pending,
+      requesterKind: 'human',
+      requesterAgentRunId: null,
       status: 'approved',
       binding: {
         ...pending.binding,
@@ -162,9 +164,28 @@ describe('Human Approval desk', () => {
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/comms/send', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('keeps the owner dispatch action available for an approved PA Agent Comms request', async () => {
+    const approved = {
+      ...pending,
+      status: 'approved',
+      binding: {
+        ...pending.binding,
+        comms_approval_id: 'approval-0001',
+        message: 'Owner-approved message',
+        idempotency_key: 'pa-human-gate-dispatch-0001',
+        attachment_ids: [],
+      },
+    };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [approved] }));
+    await render();
+    expect(container.textContent).toContain('Dispatch through Comms');
+  });
+
   it('does not claim a Comms dispatch succeeded when the Comms route rejects it', async () => {
     const approved = {
       ...pending,
+      requesterKind: 'human',
+      requesterAgentRunId: null,
       status: 'approved',
       binding: {
         ...pending.binding,
