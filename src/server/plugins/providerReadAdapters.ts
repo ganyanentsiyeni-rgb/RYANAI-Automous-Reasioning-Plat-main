@@ -881,8 +881,6 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = fa
           from: typeof header('From') === 'string' ? header('From') : null,
           subject: typeof header('Subject') === 'string' ? header('Subject') : null,
           snippet: typeof detail.snippet === 'string' ? detail.snippet.slice(0, 500) : '',
-          receivedAt: typeof detail.internalDate === 'string' && /^\d+$/.test(detail.internalDate)
-            ? new Date(Number(detail.internalDate)).toISOString() : null,
           receivedAt: /^[0-9]{1,16}$/.test(internalDate)
             ? new Date(Number(internalDate)).toISOString() : null,
         };
@@ -955,9 +953,6 @@ export function registerProviderAdapters(prisma: PrismaClient): void {
     if (!pluginRegistry.hasAdapter(adapter.providerId)) {
       pluginRegistry.registerAdapter(adapter);
     }
-export function registerProviderAdapters(prisma: PrismaClient): void {
-  for (const adapter of createProviderAdapters(prisma)) {
-    pluginRegistry.registerAdapter(adapter);
   }
 }
 
