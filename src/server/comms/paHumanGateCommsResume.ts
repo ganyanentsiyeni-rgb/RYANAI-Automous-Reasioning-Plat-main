@@ -121,9 +121,24 @@ export async function resumeApprovedPaHumanGateComms(
     // These errors are emitted only by persisted HumanGate/Comms authorization
     // and attachment-policy checks. They occur before reservation/provider I/O,
     // so record a definite block rather than a false provider uncertainty.
-    if (/^(human_gate_|comms_approval_|comms_destination_|comms_)/.test(reason)) {
-      return 'blocked';
-    }
+    const definitePreDispatchBlocks = new Set([
+      'comms_approval_payload_invalid',
+      'human_gate_decision_not_approved',
+      'human_gate_not_found_for_owner',
+      'human_gate_binding_mismatch',
+      'human_gate_binding_hash_mismatch',
+      'human_gate_owner_run_or_delegation_mismatch',
+      'human_gate_expired_or_invalidated',
+      'comms_approval_not_approved_or_expired',
+      'comms_approval_payload_hash_mismatch',
+      'comms_destination_not_verified',
+      'human_gate_comms_voice_attachments_unsupported',
+      'human_gate_comms_whatsapp_template_attachments_unsupported',
+      'human_gate_comms_attachment_owner_or_binding_mismatch',
+      'human_gate_comms_clean_attachment_url_missing',
+      'human_gate_comms_httpsms_attachments_unsupported',
+    ]);
+    if (definitePreDispatchBlocks.has(reason)) return 'blocked';
     throw error;
   }
 
