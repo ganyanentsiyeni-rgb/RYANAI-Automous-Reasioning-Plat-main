@@ -76,7 +76,10 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_GMAIL_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_GMAIL_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
+    const scopes = [
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.compose',
+    ];
     return {
       id: 'gmail',
       policy: {
