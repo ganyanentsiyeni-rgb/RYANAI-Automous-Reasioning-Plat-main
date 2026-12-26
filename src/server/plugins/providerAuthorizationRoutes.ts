@@ -1,5 +1,6 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { describeProviderConnectionState } from './providerConnectionState.js';
+import { readStoredProviderHealthEvidence } from './providerHealth.js';
 import { createHash } from 'node:crypto';
 import { requireUser, type TrustedActorType } from '../routes/auth.js';
 import * as genxPolicy from '../../security/genxPolicy.js';
@@ -442,6 +443,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         id: true, providerId: true, status: true, displayLabel: true,
         grantedScopes: true, connectedAt: true, revokedAt: true,
         accessTokenExpiresAt: true, encryptedRefreshToken: true, updatedAt: true,
+        connectionMetadata: true,
       },
       orderBy: { updatedAt: 'desc' },
     });
@@ -456,6 +458,15 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
             hasRefreshToken: Boolean(encryptedRefreshToken),
             revokedAt: row.revokedAt,
           }),
+          ...(() => {
+            const health = readStoredProviderHealthEvidence(row.connectionMetadata);
+            return {
+              healthState: health.status,
+              lastHealthCheckAt: health.checkedAt,
+              healthLatencyMs: health.latencyMs,
+              healthNote: health.safeNote,
+            };
+          })(),
         };
       }),
     };
