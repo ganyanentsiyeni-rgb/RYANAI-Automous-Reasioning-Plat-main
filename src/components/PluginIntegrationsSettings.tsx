@@ -51,7 +51,7 @@ const OAUTH_PROVIDER_IDS: Record<string, string> = {
 };
 const CATALOG: PluginDefinition[] = [
   { id: 'phonelink', name: 'RyanAI PhoneLink', category: 'Communications', description: 'Trusted mobile device pairing and permission-scoped event intake. Native device operations require the Android companion.', scopes: ['Mobile workspace', 'Approved event intake'], availability: 'adapter-required' },
-  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context and governed pull-request creation or updates for the canonical RyanAI repository.', scopes: ['public_repo', 'HumanGate-approved PR writes'], availability: 'oauth-supported' },
+  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context and governed updates to existing pull requests in the canonical RyanAI repository; new PR creation is paused.', scopes: ['public_repo', 'HumanGate-approved PR writes'], availability: 'oauth-supported' },
   { id: 'vscode-web', name: 'Visual Studio Code for the Web', category: 'Engineering', description: 'Open the RyanAI repository in the browser-based VS Code editor. GitHub sign-in and repository permissions are handled by GitHub.', scopes: ['RyanAI Studio', 'Engineering'], availability: 'native-planned' },
   { id: 'jetbrains', name: 'JetBrains IDEs', category: 'Engineering', description: 'IntelliJ IDEA, PyCharm and other desktop IDEs. External app handoff; no remote IDE control is enabled.', scopes: ['RyanAI Studio'], availability: 'native-planned' },
   { id: 'sublime-vim', name: 'Sublime Text / Vim', category: 'Engineering', description: 'Lightweight local editors. Open externally; RyanAI does not control local applications.', scopes: ['Developer workspace'], availability: 'native-planned' },
