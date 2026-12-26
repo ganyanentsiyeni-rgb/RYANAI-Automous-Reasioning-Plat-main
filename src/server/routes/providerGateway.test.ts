@@ -138,6 +138,22 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('rejects hosted web search for an agent even when the token contains both scopes', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(delegatedToken('agent', ['reasoning_request', 'openai_web_search'])),
+      payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Search this.', hostedTools: ['web_search'] },
+    });
+    expect(response.statusCode).toBe(403);
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('rejects hosted web search when the server capability allowlist is unset', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
