@@ -188,6 +188,66 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
   return { decision: 'REQUIRE_APPROVAL', ruleId: 'GX-DEFAULT-DENY-001', reason: 'Unknown tools and actions are not trusted by default.', severity: 'MEDIUM' };
 }
 
+export type GenXHumanGatePhase = 'assign_reviewer' | 'review' | 'approval';
+
+export interface GenXHumanGateDecisionContext {
+  phase: GenXHumanGatePhase;
+  actorType: 'human' | 'agent' | 'service';
+  actorUserId: string;
+  ownerUserId: string;
+  reviewerUserId: string;
+}
+
+/**
+ * Deterministic HumanGate authorization adapter. Identity and participant IDs
+ * must come from the authenticated session and persisted gate row, never from
+ * request-body claims. Database triggers independently enforce the same split.
+ */
+export function evaluateGenXHumanGateDecision(
+  context: GenXHumanGateDecisionContext,
+): GenXPolicyResult {
+  const { phase, actorType, actorUserId, ownerUserId, reviewerUserId } = context;
+  if (actorType !== 'human' || !actorUserId.trim() || !ownerUserId.trim() ||
+      !reviewerUserId.trim() || reviewerUserId === ownerUserId) {
+    return {
+      decision: 'DENY',
+      ruleId: 'GX-HUMAN-GATE-INDEPENDENCE-001',
+      reason: 'HumanGate requires verified human identities and a reviewer distinct from the request owner.',
+      severity: 'CRITICAL',
+    };
+  }
+  if (phase === 'assign_reviewer' && actorUserId === ownerUserId) {
+    return {
+      decision: 'ALLOW',
+      ruleId: 'GX-HUMAN-GATE-ASSIGN-001',
+      reason: 'The authenticated request owner may assign a different human reviewer before review begins.',
+      severity: 'HIGH',
+    };
+  }
+  if (phase === 'review' && actorUserId === reviewerUserId) {
+    return {
+      decision: 'ALLOW',
+      ruleId: 'GX-HUMAN-GATE-REVIEW-001',
+      reason: 'Only the assigned independent human reviewer may submit the review decision.',
+      severity: 'HIGH',
+    };
+  }
+  if (phase === 'approval' && actorUserId === ownerUserId && actorUserId !== reviewerUserId) {
+    return {
+      decision: 'ALLOW',
+      ruleId: 'GX-HUMAN-GATE-APPROVAL-001',
+      reason: 'The request owner may make the separate approval decision after the assigned reviewer accepts.',
+      severity: 'CRITICAL',
+    };
+  }
+  return {
+    decision: 'DENY',
+    ruleId: 'GX-HUMAN-GATE-INDEPENDENCE-001',
+    reason: 'The authenticated human is not authorized for this HumanGate phase.',
+    severity: 'CRITICAL',
+  };
+}
+
 export function isGenXOffensiveTool(toolName: string): boolean {
   return BLOCKED_TOOL_NAMES.has(toolName.trim().toLowerCase());
 }

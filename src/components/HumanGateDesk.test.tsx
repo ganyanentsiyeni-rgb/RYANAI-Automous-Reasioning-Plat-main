@@ -10,6 +10,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const pending = {
   id: 'gate-0001',
+  ownerUserId: 'owner-1',
+  reviewerUserId: 'reviewer-1',
   scope: 'comms',
   action: 'comms.outbound.send',
   status: 'pending_review',
@@ -45,14 +47,14 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-async function render() {
-  await act(async () => root.render(<HumanGateDesk userId="owner-1" />));
+async function render(userId = 'owner-1') {
+  await act(async () => root.render(<HumanGateDesk userId={userId} />));
   await act(async () => vi.waitFor(() => expect(container.textContent).toContain('comms.outbound.send')));
 }
 
 describe('Human Approval desk', () => {
-  it('loads owner-scoped requests and keeps review separate from approval', async () => {
-    await render();
+  it('allows only the assigned reviewer to submit the review decision', async () => {
+    await render('reviewer-1');
     expect(container.textContent).toContain('Accept for approval');
     expect(container.textContent).not.toContain('Approve</button>');
     api.authenticatedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -65,18 +67,54 @@ describe('Human Approval desk', () => {
     const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
     expect(accept).toBeTruthy();
     await act(async () => accept?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Approve')));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Review accepted.')));
+    expect(container.textContent).not.toContain('Approve</button>');
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/human-gates/gate-0001/review', expect.objectContaining({ method: 'POST' }));
   });
 
   it('does not display success or mutate the queue when the server rejects a decision', async () => {
-    await render();
+    await render('reviewer-1');
     api.authenticatedFetch.mockResolvedValue(response({ error: 'HumanGate is expired.' }, false));
     const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
     await act(async () => accept?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(container.textContent).toContain('HumanGate is expired.');
     expect(container.textContent).not.toContain('Review accepted.');
     expect(container.textContent).toContain('pending review');
+  });
+
+  it('lets the owner assign a separate reviewer but does not let the owner review', async () => {
+    const unassigned = { ...pending, reviewerUserId: null };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [unassigned] }));
+    await render('owner-1');
+    expect(container.textContent).toContain('Independent reviewer email');
+    expect(container.textContent).not.toContain('Accept for approval');
+    api.authenticatedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/reviewer')) {
+        expect(JSON.parse(String(init?.body))).toEqual({ reviewerEmail: 'reviewer@example.com' });
+        return response({ gate: { ...unassigned, reviewerUserId: 'reviewer-1' } });
+      }
+      return response({ gates: [{ ...pending }] });
+    });
+    const email = container.querySelector('input[type="email"]') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(email, 'reviewer@example.com');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+      email.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const assign = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Assign reviewer'));
+    expect(assign).toBeTruthy();
+    await act(async () => assign?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Independent reviewer assigned')));
+    expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/human-gates/gate-0001/reviewer', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('shows approval controls to the owner after a separate reviewer accepts', async () => {
+    const reviewed = { ...pending, status: 'reviewed', reviews: [{ decision: 'accept_for_approval', createdAt: pending.createdAt }] };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [reviewed] }));
+    await render('owner-1');
+    expect(container.textContent).toContain('Approve');
+    expect(container.textContent).not.toContain('Accept for approval');
   });
 
   it('does not show decision controls for expired requests', async () => {
