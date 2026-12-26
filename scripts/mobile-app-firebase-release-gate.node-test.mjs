@@ -17,9 +17,6 @@ function step(name) {
   return workflow.slice(start, next === -1 ? workflow.length : next);
 }
 
-const debugBuild = step('Assemble installable Android debug APK');
-const debugVerify = step('Verify Android debug APK identity and signature');
-const debugUpload = step('Upload installable Android debug APK and checksum');
 const signing = step('Sign and verify standalone APK with persistent release key');
 const releaseUpload = step('Upload standalone RyanAI Android APK and checksum');
 const firebaseConfig = step('Require and validate Firebase Android configuration');
@@ -71,16 +68,15 @@ assert.equal((workflow.match(/\.github\/workflows\/desktop-build\.yml/g) ?? []).
   'Android validation must also run when desktop installer workflow changes so both package families are checked on the same main SHA');
 assert.match(workflow, /run: node \.\.\/\.\.\/scripts\/mobile-app-firebase-release-gate\.node-test\.mjs/,
   'Android release gate contract test must resolve from the apps/mobile working directory');
-assert.match(debugBuild, /assembleDebug/,
-  'An installable debug APK must be built independently of release credentials');
-assert.match(debugVerify, /apksigner.*verify/s,
-  'The debug APK must be signature-verified');
-assert.match(debugVerify, /co\.ryanganyane\.ryanai/,
-  'The debug APK must retain the canonical Android package identity');
-assert.match(debugUpload, /ryanai-android-debug-apk-.*github\.sha/s,
-  'The debug APK artifact must be pinned to the exact source SHA');
-assert.match(debugUpload, /if-no-files-found: error/,
-  'A missing debug APK must fail the build rather than silently pass');
+assert.match(signing, /A distributable Android APK requires the persistent release keystore/);
+assert.match(signing, /exit 1/,
+  'A trusted distributable build must fail when persistent signing credentials are absent');
+assert.doesNotMatch(signing, /publishing only the installable debug APK/,
+  'The workflow must not claim an unsigned/debug fallback is a distributable release');
+assert.match(releaseUpload, /ryanai-android-standalone-apk-.*github\\.sha/s,
+  'The signed release APK artifact must be pinned to the exact source SHA');
+assert.match(releaseUpload, /if-no-files-found: error/,
+  'A missing signed APK or checksum must fail publication');
 assert.match(signing, /ANDROID_RELEASE_KEYSTORE_BASE64/);
 assert.match(signing, /ANDROID_RELEASE_KEY_ALIAS/);
 assert.doesNotMatch(signing, /keytool -genkeypair|openssl rand/,
