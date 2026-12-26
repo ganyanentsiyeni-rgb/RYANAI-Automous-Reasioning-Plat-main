@@ -86,4 +86,4 @@ assert.match(releaseUpload, /steps\.firebase_config\.outputs\.available == 'true
 assert.match(releaseUpload, /github\.event_name != 'pull_request'.*github\.event\.pull_request\.head\.repo\.full_name == github\.repository/s,
   'Release APK publication must retain the same-repository pull-request restriction');
 
-console.log('Android debug and persistent release signing gates: PASS');
+console.log('Android persistent release signing and artifact gates: PASS');
