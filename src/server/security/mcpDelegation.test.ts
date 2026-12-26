@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { assertCanonicalMcpTool } from '../../mcp/canonicalToolRegistry.js';
 import {
@@ -8,6 +9,12 @@ import {
 
 const secret = 'test-only-delegation-signing-secret-32';
 const scopes = ['tool_registry', 'platform_health'] as const;
+
+function signedClaims(claims: Record<string, unknown>): string {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const input = encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode(claims);
+  return input + '.' + createHmac('sha256', secret).update(input).digest('base64url');
+}
 
 describe('MCP delegation and canonical registry alignment', () => {
   it('maps every delegated scope to a canonical MCP tool and capability', () => {
@@ -52,6 +59,18 @@ describe('API-issued MCP delegated identity', () => {
     expect(() => issueMcpDelegationToken({ subject: 'user', role: 'user', actorType: 'human', scopes: ['shell'], secret })).toThrow(/not allowlisted/);
     expect(() => issueMcpDelegationToken({ subject: 'user', role: 'user', actorType: 'human', scopes, secret, ttlSeconds: 300 })).toThrow(/between 1 and 120/);
   });
+  it('rejects duplicate scopes in a correctly signed delegated token', () => {
+    const issued = issueMcpDelegationToken({ subject: 'verified-user', role: 'user', actorType: 'human', scopes, secret, nowSeconds: 1_800_000_000 });
+    const claims = { ...issued.claims, scope: ['reasoning_request', 'reasoning_request'] };
+    expect(() => verifyMcpDelegationToken(signedClaims(claims), secret, 1_800_000_001)).toThrow(/invalid or expired/);
+  });
+
+  it('rejects blank subjects and oversized token identifiers in signed claims', () => {
+    const issued = issueMcpDelegationToken({ subject: 'verified-user', role: 'user', actorType: 'human', scopes, secret, nowSeconds: 1_800_000_000 });
+    expect(() => verifyMcpDelegationToken(signedClaims({ ...issued.claims, sub: '   ' }), secret, 1_800_000_001)).toThrow(/invalid or expired/);
+    expect(() => verifyMcpDelegationToken(signedClaims({ ...issued.claims, jti: 'x'.repeat(201) }), secret, 1_800_000_001)).toThrow(/invalid or expired/);
+  });
+
   it('compares service credentials without timing-sensitive string equality', () => {
     expect(hasValidMcpServiceToken('service-token-value-123456789012', 'service-token-value-123456789012')).toBe(true);
     expect(hasValidMcpServiceToken('wrong-service-token-value-123456789', 'service-token-value-123456789012')).toBe(false);
