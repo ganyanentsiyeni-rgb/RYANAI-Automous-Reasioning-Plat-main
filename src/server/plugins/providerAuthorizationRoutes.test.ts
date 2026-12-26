@@ -830,4 +830,42 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
+  it('revokes Asana with the owner-scoped encrypted refresh token and purges local credentials', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID', 'synthetic-asana-client');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET', 'synthetic-asana-secret');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/asana/callback');
+    const { app, prisma, connectionRows } = await createApp();
+    const encryptionKey = Buffer.from(key, 'hex');
+    connectionRows.set(`${owner.id}:asana`, {
+      id: 'asana-connection',
+      ownerUserId: owner.id,
+      providerId: 'asana',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('asana-access', encryptionKey, `plugin-token:asana:${owner.id}`),
+      encryptedRefreshToken: encryptProviderCredential('asana-refresh', encryptionKey, `plugin-token:asana:${owner.id}:refresh`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://app.asana.com/-/oauth_revoke');
+      expect(init?.method).toBe('POST');
+      const body = new URLSearchParams(String(init?.body));
+      expect(body.get('token')).toBe('asana-refresh');
+      expect(body.get('client_id')).toBe('synthetic-asana-client');
+      return new Response('{}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await app.inject({ method: 'POST', url: '/api/plugins/asana/disconnect' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed',
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const updateArgs = (prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.calls[0][0] as { data: Record<string, unknown> };
+    expect(updateArgs.data.encryptedAccessToken).toBeNull();
+    expect(updateArgs.data.encryptedRefreshToken).toBeNull();
+    expect(updateArgs.data.status).toBe('revoked');
+    await app.close();
+  });
+
 });
