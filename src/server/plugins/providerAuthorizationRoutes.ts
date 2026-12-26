@@ -281,6 +281,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const key = encryptionKey();
       const transaction = createProviderOAuthTransaction(config.id, key);
       const now = new Date();
+      const unique = { ownerUserId_providerId: { ownerUserId, providerId: config.id } };
+      const connectionAtAuthorizationStart = await fastify.prisma.pluginProviderConnection.findUnique({ where: unique });
       await fastify.prisma.pluginOAuthState.deleteMany({ where: { expiresAt: { lte: now } } });
       await fastify.prisma.pluginOAuthState.create({
         data: {
@@ -290,6 +292,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
           encryptedCodeVerifier: transaction.encryptedCodeVerifier,
           requestedScopes: [...config.requestedScopes],
           redirectUri: config.policy.redirectUri,
+          expectedConnectionUpdatedAt: connectionAtAuthorizationStart?.updatedAt ?? null,
           expiresAt: transaction.expiresAt,
         },
       });
@@ -365,31 +368,42 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         const refreshCiphertext = encrypted.encryptedRefreshToken ?? existing?.encryptedRefreshToken ?? null;
         if (!refreshCiphertext) throw new Error('Provider did not issue a refresh token.');
 
-        const connection = await fastify.prisma.pluginProviderConnection.upsert({
-          where: unique,
-          create: {
-            ownerUserId: pending.ownerUserId,
-            providerId: config.id,
-            status: 'connected',
-            encryptedAccessToken: encrypted.encryptedAccessToken,
-            encryptedRefreshToken: refreshCiphertext,
-            accessTokenExpiresAt: encrypted.accessTokenExpiresAt,
-            refreshTokenExpiresAt: encrypted.refreshTokenExpiresAt ?? existing?.refreshTokenExpiresAt ?? null,
-            grantedScopes: [...encrypted.grantedScopes],
-            connectedAt: new Date(),
-          },
-          update: {
-            status: 'connected',
-            encryptedAccessToken: encrypted.encryptedAccessToken,
-            encryptedRefreshToken: refreshCiphertext,
-            accessTokenExpiresAt: encrypted.accessTokenExpiresAt,
-            refreshTokenExpiresAt: encrypted.refreshTokenExpiresAt ?? existing?.refreshTokenExpiresAt ?? null,
-            grantedScopes: [...encrypted.grantedScopes],
-            connectedAt: new Date(),
-            revokedAt: null,
-            updatedAt: new Date(),
-          },
-        });
+        const connectionData = {
+          status: 'connected',
+          encryptedAccessToken: encrypted.encryptedAccessToken,
+          encryptedRefreshToken: refreshCiphertext,
+          accessTokenExpiresAt: encrypted.accessTokenExpiresAt,
+          refreshTokenExpiresAt: encrypted.refreshTokenExpiresAt ?? existing?.refreshTokenExpiresAt ?? null,
+          grantedScopes: [...encrypted.grantedScopes],
+          connectedAt: new Date(),
+          revokedAt: null,
+          updatedAt: new Date(),
+        };
+        // Compare against the connection snapshot taken when OAuth began. A
+        // disconnect (including one that happens while the provider exchange is
+        // in flight) changes updatedAt and permanently invalidates this callback.
+        let connection;
+        if (pending.expectedConnectionUpdatedAt) {
+          const updated = await fastify.prisma.pluginProviderConnection.updateMany({
+            where: {
+              ownerUserId: pending.ownerUserId,
+              providerId: config.id,
+              updatedAt: pending.expectedConnectionUpdatedAt,
+            },
+            data: connectionData,
+          });
+          if (updated.count !== 1) throw new Error('Provider connection changed while authorization was pending.');
+          connection = await fastify.prisma.pluginProviderConnection.findUnique({ where: unique });
+        } else {
+          connection = await fastify.prisma.pluginProviderConnection.create({
+            data: {
+              ownerUserId: pending.ownerUserId,
+              providerId: config.id,
+              ...connectionData,
+            },
+          });
+        }
+        if (!connection) throw new Error('Provider connection could not be confirmed.');
         await fastify.prisma.pluginAuthorizationEvent.create({
           data: {
             ownerUserId: pending.ownerUserId,
@@ -484,7 +498,22 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const config = providerConfig(providerId);
       const unique = { ownerUserId_providerId: { ownerUserId, providerId } };
       const connection = await fastify.prisma.pluginProviderConnection.findUnique({ where: unique });
-      if (!connection) return { disconnected: true, remoteRevocation: 'not_required' };
+      if (!connection) {
+        // Persist a deny tombstone so an OAuth callback started before this
+        // disconnect cannot create a fresh connection after the user opted out.
+        await fastify.prisma.pluginProviderConnection.create({
+          data: {
+            ownerUserId,
+            providerId,
+            status: 'revocation_pending',
+            encryptedAccessToken: null,
+            encryptedRefreshToken: null,
+            revokedAt: null,
+            updatedAt: new Date(),
+          },
+        }).catch(() => undefined);
+        return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'not_required' };
+      }
 
       // Idempotent disconnect: once local authorization is revoked/pending, do not
       // reopen the connection or attempt to use credentials that have been purged.
