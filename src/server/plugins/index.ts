@@ -26,3 +26,5 @@ export {
   type StoredProviderHealthEvidence,
   type ProviderHealthProbeResult,
 } from './providerHealth.js';
+
+export { resolveProviderAccessCredential, type ResolveProviderCredentialInput, type ResolvedProviderCredential, type ProviderCredentialVaultStore } from './providerCredentialVault.js';
