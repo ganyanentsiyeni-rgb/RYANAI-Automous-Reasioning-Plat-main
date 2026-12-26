@@ -159,11 +159,13 @@ describe('governed provider gateway', () => {
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('OPENAI_API_KEY', 'openai-provider-secret');
     vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-6.3-astra');
+    vi.stubEnv('OPENAI_HOSTED_TOOLS_ALLOWLIST', '');
     const outbound = vi.fn();
     vi.stubGlobal('fetch', outbound);
     const app = await makeApp();
     const response = await app.inject({
-      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: headers(delegatedToken('human', ['reasoning_request', 'openai_web_search'])),
       payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
     });
     expect(response.statusCode).toBe(403);
