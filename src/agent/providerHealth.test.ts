@@ -320,7 +320,20 @@ describe('registered provider health probes', () => {
     expect(JSON.stringify(results)).not.toContain('secret');
   });
 
-  it('accepts equivalent endpoint paths with a trailing slash', async () => {\n    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));\n    const results = await probeConfiguredBrainRoles({\n      PRIMARY_REASONING_PROVIDER: 'nvidia',\n      NVIDIA_API_KEY: 'test-key',\n      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1/',\n      PRIMARY_REASONING_MODEL: 'approved-model',\n      NVIDIA_MODEL_ALLOWLIST: 'approved-model',\n    }, invoke);\n    expect(results[0]).toMatchObject({ brain: 'primary', providerId: 'nvidia', model: 'approved-model', status: 'HEALTHY' });\n    expect(invoke).toHaveBeenCalledTimes(1);\n  });\n\n  it('marks a selected brain degraded when its runtime model is outside the provider allowlist', async () => {
+  it('accepts equivalent endpoint paths with a trailing slash', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredBrainRoles({
+      PRIMARY_REASONING_PROVIDER: 'nvidia',
+      NVIDIA_API_KEY: 'test-key',
+      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1/',
+      PRIMARY_REASONING_MODEL: 'approved-model',
+      NVIDIA_MODEL_ALLOWLIST: 'approved-model',
+    }, invoke);
+    expect(results[0]).toMatchObject({ brain: 'primary', providerId: 'nvidia', model: 'approved-model', status: 'HEALTHY' });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a selected brain degraded when its runtime model is outside the provider allowlist', async () => {
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredBrainRoles({
       PRIMARY_REASONING_PROVIDER: 'nvidia',
