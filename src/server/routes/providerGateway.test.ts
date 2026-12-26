@@ -166,7 +166,7 @@ describe('governed provider gateway', () => {
       method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
       payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
     });
-    expect(response.statusCode).toBe(502);
+    expect(response.statusCode).toBe(403);
     expect(response.json().error).toContain('not enabled by the server-side capability allowlist');
     expect(outbound).not.toHaveBeenCalled();
     await app.close();
