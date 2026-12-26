@@ -71,6 +71,35 @@ beforeEach(() => {
 });
 
 describe('agent operations routes', () => {
+  it('exposes only sanitized three-brain runtime configuration to administrators', async () => {
+    const denied = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'user-1' },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    vi.stubEnv('PRIMARY_REASONING_MODEL', 'nvidia-test-model');
+    vi.stubEnv('NVIDIA_API_KEY', 'nvidia-secret-must-not-leak');
+    vi.stubEnv('SECONDARY_REASONING_MODEL', 'qwen-test-model');
+    vi.stubEnv('QWEN_API_KEY', '');
+    vi.stubEnv('LOGIC_REASONING_MODEL', 'logic-test-model');
+    vi.stubEnv('OPENAI_API_KEY', 'openai-secret-must-not-leak');
+
+    const allowed = await app.inject({
+      method: 'GET', url: '/api/agent/ops/brains/configuration',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+    });
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json().roles).toEqual([
+      { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+      { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
+      { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+    ]);
+    expect(JSON.stringify(allowed.json())).not.toContain('nvidia-secret-must-not-leak');
+    expect(JSON.stringify(allowed.json())).not.toContain('openai-secret-must-not-leak');
+    expect(allowed.json().policy).toEqual({ automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' });
+  });
+
   it('restricts live provider inference probes to administrators', async () => {
     const denied = await app.inject({
       method: 'POST', url: '/api/agent/ops/providers/probe',
