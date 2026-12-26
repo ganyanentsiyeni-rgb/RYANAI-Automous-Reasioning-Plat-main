@@ -12,7 +12,11 @@ const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.free
   'google-calendar': ['https://www.googleapis.com/auth/calendar.events'],
   'microsoft-365-calendar': ['Calendars.ReadWrite'],
 });
-const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
+const GMAIL_READ_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
+const GMAIL_WRITE_SCOPES = [
+  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.compose',
+] as const;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -142,9 +146,9 @@ async function providerMutation(
   });
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
-      throw new Error('Provider rejected the stored write authorization; reconnect and grant the requested calendar scope.');
+      throw new Error('Provider rejected the stored write authorization; reconnect and grant the requested provider scope.');
     }
-    if (response.status === 404) throw new Error('The calendar event was not found or is no longer accessible.');
+    if (response.status === 404) throw new Error('The requested provider resource was not found or is no longer accessible.');
     if (response.status === 409) throw new Error('The calendar event changed concurrently; reload it before retrying.');
     if (response.status === 429) throw new Error('Provider rate limit reached; retry later.');
     if (response.status >= 500) throw new Error('Provider is temporarily unavailable.');
@@ -328,18 +332,71 @@ function calendarAdapter(
   };
 }
 
+function gmailMessageRaw(input: Record<string, unknown>): string {
+  const allowed = new Set(['to', 'subject', 'bodyText']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Gmail message input contains unsupported fields.');
+  }
+  const recipients = Array.isArray(input.to) ? input.to : [input.to];
+  if (recipients.length < 1 || recipients.length > 10
+    || recipients.some((value) => typeof value !== 'string'
+      || value.length > 254
+      || !/^[^\\s<>@]+@[^\\s<>@]+\\.[^\\s<>@]+$/.test(value.trim()))) {
+    throw new Error('Provide between 1 and 10 valid Gmail recipient addresses.');
+  }
+  const subject = typeof input.subject === 'string' ? input.subject.trim() : '';
+  const bodyText = typeof input.bodyText === 'string' ? input.bodyText : '';
+  if (!subject || subject.length > 200 || /[\\r\\n]/.test(subject)) {
+    throw new Error('Gmail subject is required, must be at most 200 characters, and cannot contain line breaks.');
+  }
+  if (!bodyText.trim() || bodyText.length > 10_000) {
+    throw new Error('Gmail message body is required and must be at most 10,000 characters.');
+  }
+  const header = [
+    `To: ${(recipients as string[]).map((value) => value.trim()).join(', ')}`,
+    `Subject: ${subject}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: 8bit',
+  ].join('\\r\\n');
+  return Buffer.from(`${header}\\r\\n\\r\\n${bodyText}`, 'utf8').toString('base64url');
+}
+
 function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
   return {
     providerId: 'gmail',
-    adapterVersion: '1.0.0',
-    capabilities: ['messages.read'],
+    adapterVersion: '1.1.0',
+    capabilities: ['messages.read', 'messages.draft', 'messages.send'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'messages.read') throw new Error('Unsupported Gmail capability.');
       const input = record(request.input);
+      if (request.capabilityId === 'messages.draft' || request.capabilityId === 'messages.send') {
+        const token = await accessToken(prisma, 'gmail', context, GMAIL_WRITE_SCOPES);
+        const raw = gmailMessageRaw(input);
+        const isDraft = request.capabilityId === 'messages.draft';
+        const endpoint = new URL(isDraft
+          ? 'https://gmail.googleapis.com/gmail/v1/users/me/drafts'
+          : 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+        const result = await providerMutation(
+          fetcher, endpoint, token, context.signal, 'POST',
+          isDraft ? { message: { raw } } : { raw },
+        );
+        return {
+          status: 'completed',
+          output: {
+            provider: 'gmail',
+            operation: isDraft ? 'draft' : 'send',
+            ...(typeof result.id === 'string' ? { id: result.id } : {}),
+            recipientCount: Array.isArray(input.to) ? input.to.length : 1,
+            subject: input.subject,
+          },
+          ...(typeof result.id === 'string' ? { providerRequestId: result.id } : {}),
+        };
+      }
+      if (request.capabilityId !== 'messages.read') throw new Error('Unsupported Gmail capability.');
       const query = input.query === undefined ? '' : String(input.query).trim();
       if (query.length > 200) throw new Error('Gmail search query must be at most 200 characters.');
       const limit = boundedLimit(input.limit, 20, 25);
-      const token = await accessToken(prisma, 'gmail', context, GMAIL_SCOPES);
+      const token = await accessToken(prisma, 'gmail', context, GMAIL_READ_SCOPES);
       const listUrl = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
       listUrl.searchParams.set('maxResults', String(limit));
       if (query) listUrl.searchParams.set('q', query);
@@ -365,7 +422,7 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
           from: typeof header('From') === 'string' ? header('From') : null,
           subject: typeof header('Subject') === 'string' ? header('Subject') : null,
           snippet: typeof detail.snippet === 'string' ? detail.snippet.slice(0, 500) : '',
-          receivedAt: typeof detail.internalDate === 'string' && /^\d+$/.test(detail.internalDate)
+          receivedAt: typeof detail.internalDate === 'string' && /^\\d+$/.test(detail.internalDate)
             ? new Date(Number(detail.internalDate)).toISOString() : null,
         };
       }));
