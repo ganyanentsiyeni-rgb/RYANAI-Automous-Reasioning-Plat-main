@@ -118,9 +118,9 @@ export function useRyanOperations() {
   const requestSequence = useRef(0);
   const mounted = useRef(true);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback(async (signal?: AbortSignal, showRefreshingIndicator = true) => {
     const sequence = ++requestSequence.current;
-    setRefreshing(true);
+    if (showRefreshingIndicator) setRefreshing(true);
     try {
       const [taskResult, awarenessResult, paResult, approvalResult] = await Promise.allSettled([
         requestJson<unknown>('/api/agent/ops/tasks', { signal }),
@@ -213,7 +213,7 @@ export function useRyanOperations() {
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
-    void refresh(controller.signal);
+    void refresh(controller.signal, false);
     return () => {
       mounted.current = false;
       controller.abort();
