@@ -345,7 +345,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
-      capable: true, consented: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z',
+      capable: true, providerConfigured: true, consented: true, enabled: true, optedInAt: '2026-12-10T12:00:00.000Z',
     });
   });
 
@@ -362,7 +362,7 @@ describe('RyanAI PhoneLink native device sessions', () => {
       headers: { authorization: `Bearer ${'x'.repeat(43)}` },
     });
     expect(response.statusCode).toBe(200);
-    expect(response.json()).toMatchObject({ capable: true, consented: true, enabled: false, optedInAt: null });
+    expect(response.json()).toMatchObject({ capable: true, providerConfigured: false, consented: true, enabled: false, optedInAt: null });
   });
 
   it('requires explicit consent and the notification capability before storing an encrypted FCM token', async () => {
