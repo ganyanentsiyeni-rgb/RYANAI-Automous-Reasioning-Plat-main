@@ -53,9 +53,14 @@ describe('registered provider health probes', () => {
     });
     expect(invoke).not.toHaveBeenCalled();
 
-    for (const NODE_ENV of ['staging', 'production']) {
+    for (const environment of [
+      { NODE_ENV: 'staging' },
+      { NODE_ENV: 'production' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'staging' },
+      { NODE_ENV: 'development', RYANAI_ENV: 'production' },
+    ]) {
       const blocked = await probeConfiguredProviders({
-        ...baseEnv, EZKIELYNA_EVAL_APPROVED: 'true', NODE_ENV,
+        ...baseEnv, EZKIELYNA_EVAL_APPROVED: 'true', ...environment,
       }, invoke, ['ezkielyna']);
       expect(blocked[0]).toMatchObject({
         providerId: 'ezkielyna', status: 'DEGRADED',
