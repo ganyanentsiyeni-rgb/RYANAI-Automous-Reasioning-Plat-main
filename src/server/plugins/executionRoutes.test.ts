@@ -272,4 +272,36 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
+  it('routes Gmail sending through the outbound HumanGate approval boundary', async () => {
+    state.actor = makeActor({ pluginPreferences: { gmail: { enabled: true } } });
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '323e4567-e89b-42d3-a456-426614174000',
+      payloadHash: 'b'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload({
+        providerId: 'gmail',
+        capabilityId: 'messages.send',
+        input: {
+          to: 'owner@example.test', subject: 'Approved notice', bodyText: 'Exact approved content.',
+        },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write',
+      action: 'CREATE',
+      target: 'plugin-provider:gmail:messages.send',
+      actorType: 'human',
+      ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
 });
