@@ -510,6 +510,11 @@ jobs:
         run: node --import tsx/esm scripts/test-studio-worker-queue.integration.mjs
       - name: Verify durable agent queue claims and lease recovery against disposable PostgreSQL
         run: node --import tsx/esm scripts/test-agent-queue.mjs
+      - name: Verify PA HumanGate continuation leases, retries, and Comms receipts against disposable PostgreSQL
+        env:
+          RYANAI_DISPOSABLE_DB: '1'
+          RYANAI_DISPOSABLE_SUPABASE: '1'
+        run: npm run test:pa-human-gate-continuations:integration
       - name: Verify intelligence-event inbox concurrency and audit atomicity against disposable PostgreSQL
         env:
           RYANAI_DISPOSABLE_DB: '1'
