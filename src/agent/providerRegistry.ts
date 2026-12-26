@@ -61,7 +61,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialFallbackEnv: 'LOGIC_API_KEY',
     modelEnv: 'OPENAI_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OPENAI_MODEL',
-    defaultModels: ['gpt-4o-mini', 'gpt-4o'],
+    defaultModels: ['gpt-6.3-astra', 'gpt-4o-mini', 'gpt-4o'],
     allowLoopbackHttp: true
   },
   deepseek: {
