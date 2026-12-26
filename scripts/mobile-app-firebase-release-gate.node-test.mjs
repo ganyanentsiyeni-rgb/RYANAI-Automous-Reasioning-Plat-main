@@ -16,9 +16,9 @@ const debugVerify = step('Verify Android debug APK identity and signature');
 const debugUpload = step('Upload installable Android debug APK and checksum');
 const signing = step('Sign and verify standalone APK with persistent release key');
 const releaseUpload = step('Upload standalone RyanAI Android APK and checksum');
-const firebaseConfig = step('Resolve optional Firebase Android configuration');
+const firebaseConfig = step('Require and validate Firebase Android configuration');
 
-assert.match(firebaseConfig, /if \\[\\[ "\\$GITHUB_EVENT_NAME" != "pull_request" \\]\\]; then/s,
+assert.match(firebaseConfig, /if \[\[ "\$GITHUB_EVENT_NAME" != "pull_request" \]\]; then/s,
   'Trusted builds must take the strict Firebase validation path');
 assert.match(firebaseConfig, /A trusted Android build cannot use placeholder Firebase configuration/,
   'Trusted builds must fail closed rather than silently compile with fake Firebase metadata');
