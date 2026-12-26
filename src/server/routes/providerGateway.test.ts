@@ -419,6 +419,16 @@ describe('governed provider gateway', () => {
       });
       expect(response.statusCode).toBe(403);
     }
+    vi.stubEnv('NODE_ENV', 'development');
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('RYANAI_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
     expect(outbound).not.toHaveBeenCalled();
     await app.close();
   });
