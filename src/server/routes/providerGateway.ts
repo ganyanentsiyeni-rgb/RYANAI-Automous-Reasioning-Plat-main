@@ -53,6 +53,24 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     if (!claims.scope.includes('reasoning_request')) {
       return reply.code(403).send({ success: false, error: 'Delegated identity does not grant provider reasoning.' });
     }
+    if (request.body.hostedTools?.length) {
+      if (!claims.scope.includes('openai_web_search')) {
+        return reply.code(403).send({ success: false, error: 'Delegated identity does not grant OpenAI hosted web search.' });
+      }
+      if (request.body.providerId !== 'openai' || request.body.model !== 'gpt-6.3-astra' ||
+          request.body.hostedTools.length !== 1 || request.body.hostedTools[0] !== 'web_search' || claims.actorType !== 'human') {
+        return reply.code(403).send({ success: false, error: 'OpenAI hosted web search is restricted to explicit human Astra web_search requests.' });
+      }
+      const webSearchPolicy = evaluateGenXSecurityEvent({
+        agentId: 'ryanai-api', principal: claims.sub,
+        toolName: 'api_openai_hosted_web_search', action: 'NETWORK',
+        target: 'openai-hosted:web_search:gpt-6.3-astra', environment, actorType: claims.actorType,
+      });
+      if (webSearchPolicy.decision !== 'ALLOW') {
+        fastify.log.warn({ ruleId: webSearchPolicy.ruleId, principal: claims.sub }, 'Gen-X denied delegated OpenAI hosted web search');
+        return reply.code(403).send({ success: false, error: 'Gen-X denied OpenAI hosted web search.', ruleId: webSearchPolicy.ruleId });
+      }
+    }
 
     const environment = process.env.NODE_ENV === 'production' ? 'production'
       : process.env.NODE_ENV === 'staging' ? 'staging' : 'development';
