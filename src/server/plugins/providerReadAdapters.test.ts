@@ -621,4 +621,66 @@ describe('provider adapters', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('posts Slack messages only with an owner-bound chat:write grant', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const slackRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'slack',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('slack-secret', KEY, `plugin-token:slack:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['chat:write'],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => slackRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://slack.com/api/chat.postMessage');
+      expect(init?.method).toBe('POST');
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer slack-secret');
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        channel: 'C0123456789', text: 'RyanAI integration update', unfurl_links: false,
+      });
+      return response({ ok: true, channel: 'C0123456789', ts: '1798376400.000100' });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'slack');
+    const result = await adapter!.execute(
+      { capabilityId: 'messages.post', input: { channel: 'C0123456789', text: 'RyanAI integration update' } },
+      context({ capabilityId: 'messages.post' }),
+    );
+    expect(result).toMatchObject({
+      status: 'completed',
+      output: { provider: 'slack', channel: 'C0123456789', timestamp: '1798376400.000100' },
+      providerRequestId: '1798376400.000100',
+    });
+  });
+
+  it('rejects Slack posts with malformed channels or empty message text before dispatch', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const slackRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'slack',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('slack-secret', KEY, `plugin-token:slack:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['chat:write'],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => slackRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async () => response({ ok: true }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'slack');
+    await expect(adapter!.execute(
+      { capabilityId: 'messages.post', input: { channel: 'not-a-channel', text: 'hello' } },
+      context({ capabilityId: 'messages.post' }),
+    )).rejects.toThrow('valid channel');
+    await expect(adapter!.execute(
+      { capabilityId: 'messages.post', input: { channel: 'C0123456789', text: ' ' } },
+      context({ capabilityId: 'messages.post' }),
+    )).rejects.toThrow('message text is required');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
 });
