@@ -526,9 +526,17 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       // Idempotent disconnect: once local authorization is revoked/pending, do not
       // reopen the connection or attempt to use credentials that have been purged.
       if (connection.status === 'revoked' && connection.revokedAt) {
+        // Even an idempotent repeat must advance the snapshot so any OAuth
+        // flow started before this disconnect cannot restore the connection.
+        await fastify.prisma.pluginProviderConnection.update({
+          where: unique, data: { updatedAt: new Date() },
+        });
         return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed' };
       }
       if (connection.status === 'revocation_pending') {
+        await fastify.prisma.pluginProviderConnection.update({
+          where: unique, data: { updatedAt: new Date() },
+        });
         return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'pending' };
       }
 
