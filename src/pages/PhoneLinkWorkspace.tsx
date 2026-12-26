@@ -28,7 +28,7 @@ async function request<T>(path: string, init: RequestInit | undefined, userId: s
   return payload as T;
 }
 
-export default function PhoneLinkWorkspace({ userId, settings }: { userId: string; settings: PhoneLinkSettings }) {
+function PhoneLinkWorkspaceContent({ userId, settings }: { userId: string; settings: PhoneLinkSettings }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [events, setEvents] = useState<PhoneEvent[]>([]);
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -144,24 +144,6 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
       window.removeEventListener('ryanai:phonelink:paired', onPaired);
     };
   }, [refresh, userId]);
-
-  useEffect(() => {
-    // A workspace can remain mounted while the authenticated account changes.
-    // Clear the prior account's device and inbox snapshot before the new owner's refresh.
-    refreshRequestId.current += 1;
-    hasLoadedRef.current = false;
-    setDevices([]);
-    setEvents([]);
-    setCapabilities([]);
-    setSelectedCapabilities([]);
-    setPairingCode('');
-    setExpiresAt('');
-    setNativeExchangeLink('');
-    setError('');
-    setInboxError('');
-    setNotice('');
-    setLoading(true);
-  }, [userId]);
 
   useEffect(() => {
     const onNativeDeviceEvents = (event: Event) => {
@@ -352,4 +334,10 @@ export default function PhoneLinkWorkspace({ userId, settings }: { userId: strin
     <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><h2 className="font-semibold">Mobile capability registry</h2><p className="mt-1 text-xs text-slate-400">Permissions are explicit and scoped. Unsupported native capabilities are identified rather than silently enabled.</p><div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{capabilities.map(cap=><div key={cap.id} className="rounded-xl bg-slate-950 p-3"><p className="text-sm font-medium">{cap.label}</p><p className={`mt-1 text-xs ${cap.state==='available'?'text-emerald-300':'text-amber-200'}`}>{cap.state.replaceAll('_',' ')}</p><p className="mt-1 text-[11px] text-slate-500">Approval: {cap.approval}</p></div>)}</div></article>
     <article className="rounded-2xl border border-white/10 bg-slate-900/70 p-5"><h2 className="font-semibold">Security and privacy</h2><div className="mt-3 grid gap-3 text-sm text-slate-300 sm:grid-cols-2"><p><ShieldCheck className="mr-2 inline h-4 w-4 text-emerald-300"/>Pairing codes expire after five minutes and can only be used once.</p><p><Wifi className="mr-2 inline h-4 w-4 text-cyan-300"/>Android stores a revocable device token encrypted with Keystore; RyanAI stores only its SHA-256 digest.</p><p><Clipboard className="mr-2 inline h-4 w-4 text-cyan-300"/>Clipboard sharing is never read automatically.</p><p><Camera className="mr-2 inline h-4 w-4 text-cyan-300"/>Camera, microphone, notifications and location require explicit Android permissions.</p><p><ShieldCheck className="mr-2 inline h-4 w-4 text-cyan-300"/>Comms outbound dispatch remains behind human review.</p><p><Activity className="mr-2 inline h-4 w-4 text-cyan-300"/>Revoking a device disables its registry entry.</p></div></article>
   </section>;
+}
+
+
+export default function PhoneLinkWorkspace(props: { userId: string; settings: PhoneLinkSettings }) {
+  // Keying the workspace by owner remounts all account-scoped state and refs atomically.
+  return <PhoneLinkWorkspaceContent key={props.userId} {...props} />;
 }
