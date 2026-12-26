@@ -371,6 +371,25 @@ describe('Plugin integrations centre', () => {
     expect(container.querySelector('[data-plugin-id="google-calendar"]')?.textContent).not.toContain('Adapter registered');
   });
 
+  it('requires an explicitly saved preference before reading connected provider data', async () => {
+    api.authenticatedFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      json: async () => url === '/api/plugins/registry' ? { providers: [] }
+        : url === '/api/github/status' ? { status: 'not_connected', connected: false }
+          : { connections: [
+            { providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null },
+            { providerId: 'gmail', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null },
+          ] },
+    }));
+    await mount();
+    const calendar = container.querySelector('[data-plugin-id="google-calendar"]') as HTMLElement;
+    const gmail = container.querySelector('[data-plugin-id="gmail"]') as HTMLElement;
+    expect(( [...calendar.querySelectorAll('button')].find(button => button.textContent === 'Load next 7 days') as HTMLButtonElement).disabled).toBe(true);
+    expect(( [...gmail.querySelectorAll('button')].find(button => button.textContent === 'Search mailbox') as HTMLButtonElement).disabled).toBe(true);
+    expect(calendar.textContent).toContain('Enable this integration and save plugin preferences');
+    expect(gmail.textContent).toContain('Enable this integration and save plugin preferences');
+  });
+
   it('loads read-only calendar events on explicit owner action and renders the returned schedule', async () => {
     api.authenticatedFetch.mockImplementation(async (url: string) => ({
       ok: true,
@@ -379,7 +398,7 @@ describe('Plugin integrations centre', () => {
           : url.includes('/events?') ? { events: [{ id: 'event-1', title: 'RyanAI planning', start: '2026-11-18T10:00:00Z', end: '2026-11-18T10:30:00Z', location: 'Johannesburg', organizer: null }] }
             : { connections: [{ providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
     }));
-    await mount();
+    await mount({ initialPreferences: { 'google-calendar': { enabled: true, scopes: ['PA Agent', 'Scheduling workers'] } } });
     await vi.waitFor(() => expect(container.textContent).toContain('Connected · provider health not checked'));
     await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Load next 7 days') ?? null);
     await vi.waitFor(() => expect(container.textContent).toContain('RyanAI planning'));
@@ -404,7 +423,7 @@ describe('Plugin integrations centre', () => {
               : { connections: [{ providerId: 'gmail', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
     }));
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
-    await mount();
+    await mount({ initialPreferences: { gmail: { enabled: true, scopes: ['Gmail read-only'] } } });
     const gmailCard = container.querySelector('[data-plugin-id="gmail"]') as HTMLElement;
     await vi.waitFor(() => expect(gmailCard.textContent).toContain('Connected · provider health not checked'));
     expect(gmailCard.textContent).toContain('Read-only mailbox API');
