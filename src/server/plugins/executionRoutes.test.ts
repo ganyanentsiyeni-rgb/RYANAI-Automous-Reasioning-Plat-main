@@ -305,7 +305,7 @@ describe('plugin execution HTTP gateway', () => {
     await app.close();
   });
 
-  it('routes GitHub PR creation through the exact HumanGate approval boundary without invoking GitHub', async () => {
+  it('routes updates to existing GitHub PRs through the exact HumanGate approval boundary', async () => {
     state.actor = makeActor({ pluginPreferences: { github: { enabled: true } } });
     state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
     const app = await createApp();
@@ -320,9 +320,9 @@ describe('plugin execution HTTP gateway', () => {
         providerId: 'github',
         capabilityId: 'pull_requests.write',
         input: {
-          operation: 'create',
-          repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
-          head: 'fix/example-feature', base: 'main', title: 'Example feature', body: 'Approved payload', draft: true,
+          operation: 'update',
+          pullNumber: 123,
+          title: 'Updated existing feature', body: 'Approved payload',
         },
         humanApproval: approval,
       }),
@@ -330,7 +330,7 @@ describe('plugin execution HTTP gateway', () => {
     expect(response.statusCode).toBe(200);
     expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
       toolName: 'plugin_provider_write',
-      action: 'CREATE',
+      action: 'UPDATE',
       target: 'plugin-provider:github:pull_requests.write',
       actorType: 'human',
       ownerAuthorized: true,
