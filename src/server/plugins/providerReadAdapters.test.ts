@@ -262,4 +262,138 @@ describe('read-only provider adapters', () => {
       messages: [{ id: 'message-1', from: 'sender@example.com', subject: 'Hello', snippet: 'A short preview' }],
     });
   });
+  it('creates a Google Calendar event using the owner-bound write grant', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma();
+    let outbound: { url: string; method: string; body: Record<string, unknown> } | null = null;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      outbound = {
+        url: String(input),
+        method: String(init?.method),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      };
+      return response({ id: 'created-event-1', summary: 'Planning' });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'google-calendar');
+    const result = await adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'create', summary: 'Planning',
+        start: '2026-12-27T09:00:00Z', end: '2026-12-27T09:30:00Z',
+        timeZone: 'Africa/Johannesburg', location: 'Pretoria',
+      } },
+      context({ capabilityId: 'events.write' }),
+    );
+    expect(outbound).toMatchObject({
+      url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events',
+      method: 'POST',
+      body: {
+        summary: 'Planning',
+        location: 'Pretoria',
+        start: { dateTime: '2026-12-27T09:00:00.000Z', timeZone: 'Africa/Johannesburg' },
+      },
+    });
+    expect(result).toMatchObject({
+      status: 'completed',
+      output: { provider: 'google-calendar', operation: 'create', eventId: 'created-event-1', title: 'Planning' },
+    });
+  });
+
+  it('updates only the requested Google Calendar event ID', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma();
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://www.googleapis.com/calendar/v3/calendars/primary/events/event-42');
+      expect(init?.method).toBe('PATCH');
+      return response({ id: 'event-42', summary: 'Updated planning' });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'google-calendar');
+    const result = await adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'update', eventId: 'event-42', summary: 'Updated planning',
+        start: '2026-12-27T10:00:00Z', end: '2026-12-27T10:45:00Z',
+      } },
+      context({ capabilityId: 'events.write' }),
+    );
+    expect(result.output).toMatchObject({ eventId: 'event-42', title: 'Updated planning' });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('creates and updates Microsoft Graph events with Calendars.ReadWrite scope', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const microsoftRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'microsoft-365-calendar',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential(
+        'microsoft-secret', KEY, `plugin-token:microsoft-365-calendar:${OWNER_ID}`,
+      ),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
+      revokedAt: null,
+    };
+    const prisma = {
+      pluginProviderConnection: { findUnique: vi.fn(async () => microsoftRow) },
+    } as unknown as PrismaClient;
+    const calls: Array<{ url: string; method: string; body: Record<string, unknown> }> = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({
+        url: String(input),
+        method: String(init?.method),
+        body: JSON.parse(String(init?.body)) as Record<string, unknown>,
+      });
+      return response({ id: calls.length === 1 ? 'graph-created' : 'graph-existing', subject: 'Team review' });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'microsoft-365-calendar');
+    await adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'create', summary: 'Team review',
+        start: '2026-12-27T11:00:00Z', end: '2026-12-27T11:30:00Z',
+      } },
+      context({ capabilityId: 'events.write' }),
+    );
+    await adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'update', eventId: 'graph-existing', summary: 'Team review',
+        start: '2026-12-27T11:00:00Z', end: '2026-12-27T11:30:00Z',
+      } },
+      context({ capabilityId: 'events.write' }),
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toMatchObject({
+      url: 'https://graph.microsoft.com/v1.0/me/events', method: 'POST',
+      body: { subject: 'Team review' },
+    });
+    expect(calls[1]).toMatchObject({
+      url: 'https://graph.microsoft.com/v1.0/me/events/graph-existing', method: 'PATCH',
+      body: { subject: 'Team review' },
+    });
+  });
+
+  it('rejects unsafe calendar write fields and invalid date ranges before provider dispatch', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const { prisma } = makePrisma();
+    const fetcher = vi.fn(async () => response({ id: 'never' }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'google-calendar');
+    await expect(adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'create', summary: 'Planning', attendees: ['external@example.com'],
+        start: '2026-12-27T09:00:00Z', end: '2026-12-27T09:30:00Z',
+      } },
+      context({ capabilityId: 'events.write' }),
+    )).rejects.toThrow('unsupported fields');
+    await expect(adapter!.execute(
+      { capabilityId: 'events.write', input: {
+        operation: 'create', summary: 'Planning',
+        start: '2026-12-27T10:00:00Z', end: '2026-12-27T09:00:00Z',
+      } },
+      context({ capabilityId: 'events.write' }),
+    )).rejects.toThrow('valid, ordered');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
 });
