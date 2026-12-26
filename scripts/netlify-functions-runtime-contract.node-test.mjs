@@ -81,9 +81,9 @@ test('PA HumanGate Comms continuations use a scheduled Netlify worker and govern
   assert.match(providerAdapters, /input\.attachments\?\.mediaUrls\?\.length !== attachmentIds\.length/);
   const section = netlifyToml.match(/\[functions\."pa-human-gate-comms-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PA HumanGate recovery must declare its Netlify bundle');
-  assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
+  assert.ok(section[1].includes('"dist/server/**"'));
   assert.match(section[1], /"database\.yml"/);
-  assert.match(section[1], /"netlify\\/runtime-bootstrap\\.mjs"/);
+  assert.ok(section[1].includes('"netlify/runtime-bootstrap.mjs"'));
 });
 
 test('the Netlify server regression suite runs the worker-runtime contract', () => {
@@ -110,7 +110,7 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   const section = netlifyToml.match(/\[functions\.\"phonelink-fcm-recovery\"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
   assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
-  assert.match(section[1], /"database\\.yml"/);
+  assert.ok(section[1].includes('"database.yml"'));
   assert.match(section[1], /"netlify\\/runtime-bootstrap\\.mjs"/);
 });
 
