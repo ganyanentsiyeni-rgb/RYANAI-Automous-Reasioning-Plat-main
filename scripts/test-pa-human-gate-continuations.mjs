@@ -306,13 +306,22 @@ try {
       randomUUID(), concurrentApprovalGateId, userId, provenanceHash,
     )),
   ]);
-  assert.equal(competingApprovals.filter((result) => result.status === 'fulfilled').length, 1);
-  assert.equal(competingApprovals.filter((result) => result.status === 'rejected').length, 1);
-  const committedApprovalCount = await prisma.$queryRawUnsafe(
-    'SELECT count(*)::int AS count FROM public.human_gate_approvals WHERE human_gate_id = $1',
+  const successfulApprovals = competingApprovals.filter((result) => result.status === 'fulfilled');
+  const rejectedApprovals = competingApprovals.filter((result) => result.status === 'rejected');
+  assert.equal(successfulApprovals.length, 1);
+  assert.equal(rejectedApprovals.length, 1);
+  // The losing write must fail specifically because the gate already has an
+  // approval. A trigger/auth/state error must not masquerade as a concurrency pass.
+  assert.match(
+    String(rejectedApprovals[0].reason?.message ?? rejectedApprovals[0].reason),
+    /23505|unique constraint|duplicate key/i,
+  );
+  const committedApprovals = await prisma.$queryRawUnsafe(
+    'SELECT decision FROM public.human_gate_approvals WHERE human_gate_id = $1',
     concurrentApprovalGateId,
   );
-  assert.equal(committedApprovalCount[0].count, 1);
+  assert.equal(committedApprovals.length, 1);
+  assert.ok(['approve', 'reject'].includes(committedApprovals[0].decision));
   await prisma.$executeRawUnsafe(
     "UPDATE public.human_gates SET status = 'approved', updated_at = NOW() WHERE id = $1",
     concurrentApprovalGateId,
