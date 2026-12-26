@@ -105,7 +105,7 @@ describe('plugin execution boundary', () => {
       connectionRef: 'conn-1',
       requestId: 'req-1',
       signal: new AbortController().signal,
-    })).rejects.toThrow('payload-bound human approval');
+    })).rejects.toThrow('Human approval is required');
     expect(adapter.execute).not.toHaveBeenCalled();
   });
 
@@ -131,6 +131,15 @@ describe('plugin execution boundary', () => {
       signal: new AbortController().signal,
     }, humanApprovalVerifier);
     expect(authorizer).toHaveBeenCalledWith(expect.objectContaining({ humanApproval }));
+    expect(humanApprovalVerifier).toHaveBeenCalledWith({
+      ownerUserId: 'user-1',
+      providerId: 'github',
+      capabilityId: 'pull_requests.write',
+      connectionId: 'conn-1',
+      payload: { number: 1 },
+      approvalId: humanApproval.approvalId,
+      payloadHash: humanApproval.payloadHash,
+    });
     expect(adapter.execute).toHaveBeenCalledOnce();
   });
 
