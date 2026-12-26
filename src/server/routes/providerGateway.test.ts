@@ -164,7 +164,6 @@ describe('governed provider gateway', () => {
     vi.stubGlobal('fetch', outbound);
     const app = await makeApp();
     const response = await app.inject({
-      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(delegatedToken('human', ['reasoning_request', 'openai_web_search'])),
       method: 'POST', url: '/api/internal/mcp/reasoning',
       headers: headers(delegatedToken('human', ['reasoning_request', 'openai_web_search'])),
       payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
