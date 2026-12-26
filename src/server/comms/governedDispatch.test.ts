@@ -48,7 +48,12 @@ describe('shared governed Comms dispatch reservation', () => {
     const db = prisma();
     const result = await reserveGovernedCommsDispatch(db, { ...input, humanGateAuthorization: { humanGateId: 'gate-1', bindingHash: 'a'.repeat(64), continuationId: 'continuation-1', leaseToken: 'lease-1' } });
     expect(db.$transaction).toHaveBeenCalledTimes(1);
-    expect(db.tx.$queryRawUnsafe).toHaveBeenCalledWith(expect.stringContaining("g.invalidated_at IS NULL"), 'gate-1', 'owner-1', 'a'.repeat(64), 'continuation-1', 'lease-1');
+    expect(db.tx.$queryRawUnsafe).toHaveBeenCalledWith(
+      expect.stringContaining("g.invalidated_at IS NULL"),
+      'gate-1', 'owner-1', 'a'.repeat(64), 'continuation-1', 'lease-1',
+    );
+    expect(db.tx.$queryRawUnsafe.mock.calls[0][0]).toContain("g.expires_at > clock_timestamp()");
+    expect(db.tx.$queryRawUnsafe.mock.calls[0][0]).toContain("c.lease_expires_at > clock_timestamp()");
     expect(mocks.begin).toHaveBeenCalledWith(db.tx, expect.objectContaining({
       ownerUserId: 'owner-1', externalAddress: input.payload.recipient,
     }));
