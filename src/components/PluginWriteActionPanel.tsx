@@ -69,7 +69,7 @@ function examplePayload(providerId: string, capabilityId: string): string {
     return JSON.stringify({
       operation: 'update',
       repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
-      pullNumber: 0,
+      pullNumber: 1,
       title: 'Updated pull request title',
     }, null, 2);
   }
@@ -300,7 +300,7 @@ export default function PluginWriteActionPanel({
       <p className="mt-2 text-[11px] leading-5 text-slate-400">
         Write actions stay disabled until a separate reviewer accepts and the owner approves the exact provider, capability, connection and payload. Approval does not dispatch automatically.
       </p>
-      {providerId === 'github' && <p className="mt-1 text-[11px] text-amber-200">New pull-request creation is paused. This panel permits updates to existing pull requests only.</p>}
+      {providerId === 'github' && <p className="mt-1 text-[11px] text-amber-200">New pull-request creation is paused. This panel permits updates to existing pull requests only. Replace the sample PR number with an existing PR number in the canonical RyanAI repository.</p>}
       {!enabled && <p className="mt-2 text-[11px] text-amber-200">Enable this integration preference and save it before requesting an action.</p>}
       <div className="mt-3 grid gap-3">
         <label className="grid gap-1 text-[11px] text-slate-300">
