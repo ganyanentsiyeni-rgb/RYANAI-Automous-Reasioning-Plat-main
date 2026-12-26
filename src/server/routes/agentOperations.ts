@@ -200,10 +200,16 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const roles = (['primary', 'secondary', 'logic'] as const).map((brain) => {
       try {
         const config = resolveBrainProviderConfig(brain);
+        const selectedProvider = brain === 'primary'
+          ? process.env.PRIMARY_REASONING_PROVIDER || process.env.NVIDIA_PROVIDER
+          : brain === 'secondary'
+            ? process.env.SECONDARY_REASONING_PROVIDER || process.env.QWEN_PROVIDER
+            : process.env.LOGIC_REASONING_PROVIDER || process.env.LOGIC_PROVIDER;
         return {
           brain,
-          provider: config.role,
+          provider: config.adapter === 'ollama' ? 'ollama' : selectedProvider?.trim().toLowerCase() || config.role,
           adapter: config.adapter,
+          endpoint: config.endpoint,
           model: config.model || null,
           credentialConfigured: config.credential,
           configurationStatus: config.model && config.credential ? 'configured' : 'incomplete',
@@ -213,6 +219,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
           brain,
           provider: brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'logic',
           adapter: null,
+          endpoint: null,
           model: null,
           credentialConfigured: false,
           configurationStatus: 'invalid',
