@@ -218,8 +218,8 @@ function sameProviderEndpoint(left: string, right: string): boolean {
   try {
     const normalize = (value: string) => {
       const url = new URL(value);
-      url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
-      return url.toString().replace(/\\/$/, '');
+      url.pathname = url.pathname.replace(/\/+$/, '') || '/';
+      return url.toString().replace(/\/$/, '');
     };
     return normalize(left) === normalize(right);
   } catch {
