@@ -128,7 +128,7 @@ try {
     prisma.$executeRawUnsafe(
       `INSERT INTO public.human_gate_reviews
         (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+       VALUES ($1, $2, $3, 'request_changes', $4, NOW())`,
       randomUUID(), reviewerGateId, reviewerUserId, provenanceHash,
     ),
     (error) => String(error?.message ?? '').includes('already has a reviewer decision'),
