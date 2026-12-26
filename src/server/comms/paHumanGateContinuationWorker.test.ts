@@ -192,6 +192,31 @@ describe('PA HumanGate continuation lease worker', () => {
     expect(db.execute.mock.calls.some(([sql]) => String(sql).includes("SET status = 'pending'"))).toBe(false);
   });
 
+
+  it('uses PostgreSQL wall-clock time when fencing lease checks after row-lock waits', async () => {
+    const completedDb = database();
+    await processOnePaHumanGateContinuation({
+      db: completedDb,
+      resumeApprovedAction: vi.fn(async () => 'dispatched' as const),
+      now: () => new Date('2026-12-18T10:00:00Z'),
+    });
+    const completeSql = String(completedDb.execute.mock.calls.find(([sql]) =>
+      String(sql).includes('SET status = $3'))?.[0] ?? '');
+    expect(completeSql).toContain('GREATEST($4, clock_timestamp())');
+
+    const retryDb = database();
+    await processOnePaHumanGateContinuation({
+      db: retryDb,
+      resumeApprovedAction: vi.fn(async () => {
+        throw new RetryableHumanGateContinuationError('known pre-dispatch failure');
+      }),
+      now: () => new Date('2026-12-18T10:00:00Z'),
+    });
+    const retrySql = String(retryDb.execute.mock.calls.find(([sql]) =>
+      String(sql).includes("SET status = 'pending'"))?.[0] ?? '');
+    expect(retrySql).toContain('GREATEST($5, clock_timestamp())');
+  });
+
   it('checks the lease by continuation ID, claimed state, token and expiry', async () => {
     const db = database();
     expect(await assertPaHumanGateContinuationLease(db, {
