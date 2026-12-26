@@ -170,3 +170,27 @@ Related findings recorded after these merges:
 - The evaluator test on `main` failed 8 of 10 cases because its fixture omitted `currentPull.number`. PR #2371 added `number: 7` to the fixture and was merged at 06:57:55Z as `3301ef3848067d6a751032e04599b10cc71c64d1`. Its review collection returned zero submitted reviews. The fixture-only change does not repair the separate `pull_request_target` startup failure.
 
 Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
+
+## Governance exceptions: merges without independent review (26 December 2026)
+
+AGENTS.md requires independent human review on every PR. The pull requests below were merged to `main` with zero recorded reviews. Each record is an exception, not an approval. No review or approval is implied by this section.
+
+These six PRs changed HumanGate approval logic, its tests, or the agent tooling. The merge facts below come from the GitHub REST API on 26 December 2026. Whether each was opened as a draft is not verified for every row, so the table does not say.
+
+| PR | Title (at merge) | Merge commit | Merged (UTC) | Merged by | Recorded reviews |
+| --- | --- | --- | --- | --- | --- |
+| #2399 | [Draft] fix(humangate): evaluate approval expiry at lock time | `9e9ff2b` | 2026-12-26 04:57:28Z | owner account | 0 |
+| #2401 | [Draft] fix(humangate): compare persisted text IDs as text | `095382d` | 2026-12-26 04:59:57Z | owner account | 0 |
+| #2402 | Fix/humangate independent reviewer approval | `ad7fabb` | 2026-12-26 05:01:24Z | owner account | 0 |
+| #2404 | feat(agents): add RyanAI Git and PR specialist agent | `5711079` | 2026-12-26 05:09:12Z | owner account | 0 |
+| #2403 | [Draft] test(humangate): follow guarded review state transitions | `882e2f8` | 2026-12-26 05:10:04Z | owner account | 0 |
+| #2405 | [Draft] test(humangate): isolate PA continuation fixtures and fix cleanup | `a9ab2ba` | 2026-12-26 05:10:30Z | owner account | 0 |
+
+Status of each record:
+
+- **Retrospective independent review:** requested by this record and by a comment on each PR. No reviewer has been assigned, and no review has been recorded. The reviewer must be a human who did not author the change and is not the merging account.
+- **Reverts:** none made. Keeping or reverting each merge is an owner decision.
+- **Test evidence for #2403 and #2405:** `node --check` passed on the script. The PostgreSQL integration test has not been run anywhere, because the session that produced #2405 had no PostgreSQL and no installed dependencies.
+- **CI for #2403 and #2405:** the check runs on their heads were queued at the last observation. The repository had 390 queued Actions runs at that time, on GitHub-hosted runners.
+
+Authorization boundary: no ruleset change, no dispatch of `enforce-main-protection.yml`, no deployment and no production database change has been made under this record.
