@@ -164,7 +164,7 @@ describe('Human Approval desk', () => {
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/comms/send', expect.objectContaining({ method: 'POST' }));
   });
 
-  it('does not manually dispatch PA Agent approvals because the durable continuation worker owns them', async () => {
+  it('keeps the owner dispatch action available for an approved PA Agent Comms request', async () => {
     const approved = {
       ...pending,
       status: 'approved',
@@ -178,9 +178,7 @@ describe('Human Approval desk', () => {
     };
     api.authenticatedFetch.mockResolvedValue(response({ gates: [approved] }));
     await render();
-    expect(container.textContent).toContain('durable HumanGate continuation worker owns the dispatch');
-    expect(container.textContent).not.toContain('Dispatch through Comms');
-    expect(api.authenticatedFetch).toHaveBeenCalledTimes(1);
+    expect(container.textContent).toContain('Dispatch through Comms');
   });
 
   it('does not claim a Comms dispatch succeeded when the Comms route rejects it', async () => {
