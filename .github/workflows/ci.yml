@@ -1012,6 +1012,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218150000_durable_human_gate/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
           # Keep the disposable integration schema aligned with the current HumanGate contract.
           # These migrations are test-only here; never apply them to hosted databases from CI.
