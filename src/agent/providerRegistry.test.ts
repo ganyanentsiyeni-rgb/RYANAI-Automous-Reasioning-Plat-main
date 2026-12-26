@@ -18,7 +18,7 @@ describe('API-owned provider registry', () => {
       OPENROUTER_API_KEY: 'openrouter-secret',
     });
     expect(registry.map((entry) => entry.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca', 'ezkielyna',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'ezkielyna', 'orca',
     ]);
     expect(registry.find((entry) => entry.providerId === 'anthropic')?.adapter).toBe('anthropic-messages');
     expect(registry.find((entry) => entry.providerId === 'openai')?.endpoint).toBe('https://api.openai.com/v1');
