@@ -396,4 +396,120 @@ describe('provider adapters', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('creates a Gmail draft from a bounded plain-text message using the compose scope', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const gmailRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'gmail',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('gmail-secret', KEY, `plugin-token:gmail:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.compose',
+      ],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => gmailRow) } } as unknown as PrismaClient;
+    let requestBody: Record<string, unknown> | null = null;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://gmail.googleapis.com/gmail/v1/users/me/drafts');
+      expect(init?.method).toBe('POST');
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return response({ id: 'draft-123', message: { id: 'message-123' } });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'gmail');
+    const result = await adapter!.execute(
+      { capabilityId: 'messages.draft', input: {
+        to: 'owner@example.test', subject: 'RyanAI update', bodyText: 'The integration is ready for review.',
+      } },
+      context({ capabilityId: 'messages.draft' }),
+    );
+    const message = (requestBody as { message: { raw: string } }).message;
+    const decoded = Buffer.from(message.raw, 'base64url').toString('utf8');
+    expect(decoded).toContain('To: owner@example.test');
+    expect(decoded).toContain('Subject: RyanAI update');
+    expect(decoded).toContain('The integration is ready for review.');
+    expect(result).toMatchObject({
+      status: 'completed',
+      output: { provider: 'gmail', operation: 'draft', id: 'draft-123', recipientCount: 1 },
+    });
+  });
+
+  it('sends the exact HumanGate-bound Gmail message payload through the send endpoint', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const gmailRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'gmail',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('gmail-secret', KEY, `plugin-token:gmail:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.compose',
+      ],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => gmailRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+      expect(init?.method).toBe('POST');
+      const body = JSON.parse(String(init?.body)) as { raw: string };
+      expect(Buffer.from(body.raw, 'base64url').toString('utf8')).toContain('Subject: Approved notice');
+      return response({ id: 'sent-message-456', threadId: 'thread-456' });
+    });
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'gmail');
+    const result = await adapter!.execute(
+      { capabilityId: 'messages.send', input: {
+        to: ['owner@example.test', 'reviewer@example.test'],
+        subject: 'Approved notice',
+        bodyText: 'This exact content was included in the approval request.',
+      } },
+      context({ capabilityId: 'messages.send' }),
+    );
+    expect(result).toMatchObject({
+      status: 'completed',
+      output: { provider: 'gmail', operation: 'send', id: 'sent-message-456', recipientCount: 2 },
+      providerRequestId: 'sent-message-456',
+    });
+  });
+
+  it('rejects Gmail header injection and malformed recipients before provider dispatch', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
+    const gmailRow = {
+      id: CONNECTION_ID,
+      ownerUserId: OWNER_ID,
+      providerId: 'gmail',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('gmail-secret', KEY, `plugin-token:gmail:${OWNER_ID}`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+      grantedScopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.compose',
+      ],
+      revokedAt: null,
+    };
+    const prisma = { pluginProviderConnection: { findUnique: vi.fn(async () => gmailRow) } } as unknown as PrismaClient;
+    const fetcher = vi.fn(async () => response({ id: 'never' }));
+    const adapter = createProviderAdapters(prisma, fetcher as unknown as typeof fetch)
+      .find((item) => item.providerId === 'gmail');
+    await expect(adapter!.execute(
+      { capabilityId: 'messages.send', input: {
+        to: 'owner@example.test', subject: 'Approved\\r\\nBcc: attacker@example.test', bodyText: 'hello',
+      } },
+      context({ capabilityId: 'messages.send' }),
+    )).rejects.toThrow('cannot contain line breaks');
+    await expect(adapter!.execute(
+      { capabilityId: 'messages.draft', input: {
+        to: 'not-an-email', subject: 'Draft', bodyText: 'hello',
+      } },
+      context({ capabilityId: 'messages.draft' }),
+    )).rejects.toThrow('valid Gmail recipient');
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
 });
