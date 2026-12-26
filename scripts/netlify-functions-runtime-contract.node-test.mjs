@@ -104,11 +104,11 @@ test('PhoneLink FCM recovery is a disabled-by-default bounded Netlify worker wit
   assert.ok(phoneLinkWorker.includes('Math.min(3600'));
   assert.ok(phoneLinkWorker.includes("code === 'UNREGISTERED'"));
   assert.ok(phoneLinkWorker.includes("status = 'sent'"));
-  const section = netlifyToml.match(/\\[functions\\."phonelink-fcm-recovery"\\][\\s\\S]*?included_files\\s*=\\s*\\[([^\\]]+)\\]/);
+  const section = netlifyToml.match(/\[functions\."phonelink-fcm-recovery"\][\s\S]*?included_files\s*=\s*\[([^\]]+)\]/);
   assert.ok(section, 'PhoneLink recovery must declare its Netlify bundle');
-  assert.match(section[1], /"dist\\/server\\/\\*\\*"/);
-  assert.match(section[1], /"database\\.yml"/);
-  assert.match(section[1], /"netlify\\/runtime-bootstrap\\.mjs"/);
+  assert.match(section[1], /"dist\/server\/\*\*"/);
+  assert.match(section[1], /"database\.yml"/);
+  assert.match(section[1], /"netlify\/runtime-bootstrap\.mjs"/);
 });
 
 test('the Netlify Server bundle includes the compiled Fastify API runtime', () => {
