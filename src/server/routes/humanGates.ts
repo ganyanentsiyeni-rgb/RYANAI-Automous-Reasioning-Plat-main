@@ -134,6 +134,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           });
           if (!current) throw new Error('not_found');
           if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_assignable');
+          if (current.reviewerUserId) throw new Error('reviewer_already_assigned');
           const reviewer = await tx.user.findFirst({
             where: { email: { equals: reviewerEmail, mode: 'insensitive' } },
             select: { id: true },
