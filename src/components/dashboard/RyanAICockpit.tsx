@@ -59,6 +59,20 @@ interface BrainRuntimeRole {
   configurationStatus: 'configured' | 'incomplete' | 'invalid';
 }
 
+interface BrainCandidateValidation {
+  valid: boolean;
+  activation: 'not_activated';
+  brain?: BrainId;
+  provider?: string;
+  adapter?: string;
+  endpoint?: string;
+  model?: string;
+  credentialConfigured?: boolean;
+  readyForActivation?: boolean;
+  reasons: string[];
+  note?: string;
+}
+
 interface BrainRuntimeConfigurationResponse {
   roles?: BrainRuntimeRole[];
   policy?: { automaticFallback?: boolean; logicIsIndependentRole?: boolean; gigachat?: string };
@@ -218,6 +232,13 @@ export default function RyanAICockpit({
   const [probeSummary, setProbeSummary] = useState<string | null>(null);
   const [brainConfiguration, setBrainConfiguration] = useState<BrainRuntimeRole[]>([]);
   const [brainConfigurationError, setBrainConfigurationError] = useState<string | null>(null);
+  const [candidateBrain, setCandidateBrain] = useState<BrainId>('primary');
+  const [candidateProvider, setCandidateProvider] = useState('nvidia');
+  const [candidateEndpoint, setCandidateEndpoint] = useState('https://integrate.api.nvidia.com/v1');
+  const [candidateModel, setCandidateModel] = useState('');
+  const [validatingCandidate, setValidatingCandidate] = useState(false);
+  const [candidateValidation, setCandidateValidation] = useState<BrainCandidateValidation | null>(null);
+  const [candidateValidationError, setCandidateValidationError] = useState<string | null>(null);
 
   const [handoffs, setHandoffs] = useState<HandoffSnapshot[]>([]);
   const [runId, setRunId] = useState<string | null>(null);
@@ -268,6 +289,37 @@ export default function RyanAICockpit({
     });
     return () => controller.abort();
   }, [isAdmin, request]);
+
+  const validateBrainCandidate = useCallback(async () => {
+    if (validatingCandidate) return;
+    setValidatingCandidate(true);
+    setCandidateValidation(null);
+    setCandidateValidationError(null);
+    try {
+      const response = await request(API_BASE_URL + '/api/agent/ops/brains/configuration/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          brain: candidateBrain,
+          provider: candidateProvider,
+          endpoint: candidateEndpoint,
+          model: candidateModel,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as BrainCandidateValidation | { error?: string } | null;
+      if (!response.ok && response.status !== 400) {
+        throw new Error((payload && 'error' in payload && payload.error) || 'Candidate validation failed (HTTP ' + response.status + ').');
+      }
+      if (!payload || !('valid' in payload) || !Array.isArray(payload.reasons)) {
+        throw new Error('The validation service returned an invalid response.');
+      }
+      setCandidateValidation(payload);
+    } catch (cause) {
+      setCandidateValidationError(errorMessage(cause));
+    } finally {
+      setValidatingCandidate(false);
+    }
+  }, [validatingCandidate, request, candidateBrain, candidateProvider, candidateEndpoint, candidateModel]);
 
   // Retrieve the three-brain health snapshot.
   const refreshBrains = useCallback(
@@ -960,6 +1012,41 @@ export default function RyanAICockpit({
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="mt-3 border-t border-white/10 pt-3">
+              <h4 className="text-xs font-semibold text-slate-200">Validate a proposed configuration</h4>
+              <p className="mt-1 text-[11px] text-slate-500">Checks provider compatibility and endpoint policy against the server runtime. Does not save, activate or test inference.</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="text-xs text-slate-400">Brain
+                  <select aria-label="Candidate brain" value={candidateBrain} onChange={(event) => { const next = event.target.value as BrainId; setCandidateBrain(next); setCandidateProvider(next === 'primary' ? 'nvidia' : next === 'secondary' ? 'qwen' : 'logic'); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white">
+                    <option value="primary">Primary</option><option value="secondary">Secondary</option><option value="logic">Logic</option>
+                  </select>
+                </label>
+                <label className="text-xs text-slate-400">Provider
+                  <input aria-label="Candidate provider" value={candidateProvider} onChange={(event) => { setCandidateProvider(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+                <label className="text-xs text-slate-400 sm:col-span-2">Inference endpoint
+                  <input aria-label="Candidate endpoint" value={candidateEndpoint} onChange={(event) => { setCandidateEndpoint(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+                <label className="text-xs text-slate-400 sm:col-span-2">Model
+                  <input aria-label="Candidate model" value={candidateModel} onChange={(event) => { setCandidateModel(event.target.value); setCandidateValidation(null); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white" />
+                </label>
+              </div>
+              <button type="button" onClick={() => { void validateBrainCandidate(); }} disabled={validatingCandidate || !candidateProvider.trim() || !candidateEndpoint.trim() || !candidateModel.trim()} className="mt-3 rounded-lg border border-cyan-300/30 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
+                {validatingCandidate ? 'Validating…' : 'Validate candidate'}
+              </button>
+              {candidateValidationError && <p role="alert" className="mt-2 text-xs text-rose-200">{candidateValidationError}</p>}
+              {candidateValidation && (
+                <div role="status" className="mt-2 rounded-lg border border-white/10 bg-slate-950/70 p-3 text-xs">
+                  <p className={candidateValidation.valid ? 'font-semibold text-emerald-300' : 'font-semibold text-rose-300'}>
+                    {candidateValidation.valid ? 'Candidate passes configuration validation' : 'Candidate rejected'}
+                  </p>
+                  <p className="mt-1 text-slate-400">Activation: not activated · Credential: {candidateValidation.credentialConfigured ? 'present' : 'missing or unavailable'} · Ready: {candidateValidation.readyForActivation ? 'yes' : 'no'}</p>
+                  {candidateValidation.reasons.map((reason, index) => <p key={index} className="mt-1 text-amber-200">{reason}</p>)}
+                  {candidateValidation.note && <p className="mt-1 text-slate-500">{candidateValidation.note}</p>}
+                </div>
+              )}
+              <p className="mt-2 text-[11px] text-slate-500">API credentials must be configured through authorized Netlify secret management. This panel never accepts or stores secrets.</p>
             </div>
             <p className="mt-2 text-[11px] text-slate-500">Configuration presence is not a successful inference test. Automatic provider fallback is disabled; GigaChat remains evaluation-only.</p>
           </section>
