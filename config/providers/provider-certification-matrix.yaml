@@ -73,6 +73,29 @@ providers:
     credential_fallback_env: "XAI_API_KEY"
     data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
     certification_checks: ["authenticated live inference", "model allowlist", "provider identity match", "sanitized usage evidence"]
+  ezkielyna:
+    display_name: "Ezkielyna OpenAI-compatible model gateway"
+    status: "PENDING_CERTIFICATION"
+    allowed_environments: ["dev", "eval"]
+    blocked_environments: ["staging", "production"]
+    endpoint_env: "EZKIELYNA_API_ENDPOINT"
+    credential_env: "EZKIELYNA_API_KEY"
+    model_allowlist_env: "EZKIELYNA_MODEL_ALLOWLIST"
+    activation_gate_env: "EZKIELYNA_EVAL_APPROVED"
+    restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_eval_header: "X-RyanAI-Eval-Mode: true", require_human_actor: true}
+    data_retention_policy: "PROVIDER_ROUTING_AND_UPSTREAM_RETENTION_UNVERIFIED"
+    certification_checks: ["authenticated live inference", "exact model allowlist", "upstream model identity", "routing metadata", "provider retention review"]
+  orca:
+    display_name: "OrcaRouter OrcaCyber Zero 1.5"
+    status: "EVALUATION_ONLY"
+    allowed_environments: ["dev", "eval"]
+    blocked_environments: ["staging", "production"]
+    endpoint_env: "ORCAROUTER_API_ENDPOINT"
+    credential_env: "ORCAROUTER_API_KEY"
+    model_allowlist_env: "ORCA_MODEL_ALLOWLIST"
+    data_retention_policy: "ZDR_REQUIRED_CONTRACTUAL_VERIFICATION"
+    activation_gate_env: "ORCA_SECURITY_RESEARCH_APPROVED"
+    restrictions: {allow_pii: false, allow_production_traffic: false, require_explicit_research_header: "X-RyanAI-Security-Research-Mode: true", autonomous_tool_execution: false, max_output_tokens: 4096}
   gigachat:
     display_name: "GigaChat"
     status: "EVALUATION_ONLY"

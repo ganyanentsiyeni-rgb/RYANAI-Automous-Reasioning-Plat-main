@@ -233,6 +233,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         automaticFallback: false,
         logicIsIndependentRole: true,
         gigachat: 'evaluation_only',
+        orca: 'evaluation_only',
       },
       checkedAt: new Date().toISOString(),
     };
