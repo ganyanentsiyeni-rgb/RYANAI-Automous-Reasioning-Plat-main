@@ -339,7 +339,7 @@ describe('registered provider health probes', () => {
       LOGIC_REASONING_MODEL: 'logic-selected-model',
       OPENAI_MODEL_ALLOWLIST: 'logic-selected-model',
     };
-    const invoke = vi.fn(async (request: { providerId: string; model: string }, _signal: AbortSignal) => ({
+    const invoke = vi.fn(async (_request: { providerId: string; model: string }, _signal: AbortSignal) => ({
       response: PROVIDER_HEALTH_CHALLENGE,
     }));
 
