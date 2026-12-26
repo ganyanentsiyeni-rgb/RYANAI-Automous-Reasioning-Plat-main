@@ -274,7 +274,8 @@ async function refreshProviderToken(
   if (typeof payload.access_token !== 'string' ||
       typeof payload.token_type !== 'string' ||
       !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
+      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0 ||
+      (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new ProviderOAuthFailure('Provider returned an invalid refresh token response.', false);
   }
   return {
