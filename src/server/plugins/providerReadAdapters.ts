@@ -64,8 +64,13 @@ async function accessToken(
   return credential.accessToken;
 }
 
-async function providerJson(url: URL, token: string, signal: AbortSignal): Promise<Record<string, unknown>> {
-  const response = await fetch(url, {
+async function providerJson(
+  fetcher: typeof fetch,
+  url: URL,
+  token: string,
+  signal: AbortSignal,
+): Promise<Record<string, unknown>> {
+  const response = await fetcher(url, {
     method: 'GET',
     headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
     signal,
@@ -98,6 +103,7 @@ async function providerJson(url: URL, token: string, signal: AbortSignal): Promi
 function calendarAdapter(
   prisma: PrismaClient,
   providerId: 'google-calendar' | 'microsoft-365-calendar',
+  fetcher: typeof fetch,
 ): PluginAdapter {
   return {
     providerId,
@@ -124,7 +130,7 @@ function calendarAdapter(
         endpoint.searchParams.set('$top', String(limit));
         endpoint.searchParams.set('$orderby', 'start/dateTime');
       }
-      const payload = await providerJson(endpoint, token, context.signal);
+      const payload = await providerJson(fetcher, endpoint, token, context.signal);
       const items = (providerId === 'google-calendar' ? payload.items : payload.value);
       const events = (Array.isArray(items) ? items : []).slice(0, limit).map((value) => {
         const item = record(value);
@@ -150,7 +156,7 @@ function calendarAdapter(
   };
 }
 
-function gmailAdapter(prisma: PrismaClient): PluginAdapter {
+function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
   return {
     providerId: 'gmail',
     adapterVersion: '1.0.0',
@@ -165,7 +171,7 @@ function gmailAdapter(prisma: PrismaClient): PluginAdapter {
       const listUrl = new URL('https://gmail.googleapis.com/gmail/v1/users/me/messages');
       listUrl.searchParams.set('maxResults', String(limit));
       if (query) listUrl.searchParams.set('q', query);
-      const listing = await providerJson(listUrl, token, context.signal);
+      const listing = await providerJson(fetcher, listUrl, token, context.signal);
       const refs = (Array.isArray(listing.messages) ? listing.messages : [])
         .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object'
           && typeof (item as Record<string, unknown>).id === 'string')
@@ -175,7 +181,7 @@ function gmailAdapter(prisma: PrismaClient): PluginAdapter {
         detailUrl.searchParams.set('format', 'metadata');
         detailUrl.searchParams.append('metadataHeaders', 'From');
         detailUrl.searchParams.append('metadataHeaders', 'Subject');
-        const detail = await providerJson(detailUrl, token, context.signal);
+        const detail = await providerJson(fetcher, detailUrl, token, context.signal);
         const payload = detail.payload && typeof detail.payload === 'object'
           ? detail.payload as Record<string, unknown> : {};
         const headers = Array.isArray(payload.headers) ? payload.headers as Array<Record<string, unknown>> : [];
@@ -196,12 +202,22 @@ function gmailAdapter(prisma: PrismaClient): PluginAdapter {
   };
 }
 
+/** Build isolated read-only adapters; fetch injection keeps provider behavior testable without network access. */
+export function createReadOnlyProviderAdapters(
+  prisma: PrismaClient,
+  fetcher: typeof fetch = fetch,
+): readonly PluginAdapter[] {
+  return Object.freeze([
+    calendarAdapter(prisma, 'google-calendar', fetcher),
+    calendarAdapter(prisma, 'microsoft-365-calendar', fetcher),
+    gmailAdapter(prisma, fetcher),
+  ]);
+}
+
 /** Register only read-only adapters backed by existing owner-authorized OAuth connections. */
 export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
-  for (const adapter of [
-    calendarAdapter(prisma, 'google-calendar'),
-    calendarAdapter(prisma, 'microsoft-365-calendar'),
-    gmailAdapter(prisma),
-  ]) pluginRegistry.registerAdapter(adapter);
+  for (const adapter of createReadOnlyProviderAdapters(prisma)) {
+    pluginRegistry.registerAdapter(adapter);
+  }
 }
 
