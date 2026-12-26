@@ -105,6 +105,16 @@
       ],
       "discovery": "oauth_authenticated_explicit_allowlist_only",
       "status": "evaluation_only"
+    },
+    {
+      "id": "orca",
+      "label": "OrcaRouter · OrcaCyber",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "ORCAROUTER_API_KEY",
+      "modelIds": [],
+      "discovery": "explicit_allowlist_only",
+      "status": "evaluation_only"
     }
   ],
   "models": [
@@ -165,6 +175,13 @@
       "label": "GigaChat",
       "provider": "GigaChat",
       "description": "Explicitly allowlisted GigaChat model using the provider's OAuth token-exchange authentication. Runtime availability remains unverified."
+    },
+    {
+      "id": "orca/orcacyber-zero-1.5",
+      "label": "OrcaCyber Zero 1.5",
+      "provider": "OrcaRouter · OrcaCyber",
+      "description": "Security-research evaluation model. Requires verified OrcaRouter Security Research access, explicit server-side model allowlisting and RyanAI development-only approval. Not a core reasoning brain; no autonomous tool execution.",
+      "contextWindow": 1000000
     }
   ]
 }
