@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import PluginWriteActionPanel from './PluginWriteActionPanel';
 
 type PluginCategory = 'Workflows' | 'PA Agent' | 'Communications' | 'Knowledge & files' | 'Engineering' | 'Research' | 'Media & audio';
 type PluginPreference = { enabled: boolean; scopes: string[] };
@@ -8,9 +9,10 @@ type Preferences = Record<string, PluginPreference>;
 type RegistryCapability = { id: string; risk: 'read' | 'write' | 'outbound' | 'destructive'; requiresHumanApproval: boolean };
 type RegistryProvider = { id: string; adapterStatus: 'adapter_required' | 'adapter_registered'; adapterCapabilities?: string[]; capabilities?: RegistryCapability[] };
 type GitHubIntegrationStatus = { status: string; connected?: boolean; account?: { login?: string }; repository?: { fullName?: string }; message?: string };
-type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer: string | null };
+type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer?: string | null };
 type GmailMessage = { id: string; threadId: string | null; snippet: string; receivedAt: string | null; from: string | null; subject: string | null };
 type ProviderConnection = {
+  id: string;
   providerId: string;
   status: string;
   connectionState: string;
@@ -41,10 +43,15 @@ const OAUTH_PROVIDER_IDS: Record<string, string> = {
   'google-calendar': 'google-calendar',
   'microsoft-calendar': 'microsoft-365-calendar',
   gmail: 'gmail',
+  github: 'github',
+  slack: 'slack',
+  notion: 'notion',
+  asana: 'asana',
+  linear: 'linear',
 };
 const CATALOG: PluginDefinition[] = [
   { id: 'phonelink', name: 'RyanAI PhoneLink', category: 'Communications', description: 'Trusted mobile device pairing and permission-scoped event intake. Native device operations require the Android companion.', scopes: ['Mobile workspace', 'Approved event intake'], availability: 'adapter-required' },
-  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context, issues, pull requests and CI evidence.', scopes: ['PA Agent', 'Engineering workers'], availability: 'adapter-required' },
+  { id: 'github', name: 'GitHub', category: 'Engineering', description: 'Repository context and governed updates to existing pull requests in the canonical RyanAI repository; new PR creation is paused.', scopes: ['public_repo', 'HumanGate-approved PR writes'], availability: 'oauth-supported' },
   { id: 'vscode-web', name: 'Visual Studio Code for the Web', category: 'Engineering', description: 'Open the RyanAI repository in the browser-based VS Code editor. GitHub sign-in and repository permissions are handled by GitHub.', scopes: ['RyanAI Studio', 'Engineering'], availability: 'native-planned' },
   { id: 'jetbrains', name: 'JetBrains IDEs', category: 'Engineering', description: 'IntelliJ IDEA, PyCharm and other desktop IDEs. External app handoff; no remote IDE control is enabled.', scopes: ['RyanAI Studio'], availability: 'native-planned' },
   { id: 'sublime-vim', name: 'Sublime Text / Vim', category: 'Engineering', description: 'Lightweight local editors. Open externally; RyanAI does not control local applications.', scopes: ['Developer workspace'], availability: 'native-planned' },
@@ -61,20 +68,20 @@ const CATALOG: PluginDefinition[] = [
   { id: 'vlc', name: 'VLC Media Player', category: 'Media & audio', description: 'Planned external VLC app handoff and embedded media playback through separately reviewed adapters.', scopes: ['Music UI', 'RyanAI Studio'], availability: 'adapter-required' },
   { id: 'spotify', name: 'Spotify', category: 'Media & audio', description: 'Optional music provider; playback requires provider authorization and a reviewed adapter.', scopes: ['Music UI'], availability: 'adapter-required' },
   { id: 'youtube-music', name: 'YouTube Music', category: 'Media & audio', description: 'Optional music provider; playback requires provider authorization and a reviewed adapter.', scopes: ['Music UI'], availability: 'adapter-required' },
-  { id: 'google-calendar', name: 'Google Calendar', category: 'PA Agent', description: 'Calendar context, availability and scheduling workflows.', scopes: ['PA Agent', 'Scheduling workers'], availability: 'oauth-supported' },
+  { id: 'google-calendar', name: 'Google Calendar', category: 'PA Agent', description: 'Read, create and update calendar events after exact-payload approval for writes.', scopes: ['calendar.events', 'HumanGate-approved event writes'], availability: 'oauth-supported' },
   { id: 'google-meet', name: 'Google Meet', category: 'Communications', description: 'Create and join Google Meet conferences through an authorized Google Calendar / Meet integration. Meeting creation remains unavailable until its provider adapter is registered.', scopes: ['Conference scheduling', 'Meeting links'], availability: 'adapter-required' },
-  { id: 'microsoft-calendar', name: 'Microsoft 365 Calendar', category: 'PA Agent', description: 'Outlook calendar context and scheduling workflows.', scopes: ['PA Agent', 'Scheduling workers'], availability: 'oauth-supported' },
-  { id: 'gmail', name: 'Gmail', category: 'Communications', description: 'Read-only mailbox search and message metadata. Drafting and sending are not enabled.', scopes: ['Gmail read-only'], availability: 'oauth-supported' },
+  { id: 'microsoft-calendar', name: 'Microsoft 365 Calendar', category: 'PA Agent', description: 'Read, create and update Outlook calendar events after exact-payload approval for writes.', scopes: ['Calendars.ReadWrite', 'HumanGate-approved event writes'], availability: 'oauth-supported' },
+  { id: 'gmail', name: 'Gmail', category: 'Communications', description: 'Search messages, create drafts and send exact approved message payloads.', scopes: ['gmail.readonly', 'gmail.compose', 'HumanGate-approved send'], availability: 'oauth-supported' },
   { id: 'outlook-mail', name: 'Outlook Mail', category: 'Communications', description: 'Mailbox context, drafting and explicitly approved dispatch.', scopes: ['PA Agent', 'Comms workers'], availability: 'adapter-required' },
-  { id: 'slack', name: 'Slack', category: 'Communications', description: 'Team messages, channels and human-reviewed workflows.', scopes: ['Comms workers', 'Workforce'], availability: 'adapter-required' },
+  { id: 'slack', name: 'Slack', category: 'Communications', description: 'Post messages to owner-authorized channels after exact-payload HumanGate approval.', scopes: ['chat:write', 'HumanGate-approved message posting'], availability: 'oauth-supported' },
   { id: 'microsoft-teams', name: 'Microsoft Teams', category: 'Communications', description: 'Team collaboration, meeting creation and approved message workflows. Meeting actions require a separately authorized Microsoft Graph adapter.', scopes: ['Comms workers', 'Workforce', 'Conference scheduling'], availability: 'adapter-required' },
   { id: 'whatsapp-business', name: 'WhatsApp Business', category: 'Communications', description: 'Business messaging through an approved provider adapter. Video calls use a user-initiated WhatsApp app handoff; the Business Platform is not represented as an embedded group-video API.', scopes: ['Comms workers', 'User-initiated call handoff'], access: 'admin', availability: 'adapter-required' },
   { id: 'twilio', name: 'Twilio', category: 'Communications', description: 'SMS and voice provider connectivity; outbound actions require human approval.', scopes: ['Comms workers'], access: 'owner', availability: 'adapter-required' },
-  { id: 'notion', name: 'Notion', category: 'Knowledge & files', description: 'Workspace pages, knowledge retrieval and approved updates.', scopes: ['PA Agent', 'Knowledge workers'], availability: 'adapter-required' },
+  { id: 'notion', name: 'Notion', category: 'Knowledge & files', description: 'Create pages, update page titles and append approved text blocks.', scopes: ['Notion page content access', 'HumanGate-approved page writes'], availability: 'oauth-supported' },
   { id: 'dropbox', name: 'Dropbox', category: 'Knowledge & files', description: 'Authorised file discovery and document retrieval.', scopes: ['PA Agent', 'Knowledge workers'], availability: 'adapter-required' },
   { id: 'sharepoint', name: 'SharePoint', category: 'Knowledge & files', description: 'Enterprise document and knowledge access.', scopes: ['Knowledge workers', 'Workforce'], availability: 'adapter-required' },
-  { id: 'asana', name: 'Asana', category: 'Workflows', description: 'Project tasks, assignments and status synchronisation.', scopes: ['Workforce', 'PA Agent'], availability: 'adapter-required' },
-  { id: 'linear', name: 'Linear', category: 'Workflows', description: 'Engineering issue tracking and workflow handoffs.', scopes: ['Engineering workers', 'Workforce'], availability: 'adapter-required' },
+  { id: 'asana', name: 'Asana', category: 'Workflows', description: 'Create and update project tasks, notes, due dates, assignees and completion state.', scopes: ['tasks:read', 'tasks:write', 'projects:read'], availability: 'oauth-supported' },
+  { id: 'linear', name: 'Linear', category: 'Workflows', description: 'Create and update engineering issues, descriptions, assignees, priorities and workflow states.', scopes: ['read', 'write'], availability: 'oauth-supported' },
   { id: 'trello', name: 'Trello', category: 'Workflows', description: 'Boards, cards and lightweight task automation.', scopes: ['Workforce', 'PA Agent'], availability: 'adapter-required' },
   { id: 'zapier', name: 'Zapier', category: 'Workflows', description: 'External workflow triggers and action orchestration.', scopes: ['Workflow engine'], availability: 'adapter-required' },
   { id: 'firecrawl', name: 'Firecrawl', category: 'Research', description: 'Structured web research and page extraction.', scopes: ['PA Agent', 'Research workers'], availability: 'adapter-required' },
@@ -374,9 +381,18 @@ function PluginIntegrationsSettingsContent({
       const payload = await response.json().catch(() => ({})) as { authorizationUrl?: string; error?: string };
       if (!response.ok || !payload.authorizationUrl) throw new Error(payload.error || 'Provider authorization is not configured.');
       const authorizationUrl = new URL(payload.authorizationUrl);
-      const allowedHost = pluginId === 'google-calendar' || pluginId === 'gmail'
-        ? authorizationUrl.hostname === 'accounts.google.com'
-        : authorizationUrl.hostname === 'login.microsoftonline.com';
+      const allowedHosts: Record<string, { host: string; path: string }> = {
+        'google-calendar': { host: 'accounts.google.com', path: '/o/oauth2/v2/auth' },
+        gmail: { host: 'accounts.google.com', path: '/o/oauth2/v2/auth' },
+        'microsoft-calendar': { host: 'login.microsoftonline.com', path: '/common/oauth2/v2.0/authorize' },
+        github: { host: 'github.com', path: '/login/oauth/authorize' },
+        slack: { host: 'slack.com', path: '/oauth/v2/authorize' },
+        notion: { host: 'api.notion.com', path: '/v1/oauth/authorize' },
+        asana: { host: 'app.asana.com', path: '/-/oauth_authorize' },
+        linear: { host: 'linear.app', path: '/oauth/authorize' },
+      };
+      const expected = allowedHosts[pluginId];
+      const allowedHost = expected?.host === authorizationUrl.hostname && expected.path === authorizationUrl.pathname;
       if (authorizationUrl.protocol !== 'https:' || !allowedHost || authorizationUrl.username || authorizationUrl.password) {
         throw new Error('The server returned an untrusted provider authorization URL.');
       }
@@ -437,16 +453,36 @@ function PluginIntegrationsSettingsContent({
   async function loadCalendarEvents(pluginId: string) {
     const providerId = OAUTH_PROVIDER_IDS[pluginId];
     if (!providerId || calendarLoadingId) return;
+    const connection = connections.find(item => item.providerId === providerId && item.connectionState === 'connected');
+    if (!connection?.id) {
+      setCalendarErrors(current => ({ ...current, [pluginId]: 'A connected provider account is required. Refresh connection status and reconnect if needed.' }));
+      return;
+    }
     setCalendarLoadingId(pluginId);
     setCalendarErrors(current => ({ ...current, [pluginId]: '' }));
     try {
       const start = new Date();
       const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const params = new URLSearchParams({ start: start.toISOString(), end: end.toISOString(), limit: '50' });
-      const response = await authenticatedFetch('/api/plugins/' + encodeURIComponent(providerId) + '/events?' + params.toString(), { headers: { Accept: 'application/json' } }, userId);
-      const payload = await response.json().catch(() => ({})) as { events?: CalendarEvent[]; error?: string };
-      if (!response.ok || !Array.isArray(payload.events)) throw new Error(payload.error || 'Calendar events could not be loaded.');
-      setCalendarEvents(current => ({ ...current, [pluginId]: payload.events! }));
+      const response = await authenticatedFetch('/api/plugins/execute', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId,
+          capabilityId: 'events.read',
+          connectionRef: connection.id,
+          input: { start: start.toISOString(), end: end.toISOString(), limit: 50 },
+        }),
+      }, userId);
+      const payload = await response.json().catch(() => ({})) as {
+        success?: boolean;
+        result?: { status?: string; output?: { events?: CalendarEvent[] } };
+        error?: string;
+      };
+      const events = payload.result?.output?.events;
+      if (!response.ok || payload.success !== true || payload.result?.status !== 'completed' || !Array.isArray(events)) {
+        throw new Error(payload.error || 'Calendar events could not be loaded through the governed plugin gateway.');
+      }
+      setCalendarEvents(current => ({ ...current, [pluginId]: events }));
     } catch (cause) {
       setCalendarErrors(current => ({ ...current, [pluginId]: cause instanceof Error ? cause.message : 'Calendar events could not be loaded.' }));
     } finally {
@@ -455,17 +491,34 @@ function PluginIntegrationsSettingsContent({
   }
   async function loadGmailMessages() {
     if (gmailLoading) return;
+    const connection = connections.find(item => item.providerId === 'gmail' && item.connectionState === 'connected');
+    if (!connection?.id) {
+      setGmailError('A connected Gmail account is required. Refresh connection status and reconnect if needed.');
+      return;
+    }
     setGmailLoading(true);
     setGmailError('');
     try {
-      const params = new URLSearchParams({ limit: '20' });
-      if (gmailQuery.trim()) params.set('q', gmailQuery.trim());
-      const response = await authenticatedFetch('/api/plugins/gmail/messages?' + params.toString(), {
-        headers: { Accept: 'application/json' },
+      const response = await authenticatedFetch('/api/plugins/execute', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId: 'gmail',
+          capabilityId: 'messages.read',
+          connectionRef: connection.id,
+          input: { query: gmailQuery.trim(), limit: 20 },
+        }),
       }, userId);
-      const payload = await response.json().catch(() => ({})) as { messages?: GmailMessage[]; error?: string };
-      if (!response.ok || !Array.isArray(payload.messages)) throw new Error(payload.error || 'Gmail messages could not be loaded.');
-      setGmailMessages(payload.messages);
+      const payload = await response.json().catch(() => ({})) as {
+        success?: boolean;
+        result?: { status?: string; output?: { messages?: GmailMessage[] } };
+        error?: string;
+      };
+      const messages = payload.result?.output?.messages;
+      if (!response.ok || payload.success !== true || payload.result?.status !== 'completed' || !Array.isArray(messages)) {
+        throw new Error(payload.error || 'Gmail messages could not be loaded through the governed plugin gateway.');
+      }
+      setGmailMessages(messages);
       setGmailLoaded(true);
     } catch (cause) {
       setGmailError(cause instanceof Error ? cause.message : 'Gmail messages could not be loaded.');
@@ -521,17 +574,15 @@ function PluginIntegrationsSettingsContent({
         const connection = providerId ? connections.find(item => item.providerId === providerId) : undefined;
         const reauthorizationRequired = Boolean(connection && REAUTHORIZATION_STATES.has(connection.credentialState));
         const registry = registryProviders.find(item => item.id === (OAUTH_PROVIDER_IDS[plugin.id] ?? plugin.id));
-        const adapterLabel = plugin.id === 'gmail'
-          ? 'Read-only mailbox API'
-          : registry?.adapterStatus === 'adapter_registered'
-            ? 'Adapter registered'
-            : registry
-              ? 'Adapter required'
-              : registryLoading
-                ? 'Checking backend registry…'
-                : registryError
-                  ? 'Registry unavailable'
-                  : 'Not in backend registry';
+        const adapterLabel = registry?.adapterStatus === 'adapter_registered'
+          ? 'Adapter registered'
+          : registry
+            ? 'Adapter required'
+            : registryLoading
+              ? 'Checking backend registry…'
+              : registryError
+                ? 'Registry unavailable'
+                : 'Not in backend registry';
         const connected = connection?.connectionState === 'connected';
         const capabilities = registry?.capabilities ?? [];
         const approvalCapabilities = capabilities.filter(capability => capability.risk !== 'read' || capability.requiresHumanApproval);
@@ -574,7 +625,7 @@ function PluginIntegrationsSettingsContent({
             {githubStatus.repository?.fullName && <p className="mt-2 text-[10px] text-slate-500">Verified repository: {githubStatus.repository.fullName}</p>}
             {githubStatusError && <p role="alert" className="mt-2 text-xs text-rose-200">{githubStatusError}</p>}
             {githubStatus.message && <p className="mt-2 text-[10px] leading-4 text-amber-200">{githubStatus.message}</p>}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Connection is shown as verified only after the API confirms the signed-in GitHub identity and repository access. OAuth credentials remain server-side.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">GitHub repository inspection is a separate connection. Governed pull-request updates use the plugin OAuth connection shown below.</p>
           </div>}
           {providerId && <div className="mt-3 rounded-lg border border-white/10 bg-slate-900/70 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -608,6 +659,14 @@ function PluginIntegrationsSettingsContent({
               {providerHealthErrors[providerId] && <p role="alert" className="mt-2 text-xs text-rose-200">{providerHealthErrors[providerId]}</p>}
             </div>}
           </div>}
+          {providerId && connected && registry?.adapterStatus === 'adapter_registered' && connection?.id && <PluginWriteActionPanel
+            userId={userId}
+            pluginId={plugin.id}
+            providerId={providerId}
+            connectionId={connection.id}
+            enabled={enabled}
+            capabilities={approvalCapabilities.filter(capability => (registry.adapterCapabilities ?? []).includes(capability.id))}
+          />}
           <p className="mt-2 text-[11px] text-slate-500">Intended scopes: {plugin.scopes.join(' · ')}</p>
           {plugin.id === 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
             <form onSubmit={event => { event.preventDefault(); void loadGmailMessages(); }} className="flex flex-col gap-2 sm:flex-row">
@@ -629,9 +688,9 @@ function PluginIntegrationsSettingsContent({
                   {message.snippet && <p className="mt-1 text-slate-500">{message.snippet}</p>}
                 </li>)}
             </ul>}
-            <p className="mt-2 text-[10px] leading-4 text-slate-500">Read-only access: RyanAI retrieves message metadata and short snippets only. It cannot read full message bodies, create drafts or send email from this integration.</p>
+            <p className="mt-2 text-[10px] leading-4 text-slate-500">Mailbox search returns message metadata and short snippets. Draft creation and sending use the separate HumanGate-gated write panel.</p>
           </div>}
-          {providerId && providerId !== 'gmail' && connected && <div className="mt-3 border-t border-white/5 pt-3">
+          {(plugin.id === 'google-calendar' || plugin.id === 'microsoft-calendar') && connected && <div className="mt-3 border-t border-white/5 pt-3">
             <button type="button" onClick={() => void loadCalendarEvents(plugin.id)} disabled={calendarLoadingId === plugin.id || connectionsLoading || !enabled} className="rounded-md border border-cyan-300/20 px-2.5 py-1.5 text-xs text-cyan-100 disabled:opacity-50">
               {calendarLoadingId === plugin.id ? 'Loading events…' : 'Load next 7 days'}
             </button>
@@ -646,7 +705,7 @@ function PluginIntegrationsSettingsContent({
                   {event.location && <p className="mt-1 text-slate-500">{event.location}</p>}
                 </li>)}
             </ul>}
-            <p className="mt-2 text-[10px] text-slate-500">Read-only calendar access. RyanAI does not create, edit or delete events here.</p>
+            <p className="mt-2 text-[10px] text-slate-500">Calendar retrieval is read-only. Create and update actions require the separate HumanGate-gated write panel.</p>
           </div>}
           <label className={`mt-3 flex items-center gap-2 text-xs ${allowed ? 'text-slate-200' : 'text-slate-500'}`}>
             <input type="checkbox" aria-label={`Request ${plugin.name} for eligible workers`} checked={enabled} disabled={!allowed || saving} onChange={event => toggle(plugin.id, event.target.checked)} className="h-4 w-4 accent-cyan-400" />

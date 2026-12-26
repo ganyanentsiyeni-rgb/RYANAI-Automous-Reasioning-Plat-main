@@ -2,6 +2,7 @@ name: CI - Build, Test, and Integrate
 
 on:
   push:
+    branches: [main, master, dev, develop, 'repair/**', 'fix/**']
     branches: [main, master, dev, develop, 'repair/**', 'fix/**', 'fix/ci-exact-sha-provenance-2026-12-06', 'fix/issue435-ci-validation-2026-12-06']
   pull_request:
     branches: [main, master, dev, develop]
@@ -87,8 +88,22 @@ jobs:
           src/pages/Dashboard.test.tsx
           src/pages/ProfileSettings.test.tsx
           src/App.test.tsx
-      - name: Run plugin integrations centre regression tests
-        run: npx vitest run src/components/PluginIntegrationsSettings.test.tsx
+      - name: Run plugin integrations and HumanGate write-console regression tests
+        run: npx vitest run src/components/PluginIntegrationsSettings.test.tsx src/components/PluginWriteActionPanel.test.tsx
+      - name: Run governed plugin provider and execution route tests
+        run: >-
+          npx vitest run
+          src/server/plugins/executionRoutes.test.ts
+          src/server/plugins/providerReadAdapters.test.ts
+          src/server/plugins/providerCredentialVault.test.ts
+          src/server/plugins/providerAuthorizationRoutes.test.ts
+          src/server/plugins/providerHealth.test.ts
+          src/server/plugins/providerHealthRoutes.test.ts
+          src/server/plugins/providerCapabilityState.test.ts
+          src/server/plugins/providerHealthGenxGate.test.ts
+          src/server/plugins/pluginHumanGate.test.ts
+          src/server/plugins/pluginExecutor.test.ts
+          src/server/plugins/pluginRegistry.test.ts
       - name: Run Basic Programming Tools container regression tests
         run: npx vitest run src/pages/BasicProgrammingTools.test.tsx
       - name: Run intelligence-event inbox lifecycle unit tests
@@ -1015,6 +1030,8 @@ jobs:
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
+          # Keep the disposable HumanGate integration schema aligned with the
+          # current Prisma contract, including reviewer assignment and race guards.
           # Keep the disposable integration schema aligned with the current HumanGate contract.
           # These migrations are test-only here; never apply them to hosted databases from CI.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
@@ -1025,6 +1042,8 @@ jobs:
             -f prisma/migrations/20261226120000_human_gate_single_decision_guard/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261226140000_human_gate_reviewer_assignment_immutable/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261226160000_plugin_human_gate_scope/migration.sql
       - name: Generate Prisma clients for Comms integration
         run: npm run db:generate
       - name: Run Comms PostgreSQL callback and attachment scanner integration tests

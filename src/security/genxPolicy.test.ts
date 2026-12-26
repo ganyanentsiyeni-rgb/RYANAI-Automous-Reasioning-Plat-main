@@ -184,17 +184,20 @@ describe('Gen-X deterministic security enforcement', () => {
     }).decision).toBe('REQUIRE_APPROVAL');
   });
 
-  it('allows only owner-bound read-only plugin provider network requests', () => {
+  it('separates owner-bound provider reads from HumanGate-gated calendar writes', () => {
     const read = {
       ...base, agentId: 'ryanai-api', principal: 'verified-user-id',
       toolName: 'plugin_provider_read', action: 'NETWORK' as const,
-      target: 'plugin-provider:google-calendar:calendar.events.read',
+      target: 'plugin-provider:google-calendar:events.read',
       actorType: 'human' as const, ownerAuthorized: true,
     };
     expect(evaluateGenXSecurityEvent(read))
       .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001' });
     expect(evaluateGenXSecurityEvent({
-      ...read, target: 'plugin-provider:gmail:gmail.messages.read',
+      ...read, target: 'plugin-provider:gmail:messages.read',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...read, target: 'plugin-provider:notion:provider.health',
     })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001' });
     for (const denied of [
       { ...read, actorType: 'agent' as const },
@@ -206,6 +209,40 @@ describe('Gen-X deterministic security enforcement', () => {
     ]) {
       expect(evaluateGenXSecurityEvent(denied).decision).not.toBe('ALLOW');
     }
+    const write = {
+      ...base, agentId: 'ryanai-api', principal: 'verified-user-id',
+      toolName: 'plugin_provider_write', action: 'CREATE' as const,
+      target: 'plugin-provider:google-calendar:events.write',
+      actorType: 'human' as const, ownerAuthorized: true,
+    };
+    expect(evaluateGenXSecurityEvent(write))
+      .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({ ...write, action: 'UPDATE' }))
+      .toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({ ...write, actorType: 'agent' }).decision).not.toBe('ALLOW');
+    expect(evaluateGenXSecurityEvent({ ...write, ownerAuthorized: false }).decision).not.toBe('ALLOW');
+    expect(evaluateGenXSecurityEvent({ ...write, target: 'plugin-provider:slack:messages.delete' }).decision).not.toBe('ALLOW');
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:gmail:messages.draft',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:gmail:messages.send',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:github:pull_requests.write',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:slack:messages.post',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:asana:tasks.write',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:linear:issues.write',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
+    expect(evaluateGenXSecurityEvent({
+      ...write, target: 'plugin-provider:notion:pages.write',
+    })).toMatchObject({ decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001' });
   });
 
   it('allows only the explicitly user-initiated configured reasoning network action', () => {

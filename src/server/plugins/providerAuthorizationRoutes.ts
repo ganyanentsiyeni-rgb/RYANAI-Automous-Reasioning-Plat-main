@@ -16,13 +16,21 @@ import {
   type ProviderOAuthTokenSet,
 } from './providerAuthorization.js';
 
-type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail';
+type ProviderId = 'google-calendar' | 'microsoft-365-calendar' | 'gmail' | 'github' | 'slack' | 'asana' | 'linear' | 'notion';
 type ProviderConfig = {
   id: ProviderId;
   policy: ProviderOAuthPolicy;
   requestedScopes: readonly string[];
   extraAuthorizationParams?: Readonly<Record<string, string>>;
   revokeEndpoint?: string;
+  revokeMode?: 'oauth2-token' | 'github-grant' | 'slack' | 'asana-refresh' | 'linear-refresh' | 'notion';
+  acceptedTokenTypes?: readonly string[];
+  refreshTokenRequired?: boolean;
+  includeScopeOnRefresh?: boolean;
+  omitClientSecretOnExchange?: boolean;
+  omitClientSecretOnRefresh?: boolean;
+  tokenExchangeMode?: 'form' | 'basic-json';
+  nonExpiringAccessToken?: boolean;
 };
 
 type OAuthTokenResponse = {
@@ -33,6 +41,7 @@ type OAuthTokenResponse = {
   refresh_token_expires_in?: unknown;
   scope?: unknown;
   error?: unknown;
+  ok?: unknown;
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -51,7 +60,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['https://www.googleapis.com/auth/calendar.readonly'];
+    const scopes = ['https://www.googleapis.com/auth/calendar.events'];
     return {
       id: 'google-calendar',
       policy: {
@@ -75,7 +84,10 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_GMAIL_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_GMAIL_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['https://www.googleapis.com/auth/gmail.readonly'];
+    const scopes = [
+      'https://www.googleapis.com/auth/gmail.readonly',
+      'https://www.googleapis.com/auth/gmail.compose',
+    ];
     return {
       id: 'gmail',
       policy: {
@@ -99,7 +111,7 @@ function providerConfig(providerId: string): ProviderConfig | null {
     const clientSecret = requiredEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_SECRET');
     const redirectUri = requiredEnv('RYANAI_PLUGIN_MICROSOFT_365_REDIRECT_URI');
     if (!clientId || !clientSecret || !redirectUri) return null;
-    const scopes = ['offline_access', 'User.Read', 'Calendars.Read'];
+    const scopes = ['offline_access', 'User.Read', 'Calendars.ReadWrite'];
     return {
       id: 'microsoft-365-calendar',
       policy: {
@@ -110,9 +122,150 @@ function providerConfig(providerId: string): ProviderConfig | null {
         tokenEndpoint: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
         redirectUri,
         allowedScopes: scopes,
-        requiredScopes: ['User.Read', 'Calendars.Read'],
+        requiredScopes: ['User.Read', 'Calendars.ReadWrite'],
       },
       requestedScopes: scopes,
+    };
+  }
+
+  if (providerId === 'github') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['public_repo'];
+    return {
+      id: 'github',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://github.com/login/oauth/authorize',
+        tokenEndpoint: 'https://github.com/login/oauth/access_token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      extraAuthorizationParams: { allow_signup: 'false' },
+      revokeEndpoint: `https://api.github.com/applications/${encodeURIComponent(clientId)}/grant`,
+      revokeMode: 'github-grant',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
+  if (providerId === 'slack') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_SLACK_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_SLACK_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_SLACK_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['chat:write'];
+    return {
+      id: 'slack',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://slack.com/oauth/v2/authorize',
+        tokenEndpoint: 'https://slack.com/api/oauth.v2.access',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://slack.com/api/auth.revoke',
+      revokeMode: 'slack',
+      acceptedTokenTypes: ['bot'],
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+      omitClientSecretOnExchange: true,
+      omitClientSecretOnRefresh: true,
+    };
+  }
+
+  if (providerId === 'asana') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['tasks:read', 'tasks:write', 'projects:read'];
+    return {
+      id: 'asana',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://app.asana.com/-/oauth_authorize',
+        tokenEndpoint: 'https://app.asana.com/-/oauth_token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://app.asana.com/-/oauth_revoke',
+      revokeMode: 'asana-refresh',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
+  if (providerId === 'linear') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_LINEAR_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_LINEAR_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_LINEAR_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    const scopes = ['read', 'write'];
+    return {
+      id: 'linear',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://linear.app/oauth/authorize',
+        tokenEndpoint: 'https://api.linear.app/oauth/token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+        scopeSeparator: ',',
+      },
+      requestedScopes: scopes,
+      revokeEndpoint: 'https://api.linear.app/oauth/revoke',
+      revokeMode: 'linear-refresh',
+      refreshTokenRequired: true,
+      includeScopeOnRefresh: false,
+    };
+  }
+
+  if (providerId === 'notion') {
+    const clientId = requiredEnv('RYANAI_PLUGIN_NOTION_CLIENT_ID');
+    const clientSecret = requiredEnv('RYANAI_PLUGIN_NOTION_CLIENT_SECRET');
+    const redirectUri = requiredEnv('RYANAI_PLUGIN_NOTION_REDIRECT_URI');
+    if (!clientId || !clientSecret || !redirectUri) return null;
+    // Notion's integration capabilities are configured in its developer
+    // dashboard; these internal scopes bind the RyanAI adapter contract.
+    const scopes = ['pages.read', 'pages.write'];
+    return {
+      id: 'notion',
+      policy: {
+        providerId,
+        clientId,
+        clientSecret,
+        authorizationEndpoint: 'https://api.notion.com/v1/oauth/authorize',
+        tokenEndpoint: 'https://api.notion.com/v1/oauth/token',
+        redirectUri,
+        allowedScopes: scopes,
+        requiredScopes: scopes,
+        supportsPkce: false,
+        includeScopeParam: false,
+      },
+      requestedScopes: scopes,
+      extraAuthorizationParams: { owner: 'user' },
+      revokeEndpoint: 'https://api.notion.com/v1/oauth/revoke',
+      revokeMode: 'notion',
+      tokenExchangeMode: 'basic-json',
+      nonExpiringAccessToken: true,
+      includeScopeOnRefresh: false,
     };
   }
 
@@ -136,29 +289,41 @@ async function exchangeAuthorizationCode(
 ): Promise<ProviderOAuthTokenSet> {
   const endpoint = new URL(config.policy.tokenEndpoint);
   if (endpoint.protocol !== 'https:') throw new Error('OAuth token endpoint must use HTTPS.');
-  const body = new URLSearchParams({
-    grant_type: 'authorization_code',
-    code,
-    client_id: config.policy.clientId,
-    client_secret: config.policy.clientSecret,
-    redirect_uri: config.policy.redirectUri,
-    code_verifier: codeVerifier,
-  });
+  const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+  const body = config.tokenExchangeMode === 'basic-json'
+    ? JSON.stringify({ grant_type: 'authorization_code', code, redirect_uri: config.policy.redirectUri })
+    : new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      client_id: config.policy.clientId,
+      ...(config.omitClientSecretOnExchange ? {} : { client_secret: config.policy.clientSecret }),
+      redirect_uri: config.policy.redirectUri,
+      ...(config.policy.supportsPkce === false ? {} : { code_verifier: codeVerifier }),
+    });
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': config.tokenExchangeMode === 'basic-json' ? 'application/json' : 'application/x-www-form-urlencoded',
+      ...(config.tokenExchangeMode === 'basic-json' ? { Authorization: `Basic ${basic}` } : {}),
+    },
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   const payload = await parseProviderTokenResponse(response);
   if (!response.ok || typeof payload.access_token !== 'string' ||
-      typeof payload.token_type !== 'string' || payload.token_type.toLowerCase() !== 'bearer' ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
+      typeof payload.token_type !== 'string' ||
+      !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
+      (!config.nonExpiringAccessToken &&
+        (typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0)) ||
+      (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new Error('Provider authorization code exchange failed.');
   }
-  const grantedScopes = typeof payload.scope === 'string'
-    ? payload.scope.split(/\s+/).filter(Boolean)
-    : [...config.requestedScopes];
+  const grantedScopes = config.id === 'notion'
+    ? [...config.requestedScopes]
+    : typeof payload.scope === 'string'
+      ? payload.scope.split(/[,\s]+/).filter(Boolean)
+      : [...config.requestedScopes];
   return {
     accessToken: payload.access_token,
     refreshToken: typeof payload.refresh_token === 'string' ? payload.refresh_token : null,
@@ -183,16 +348,23 @@ async function refreshProviderToken(
 ): Promise<ProviderOAuthTokenSet> {
   const endpoint = new URL(config.policy.tokenEndpoint);
   if (endpoint.protocol !== 'https:') throw new Error('OAuth token endpoint must use HTTPS.');
-  const body = new URLSearchParams({
-    grant_type: 'refresh_token',
-    refresh_token: refreshToken,
-    client_id: config.policy.clientId,
-    client_secret: config.policy.clientSecret,
-    scope: config.requestedScopes.join(' '),
-  });
+  const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+  const body = config.tokenExchangeMode === 'basic-json'
+    ? JSON.stringify({ grant_type: 'refresh_token', refresh_token: refreshToken })
+    : new URLSearchParams({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: config.policy.clientId,
+      ...(config.omitClientSecretOnRefresh ? {} : { client_secret: config.policy.clientSecret }),
+      ...(config.includeScopeOnRefresh === false ? {} : { scope: config.requestedScopes.join(' ') }),
+    });
   const response = await fetch(endpoint, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': config.tokenExchangeMode === 'basic-json' ? 'application/json' : 'application/x-www-form-urlencoded',
+      ...(config.tokenExchangeMode === 'basic-json' ? { Authorization: `Basic ${basic}` } : {}),
+    },
     body,
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
@@ -204,8 +376,11 @@ async function refreshProviderToken(
     );
   }
   if (typeof payload.access_token !== 'string' ||
-      typeof payload.token_type !== 'string' || payload.token_type.toLowerCase() !== 'bearer' ||
-      typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) {
+      typeof payload.token_type !== 'string' ||
+      !(config.acceptedTokenTypes ?? ['bearer']).includes(payload.token_type.toLowerCase()) ||
+      (!config.nonExpiringAccessToken &&
+        (typeof payload.expires_in !== 'number' || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0)) ||
+      (config.refreshTokenRequired && typeof payload.refresh_token !== 'string')) {
     throw new ProviderOAuthFailure('Provider returned an invalid refresh token response.', false);
   }
   return {
@@ -215,9 +390,11 @@ async function refreshProviderToken(
       ? new Date(Date.now() + payload.expires_in * 1000) : null,
     refreshTokenExpiresAt: typeof payload.refresh_token_expires_in === 'number'
       ? new Date(Date.now() + payload.refresh_token_expires_in * 1000) : null,
-    grantedScopes: typeof payload.scope === 'string'
-      ? payload.scope.split(/\s+/).filter(Boolean)
-      : [...config.requestedScopes],
+    grantedScopes: config.id === 'notion'
+      ? [...config.requestedScopes]
+      : typeof payload.scope === 'string'
+        ? payload.scope.split(/\s+/).filter(Boolean)
+        : [...config.requestedScopes],
   };
 }
 
@@ -226,6 +403,58 @@ async function revokeRemoteGrant(config: ProviderConfig, token: string): Promise
   const endpoint = new URL(config.revokeEndpoint);
   if (endpoint.protocol !== 'https:') return false;
   try {
+    if (config.revokeMode === 'notion') {
+      const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
+    }
+    if (config.revokeMode === 'slack') {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      const payload = await parseProviderTokenResponse(response);
+      return response.ok && payload.ok === true;
+    }
+    if (config.revokeMode === 'linear-refresh') {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          token,
+          token_type_hint: 'refresh_token',
+          client_id: config.policy.clientId,
+          client_secret: config.policy.clientSecret,
+        }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
+    }
+    if (config.revokeMode === 'github-grant') {
+      const basic = Buffer.from(`${config.policy.clientId}:${config.policy.clientSecret}`).toString('base64');
+      const response = await fetch(endpoint, {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Basic ${basic}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ access_token: token }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      return response.ok;
+    }
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -353,6 +582,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       }
 
       let exchangedAccessToken: string | null = null;
+      let exchangedRevocationToken: string | null = null;
       try {
         const key = encryptionKey();
         const verifier = decryptProviderCredential(
@@ -360,6 +590,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         );
         const tokens = await exchangeAuthorizationCode(config, code!, verifier);
         exchangedAccessToken = tokens.accessToken;
+        exchangedRevocationToken = (config.revokeMode === 'asana-refresh' || config.revokeMode === 'linear-refresh')
+          ? tokens.refreshToken : tokens.accessToken;
         const encrypted = encryptProviderTokenSet(
           tokens, key, config.id, pending.ownerUserId, pending.requestedScopes, config.policy,
         );
@@ -431,7 +663,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         }
         return { connected: true, provider: config.id, grantedScopes: encrypted.grantedScopes };
       } catch {
-        if (exchangedAccessToken) await revokeRemoteGrant(config, exchangedAccessToken);
+        if (exchangedRevocationToken ?? exchangedAccessToken) await revokeRemoteGrant(config, exchangedRevocationToken ?? exchangedAccessToken!);
         request.log.warn({ providerId: config.id }, 'Provider OAuth callback did not complete');
         await fastify.prisma.pluginAuthorizationEvent.create({
           data: {
@@ -463,6 +695,9 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     return {
       connections: rows.map((row) => {
         const { encryptedRefreshToken, connectionMetadata, ...safeRow } = row;
+        // Health is projected into an allowlisted response below; never expose
+        // the raw internal metadata object to the owner-facing API.
+        void connectionMetadata;
         return {
           ...safeRow,
           ...describeProviderConnectionState({
@@ -492,7 +727,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in before disconnecting a provider.' });
       const providerId = request.params.provider as ProviderId;
-      if (!['google-calendar', 'microsoft-365-calendar', 'gmail'].includes(providerId)) {
+      if (!['google-calendar', 'microsoft-365-calendar', 'gmail', 'github', 'slack', 'notion', 'asana', 'linear'].includes(providerId)) {
         return reply.code(404).send({ error: 'Provider not found.' });
       }
       const config = providerConfig(providerId);
@@ -523,6 +758,15 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'not_required' };
       }
 
+      let remoteRevoked = false;
+      const revokeRefreshToken = config?.revokeMode === 'asana-refresh' || config?.revokeMode === 'linear-refresh';
+      const encryptedRevocationToken = revokeRefreshToken
+        ? connection.encryptedRefreshToken : connection.encryptedAccessToken;
+      if (config && encryptedRevocationToken) {
+        try {
+          const token = decryptProviderCredential(
+            encryptedRevocationToken, encryptionKey(),
+            `${connectionEncryptionContext(providerId, ownerUserId)}${revokeRefreshToken ? ':refresh' : ''}`,
       // Idempotent disconnect: once local authorization is revoked/pending, do not
       // reopen the connection or attempt to use credentials that have been purged.
       if (connection.status === 'revoked' && connection.revokedAt) {
@@ -676,10 +920,11 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     async (request, reply) => {
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in to read calendar events.' });
-      const providerPreference = request.authUser?.pluginPreferences?.[request.params.provider];
+      const preferenceId = request.params.provider === 'microsoft-365-calendar' ? 'microsoft-calendar' : request.params.provider;
+      const providerPreference = request.authUser?.pluginPreferences?.[preferenceId];
       if (providerPreference?.enabled !== true) return reply.code(403).send({ error: 'Enable this integration in Plugin & integrations settings before reading calendar events.' });
       const config = providerConfig(request.params.provider);
-      if (!config || !['google-calendar', 'microsoft-365-calendar'].includes(config.id)) {
+      if (!config || (config.id !== 'google-calendar' && config.id !== 'microsoft-365-calendar')) {
         return reply.code(404).send({ error: 'Read-only calendar access is not supported for this provider.' });
       }
 
@@ -702,9 +947,9 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       }
       const granted = Array.isArray(connection.grantedScopes) ? connection.grantedScopes : [];
       const required = config.id === 'google-calendar'
-        ? 'https://www.googleapis.com/auth/calendar.readonly' : 'Calendars.Read';
+        ? 'https://www.googleapis.com/auth/calendar.events' : 'Calendars.ReadWrite';
       if (!granted.includes(required)) {
-        return reply.code(403).send({ error: 'The connected account has not granted the required read-only calendar scope.' });
+        return reply.code(403).send({ error: 'The connected account has not granted the required calendar event scope.' });
       }
       if (!authorizeAuthenticatedConnectionOwnerRead(ownerUserId, config.id, 'calendar.events.read', request.authUser?.actorType ?? 'service')) {
         return reply.code(403).send({ error: 'Gen-X denied this provider read request.' });
@@ -783,7 +1028,8 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
     async (request, reply) => {
       const ownerUserId = request.authUser?.id;
       if (!ownerUserId) return reply.code(401).send({ error: 'Sign in to read mailbox messages.' });
-      const providerPreference = request.authUser?.pluginPreferences?.[request.params.provider];
+      const preferenceId = request.params.provider === 'microsoft-365-calendar' ? 'microsoft-calendar' : request.params.provider;
+      const providerPreference = request.authUser?.pluginPreferences?.[preferenceId];
       if (providerPreference?.enabled !== true) return reply.code(403).send({ error: 'Enable this integration in Plugin & integrations settings before reading mailbox messages.' });
       const config = providerConfig(request.params.provider);
       if (!config || config.id !== 'gmail') {

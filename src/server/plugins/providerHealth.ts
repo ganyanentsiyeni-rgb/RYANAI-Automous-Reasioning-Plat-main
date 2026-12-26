@@ -13,10 +13,39 @@ type FetchLike = typeof fetch;
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-const PROBE_ENDPOINTS: Record<string, string> = {
-  'google-calendar': 'https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1',
-  gmail: 'https://gmail.googleapis.com/gmail/v1/users/me/profile',
-  'microsoft-365-calendar': 'https://graph.microsoft.com/v1.0/me?$select=id',
+type ProbeConfig = {
+  url: string;
+  method?: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+const PROBE_CONFIGS: Record<string, ProbeConfig> = {
+  'google-calendar': {
+    url: 'https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1',
+  },
+  gmail: { url: 'https://gmail.googleapis.com/gmail/v1/users/me/profile' },
+  'microsoft-365-calendar': { url: 'https://graph.microsoft.com/v1.0/me?$select=id' },
+  github: {
+    url: 'https://api.github.com/user',
+    headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
+  },
+  slack: {
+    url: 'https://slack.com/api/auth.test',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  },
+  notion: {
+    url: 'https://api.notion.com/v1/search?page_size=1',
+    headers: { 'Notion-Version': '2022-06-28' },
+  },
+  asana: { url: 'https://app.asana.com/api/1.0/projects?limit=1' },
+  linear: {
+    url: 'https://api.linear.app/graphql',
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query: 'query RyanAIHealthProbe { viewer { id } }' }),
+  },
 };
 
 function classifyResponse(status: number): { status: Exclude<ProviderHealthStatus, 'not_probed'>; safeNote: string } {
@@ -31,22 +60,33 @@ export async function probeAuthenticatedProvider(
   accessToken: string,
   fetchImpl: FetchLike = fetch,
 ): Promise<ProviderHealthProbeResult> {
-  const endpoint = PROBE_ENDPOINTS[providerId];
-  if (!endpoint) throw new Error('Authenticated health probe is not supported for this provider.');
+  const config = PROBE_CONFIGS[providerId];
+  if (!config) throw new Error('Authenticated health probe is not supported for this provider.');
 
   const started = performance.now();
   const checkedAt = new Date().toISOString();
 
   try {
-    const response = await fetchImpl(endpoint, {
-      method: 'GET',
+    const response = await fetchImpl(config.url, {
+      method: config.method ?? 'GET',
       headers: {
         Accept: 'application/json',
         Authorization: 'Bearer ' + accessToken,
+        ...config.headers,
       },
+      ...(config.body ? { body: config.body } : {}),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    const result = classifyResponse(response.status);
+    let result = classifyResponse(response.status);
+    if (response.ok && (providerId === 'slack' || providerId === 'linear')) {
+      const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
+      const valid = providerId === 'slack'
+        ? payload?.ok === true
+        : Array.isArray(payload?.errors) ? payload.errors.length === 0
+          && Boolean((payload.data as Record<string, unknown> | undefined)?.viewer)
+          : Boolean((payload?.data as Record<string, unknown> | undefined)?.viewer);
+      if (!valid) result = { status: 'unavailable', safeNote: 'Provider rejected the authenticated health probe.' };
+    }
     return {
       ...result,
       checkedAt,

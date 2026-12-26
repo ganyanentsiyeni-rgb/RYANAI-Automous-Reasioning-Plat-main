@@ -12,7 +12,7 @@ const owner = {
   actorType: 'human' as const,
   pluginPreferences: {
     'google-calendar': { enabled: true, scopes: [] },
-    'microsoft-365-calendar': { enabled: true, scopes: [] },
+    'microsoft-calendar': { enabled: true, scopes: [] },
     gmail: { enabled: true, scopes: [] },
   },
 };
@@ -101,7 +101,7 @@ describe('provider authorization HTTP lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts Google Calendar OAuth using server configuration and least-privilege read-only scope', async () => {
+  it('starts Google Calendar OAuth using the scoped calendar event read/write grant', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_ID', 'synthetic-client');
     vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET', 'synthetic-secret');
@@ -112,7 +112,7 @@ describe('provider authorization HTTP lifecycle', () => {
     const result = response.json() as { authorizationUrl: string; expiresInSeconds: number };
     const url = new URL(result.authorizationUrl);
     expect(url.origin).toBe('https://accounts.google.com');
-    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.readonly');
+    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.events');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('access_type')).toBe('offline');
     expect(result.expiresInSeconds).toBe(600);
@@ -136,7 +136,7 @@ describe('provider authorization HTTP lifecycle', () => {
     const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
     expect(url.origin).toBe('https://login.microsoftonline.com');
     expect(url.searchParams.get('scope')).toContain('offline_access');
-    expect(url.searchParams.get('scope')).toContain('Calendars.Read');
+    expect(url.searchParams.get('scope')).toContain('Calendars.ReadWrite');
     await app.close();
   });
 
@@ -187,7 +187,7 @@ describe('provider authorization HTTP lifecycle', () => {
       token_type: 'Bearer',
       refresh_token: 'synthetic-refresh-token',
       expires_in: 3600,
-      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      scope: 'https://www.googleapis.com/auth/calendar.events',
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     const callback = await app.inject({
@@ -230,7 +230,7 @@ describe('provider authorization HTTP lifecycle', () => {
       token_type: 'Bearer',
       refresh_token: 'rotated-refresh-token',
       expires_in: 3600,
-      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      scope: 'https://www.googleapis.com/auth/calendar.events',
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const response = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/refresh' });
     expect(response.statusCode).toBe(200);
@@ -375,7 +375,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'connection-1', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: 'ciphertext', encryptedRefreshToken: 'ciphertext',
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['calendar.readonly'], connectedAt: new Date(),
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'], connectedAt: new Date(),
       connectionMetadata: {
         health: {
           status: 'healthy',
@@ -419,7 +419,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.origin).toBe('https://www.googleapis.com');
@@ -460,7 +460,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'ms-calendar-connection', ownerUserId: owner.id, providerId: 'microsoft-365-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['User.Read', 'Calendars.Read'],
+      grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
     });
     const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.origin).toBe('https://graph.microsoft.com');
@@ -497,7 +497,7 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     await app.close();
   });
-  it('rejects Microsoft calendar reads when the owner has not granted Calendars.Read', async () => {
+  it('rejects Microsoft calendar reads when the owner has not granted Calendars.ReadWrite', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_ID', 'synthetic-ms-client');
     vi.stubEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_SECRET', 'synthetic-ms-secret');
@@ -525,7 +525,7 @@ describe('provider authorization HTTP lifecycle', () => {
     connectionRows.set(`${owner.id}:microsoft-365-calendar`, {
       id: 'ms-calendar-connection', ownerUserId: owner.id, providerId: 'microsoft-365-calendar',
       status: 'connected', encryptedAccessToken: 'ciphertext',
-      accessTokenExpiresAt: new Date(Date.now() - 60_000), grantedScopes: ['User.Read', 'Calendars.Read'],
+      accessTokenExpiresAt: new Date(Date.now() - 60_000), grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
     });
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -626,7 +626,7 @@ describe('provider authorization HTTP lifecycle', () => {
     await app.close();
   });
 
-  it('starts Gmail OAuth with only the Gmail read-only scope', async () => {
+  it('starts Gmail OAuth with read and compose scopes for governed drafts and sends', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_GMAIL_CLIENT_ID', 'synthetic-gmail-client');
     vi.stubEnv('RYANAI_PLUGIN_GMAIL_CLIENT_SECRET', 'synthetic-gmail-secret');
@@ -636,7 +636,8 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(response.statusCode).toBe(200);
     const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
     expect(url.origin).toBe('https://accounts.google.com');
-    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/gmail.readonly');
+    expect(url.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/gmail.readonly');
+    expect(url.searchParams.get('scope')).toContain('https://www.googleapis.com/auth/gmail.compose');
     expect(url.searchParams.get('access_type')).toBe('offline');
     await app.close();
   });
@@ -655,7 +656,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: authenticatedUser.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const policy = vi.spyOn(genxPolicy, 'evaluateGenXSecurityEvent').mockReturnValue({
       decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001', reason: 'Test allow', severity: 'LOW',
@@ -690,7 +691,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const policy = vi.spyOn(genxPolicy, 'evaluateGenXSecurityEvent').mockReturnValue({
       decision: 'DENY', ruleId: 'GX-TEST-DENY', reason: 'Test denial', severity: 'HIGH',
@@ -707,6 +708,247 @@ describe('provider authorization HTTP lifecycle', () => {
     }));
     expect(fetchMock).not.toHaveBeenCalled();
     policy.mockRestore();
+    await app.close();
+  });
+
+  it('starts GitHub OAuth with the least-privilege public repository write scope', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID', 'synthetic-github-client');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET', 'synthetic-github-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/github/callback');
+    const { app } = await createApp();
+    const response = await app.inject({ method: 'POST', url: '/api/plugins/github/connect' });
+    expect(response.statusCode).toBe(200);
+    const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(url.origin).toBe('https://github.com');
+    expect(url.searchParams.get('scope')).toBe('public_repo');
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(url.searchParams.get('allow_signup')).toBe('false');
+    await app.close();
+  });
+
+  it('exchanges an expiring GitHub OAuth grant and stores encrypted access and refresh tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_ID', 'synthetic-github-client');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_CLIENT_SECRET', 'synthetic-github-secret');
+    vi.stubEnv('RYANAI_PLUGIN_GITHUB_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/github/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/github/connect' });
+    const state = new URL((start.json() as { authorizationUrl: string }).authorizationUrl).searchParams.get('state')!;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      access_token: 'synthetic-github-access-token',
+      token_type: 'bearer',
+      expires_in: 28_800,
+      refresh_token: 'synthetic-github-refresh-token',
+      refresh_token_expires_in: 15_897_600,
+      scope: 'public_repo',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/github/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'github' });
+    const saved = connectionRows.get(`${owner.id}:github`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.encryptedAccessToken).not.toContain('synthetic-github-access-token');
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-github-refresh-token');
+    expect(saved.grantedScopes).toEqual(['public_repo']);
+    await app.close();
+  });
+
+  it('starts Slack OAuth with chat:write and exchanges rotating bot tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_CLIENT_ID', 'synthetic-slack-client');
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_CLIENT_SECRET', 'synthetic-slack-secret');
+    vi.stubEnv('RYANAI_PLUGIN_SLACK_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/slack/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/slack/connect' });
+    expect(start.statusCode).toBe(200);
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://slack.com');
+    expect(authorizationUrl.searchParams.get('scope')).toBe('chat:write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const exchangeBody = new URLSearchParams(String(init?.body));
+      expect(exchangeBody.has('client_secret')).toBe(false);
+      expect(exchangeBody.has('code_verifier')).toBe(true);
+      return new Response(JSON.stringify({
+      ok: true,
+      access_token: 'xoxb-synthetic-access-token',
+      token_type: 'bot',
+      expires_in: 43_200,
+      refresh_token: 'xoxe-synthetic-refresh-token',
+      refresh_token_expires_in: 15_552_000,
+      scope: 'chat:write',
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/slack/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'slack' });
+    const saved = connectionRows.get(`${owner.id}:slack`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.grantedScopes).toEqual(['chat:write']);
+    expect(saved.encryptedAccessToken).not.toContain('xoxb-synthetic-access-token');
+    expect(saved.encryptedRefreshToken).not.toContain('xoxe-synthetic-refresh-token');
+    await app.close();
+  });
+
+  it('connects Asana with tasks:read, tasks:write and rotating refresh tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID', 'synthetic-asana-client');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET', 'synthetic-asana-secret');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/asana/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/asana/connect' });
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://app.asana.com');
+    expect(authorizationUrl.pathname).toBe('/-/oauth_authorize');
+    expect(authorizationUrl.searchParams.get('scope')).toContain('tasks:write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = new URLSearchParams(String(init?.body));
+      expect(body.get('code_verifier')).toBeTruthy();
+      return new Response(JSON.stringify({
+        access_token: 'synthetic-asana-access',
+        token_type: 'bearer',
+        expires_in: 3600,
+        refresh_token: 'synthetic-asana-refresh',
+        scope: 'tasks:read tasks:write projects:read',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/asana/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    const saved = connectionRows.get(`${owner.id}:asana`)!;
+    expect(saved.grantedScopes).toEqual(['tasks:read', 'tasks:write', 'projects:read']);
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-asana-refresh');
+    await app.close();
+  });
+
+  it('connects Linear with comma-separated OAuth write scope and rotating tokens', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_CLIENT_ID', 'synthetic-linear-client');
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_CLIENT_SECRET', 'synthetic-linear-secret');
+    vi.stubEnv('RYANAI_PLUGIN_LINEAR_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/linear/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/linear/connect' });
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://linear.app');
+    expect(authorizationUrl.pathname).toBe('/oauth/authorize');
+    expect(authorizationUrl.searchParams.get('scope')).toBe('read,write');
+    expect(authorizationUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      access_token: 'synthetic-linear-access',
+      token_type: 'Bearer',
+      expires_in: 86_399,
+      refresh_token: 'synthetic-linear-refresh',
+      scope: 'read write',
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/linear/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    const saved = connectionRows.get(`${owner.id}:linear`)!;
+    expect(saved.grantedScopes).toEqual(['read', 'write']);
+    expect(saved.encryptedRefreshToken).not.toContain('synthetic-linear-refresh');
+    await app.close();
+  });
+
+  it('connects Notion using its Basic-auth JSON token exchange and non-expiring credential contract', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_CLIENT_ID', 'synthetic-notion-client');
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_CLIENT_SECRET', 'synthetic-notion-secret');
+    vi.stubEnv('RYANAI_PLUGIN_NOTION_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/notion/callback');
+    const { app, connectionRows } = await createApp();
+    const start = await app.inject({ method: 'POST', url: '/api/plugins/notion/connect' });
+    expect(start.statusCode).toBe(200);
+    const authorizationUrl = new URL((start.json() as { authorizationUrl: string }).authorizationUrl);
+    expect(authorizationUrl.origin).toBe('https://api.notion.com');
+    expect(authorizationUrl.searchParams.get('owner')).toBe('user');
+    expect(authorizationUrl.searchParams.get('scope')).toBeNull();
+    expect(authorizationUrl.searchParams.get('code_challenge')).toBeNull();
+    const state = authorizationUrl.searchParams.get('state')!;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('authorization')).toBe(
+        `Basic ${Buffer.from('synthetic-notion-client:synthetic-notion-secret').toString('base64')}`,
+      );
+      expect(new Headers(init?.headers).get('content-type')).toBe('application/json');
+      expect(JSON.parse(String(init?.body))).toEqual({
+        grant_type: 'authorization_code',
+        code: 'synthetic-code',
+        redirect_uri: 'https://api.example.test/api/plugins/oauth/notion/callback',
+      });
+      return new Response(JSON.stringify({
+        access_token: 'secret-notion-access-token',
+        token_type: 'bearer',
+        workspace_id: 'workspace-123',
+        bot_id: 'bot-123',
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const callback = await app.inject({
+      method: 'GET',
+      url: `/api/plugins/oauth/notion/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
+    });
+    expect(callback.statusCode).toBe(200);
+    expect(callback.json()).toMatchObject({ connected: true, provider: 'notion' });
+    const saved = connectionRows.get(`${owner.id}:notion`)!;
+    expect(saved.status).toBe('connected');
+    expect(saved.accessTokenExpiresAt).toBeNull();
+    expect(saved.grantedScopes).toEqual(['pages.read', 'pages.write']);
+    expect(saved.encryptedAccessToken).not.toContain('secret-notion-access-token');
+    await app.close();
+  });
+
+  it('revokes Asana with the owner-scoped encrypted refresh token and purges local credentials', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_ID', 'synthetic-asana-client');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_CLIENT_SECRET', 'synthetic-asana-secret');
+    vi.stubEnv('RYANAI_PLUGIN_ASANA_REDIRECT_URI', 'https://api.example.test/api/plugins/oauth/asana/callback');
+    const { app, prisma, connectionRows } = await createApp();
+    const encryptionKey = Buffer.from(key, 'hex');
+    connectionRows.set(`${owner.id}:asana`, {
+      id: 'asana-connection',
+      ownerUserId: owner.id,
+      providerId: 'asana',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential('asana-access', encryptionKey, `plugin-token:asana:${owner.id}`),
+      encryptedRefreshToken: encryptProviderCredential('asana-refresh', encryptionKey, `plugin-token:asana:${owner.id}:refresh`),
+      accessTokenExpiresAt: new Date(Date.now() + 60_000),
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toBe('https://app.asana.com/-/oauth_revoke');
+      expect(init?.method).toBe('POST');
+      const body = new URLSearchParams(String(init?.body));
+      expect(body.get('token')).toBe('asana-refresh');
+      expect(body.get('client_id')).toBe('synthetic-asana-client');
+      return new Response('{}', { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await app.inject({ method: 'POST', url: '/api/plugins/asana/disconnect' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed',
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const updateArgs = (prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.calls[0][0] as { data: Record<string, unknown> };
+    expect(updateArgs.data.encryptedAccessToken).toBeNull();
+    expect(updateArgs.data.encryptedRefreshToken).toBeNull();
+    expect(updateArgs.data.status).toBe('revoked');
     await app.close();
   });
 

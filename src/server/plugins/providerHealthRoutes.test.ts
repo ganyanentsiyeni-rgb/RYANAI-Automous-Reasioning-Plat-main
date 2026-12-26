@@ -150,4 +150,38 @@ describe('authenticated provider health HTTP boundary', () => {
     });
     await app.close();
   });
+  it('health-checks Notion without treating its documented non-expiring access token as unknown expiry', async () => {
+    vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
+    const { app, rows } = await createApp();
+    rows.set(`${owner.id}:notion`, {
+      id: 'notion-connection',
+      ownerUserId: owner.id,
+      providerId: 'notion',
+      status: 'connected',
+      encryptedAccessToken: encryptProviderCredential(
+        'synthetic-notion-access-token',
+        Buffer.from(key, 'hex'),
+        `plugin-token:notion:${owner.id}`,
+      ),
+      encryptedRefreshToken: null,
+      accessTokenExpiresAt: null,
+      connectionMetadata: {},
+    });
+    const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://api.notion.com/v1/search?page_size=1');
+      expect(new Headers(init.headers).get('authorization')).toBe('Bearer synthetic-notion-access-token');
+      expect(new Headers(init.headers).get('notion-version')).toBe('2022-06-28');
+      return new Response(JSON.stringify({ results: [] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await app.inject({ method: 'GET', url: '/api/plugins/notion/health' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      provider: 'notion',
+      connectionStatus: 'connected',
+      healthStatus: 'healthy',
+    });
+    await app.close();
+  });
+
 });

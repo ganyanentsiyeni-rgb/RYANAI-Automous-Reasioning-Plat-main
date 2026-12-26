@@ -10,6 +10,11 @@ const SUPPORTED_HEALTH_PROVIDERS = new Set([
   'google-calendar',
   'gmail',
   'microsoft-365-calendar',
+  'github',
+  'slack',
+  'notion',
+  'asana',
+  'linear',
 ]);
 
 function requiredEnv(name: string): string | null {
@@ -71,7 +76,7 @@ export const providerHealthRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(503).send({ error: 'Provider authorization could not be resolved securely.' });
       }
 
-      const capabilityId = providerId === 'gmail' ? 'gmail.messages.read' : 'calendar.events.read';
+      const capabilityId = 'provider.health';
       const genx = evaluateGenXSecurityEvent({
         agentId: 'ryanai-api',
         principal: ownerUserId,
@@ -120,6 +125,7 @@ export const providerHealthRoutes: FastifyPluginAsync = async (fastify) => {
           revokedAt: connection.revokedAt,
           accessTokenExpiresAt: connection.accessTokenExpiresAt,
           hasRefreshToken: Boolean(connection.encryptedRefreshToken),
+          nonExpiringToken: providerId === 'notion',
         },
         new Date(),
         result.status,

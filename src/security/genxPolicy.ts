@@ -127,13 +127,29 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       event.environment === 'development') {
     return { decision: 'ALLOW', ruleId: 'GX-HUMAN-AERIAL-DEV-001', reason: 'Verified user requested inference through the configured development Aerial runtime.', severity: 'LOW' };
   }
+  // Calendar event writes are allowed to reach the plugin executor only after
+  // owner-bound connection lookup. The executor still requires and consumes a
+  // payload-bound HumanGate approval before the adapter can perform the write.
+  if (event.actorType === 'human' && event.ownerAuthorized === true &&
+      event.toolName === 'plugin_provider_write' &&
+      (event.action === 'CREATE' || event.action === 'UPDATE') &&
+      (/^plugin-provider:(google-calendar|microsoft-365-calendar):events\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:gmail:(messages\.draft|messages\.send)$/.test(event.target ?? '') ||
+       /^plugin-provider:github:pull_requests\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:slack:messages\.post$/.test(event.target ?? '') ||
+       /^plugin-provider:asana:tasks\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:linear:issues\.write$/.test(event.target ?? '') ||
+       /^plugin-provider:notion:pages\.write$/.test(event.target ?? ''))) {
+    return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-WRITE-001', reason: 'Verified owner may submit an allowlisted provider mutation to the plugin executor; a separate exact-payload HumanGate approval is mandatory before provider dispatch.', severity: 'HIGH' };
+  }
   // Provider reads are allowed only for a verified human acting on their own
   // owner-bound connection, and only for the explicitly enumerated read-only
   // capabilities. This does not authorize agent/service network calls or writes.
   if (event.actorType === 'human' && event.ownerAuthorized === true &&
       event.toolName === 'plugin_provider_read' && event.action === 'NETWORK' &&
-      (/^plugin-provider:(google-calendar|microsoft-365-calendar):calendar\.events\.read$/.test(event.target ?? '') ||
-       /^plugin-provider:gmail:gmail\.messages\.read$/.test(event.target ?? ''))) {
+      (/^plugin-provider:(google-calendar|microsoft-365-calendar):(events\.read|calendar\.events\.read)$/.test(event.target ?? '') ||
+       /^plugin-provider:gmail:(messages\.read|gmail\.messages\.read)$/.test(event.target ?? '') ||
+       /^plugin-provider:(google-calendar|microsoft-365-calendar|gmail|github|slack|notion|asana|linear):provider\.health$/.test(event.target ?? ''))) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001', reason: 'Verified owner may read data through an explicitly approved, owner-bound, read-only provider connection.', severity: 'LOW' };
   }
   // PA may create an internal Comms task only after the authenticated owner

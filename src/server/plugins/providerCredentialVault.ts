@@ -43,6 +43,7 @@ export interface ResolvedProviderCredential {
   readonly providerId: string;
   readonly accessToken: string;
   readonly grantedScopes: readonly string[];
+  readonly expiresAt: Date | null;
   readonly expiresAt: Date;
 }
 
@@ -89,6 +90,9 @@ export async function resolveProviderAccessCredential(
     throw new Error('Provider connection is not active; reconnect before execution.');
   }
   const now = input.now ?? new Date();
+  if (row.accessTokenExpiresAt
+    ? row.accessTokenExpiresAt.getTime() <= now.getTime()
+    : input.providerId !== 'notion') {
   if (!row.accessTokenExpiresAt || row.accessTokenExpiresAt.getTime() <= now.getTime()) {
     throw new Error('Provider access token is expired or has unknown expiry; refresh before execution.');
   }

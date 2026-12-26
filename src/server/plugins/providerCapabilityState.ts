@@ -26,6 +26,7 @@ export interface ProviderConnectionEvidence {
   revokedAt?: Date | null;
   accessTokenExpiresAt?: Date | null;
   hasRefreshToken?: boolean;
+  nonExpiringToken?: boolean;
 }
 
 export interface ProviderCapabilityState {
@@ -49,7 +50,8 @@ export function resolveProviderCapabilityState(
 ): ProviderCapabilityState {
   const tokenExpiry = connection?.accessTokenExpiresAt?.getTime() ?? null;
   const tokenExpired = tokenExpiry !== null && tokenExpiry <= now.getTime();
-  const tokenExpiryUnknown = Boolean(connection && connection.status === 'connected' && !connection.revokedAt && tokenExpiry === null);
+  const tokenExpiryUnknown = Boolean(connection && connection.status === 'connected' && !connection.revokedAt
+    && tokenExpiry === null && !connection.nonExpiringToken);
   const connectionStatus = !connection
     ? 'not_connected'
     : connection.revokedAt || connection.status === 'revoked'

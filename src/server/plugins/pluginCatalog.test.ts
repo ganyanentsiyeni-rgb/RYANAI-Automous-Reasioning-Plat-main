@@ -68,15 +68,18 @@ describe('default server plugin catalogue', () => {
       .toBe(true);
   });
 
-  it('limits Gmail and Outlook catalogue capabilities to read-only metadata access', () => {
+  it('declares Gmail drafts and sends as HumanGate-gated while Outlook remains read-only', () => {
     const registry = createDefaultPluginRegistry();
-    for (const providerId of ['gmail', 'outlook-mail']) {
-      const manifest = registry.get(providerId);
-      expect(manifest?.capabilities).toEqual([
-        { id: 'messages.read', risk: 'read', requiresHumanApproval: false },
-      ]);
-      expect(manifest?.description).toContain('Drafting and sending are not enabled');
-    }
+    expect(registry.get('gmail')?.capabilities).toEqual([
+      { id: 'messages.read', risk: 'read', requiresHumanApproval: false },
+      { id: 'messages.draft', risk: 'write', requiresHumanApproval: true },
+      { id: 'messages.send', risk: 'outbound', requiresHumanApproval: true },
+    ]);
+    expect(registry.get('gmail')?.description).toContain('owner-approved message sending');
+    expect(registry.get('outlook-mail')?.capabilities).toEqual([
+      { id: 'messages.read', risk: 'read', requiresHumanApproval: false },
+    ]);
+    expect(registry.get('outlook-mail')?.description).toContain('Drafting and sending are not enabled');
   });
 
   it('requires human approval for every outbound or destructive capability', () => {
