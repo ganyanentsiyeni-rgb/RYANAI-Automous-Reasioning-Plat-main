@@ -73,7 +73,7 @@ export async function executePluginCapability(
       || authorizedApproval.approvalId !== requestedApproval.approvalId
       || authorizedApproval.payloadHash !== requestedApproval.payloadHash
     ) {
-      throw new Error('A verified, payload-bound human approval is required for this plugin capability.');
+      throw new Error('Human approval is required: a verified, payload-bound approval is required for this plugin capability.');
     }
   }
 
