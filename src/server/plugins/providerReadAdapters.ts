@@ -9,8 +9,8 @@ import { resolveProviderAccessCredential } from './providerCredentialVault.js';
 import { pluginRegistry } from './pluginCatalog.js';
 
 const CALENDAR_SCOPES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  'google-calendar': ['https://www.googleapis.com/auth/calendar.readonly'],
-  'microsoft-365-calendar': ['Calendars.Read'],
+  'google-calendar': ['https://www.googleapis.com/auth/calendar.events'],
+  'microsoft-365-calendar': ['Calendars.ReadWrite'],
 });
 const GMAIL_SCOPES = ['https://www.googleapis.com/auth/gmail.readonly'] as const;
 
@@ -122,6 +122,109 @@ async function providerJson(
   }
 }
 
+async function providerMutation(
+  fetcher: typeof fetch,
+  url: URL,
+  token: string,
+  signal: AbortSignal,
+  method: 'POST' | 'PATCH',
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const response = await fetcher(url, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      throw new Error('Provider rejected the stored write authorization; reconnect and grant the requested calendar scope.');
+    }
+    if (response.status === 404) throw new Error('The calendar event was not found or is no longer accessible.');
+    if (response.status === 409) throw new Error('The calendar event changed concurrently; reload it before retrying.');
+    if (response.status === 429) throw new Error('Provider rate limit reached; retry later.');
+    if (response.status >= 500) throw new Error('Provider is temporarily unavailable.');
+    throw new Error('Provider calendar write request was rejected.');
+  }
+  const declaredLength = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
+    throw new Error('Provider response exceeded the 2 MB read limit.');
+  }
+  const text = await response.text();
+  if (text.length > 2_000_000) throw new Error('Provider response exceeded the 2 MB read limit.');
+  if (!text.trim()) return {};
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Provider response has an invalid shape.');
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new Error('Provider returned an invalid JSON response.');
+  }
+}
+
+function calendarWritePayload(input: Record<string, unknown>, providerId: string) {
+  const allowed = new Set(['operation', 'eventId', 'summary', 'description', 'location', 'start', 'end', 'timeZone']);
+  if (Object.keys(input).some((key) => !allowed.has(key))) {
+    throw new Error('Calendar write input contains unsupported fields.');
+  }
+  const operation = input.operation;
+  if (operation !== 'create' && operation !== 'update') {
+    throw new Error('Calendar write operation must be create or update.');
+  }
+  const eventId = typeof input.eventId === 'string' ? input.eventId.trim() : '';
+  if ((operation === 'update' && (!eventId || eventId.length > 512))
+    || (operation === 'create' && input.eventId !== undefined)) {
+    throw new Error('Calendar update requires an event ID; create must not include one.');
+  }
+  const summary = typeof input.summary === 'string' ? input.summary.trim() : '';
+  if (!summary || summary.length > 200) throw new Error('Calendar event title is required and must be at most 200 characters.');
+  const description = input.description === undefined ? '' : String(input.description);
+  const location = input.location === undefined ? '' : String(input.location);
+  const timeZone = input.timeZone === undefined ? 'UTC' : String(input.timeZone);
+  if (description.length > 4000 || location.length > 500 || timeZone.length > 100 || !timeZone.trim()) {
+    throw new Error('Calendar description, location or time zone exceeds its allowed limit.');
+  }
+  if (typeof input.start !== 'string' || typeof input.end !== 'string') {
+    throw new Error('Calendar event start and end must be ISO date-time strings.');
+  }
+  const start = new Date(input.start);
+  const end = new Date(input.end);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start
+    || end.getTime() - start.getTime() > 31 * 24 * 60 * 60 * 1000) {
+    throw new Error('Calendar event dates must be valid, ordered and no more than 31 days apart.');
+  }
+  if (providerId === 'google-calendar') {
+    return {
+      operation,
+      eventId,
+      body: {
+        summary,
+        ...(description ? { description } : {}),
+        ...(location ? { location } : {}),
+        start: { dateTime: start.toISOString(), timeZone },
+        end: { dateTime: end.toISOString(), timeZone },
+      },
+    };
+  }
+  return {
+    operation,
+    eventId,
+    body: {
+      subject: summary,
+      ...(description ? { body: { contentType: 'text', content: description } } : {}),
+      ...(location ? { location: { displayName: location } } : {}),
+      start: { dateTime: start.toISOString(), timeZone },
+      end: { dateTime: end.toISOString(), timeZone },
+    },
+  };
+}
+
 function calendarAdapter(
   prisma: PrismaClient,
   providerId: 'google-calendar' | 'microsoft-365-calendar',
@@ -129,14 +232,39 @@ function calendarAdapter(
 ): PluginAdapter {
   return {
     providerId,
-    adapterVersion: '1.0.0',
-    capabilities: ['events.read'],
+    adapterVersion: '1.1.0',
+    capabilities: ['events.read', 'events.write'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
-      if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const input = record(request.input);
+      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
+      if (request.capabilityId === 'events.write') {
+        const mutation = calendarWritePayload(input, providerId);
+        const endpoint = providerId === 'google-calendar'
+          ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
+          : new URL('https://graph.microsoft.com/v1.0/me/events');
+        const target = mutation.operation === 'update'
+          ? new URL(`${endpoint.toString().replace(/\/$/, '')}/${encodeURIComponent(mutation.eventId)}`)
+          : endpoint;
+        const result = await providerMutation(
+          fetcher, target, token, context.signal,
+          mutation.operation === 'create' ? 'POST' : 'PATCH',
+          mutation.body,
+        );
+        return {
+          status: 'completed',
+          output: {
+            provider: providerId,
+            operation: mutation.operation,
+            eventId: typeof result.id === 'string' ? result.id : mutation.eventId || null,
+            title: typeof result.summary === 'string' ? result.summary
+              : typeof result.subject === 'string' ? result.subject : mutation.body.summary ?? mutation.body.subject,
+          },
+          ...(typeof result.id === 'string' ? { providerRequestId: result.id } : {}),
+        };
+      }
+      if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const { start, end } = dateRange(input);
       const limit = boundedLimit(input.limit, 50, 100);
-      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
       const endpoint = providerId === 'google-calendar'
         ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
         : new URL('https://graph.microsoft.com/v1.0/me/calendarView');
