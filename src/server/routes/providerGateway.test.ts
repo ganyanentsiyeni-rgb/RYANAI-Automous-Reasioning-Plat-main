@@ -88,6 +88,58 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('passes explicitly allowlisted Astra web search through Gen-X and returns source citations', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('OPENAI_API_KEY', 'openai-provider-secret');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-6.3-astra');
+    vi.stubEnv('OPENAI_HOSTED_TOOLS_ALLOWLIST', 'web_search');
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        id: 'resp_gateway_search', status: 'completed', output_text: 'Official source found.',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: 'Official source found.', annotations: [
+          { type: 'url_citation', url: 'https://docs.example.org/reference', title: 'Reference' },
+        ] }] }],
+        usage: { input_tokens: 8, output_tokens: 4 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(outbound.url).toBe('https://api.openai.com/v1/responses');
+    expect(outbound.body.tools).toEqual([{ type: 'web_search' }]);
+    expect(response.json()).toMatchObject({
+      success: true, providerId: 'openai', model: 'gpt-6.3-astra',
+      response: 'Official source found.',
+      citations: [{ url: 'https://docs.example.org/reference', title: 'Reference' }],
+      policyDecision: 'ALLOW',
+    });
+    await app.close();
+  });
+
+  it('rejects hosted web search when the server capability allowlist is unset', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('OPENAI_API_KEY', 'openai-provider-secret');
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'gpt-6.3-astra');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: { providerId: 'openai', model: 'gpt-6.3-astra', prompt: 'Find the official reference.', hostedTools: ['web_search'] },
+    });
+    expect(response.statusCode).toBe(502);
+    expect(response.json().error).toContain('not enabled by the server-side capability allowlist');
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('uses the native Anthropic Messages contract and x-api-key header', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
