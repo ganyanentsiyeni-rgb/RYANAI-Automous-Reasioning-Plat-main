@@ -21,12 +21,25 @@ function selectedProvider(brain: BrainId, env: ProviderEnvironment): string {
       : env.LOGIC_REASONING_PROVIDER || env.LOGIC_PROVIDER)?.trim().toLowerCase() || '';
 }
 
+/**
+ * Supported selectors for the three-brain runtime. This is deliberately
+ * separate from the broader provider registry: providers such as DeepSeek,
+ * Anthropic and GigaChat may be available to other workflows without being
+ * valid primary/secondary/logic brain selections.
+ */
+const BRAIN_PROVIDER_SELECTIONS: Record<BrainId, readonly string[]> = {
+  primary: ['nvidia', 'ollama'],
+  secondary: ['qwen', 'ollama'],
+  logic: ['logic', 'openai', 'openai-compatible', 'ollama', 'grok', 'xai'],
+};
+
+export function isSupportedBrainProviderSelection(brain: BrainId, provider: string): boolean {
+  return BRAIN_PROVIDER_SELECTIONS[brain].includes(provider.trim().toLowerCase());
+}
+
 function selectedAdapter(brain: BrainId, env: ProviderEnvironment): InferenceAdapter {
   const selector = selectedProvider(brain, env);
-  const accepted = brain === 'primary' ? ['nvidia', 'ollama']
-    : brain === 'secondary' ? ['qwen', 'ollama']
-      : ['logic', 'openai', 'openai-compatible', 'ollama', 'grok', 'xai'];
-  if (selector && !accepted.includes(selector)) {
+  if (selector && !isSupportedBrainProviderSelection(brain, selector)) {
     throw new Error('Unsupported provider selection for the ' + brain + ' brain.');
   }
   if (selector === 'ollama' || (!selector && brain === 'primary' && env.OLLAMA_PRIMARY_ENABLED === 'true')) return 'ollama';
