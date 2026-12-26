@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { appendRunEvidence } from '../../agent/engineeringEvidence.js';
+import { evaluateGenXHumanGateDecision } from '../../security/genxPolicy.js';
 import { decideCommsApprovalFromHumanGate } from '../comms/authorization.js';
 import { requireUser } from './auth.js';
 
@@ -116,10 +117,61 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
 
+  fastify.post<{ Params: { id: string }; Body: { reviewerEmail?: string } }>(
+    '/api/human-gates/:id/reviewer',
+    async (request, reply) => {
+      const actor = humanSession(request, reply);
+      if (!actor) return;
+      if (!UUID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid HumanGate ID.' });
+      const reviewerEmail = request.body?.reviewerEmail?.trim().toLowerCase();
+      if (!reviewerEmail || reviewerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reviewerEmail)) {
+        return reply.code(400).send({ error: 'Provide the email address of the independent human reviewer.' });
+      }
+      try {
+        const result = await fastify.prisma.$transaction(async (tx) => {
+          const current = await tx.humanGate.findFirst({
+            where: { id: request.params.id, ownerUserId: actor.userId },
+          });
+          if (!current) throw new Error('not_found');
+          if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_assignable');
+          const reviewer = await tx.user.findFirst({
+            where: { email: { equals: reviewerEmail, mode: 'insensitive' } },
+            select: { id: true },
+          });
+          if (!reviewer || reviewer.id === actor.userId) throw new Error('reviewer_unavailable');
+          const authorization = evaluateGenXHumanGateDecision({
+            phase: 'assign_reviewer', actorType: 'human', actorUserId: actor.userId,
+            ownerUserId: current.ownerUserId, reviewerUserId: reviewer.id,
+          });
+          if (authorization.decision !== 'ALLOW') throw new Error('genx_human_gate_assignment_denied');
+          const existingReview = await tx.humanGateReview.findFirst({
+            where: { humanGateId: current.id }, select: { id: true },
+          });
+          if (existingReview) throw new Error('review_already_started');
+          const updated = await tx.humanGate.update({
+            where: { id: current.id },
+            data: { reviewerUserId: reviewer.id },
+          });
+          await appendEvent(tx, current.id, actor.userId, 'reviewer_assigned', {
+            reviewerUserId: reviewer.id,
+            assignmentMethod: 'owner_selected_email',
+          });
+          return updated;
+        });
+        return { gate: result };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : '';
+        if (reason === 'not_found') return reply.code(404).send({ error: 'HumanGate not found.' });
+        if (reason === 'reviewer_unavailable') return reply.code(400).send({ error: 'That account cannot be assigned as an independent reviewer.' });
+        return reply.code(409).send({ error: 'Reviewer assignment is unavailable after review starts, expiry, or a prior decision.' });
+      }
+    },
+  );
+
   fastify.get<{ Querystring: { status?: string; scope?: Scope } }>('/api/human-gates', async (request, reply) => {
     const actor = humanSession(request, reply);
     if (!actor) return;
-    const where: Record<string, unknown> = { ownerUserId: actor.userId };
+    const where: Prisma.HumanGateWhereInput = { OR: [{ ownerUserId: actor.userId }, { reviewerUserId: actor.userId }] };
     if (request.query.status) where.status = request.query.status;
     if (request.query.scope) {
       if (request.query.scope !== 'engineering' && request.query.scope !== 'comms') return reply.code(400).send({ error: 'Invalid scope.' });
@@ -141,7 +193,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
     if (!actor) return;
     if (!UUID.test(request.params.id)) return reply.code(400).send({ error: 'Invalid HumanGate ID.' });
     const gate = await fastify.prisma.humanGate.findFirst({
-      where: { id: request.params.id, ownerUserId: actor.userId },
+      where: { id: request.params.id, OR: [{ ownerUserId: actor.userId }, { reviewerUserId: actor.userId }] },
       include: {
         reviews: { orderBy: { createdAt: 'asc' } },
         approvals: true,
@@ -163,9 +215,14 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
       if (decision !== 'accept' && decision !== 'request_changes') return reply.code(400).send({ error: 'Choose accept or request_changes.' });
       try {
         const gate = await fastify.prisma.$transaction(async (tx) => {
-          const current = await tx.humanGate.findFirst({ where: { id: request.params.id, ownerUserId: actor.userId } });
+          const current = await tx.humanGate.findFirst({ where: { id: request.params.id, reviewerUserId: actor.userId } });
           if (!current) throw new Error('not_found');
           if (current.status !== 'pending_review' || current.expiresAt <= new Date()) throw new Error('not_reviewable');
+          const authorization = evaluateGenXHumanGateDecision({
+            phase: 'review', actorType: 'human', actorUserId: actor.userId,
+            ownerUserId: current.ownerUserId, reviewerUserId: current.reviewerUserId ?? '',
+          });
+          if (authorization.decision !== 'ALLOW') throw new Error('genx_human_gate_review_denied');
           const persistedDecision = decision === 'accept' ? 'accept_for_approval' : 'request_changes';
           // The database transition guard reads the immutable review row.
           // Persist that row before moving the gate into the reviewed state.
@@ -204,7 +261,15 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
           const review = await tx.humanGateReview.findFirst({
             where: { humanGateId: current.id }, orderBy: { createdAt: 'desc' },
           });
-          if (!review || review.decision !== 'accept_for_approval') throw new Error('review_required');
+          if (!current.reviewerUserId || !review || review.decision !== 'accept_for_approval'
+            || review.actorUserId !== current.reviewerUserId || review.actorUserId === actor.userId) {
+            throw new Error('review_required');
+          }
+          const authorization = evaluateGenXHumanGateDecision({
+            phase: 'approval', actorType: 'human', actorUserId: actor.userId,
+            ownerUserId: current.ownerUserId, reviewerUserId: current.reviewerUserId,
+          });
+          if (authorization.decision !== 'ALLOW') throw new Error('genx_human_gate_approval_denied');
           await tx.humanGate.update({ where: { id: current.id }, data: { status: 'pending_approval' } });
           await tx.humanGateApproval.create({ data: {
             humanGateId: current.id, actorUserId: actor.userId, decision, note,

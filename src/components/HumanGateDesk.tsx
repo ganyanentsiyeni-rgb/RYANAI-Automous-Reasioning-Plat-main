@@ -4,6 +4,8 @@ import { RefreshCw, ShieldCheck, XCircle, CheckCircle2, Clock3 } from 'lucide-re
 
 type HumanGate = {
   id: string;
+  ownerUserId: string;
+  reviewerUserId?: string | null;
   scope: string;
   action: string;
   status: string;
@@ -36,6 +38,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [reviewerEmails, setReviewerEmails] = useState<Record<string, string>>({});
   const [now, setNow] = useState(0);
 
   useEffect(() => {
@@ -86,6 +89,34 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The decision was not saved.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function assignReviewer(gate: HumanGate) {
+    if (busyId || gate.ownerUserId !== userId || gate.reviewerUserId) return;
+    const reviewerEmail = reviewerEmails[gate.id]?.trim();
+    if (!reviewerEmail) {
+      setError('Enter the independent reviewer email address.');
+      return;
+    }
+    setBusyId(gate.id);
+    setError('');
+    setNotice('');
+    try {
+      const response = await authenticatedFetch(`/api/human-gates/${encodeURIComponent(gate.id)}/reviewer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ reviewerEmail }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Reviewer assignment was not saved.');
+      setReviewerEmails((current) => ({ ...current, [gate.id]: '' }));
+      setNotice('Independent reviewer assigned. Only that reviewer can submit the review; the owner retains the separate approval decision.');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Reviewer assignment failed.');
     } finally {
       setBusyId('');
     }
@@ -160,7 +191,7 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
         <select id="human-gate-filter" value={filter} onChange={(event) => setFilter(event.target.value as GateFilter)} className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white">
           {(['all','pending_review','reviewed','pending_approval','approved','rejected','blocked','expired','invalidated','completed','failed'] as GateFilter[]).map((item) => <option key={item} value={item}>{item === 'all' ? 'All requests' : label(item)}</option>)}
         </select>
-        <span className="text-[11px] text-slate-500">{gates.length} owner-scoped request{gates.length === 1 ? '' : 's'}</span>
+        <span className="text-[11px] text-slate-500">{gates.length} owner/reviewer request{gates.length === 1 ? '' : 's'}</span>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-xs text-rose-200">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-3 text-xs text-emerald-100">{notice}</p>}
@@ -207,15 +238,22 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                   </div>;
                 })}
               </div>}
-              {active && !expired && gate.status === 'pending_review' && <div className="flex flex-wrap gap-2">
+              {gate.ownerUserId === userId && !gate.reviewerUserId && gate.status === 'pending_review' && !expired && <div className="flex flex-wrap items-end gap-2 rounded-md border border-amber-200/15 bg-amber-200/[0.03] p-3">
+                <label className="min-w-[220px] flex-1 text-[11px] text-slate-300">Independent reviewer email
+                  <input type="email" value={reviewerEmails[gate.id] ?? ''} onChange={(event) => setReviewerEmails((current) => ({ ...current, [gate.id]: event.target.value }))} placeholder="reviewer@example.com" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white" />
+                </label>
+                <button type="button" onClick={() => void assignReviewer(gate)} disabled={Boolean(busyId) || !(reviewerEmails[gate.id] ?? '').trim()} className="rounded-lg border border-amber-200/30 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/10 disabled:opacity-50">Assign reviewer</button>
+              </div>}
+              {gate.reviewerUserId && <p className="text-[11px] text-slate-500">Independent reviewer assigned · {gate.reviewerUserId === userId ? 'You are the assigned reviewer.' : 'A separate human reviewer is assigned.'}</p>}
+              {active && !expired && gate.status === 'pending_review' && gate.reviewerUserId === userId && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void decide(gate, 'review', 'accept')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 px-3 py-2 text-xs text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Accept for approval</button>
                 <button type="button" onClick={() => void decide(gate, 'review', 'request_changes')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Request changes</button>
               </div>}
-              {active && !expired && gate.status === 'reviewed' && reviewed && <div className="flex flex-wrap gap-2">
+              {active && !expired && gate.status === 'reviewed' && reviewed && gate.ownerUserId === userId && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void decide(gate, 'approval', 'approve')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-emerald-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-200 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Approve</button>
                 <button type="button" onClick={() => void decide(gate, 'approval', 'reject')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Reject</button>
               </div>}
-              {gate.scope === 'comms' && gate.status === 'approved' && <div className="space-y-2">
+              {gate.scope === 'comms' && gate.status === 'approved' && gate.ownerUserId === userId && <div className="space-y-2">
                 <p className="text-[11px] text-slate-400">Human approval is recorded. Dispatch now goes through the existing owner-authenticated Comms route, which rechecks the exact payload, verified destination, feature flags, idempotency and provider state.</p>
                 <button type="button" onClick={() => void dispatchApprovedComms(gate)} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">Dispatch through Comms</button>
               </div>}
