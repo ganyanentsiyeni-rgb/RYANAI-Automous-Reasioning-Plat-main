@@ -85,6 +85,18 @@ export async function probeConfiguredProviders(
         latencyMs: null, checkedAt, lastError: 'OrcaCyber security-research evaluation is not approved for this environment.',
       };
     }
+    if (provider.providerId === 'ezkielyna' &&
+        (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.EZKIELYNA_EVAL_APPROVED !== 'true')) {
+      return {
+        providerId: provider.providerId,
+        status: 'DEGRADED',
+        model,
+        latencyMs: null,
+        checkedAt,
+        lastError: 'Ezkielyna evaluation-only policy blocks probes outside explicitly approved development/evaluation.',
+      };
+    }
+
     if (provider.providerId === 'gigachat' &&
         (env.NODE_ENV === 'production' || env.NODE_ENV === 'staging' || env.GIGACHAT_EVAL_APPROVED !== 'true')) {
       return {
