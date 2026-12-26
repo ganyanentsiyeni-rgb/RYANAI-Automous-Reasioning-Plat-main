@@ -10,6 +10,15 @@ type ClaimedDelivery = { id: string; event_id: string; device_id: string; event_
 /** One bounded Netlify invocation; PostgreSQL SKIP LOCKED and lease fencing coordinate overlapping schedules. */
 export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ claimed: number; sent: number; retried: number; terminal: number }> {
   const safeLimit = Math.max(1, Math.min(20, Math.trunc(limit)));
+  // A process may disappear after taking its final lease. Close that row on
+  // the next tick rather than leaving an exhausted delivery stuck as sending.
+  await prisma.$executeRawUnsafe(
+    `UPDATE phonelink_push_deliveries
+     SET status = 'failed', error_code = 'RETRY_LIMIT_EXCEEDED',
+         lease_token = NULL, lease_expires_at = NULL, next_attempt_at = NULL, updated_at = NOW()
+     WHERE status = 'sending' AND attempts >= $1 AND lease_expires_at <= NOW()`,
+    MAX_ATTEMPTS,
+  );
   const claims = await prisma.$queryRawUnsafe<ClaimedDelivery[]>(
     `WITH candidates AS (
        SELECT pd.id FROM phonelink_push_deliveries pd
@@ -18,7 +27,7 @@ export async function processPhoneLinkPushDeliveryBatch(limit = 8): Promise<{ cl
        WHERE pd.attempts < $1
          AND (pd.status = 'queued' OR (pd.status = 'sending' AND pd.lease_expires_at <= NOW()))
          AND (pd.next_attempt_at IS NULL OR pd.next_attempt_at <= NOW())
-         AND e.expires_at > NOW() AND d.status = 'paired'
+         AND e.status = 'queued' AND e.expires_at > NOW() AND d.status = 'paired'
          AND d.notifications_enabled = TRUE AND d.push_provider = 'fcm'
          AND d.push_opted_in_at IS NOT NULL AND d.push_token_ciphertext IS NOT NULL
        ORDER BY pd.created_at ASC FOR UPDATE OF pd SKIP LOCKED LIMIT $2
