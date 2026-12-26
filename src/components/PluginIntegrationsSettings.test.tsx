@@ -521,4 +521,30 @@ describe('Plugin integrations centre', () => {
     expect(container.textContent).toContain('Connected · repository access verified');
   });
 
+  it('invalidates a previously healthy result when the next authenticated probe fails', async () => {
+    let probes = 0;
+    api.authenticatedFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/plugins/google-calendar/health') {
+        probes += 1;
+        return probes === 1
+          ? { ok: true, json: async () => ({ provider: 'google-calendar', healthStatus: 'healthy', lastHealthCheckAt: '2026-12-26T06:00:00.000Z', healthNote: 'Authenticated provider probe succeeded.', usable: true }) }
+          : { ok: false, json: async () => ({ provider: 'google-calendar', healthStatus: 'unavailable', error: 'Provider authorization expired.' }) };
+      }
+      return { ok: true, json: async () => url === '/api/plugins/registry' ? { providers: [{ id: 'google-calendar', adapterStatus: 'adapter_registered' }] }
+        : url === '/api/github/status' ? { status: 'not_connected', connected: false }
+          : { connections: [{ providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'healthy', lastHealthCheckAt: '2026-12-26T06:00:00.000Z' }] } };
+    });
+    await mount();
+    const card = container.querySelector('[data-plugin-id="google-calendar"]') as HTMLElement;
+    await vi.waitFor(() => expect(card.textContent).toContain('Check provider health'));
+    const check = () => click([...card.querySelectorAll('button')].find(button => button.textContent === 'Check provider health') ?? null);
+    await check();
+    await vi.waitFor(() => expect(card.textContent).toContain('Provider health: healthy'));
+    expect(card.textContent).toContain('Authenticated provider probe succeeded.');
+    await check();
+    await vi.waitFor(() => expect(card.textContent).toContain('Provider health: unavailable'));
+    expect(card.textContent).toContain('Provider authorization expired.');
+    expect(card.textContent).not.toContain('Provider health: healthy');
+  });
+
 });
