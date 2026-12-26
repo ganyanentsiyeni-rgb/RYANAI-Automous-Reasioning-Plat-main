@@ -51,7 +51,10 @@ export const pluginExecutionRoutes: FastifyPluginAsync = async (fastify) => {
     if (!UUID.test(request.body.connectionRef)) {
       return reply.code(400).send({ error: 'A valid provider connection reference is required.' });
     }
-    const preferenceEnabled = actor.pluginPreferences?.[request.body.providerId]?.enabled === true;
+    // Settings retains the public catalogue ID for Microsoft Calendar; the OAuth provider uses its canonical ID.
+    const preferenceId = request.body.providerId === 'microsoft-365-calendar'
+      ? 'microsoft-calendar' : request.body.providerId;
+    const preferenceEnabled = actor.pluginPreferences?.[preferenceId]?.enabled === true;
     if (!preferenceEnabled) {
       return reply.code(403).send({ error: 'Enable this integration in Settings before executing it.' });
     }
