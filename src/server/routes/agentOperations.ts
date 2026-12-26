@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
-import { resolveBrainProviderConfig } from '../../agent/providerConfig.js';
+import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -263,12 +263,10 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     const model = typeof body.model === 'string' ? body.model.trim() : '';
     const reasons: string[] = [];
     if (!['primary', 'secondary', 'logic'].includes(String(brain))) reasons.push('brain must be primary, secondary or logic.');
-    const supported: Record<string, string[]> = {
-      primary: ['nvidia', 'ollama'],
-      secondary: ['qwen', 'ollama'],
-      logic: ['logic', 'openai', 'openai-compatible', 'grok', 'xai', 'ollama'],
-    };
-    if (!supported[String(brain)]?.includes(provider)) reasons.push('The selected provider is not supported by this brain role.');
+    if (['primary', 'secondary', 'logic'].includes(String(brain))
+      && !isSupportedBrainProviderSelection(brain as 'primary' | 'secondary' | 'logic', provider)) {
+      reasons.push('The selected provider is not supported by this brain role.');
+    }
     if (!endpoint) reasons.push('An inference endpoint is required.');
     if (!model || model.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(model)) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
 
