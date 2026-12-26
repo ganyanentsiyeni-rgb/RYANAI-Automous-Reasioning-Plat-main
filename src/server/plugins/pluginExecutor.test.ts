@@ -92,19 +92,54 @@ describe('plugin execution boundary', () => {
     expect(adapter.execute).not.toHaveBeenCalled();
   });
 
-  it('accepts an explicitly human-approved authorization reason for high-risk capability', async () => {
+  it('does not treat an authorization reason string as proof of human approval', async () => {
     const registry = createPluginRegistry([manifest]);
     registry.registerAdapter(adapter);
     const authorizer = vi.fn(async () => ({ allowed: true, reason: 'human-approved: PR review recorded' }));
-    await executePluginCapability(registry, authorizer, {
+    await expect(executePluginCapability(registry, authorizer, {
       providerId: 'github',
       request: { capabilityId: 'pull_requests.write', input: { number: 1 } },
       actorId: 'user-1',
       connectionRef: 'conn-1',
       requestId: 'req-1',
       signal: new AbortController().signal,
+    })).rejects.toThrow('payload-bound human approval');
+    expect(adapter.execute).not.toHaveBeenCalled();
+  });
+
+  it('accepts only the approval record bound to the exact request payload', async () => {
+    const registry = createPluginRegistry([manifest]);
+    registry.registerAdapter(adapter);
+    const humanApproval = { approvalId: 'approval-123', payloadHash: 'sha256:payload-abc' };
+    const authorizer = vi.fn(async () => ({ allowed: true, humanApproval }));
+    await executePluginCapability(registry, authorizer, {
+      providerId: 'github',
+      request: { capabilityId: 'pull_requests.write', input: { number: 1 } },
+      actorId: 'user-1',
+      connectionRef: 'conn-1',
+      requestId: 'req-1',
+      humanApproval,
+      signal: new AbortController().signal,
     });
-    expect(adapter.execute).toHaveBeenCalled();
+    expect(authorizer).toHaveBeenCalledWith(expect.objectContaining({ humanApproval }));
+    expect(adapter.execute).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an approval record whose payload hash does not match the requested action', async () => {
+    const registry = createPluginRegistry([manifest]);
+    registry.registerAdapter(adapter);
+    const humanApproval = { approvalId: 'approval-123', payloadHash: 'sha256:approved-other-payload' };
+    const authorizer = vi.fn(async () => ({ allowed: true, humanApproval: { approvalId: 'approval-123', payloadHash: 'sha256:payload-abc' } }));
+    await expect(executePluginCapability(registry, authorizer, {
+      providerId: 'github',
+      request: { capabilityId: 'pull_requests.write', input: { number: 1 } },
+      actorId: 'user-1',
+      connectionRef: 'conn-1',
+      requestId: 'req-1',
+      humanApproval,
+      signal: new AbortController().signal,
+    })).rejects.toThrow('payload-bound human approval');
+    expect(adapter.execute).not.toHaveBeenCalled();
   });
 
   it('never executes when the request is already cancelled', async () => {
