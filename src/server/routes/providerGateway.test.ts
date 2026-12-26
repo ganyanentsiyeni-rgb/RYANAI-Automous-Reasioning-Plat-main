@@ -347,6 +347,82 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('routes Ezkielyna only for explicitly approved human evaluation requests', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), headers: init.headers, body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        choices: [{ message: { role: 'assistant', content: 'Ezkielyna evaluation response' } }],
+        usage: { prompt_tokens: 6, completion_tokens: 4 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+      payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Check model identity.' },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(outbound.url).toBe('https://api.ezkielyna.store/v1/chat/completions');
+    expect(outbound.headers.authorization).toBe('Bearer ezkielyna-test-secret');
+    expect(response.json()).toMatchObject({ success: true, providerId: 'ezkielyna', model: 'glm-5.3', response: 'Ezkielyna evaluation response' });
+    expect(response.body).not.toContain('ezkielyna-test-secret');
+    await app.close();
+  });
+
+  it('blocks Ezkielyna without evaluation approval or explicit request intent', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    for (const headersToUse of [headers(), { ...headers(), 'x-ryanai-eval-mode': 'true' }]) {
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: headersToUse,
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('blocks Ezkielyna for agent identities and in staging/production', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('EZKIELYNA_API_KEY', 'ezkielyna-test-secret');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
+    vi.stubEnv('EZKIELYNA_EVAL_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    const agent = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(delegatedToken('agent')), 'x-ryanai-eval-mode': 'true' },
+      payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+    });
+    expect(agent.statusCode).toBe(403);
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('NODE_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+        payload: { providerId: 'ezkielyna', model: 'glm-5.3', prompt: 'Should be blocked.' },
+      });
+      expect(response.statusCode).toBe(403);
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('blocks OrcaCyber unless development evaluation approval and explicit request intent are present', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
