@@ -384,9 +384,9 @@ describe('governed provider gateway', () => {
       if (item.key) vi.stubEnv(item.key, 'provider-test-credential');
       vi.stubEnv(item.allowlist, item.model);
     }
-    const outbound: string[] = [];
-    vi.stubGlobal('fetch', vi.fn(async (url) => {
-      outbound.push(String(url));
+    const outbound: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound.push({ url: String(url), body: JSON.parse(String(init?.body)) as Record<string, unknown> });
       return new Response(JSON.stringify({
         choices: [{ message: { role: 'assistant', content: 'provider adapter response' } }],
         usage: { prompt_tokens: 3, completion_tokens: 5 },
@@ -406,7 +406,8 @@ describe('governed provider gateway', () => {
       });
     }
     expect(outbound).toHaveLength(cases.length);
-    expect(outbound.every((url) => url.endsWith('/chat/completions'))).toBe(true);
+    expect(outbound.every((item) => item.url.endsWith('/chat/completions'))).toBe(true);
+    expect(outbound.find((item) => item.url.startsWith('https://api.orcarouter.ai/'))?.body.max_tokens).toBe(4096);
     await app.close();
   });
 
