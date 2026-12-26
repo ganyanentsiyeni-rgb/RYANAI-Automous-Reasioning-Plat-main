@@ -78,7 +78,21 @@ async function providerJson(url: URL, token: string, signal: AbortSignal): Promi
     if (response.status >= 500) throw new Error('Provider is temporarily unavailable.');
     throw new Error('Provider read request was rejected.');
   }
-  return await response.json() as Record<string, unknown>;
+  const declaredLength = Number(response.headers.get('content-length') ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 2_000_000) {
+    throw new Error('Provider response exceeded the 2 MB read limit.');
+  }
+  const body = await response.text();
+  if (body.length > 2_000_000) throw new Error('Provider response exceeded the 2 MB read limit.');
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Provider response has an invalid shape.');
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new Error('Provider returned an invalid JSON response.');
+  }
 }
 
 function calendarAdapter(
