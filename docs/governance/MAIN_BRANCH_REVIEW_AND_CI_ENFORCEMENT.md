@@ -175,7 +175,7 @@ Authorization boundary: no ruleset change, no dispatch of `enforce-main-protecti
 
 AGENTS.md requires independent human review on every PR. The pull requests below were merged to `main` with zero recorded reviews. Each record is an exception, not an approval. No review or approval is implied by this section.
 
-These six PRs changed HumanGate approval logic, its tests, or the agent tooling. The merge facts below come from the GitHub REST API on 26 December 2026. Whether each was opened as a draft is not verified for every row, so the table does not say.
+These six PRs changed HumanGate approval logic, its tests, or the agent tooling. #2408 changed this governance record. #2409 changed a contract test and the governance policy. #2409 put the `openai_web_search` policy declaration on `main`, and its posture has not been confirmed by an owner review. The merge facts below come from the GitHub REST API on 26 December 2026. Whether each was opened as a draft is not verified for every row, so the table does not say.
 
 | PR | Title (at merge) | Merge commit | Merged (UTC) | Merged by | Recorded reviews |
 | --- | --- | --- | --- | --- | --- |
@@ -185,6 +185,8 @@ These six PRs changed HumanGate approval logic, its tests, or the agent tooling.
 | #2404 | feat(agents): add RyanAI Git and PR specialist agent | `5711079` | 2026-12-26 05:09:12Z | owner account | 0 |
 | #2403 | [Draft] test(humangate): follow guarded review state transitions | `882e2f8` | 2026-12-26 05:10:04Z | owner account | 0 |
 | #2405 | [Draft] test(humangate): isolate PA continuation fixtures and fix cleanup | `a9ab2ba` | 2026-12-26 05:10:30Z | owner account | 0 |
+| #2408 | docs(governance): record zero-review merges as governance exceptions | `7d5d68a` | 2026-12-26 05:18:51Z | owner account | 0 |
+| #2409 | test(governance): fix false-red contract test and declare openai_web_search | `563ee5f` | 2026-12-26 05:18:14Z (marked ready for review at 05:18:05Z) | owner account | 0 |
 
 Status of each record:
 
