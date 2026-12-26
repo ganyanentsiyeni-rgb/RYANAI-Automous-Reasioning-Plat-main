@@ -909,6 +909,7 @@ describe('provider authorization HTTP lifecycle', () => {
     const saved = connectionRows.get(`${owner.id}:notion`)!;
     expect(saved.status).toBe('connected');
     expect(saved.accessTokenExpiresAt).toBeNull();
+    expect(saved.encryptedRefreshToken).toBeNull();
     expect(saved.grantedScopes).toEqual(['pages.read', 'pages.write']);
     expect(saved.encryptedAccessToken).not.toContain('secret-notion-access-token');
     await app.close();
