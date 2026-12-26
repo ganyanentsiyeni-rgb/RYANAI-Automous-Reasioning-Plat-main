@@ -6,6 +6,7 @@ const mobileApiClient = readFileSync(new URL('../src/services/mobileApiClient.ts
 const mobileApiClientTests = readFileSync(new URL('../src/services/mobileApiClient.test.ts', import.meta.url), 'utf8');
 const mobileEnvExample = readFileSync(new URL('../apps/mobile/.env.example', import.meta.url), 'utf8');
 const installationGuide = readFileSync(new URL('../docs/INSTALLATION.md', import.meta.url), 'utf8');
+const mobileTsConfig = JSON.parse(readFileSync(new URL('../apps/mobile/tsconfig.json', import.meta.url), 'utf8'));
 
 function step(name) {
   const marker = `      - name: ${name}\n`;
@@ -26,6 +27,11 @@ assert.match(firebaseConfig, /if \[\[ "\$GITHUB_EVENT_NAME" != "pull_request" \]
   'Trusted builds must take the strict Firebase validation path');
 assert.match(firebaseConfig, /A trusted Android build cannot use placeholder Firebase configuration/,
   'Trusted builds must fail closed rather than silently compile with fake Firebase metadata');
+assert.equal(mobileTsConfig.compilerOptions.moduleResolution, 'bundler',
+  'React Native declarations must resolve using the package export map');
+assert.equal(mobileTsConfig.compilerOptions.paths?.['react-native'], undefined,
+  'The mobile TypeScript config must not override React Native package type resolution with a hard-coded path');
+
 assert.match(mobileApiClient, /process\.env\.EXPO_PUBLIC_RYANAI_API_URL/,
   'The shared Agent Console API client must consume the canonical RyanAI mobile API variable');
 assert.doesNotMatch(mobileApiClient, /EXPO_PUBLIC_RYAN_API_URL/,
