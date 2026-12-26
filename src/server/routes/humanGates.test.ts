@@ -108,7 +108,7 @@ describe('HumanGate independent reviewer authorization', () => {
   });
 
   it('rejects assigning the owner as their own reviewer', async () => {
-    database.humanGate.findFirst.mockResolvedValue(gate);
+    database.humanGate.findFirst.mockResolvedValue({ ...gate, reviewerUserId: null });
     database.user.findFirst.mockResolvedValue({ id: ownerId });
 
     const response = await requestAs(ownerId, 'POST', `/api/human-gates/${gateId}/reviewer`, {
