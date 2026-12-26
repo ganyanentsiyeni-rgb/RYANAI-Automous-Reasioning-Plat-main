@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { PA_TASK_AWARENESS_SKILL } from "../agent/awareness/operationalAwareness.js";
 import { ACTIVE_PA_SOURCED_SKILLS, getPASourcedSkillIds } from "./paSourcedSkills.js";
+import { evaluateGenXSecurityEvent } from "../security/genxPolicy.js";
 
 export interface AgentPAHealthSnapshot {
   api: boolean;
@@ -39,7 +40,7 @@ export interface AgentPASerializedStatus {
   lastError: string | null;
   observationsCompleted: number;
   eBPFPolicyEnforced: false;
-  genXPolicyEngineAvailable: false;
+  genXPolicyEngineAvailable: boolean;
   registeredSkills: string[];
   skillStatuses: AgentPASkillStatus[];
   skillExecutionAvailable: false;
@@ -70,6 +71,33 @@ export const SOVEREIGN_FIREWALL_SKILL = {
   name: "sovereign-firewall",
   description: "Gen-X policy-based defensive access control; does not claim kernel/eBPF firewall enforcement",
 };
+
+/** Verify the in-process deterministic Gen-X policy evaluator is loaded and enforcing both allow and deny paths. */
+export function isGenXPolicyEngineAvailable(): boolean {
+  try {
+    const read = evaluateGenXSecurityEvent({
+      agentId: 'ryanai-pa-health-probe',
+      principal: 'system-health-probe',
+      toolName: 'system_diagnostics',
+      action: 'READ',
+      target: 'pa:runtime-diagnostics',
+      environment: 'development',
+      actorType: 'human',
+    });
+    const deny = evaluateGenXSecurityEvent({
+      agentId: 'ryanai-pa-health-probe',
+      principal: 'system-health-probe',
+      toolName: 'execute_shell_command',
+      action: 'EXECUTE',
+      target: 'health-probe',
+      environment: 'development',
+      actorType: 'agent',
+    });
+    return read.decision === 'ALLOW' && deny.decision === 'DENY';
+  } catch {
+    return false;
+  }
+}
 
 export const GENX_HARDCORE_SECURITY_SKILL = {
   id: "genx-hardcore-security",
@@ -212,7 +240,7 @@ export class AgentPAScript extends EventEmitter {
       lastError: this.lastError,
       observationsCompleted: this.observationsCompleted,
       eBPFPolicyEnforced: false,
-      genXPolicyEngineAvailable: false,
+      genXPolicyEngineAvailable: isGenXPolicyEngineAvailable(),
       registeredSkills: [PA_TASK_AWARENESS_SKILL.id, ...getPASourcedSkillIds()],
       skillStatuses: ACTIVE_PA_SOURCED_SKILLS.map((skill) => ({
         id: skill.id,
