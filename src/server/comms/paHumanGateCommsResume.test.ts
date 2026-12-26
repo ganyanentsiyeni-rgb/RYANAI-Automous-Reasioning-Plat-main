@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   revalidate: vi.fn(),
@@ -54,6 +54,8 @@ const dependencies = {
 };
 
 describe('approved PA HumanGate Comms resume bridge', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   beforeEach(() => {
     vi.clearAllMocks();
     dependencies.assertLease.mockResolvedValue(true);
@@ -80,7 +82,7 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(result).toBe('dispatched');
     expect(mocks.revalidate).toHaveBeenCalledWith(db, continuation);
     expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({
-      ownerUserId: 'owner-1', agentRunId: 'run-1', approvalId: 'approval-1',
+      ownerUserId: 'owner-1', agentRunId: 'run-1', approvalId: 'approval-1', provider: 'twilio',
       humanGateAuthorization: {
         humanGateId: 'gate-1', bindingHash: continuation.bindingHash,
         continuationId: continuation.id, leaseToken: continuation.leaseToken,
@@ -195,4 +197,22 @@ describe('approved PA HumanGate Comms resume bridge', () => {
     expect(mocks.uncertain).toHaveBeenCalledWith(db, 'dispatch-1', 'continuation_lease_lost_before_provider_call');
     expect(dependencies.sendProvider).not.toHaveBeenCalled();
   });
+  it('selects HTTPSMS only when explicitly configured for SMS', async () => {
+    vi.stubEnv('RYANAI_SMS_PROVIDER', 'httpsms');
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('dispatched');
+    expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({ provider: 'httpsms' }));
+  });
+
+  it('selects Resend for email regardless of the SMS provider setting', async () => {
+    vi.stubEnv('RYANAI_SMS_PROVIDER', 'httpsms');
+    mocks.revalidate.mockResolvedValue({
+      ...action,
+      payload: { ...action.payload, channel: 'email' },
+    });
+    const result = await resumeApprovedPaHumanGateComms(continuation, dependencies);
+    expect(result).toBe('dispatched');
+    expect(mocks.reserve).toHaveBeenCalledWith(db, expect.objectContaining({ provider: 'resend' }));
+  });
+
 });
