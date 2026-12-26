@@ -188,7 +188,7 @@ export default function PluginWriteActionPanel({
         setNotice('Approval request created. Reviewer assignment still needs attention in HumanGate Desk.');
         throw new Error(assignment.error || 'Independent reviewer assignment was not confirmed.');
       }
-      setNotice('Approval request created and reviewer assigned. The reviewer must accept it, then the owner must approve it in HumanGate Desk.');
+      setNotice('Approval request created and reviewer assigned. The reviewer must accept it, then the owner must approve it in Communications Center → HumanGate Desk.');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not request plugin approval.');
     } finally {
