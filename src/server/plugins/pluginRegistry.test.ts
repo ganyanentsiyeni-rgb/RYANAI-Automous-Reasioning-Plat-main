@@ -82,6 +82,7 @@ describe('server plugin registry', () => {
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result[0])).toBe(true);
     expect(Object.isFrozen(result[0].capabilities)).toBe(true);
+    expect(Object.isFrozen(result[0].adapterCapabilities)).toBe(true);
   });
 
   it('does not expose executable adapter instances through catalogue APIs', () => {
