@@ -367,6 +367,29 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('blocks OrcaCyber in staging and production even with explicit research approval', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ORCAROUTER_API_KEY', 'orca-test-secret');
+    vi.stubEnv('ORCA_MODEL_ALLOWLIST', 'orca/orcacyber-zero-1.5');
+    vi.stubEnv('ORCA_SECURITY_RESEARCH_APPROVED', 'true');
+    const outbound = vi.fn();
+    vi.stubGlobal('fetch', outbound);
+    const app = await makeApp();
+    for (const environment of ['staging', 'production'] as const) {
+      vi.stubEnv('NODE_ENV', environment);
+      const response = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/reasoning',
+        headers: { ...headers(), 'x-ryanai-security-research-mode': 'true' },
+        payload: { providerId: 'orca', model: 'orca/orcacyber-zero-1.5', prompt: 'Review a source-code finding.' },
+      });
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error).toContain('explicitly approved development');
+    }
+    expect(outbound).not.toHaveBeenCalled();
+    await app.close();
+  });
+
   it('invokes every remaining OpenAI-compatible provider through its API-owned adapter', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
