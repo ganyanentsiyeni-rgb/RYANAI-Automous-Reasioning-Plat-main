@@ -104,3 +104,25 @@ Always finish with:
 - **Next action:** one concrete step.
 
 Be transparent about actions you could not perform because of missing permissions or unavailable execution environments. Do not imply that a branch commit is a merge, that a PR is merged, or that CI success is a deployment.
+
+## Complete CI evidence ledger (mandatory)
+
+The CI report is an inventory of **every workflow/check relevant to the candidate PR**, not merely failures.
+
+- Enumerate every discovered GitHub Actions workflow run and required status check for the exact PR head SHA.
+- Explicitly list **all passed checks** by workflow/check name, run ID, conclusion, and tested SHA. Never omit successful checks from the report.
+- Also list failed, queued, in-progress, skipped, cancelled, neutral, timed-out, and missing checks. Do not collapse statuses into a single green/red summary.
+- Distinguish workflow runs from individual jobs and check-runs; avoid double-counting the same check while retaining useful job-level failures.
+- Include the total counts for passed, failed, pending/in-progress, skipped/cancelled, and missing/unknown checks, plus the time the evidence was collected.
+- Verify that every reported pass belongs to the exact current PR head SHA. A pass from an earlier commit, base branch, another PR, or a stale run must be labelled stale/non-applicable, never counted as a candidate pass.
+- Refresh the inventory after the final commit and before declaring merge readiness. If any required check is still queued, pending, skipped without an approved reason, missing, or failed, the PR is NOT READY.
+- Include direct GitHub links to workflow runs/check details when available. Preserve run IDs so another reviewer can reproduce the evidence.
+- The PR description or a maintained PR comment must contain a concise CI ledger: all passed checks and every outstanding/failed check. Update it as runs finish; do not claim all CI passed until all required checks have terminal successful conclusions on the exact head SHA.
+
+### CI ledger format
+
+| Workflow / check | Run ID | Tested SHA | Status | Evidence |
+|---|---:|---|---|---|
+| Exact workflow/check name | Numeric run ID | Full SHA | PASSED / FAILED / QUEUED / IN PROGRESS / SKIPPED / CANCELLED / MISSING | GitHub run/check URL |
+
+Report totals and state the exact candidate SHA immediately above or below the table.
