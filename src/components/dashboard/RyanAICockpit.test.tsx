@@ -87,6 +87,53 @@ describe('RyanAI Cockpit account boundary', () => {
     );
   });
 
+  it('submits proposed provider settings to the server validator and displays its decision', async () => {
+    api.mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).includes('/api/agent/ops/brains/configuration/validate')) {
+        return new Response(JSON.stringify({
+          valid: false,
+          activation: 'not_activated',
+          credentialConfigured: false,
+          readyForActivation: false,
+          reasons: ['No matching runtime credential is currently configured. Add it through authorized Netlify secret management.'],
+        }), { status: 200 });
+      }
+      if (String(url).includes('/api/agent/ops/brains/configuration')) {
+        return new Response(JSON.stringify({ roles: [], policy: {} }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ brains: [], timestamp: '2026-11-08T16:00:00.000Z' }), { status: 200 });
+    });
+    await act(async () => root.render(<RyanAICockpit userId="synthetic-admin" isAdmin />));
+    const model = await vi.waitFor(() => {
+      const found = container.querySelector('input[aria-label="Candidate model"]');
+      expect(found).toBeTruthy();
+      return found as HTMLInputElement;
+    });
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(model, 'candidate-model');
+      model.dispatchEvent(new Event('input', { bubbles: true }));
+      model.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const button = container.querySelector('button') && Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Validate candidate'));
+    expect(button).toBeTruthy();
+    await act(async () => { (button as HTMLButtonElement).click(); });
+    await vi.waitFor(() => expect(api).toHaveBeenCalledWith(
+      expect.stringContaining('/api/agent/ops/brains/configuration/validate'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'Content-Type': 'application/json' }),
+        body: expect.stringContaining('"model":"candidate-model"'),
+      }),
+      'synthetic-admin',
+    ));
+    await vi.waitFor(() => expect(container.textContent).toContain('Candidate rejected'));
+    expect(container.textContent).toContain('authorized Netlify secret management');
+    expect(container.textContent).toContain('Activation: not activated');
+    expect(container.textContent).not.toContain('Save configuration');
+    expect(container.textContent).not.toContain('Activate provider');
+  });
+
   it('loads owner-scoped persisted runs and worker awareness for the live operation panel', async () => {
     await act(async () => root.render(<RyanAICockpit userId="synthetic-user-a" />));
     await vi.waitFor(() => {
