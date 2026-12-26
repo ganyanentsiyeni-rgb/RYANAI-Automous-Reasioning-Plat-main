@@ -535,7 +535,7 @@ describe('provider adapters', () => {
       });
       return response({
         id: 12345, number: 2417, title: 'Example feature',
-        html_url: 'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main/pull/2417',
+        html_url: 'https://github.com/ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main/pull/2417',
         state: 'open', draft: true,
       });
     });
@@ -544,7 +544,7 @@ describe('provider adapters', () => {
     const result = await adapter!.execute(
       { capabilityId: 'pull_requests.write', input: {
         operation: 'create',
-        repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main',
+        repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
         head: 'fix/example-feature', base: 'main', title: 'Example feature',
         body: 'A payload-bound, HumanGate-approved change.', draft: true,
       } },
@@ -580,7 +580,7 @@ describe('provider adapters', () => {
       .find((item) => item.providerId === 'github');
     const result = await adapter!.execute(
       { capabilityId: 'pull_requests.write', input: {
-        operation: 'update', repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasion-Plat-main',
+        operation: 'update', repository: 'ganyanentsiyeni-rgb/RYANAI-Automous-Reasioning-Plat-main',
         pullNumber: 2417, title: 'Corrected title',
       } },
       context({ capabilityId: 'pull_requests.write' }),
