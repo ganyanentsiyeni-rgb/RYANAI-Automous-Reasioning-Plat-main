@@ -127,6 +127,8 @@ describe('Human Approval desk', () => {
   it('dispatches an approved Comms gate only through the authenticated Comms route', async () => {
     const approved = {
       ...pending,
+      requesterKind: 'human',
+      requesterAgentRunId: null,
       status: 'approved',
       binding: {
         ...pending.binding,
@@ -160,6 +162,25 @@ describe('Human Approval desk', () => {
     await act(async () => dispatch?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Comms dispatch accepted')));
     expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/comms/send', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('does not manually dispatch PA Agent approvals because the durable continuation worker owns them', async () => {
+    const approved = {
+      ...pending,
+      status: 'approved',
+      binding: {
+        ...pending.binding,
+        comms_approval_id: 'approval-0001',
+        message: 'Owner-approved message',
+        idempotency_key: 'pa-human-gate-dispatch-0001',
+        attachment_ids: [],
+      },
+    };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [approved] }));
+    await render();
+    expect(container.textContent).toContain('durable HumanGate continuation worker owns the dispatch');
+    expect(container.textContent).not.toContain('Dispatch through Comms');
+    expect(api.authenticatedFetch).toHaveBeenCalledTimes(1);
   });
 
   it('does not claim a Comms dispatch succeeded when the Comms route rejects it', async () => {
