@@ -12,13 +12,14 @@ const state = vi.hoisted(() => ({
   findFirst: vi.fn(),
   execute: vi.fn(async (
     _registry: unknown,
-    authorize: (authorization: { providerId: string; capabilityId: string }) =>
+    authorize: (authorization: { providerId: string; capabilityId: string; payload?: unknown }) =>
       Promise<{ allowed: boolean; reason?: string }>,
-    context: { providerId: string; request: { capabilityId: string }; humanApproval?: { approvalId: string; payloadHash: string } },
+    context: { providerId: string; request: { capabilityId: string; input?: unknown }; humanApproval?: { approvalId: string; payloadHash: string } },
   ) => {
     const decision = await authorize({
       providerId: context.providerId,
       capabilityId: context.request.capabilityId,
+      payload: context.request.input,
     });
     if (!decision.allowed) throw new Error(decision.reason ?? 'Gen-X denied this provider read request.');
     return { status: 'completed', output: { events: [] } };
