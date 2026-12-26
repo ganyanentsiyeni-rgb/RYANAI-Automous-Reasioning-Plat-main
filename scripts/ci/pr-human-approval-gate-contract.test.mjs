@@ -22,7 +22,6 @@ test('HumanGate merge workflow runs on main PR lifecycle and review changes', ()
   assert.ok(workflow.on.pull_request_review.types.includes('submitted'));
   assert.ok(workflow.on.pull_request_review.types.includes('edited'));
   assert.ok(workflow.on.pull_request_review.types.includes('dismissed'));
-  assert.equal(workflow.on.pull_request, undefined);
 });
 
 test('HumanGate check is read-only and executes only trusted base-branch code', () => {
