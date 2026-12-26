@@ -424,4 +424,33 @@ describe('API-owned provider invocation adapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('enforces adapter capability declarations before any provider or OAuth dispatch', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-test-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat-2-Max');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-test-model',
+      messages: [{ role: 'user', content: 'hello' }],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/chat-message history is not supported/i);
+
+    await expect(invokeConfiguredProvider({
+      providerId: 'gigachat', model: 'GigaChat-2-Max', prompt: 'hello',
+      tools: [{ type: 'function', function: {
+        name: 'lookup', description: 'Read-only lookup.',
+        parameters: { type: 'object' },
+      } }],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/function tools are not supported/i);
+
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-test-model', prompt: 'return json',
+      responseFormat: 'json_object',
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/structured json response mode is not supported/i);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
