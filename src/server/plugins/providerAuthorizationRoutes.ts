@@ -758,15 +758,6 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
         return { disconnected: true, localCredentialsPurged: true, remoteRevocation: 'not_required' };
       }
 
-      let remoteRevoked = false;
-      const revokeRefreshToken = config?.revokeMode === 'asana-refresh' || config?.revokeMode === 'linear-refresh';
-      const encryptedRevocationToken = revokeRefreshToken
-        ? connection.encryptedRefreshToken : connection.encryptedAccessToken;
-      if (config && encryptedRevocationToken) {
-        try {
-          const token = decryptProviderCredential(
-            encryptedRevocationToken, encryptionKey(),
-            `${connectionEncryptionContext(providerId, ownerUserId)}${revokeRefreshToken ? ':refresh' : ''}`,
       // Idempotent disconnect: once local authorization is revoked/pending, do not
       // reopen the connection or attempt to use credentials that have been purged.
       if (connection.status === 'revoked' && connection.revokedAt) {
