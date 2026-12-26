@@ -16,6 +16,7 @@ describe('providerIdentityForAttempt', () => {
     expect(providerIdentityForAttempt('secondary', 'https://api.siliconflow.com/v1', 'openai-compatible')).toBe('qwen');
     expect(providerIdentityForAttempt('secondary', 'https://api.siliconflow.cn/v1', 'openai-compatible')).toBe('qwen');
     expect(providerIdentityForAttempt('logic', 'https://gigachat.devices.sberbank.ru/api/v1', 'openai-compatible')).toBe('gigachat');
+    expect(providerIdentityForAttempt('logic', 'https://api.orcarouter.ai/v1', 'openai-compatible')).toBe('orca');
     expect(providerIdentityForAttempt('logic', 'https://api.openai.com/v1', 'openai-compatible')).toBe('openai');
     expect(providerIdentityForAttempt('logic', 'https://api.giga.chat/v1', 'gigachat-oauth')).toBe('gigachat');
   });
