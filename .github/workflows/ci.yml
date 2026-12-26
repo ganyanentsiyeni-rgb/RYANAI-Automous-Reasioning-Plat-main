@@ -87,8 +87,8 @@ jobs:
           src/pages/Dashboard.test.tsx
           src/pages/ProfileSettings.test.tsx
           src/App.test.tsx
-      - name: Run plugin integrations centre regression tests
-        run: npx vitest run src/components/PluginIntegrationsSettings.test.tsx
+      - name: Run plugin integrations and HumanGate write-console regression tests
+        run: npx vitest run src/components/PluginIntegrationsSettings.test.tsx src/components/PluginWriteActionPanel.test.tsx
       - name: Run governed plugin provider and execution route tests
         run: >-
           npx vitest run
