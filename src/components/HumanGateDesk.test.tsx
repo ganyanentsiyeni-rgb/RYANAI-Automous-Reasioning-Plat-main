@@ -186,6 +186,8 @@ describe('Human Approval desk', () => {
   it('does not claim a Comms dispatch succeeded when the Comms route rejects it', async () => {
     const approved = {
       ...pending,
+      requesterKind: 'human',
+      requesterAgentRunId: null,
       status: 'approved',
       binding: {
         ...pending.binding,
