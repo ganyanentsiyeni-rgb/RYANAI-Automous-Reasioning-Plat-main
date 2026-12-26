@@ -64,7 +64,7 @@ describe('PluginWriteActionPanel', () => {
         binding = body.binding;
         return { ok: true, json: async () => ({ gate: { id: GATE_ID, status: 'pending_review', binding } }) };
       }
-      if (url === `/api/human-gates/${GATE_ID}/reviewer') {
+      if (url === `/api/human-gates/${GATE_ID}/reviewer`) {
         return { ok: true, json: async () => ({ gate: { id: GATE_ID } }) };
       }
       if (url === `/api/human-gates/${GATE_ID}`) {
