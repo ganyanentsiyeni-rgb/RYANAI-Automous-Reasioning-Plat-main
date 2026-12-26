@@ -85,4 +85,26 @@ describe('provider capability readiness evidence', () => {
       usable: true,
     });
   });
+  it('accepts a provider-documented non-expiring token only when explicitly declared', () => {
+    expect(resolveProviderCapabilityState('adapter_registered', {
+      status: 'connected',
+      accessTokenExpiresAt: null,
+      nonExpiringToken: true,
+    }, now, 'healthy')).toMatchObject({
+      connectionStatus: 'connected',
+      authenticationStatus: 'oauth_grant_issued',
+      healthStatus: 'healthy',
+      executionStatus: 'ready',
+      usable: true,
+    });
+    expect(resolveProviderCapabilityState('adapter_registered', {
+      status: 'connected',
+      accessTokenExpiresAt: null,
+    }, now, 'healthy')).toMatchObject({
+      connectionStatus: 'expiry_unknown',
+      executionStatus: 'blocked_connection',
+      usable: false,
+    });
+  });
+
 });
