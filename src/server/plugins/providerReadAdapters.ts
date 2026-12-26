@@ -301,6 +301,7 @@ function calendarAdapter(
       if (request.capabilityId !== 'events.read') throw new Error('Unsupported calendar capability.');
       const { start, end } = dateRange(input);
       const limit = boundedLimit(input.limit, 50, 100);
+      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
 
       const endpoint = providerId === 'google-calendar'
         ? new URL('https://www.googleapis.com/calendar/v3/calendars/primary/events')
@@ -947,6 +948,9 @@ export function createProviderAdapters(
   ]);
 }
 
+export function registerProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createProviderAdapters(prisma)) {
+    pluginRegistry.registerAdapter(adapter);
 /** Register each provider exactly once; adapters expose only manifest-declared capabilities. */
 export function registerProviderAdapters(prisma: PrismaClient): void {
   for (const adapter of createProviderAdapters(prisma)) {
