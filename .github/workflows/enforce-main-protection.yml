@@ -103,7 +103,7 @@ jobs:
                           "required_approving_review_count": 1,
                           "dismiss_stale_reviews_on_push": True,
                           "require_code_owner_review": False,
-                          "require_last_push_approval": False,
+                          "require_last_push_approval": True,
                           "require_extra_approval_for_unattributed_changes": False,
                           "required_review_thread_resolution": True,
                           "allowed_merge_methods": ["squash", "rebase"]
@@ -171,6 +171,8 @@ jobs:
           assert pr.get("required_approving_review_count") >= 1, "At least one independent human approval must be required"
           assert pr.get("dismiss_stale_reviews_on_push") is True, "Stale approvals must be dismissed after pushes"
           assert pr.get("required_review_thread_resolution") is True, "Review threads must be resolved"
+          assert pr.get("require_last_push_approval") is True, "Approval of the latest push must be required"
+          assert data.get("current_user_can_bypass") == "never", "Connected actor must not be able to bypass this ruleset"
 
           checks = rules["required_status_checks"].get("required_status_checks", [])
           contexts = [item.get("context") for item in checks]
