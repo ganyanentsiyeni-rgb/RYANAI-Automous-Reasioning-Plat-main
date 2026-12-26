@@ -58,6 +58,34 @@ describe('RyanAI Cockpit account boundary', () => {
     ));
   });
 
+  it('renders the API-owned three-brain configuration without exposing credentials', async () => {
+    api.mockImplementation(async (url: RequestInfo | URL, _options?: RequestInit, userId?: string) => {
+      if (String(url).includes('/api/agent/ops/brains/configuration')) {
+        return new Response(JSON.stringify({
+          roles: [
+            { brain: 'primary', provider: 'nvidia', adapter: 'openai-compatible', model: 'nvidia-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+            { brain: 'secondary', provider: 'qwen', adapter: 'openai-compatible', model: 'qwen-test-model', credentialConfigured: false, configurationStatus: 'incomplete' },
+            { brain: 'logic', provider: 'logic', adapter: 'openai-compatible', model: 'logic-test-model', credentialConfigured: true, configurationStatus: 'configured' },
+          ],
+          policy: { automaticFallback: false, logicIsIndependentRole: true, gigachat: 'evaluation_only' },
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ brains: [], timestamp: '2026-11-08T16:00:00.000Z' }), { status: 200 });
+    });
+    await act(async () => root.render(<RyanAICockpit userId="synthetic-admin" isAdmin />));
+    await vi.waitFor(() => expect(container.textContent).toContain('Server-resolved brain configuration'));
+    expect(container.textContent).toContain('primary · nvidia');
+    expect(container.textContent).toContain('secondary · qwen');
+    expect(container.textContent).toContain('logic · logic');
+    expect(container.textContent).toContain('Configuration incomplete · Credential missing');
+    expect(container.textContent).toContain('GigaChat remains evaluation-only');
+    expect(api).toHaveBeenCalledWith(
+      expect.stringContaining('/api/agent/ops/brains/configuration'),
+      expect.objectContaining({ method: 'GET' }),
+      'synthetic-admin',
+    );
+  });
+
   it('loads owner-scoped persisted runs and worker awareness for the live operation panel', async () => {
     await act(async () => root.render(<RyanAICockpit userId="synthetic-user-a" />));
     await vi.waitFor(() => {
