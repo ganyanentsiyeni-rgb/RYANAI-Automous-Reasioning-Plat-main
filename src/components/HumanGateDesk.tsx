@@ -39,11 +39,14 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reviewerEmails, setReviewerEmails] = useState<Record<string, string>>({});
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    // Establish the expiry clock immediately; until this effect runs, controls remain fail-closed.
-    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
