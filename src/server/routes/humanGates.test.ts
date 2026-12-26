@@ -115,7 +115,7 @@ describe('HumanGate independent reviewer authorization', () => {
       reviewerEmail: 'owner@example.test',
     });
 
-    expect(response.statusCode).toBe(400);
+    expect(response.statusCode).toBe(409);
     expect(database.humanGate.update).not.toHaveBeenCalled();
   });
 
