@@ -16,6 +16,8 @@ describe('registered provider health probes', () => {
     vi.stubEnv('GIGACHAT_AUTH_KEY', 'test-gigachat-auth');
     vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
     vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
+    vi.stubEnv('EZKIELYNA_API_KEY', 'test-ezkielyna-key');
+    vi.stubEnv('EZKIELYNA_MODEL_ALLOWLIST', 'glm-5.3');
     const invoke = vi.fn(async (_request: { providerId: string; model: string; prompt: string }, signal: AbortSignal) => {
       expect(signal).toBeInstanceOf(AbortSignal);
       return { response: PROVIDER_HEALTH_CHALLENGE };
@@ -28,8 +30,9 @@ describe('registered provider health probes', () => {
     expect(results.map((item) => item.providerId)).toContain('qwen');
     expect(results.map((item) => item.providerId)).toContain('ollama');
     expect(results.map((item) => item.providerId)).toContain('gigachat');
-    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(5);
-    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(results.map((item) => item.providerId)).toContain('ezkielyna');
+    expect(results.filter((item) => item.status === 'HEALTHY')).toHaveLength(6);
+    expect(invoke).toHaveBeenCalledTimes(6);
     expect(invoke).toHaveBeenCalledWith(expect.objectContaining({
       providerId: 'nvidia', model: 'nvidia-test-model',
       prompt: expect.stringContaining(PROVIDER_HEALTH_CHALLENGE),
@@ -46,14 +49,15 @@ describe('registered provider health probes', () => {
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       GIGACHAT_EVAL_APPROVED: 'true',
+      EZKIELYNA_API_KEY: 'test-ezkielyna-key', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
       ORCAROUTER_API_KEY: 'test-orca', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
       ORCA_SECURITY_RESEARCH_APPROVED: 'true', NODE_ENV: 'development',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
       ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
-    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
+    }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'ezkielyna', 'openai']);
 
-    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat']);
-    expect(invoke).toHaveBeenCalledTimes(5);
+    expect(results.map((item) => item.providerId)).toEqual(['openai', 'nvidia', 'qwen', 'ollama', 'gigachat', 'ezkielyna']);
+    expect(invoke).toHaveBeenCalledTimes(6);
     expect(results.some((item) => item.providerId === 'deepseek' || item.providerId === 'anthropic')).toBe(false);
   });
 
