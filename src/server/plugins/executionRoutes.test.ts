@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
     _registry: unknown,
     authorize: (authorization: { providerId: string; capabilityId: string }) =>
       Promise<{ allowed: boolean; reason?: string }>,
-    context: { providerId: string; request: { capabilityId: string } },
+    context: { providerId: string; request: { capabilityId: string }; humanApproval?: { approvalId: string; payloadHash: string } },
   ) => {
     const decision = await authorize({
       providerId: context.providerId,
@@ -240,4 +240,36 @@ describe('plugin execution HTTP gateway', () => {
     expect(response.body).not.toContain('secret-provider-token');
     await app.close();
   });
+  it('routes calendar writes through Gen-X and forwards the exact HumanGate reference', async () => {
+    state.actor = makeActor();
+    state.findFirst.mockResolvedValue({ id: CONNECTION_ID });
+    const app = await createApp();
+    const approval = {
+      approvalId: '223e4567-e89b-42d3-a456-426614174000',
+      payloadHash: 'a'.repeat(64),
+    };
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/plugins/execute',
+      payload: payload({
+        capabilityId: 'events.write',
+        input: {
+          operation: 'create', summary: 'Planning',
+          start: '2026-12-27T09:00:00Z', end: '2026-12-27T09:30:00Z',
+        },
+        humanApproval: approval,
+      }),
+    });
+    expect(response.statusCode).toBe(200);
+    expect(genxPolicy.evaluateGenXSecurityEvent).toHaveBeenCalledWith(expect.objectContaining({
+      toolName: 'plugin_provider_write',
+      action: 'CREATE',
+      target: 'plugin-provider:google-calendar:events.write',
+      actorType: 'human',
+      ownerAuthorized: true,
+    }));
+    expect(state.execute.mock.calls[0]?.[2]).toMatchObject({ humanApproval: approval });
+    await app.close();
+  });
+
 });
