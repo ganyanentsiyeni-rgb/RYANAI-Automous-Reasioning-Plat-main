@@ -87,7 +87,7 @@ const LEASE_EXISTS_SQL = `
 SELECT 1
   FROM public.pa_human_gate_continuations
  WHERE id = $1 AND status = 'claimed' AND lease_token = $2
-   AND lease_expires_at > $3
+   AND lease_expires_at > GREATEST($3, clock_timestamp())
  LIMIT 1
 `;
 
@@ -96,7 +96,7 @@ UPDATE public.pa_human_gate_continuations
    SET status = $3, completed_at = $4, lease_token = NULL,
        lease_expires_at = NULL, last_error = $5, updated_at = $4
  WHERE id = $1 AND status = 'claimed' AND lease_token = $2
-   AND lease_expires_at > $4
+   AND lease_expires_at > GREATEST($4, clock_timestamp())
 `;
 
 const RETRY_SQL = `
@@ -104,7 +104,7 @@ UPDATE public.pa_human_gate_continuations
    SET status = 'pending', available_at = $3, last_error = $4,
        lease_token = NULL, lease_expires_at = NULL, updated_at = $5
  WHERE id = $1 AND status = 'claimed' AND lease_token = $2
-   AND lease_expires_at > $5
+   AND lease_expires_at > GREATEST($5, clock_timestamp())
 `;
 
 function mapClaim(row: ContinuationRow): ClaimedHumanGateContinuation {
