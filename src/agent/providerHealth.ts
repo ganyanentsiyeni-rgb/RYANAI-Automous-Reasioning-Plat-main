@@ -1,6 +1,7 @@
 import { isLocalOllamaEndpoint, isOllamaModelAvailable, listProviderRegistry, type ProviderEnvironment, type ProviderId } from './providerRegistry.js';
 import { invokeConfiguredProvider, type ProviderInvocationRequest } from './providerInvocation.js';
 import { resolveProviderHealthTimeoutMs } from './providerHealthTimeout.js';
+import { resolveBrainProviderConfig } from './providerConfig.js';
 
 export const PROVIDER_HEALTH_CHALLENGE = 'RYANAI_PROVIDER_READY';
 export const RYANAI_PROVIDER_PROBE_IDS = ['openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat'] as const satisfies readonly ProviderId[];
@@ -50,12 +51,20 @@ export async function probeConfiguredProviders(
   env: ProviderEnvironment = process.env,
   invoke: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }> = invokeConfiguredProvider,
   providerIds?: readonly ProviderId[],
+  modelOverrides: Partial<Record<ProviderId, string>> = {},
 ): Promise<ProviderHealthResult[]> {
   const timeoutMs = resolveProviderHealthTimeoutMs(env);
   const registry = listProviderRegistry(env).filter((provider) => !providerIds || providerIds.includes(provider.providerId));
   const results = await Promise.all(registry.map(async (provider): Promise<ProviderHealthResult> => {
     const checkedAt = new Date().toISOString();
-    const model = provider.modelAllowlist[0] ?? null;
+    const model = modelOverrides[provider.providerId] ?? provider.modelAllowlist[0] ?? null;
+    if (model && !provider.modelAllowlist.includes(model)) {
+      return {
+        providerId: provider.providerId, status: 'DEGRADED', model,
+        latencyMs: null, checkedAt,
+        lastError: 'The selected runtime model is not in the provider registry allowlist.',
+      };
+    }
     const isOllama = provider.providerId === 'ollama';
     const localOllamaEndpoint = isOllama && isLocalOllamaEndpoint(provider.endpoint);
     if (!provider.configured && !localOllamaEndpoint) {
@@ -186,5 +195,85 @@ export async function probeConfiguredProviders(
     }
   }));
 
+  return results;
+}
+
+
+export interface BrainRoleHealthResult {
+  brain: 'primary' | 'secondary' | 'logic';
+  providerId: ProviderId;
+  model: string | null;
+  status: ProviderHealthStatus;
+  latencyMs: number | null;
+  checkedAt: string;
+  lastError: string | null;
+}
+
+/**
+ * Probes the exact provider and model selected by each live brain resolver.
+ * A registry provider can be healthy while a brain is not: endpoint/model
+ * mismatches are reported as degraded rather than borrowing unrelated health.
+ */
+function sameProviderEndpoint(left: string, right: string): boolean {
+  try {
+    const normalize = (value: string) => {
+      const url = new URL(value);
+      url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
+      return url.toString().replace(/\\/$/, '');
+    };
+    return normalize(left) === normalize(right);
+  } catch {
+    return false;
+  }
+}
+
+export async function probeConfiguredBrainRoles(
+  env: ProviderEnvironment = process.env,
+  invoke?: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }>,
+): Promise<BrainRoleHealthResult[]> {
+  const roles = ['primary', 'secondary', 'logic'] as const;
+  const results = await Promise.all(roles.map(async (brain): Promise<BrainRoleHealthResult> => {
+    const checkedAt = new Date().toISOString();
+    try {
+      const config = resolveBrainProviderConfig(brain, env);
+      const selector = brain === 'primary'
+        ? env.PRIMARY_REASONING_PROVIDER || env.NVIDIA_PROVIDER || 'nvidia'
+        : brain === 'secondary'
+          ? env.SECONDARY_REASONING_PROVIDER || env.QWEN_PROVIDER || 'qwen'
+          : env.LOGIC_REASONING_PROVIDER || env.LOGIC_PROVIDER || 'logic';
+      const normalized = selector.trim().toLowerCase();
+      const providerId: ProviderId = config.adapter === 'ollama' ? 'ollama'
+        : normalized === 'grok' || normalized === 'xai' ? 'xai'
+          : brain === 'primary' ? 'nvidia'
+            : brain === 'secondary' ? 'qwen' : 'openai';
+      const registryEntry = listProviderRegistry(env).find((entry) => entry.providerId === providerId);
+      if (!config.model || !registryEntry || !sameProviderEndpoint(registryEntry.endpoint, config.endpoint)) {
+        return {
+          brain, providerId, model: config.model || null, status: 'DEGRADED',
+          latencyMs: null, checkedAt,
+          lastError: !config.model
+            ? 'The selected brain has no runtime model configured.'
+            : 'The selected brain endpoint does not match its provider registry endpoint.',
+        };
+      }
+      const [probe] = await probeConfiguredProviders(
+        env, invoke, [providerId], { [providerId]: config.model },
+      );
+      if (!probe) {
+        return { brain, providerId, model: config.model, status: 'UNCONFIGURED', latencyMs: null, checkedAt, lastError: 'No provider probe result was returned.' };
+      }
+      return {
+        brain, providerId, model: config.model, status: probe.status,
+        latencyMs: probe.latencyMs, checkedAt: probe.checkedAt, lastError: probe.lastError,
+      };
+    } catch {
+      return {
+        brain,
+        providerId: brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'openai',
+        model: null, status: 'DEGRADED', latencyMs: null, checkedAt,
+        lastError: 'The selected brain runtime configuration could not be resolved.',
+      };
+    }
+  }));
   return results;
 }

@@ -128,7 +128,7 @@ try {
     prisma.$executeRawUnsafe(
       `INSERT INTO public.human_gate_reviews
         (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+       VALUES ($1, $2, $3, 'request_changes', $4, NOW())`,
       randomUUID(), reviewerGateId, reviewerUserId, provenanceHash,
     ),
     (error) => String(error?.message ?? '').includes('already has a reviewer decision'),
@@ -201,7 +201,7 @@ try {
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gate_reviews
       (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-     VALUES ($1, $2, $3, 'reject', $4, NOW())`,
+     VALUES ($1, $2, $3, 'request_changes', $4, NOW())`,
     randomUUID(), rejectedGateId, reviewerUserId, provenanceHash,
   );
   // A rejected review cannot be promoted to owner approval. The state
@@ -243,20 +243,27 @@ try {
        'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
     concurrentGateId, userId, reviewerUserId, 'f'.repeat(64), 'ci-concurrent-' + concurrentGateId,
   );
+  let reviewTransactionsReady = 0;
+  let releaseReviewTransactions;
+  const reviewStartBarrier = new Promise((resolve) => {
+    releaseReviewTransactions = resolve;
+  });
+  const insertCompetingReview = (decision) => prisma.$transaction(async (tx) => {
+    reviewTransactionsReady += 1;
+    if (reviewTransactionsReady === 2) releaseReviewTransactions();
+    await reviewStartBarrier;
+    return tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_reviews
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())`,
+      randomUUID(), concurrentGateId, reviewerUserId, decision, provenanceHash,
+    );
+  });
   const competingReviews = await Promise.allSettled([
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_reviews
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
-      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
-    )),
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_reviews
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
-      randomUUID(), concurrentGateId, reviewerUserId, provenanceHash,
-    )),
+    insertCompetingReview('accept_for_approval'),
+    insertCompetingReview('reject'),
   ]);
+  assert.equal(reviewTransactionsReady, 2);
   assert.equal(competingReviews.filter((result) => result.status === 'fulfilled').length, 1);
   assert.equal(competingReviews.filter((result) => result.status === 'rejected').length, 1);
   const committedReviewCount = await prisma.$queryRawUnsafe(
@@ -264,6 +271,80 @@ try {
     concurrentGateId,
   );
   assert.equal(committedReviewCount[0].count, 1);
+
+  // Concurrent owner approvals must serialize and the unique gate constraint
+  // must reject the second decision, even when both transactions observed the
+  // same pending_approval state before attempting their inserts.
+  const concurrentApprovalGateId = randomUUID();
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gates
+      (id, owner_user_id, reviewer_user_id, requester_kind, scope, action, status,
+       binding, binding_hash, idempotency_key, expires_at, created_at, updated_at)
+     VALUES ($1, $2, $3, 'human', 'engineering', 'ci_concurrent_approval_test',
+       'pending_review', '{}'::jsonb, $4, $5, NOW() + INTERVAL '1 hour', NOW(), NOW())`,
+    concurrentApprovalGateId, userId, reviewerUserId, '9'.repeat(64),
+    'ci-concurrent-approval-' + concurrentApprovalGateId,
+  );
+  await prisma.$executeRawUnsafe(
+    `INSERT INTO public.human_gate_reviews
+      (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+     VALUES ($1, $2, $3, 'accept_for_approval', $4, NOW())`,
+    randomUUID(), concurrentApprovalGateId, reviewerUserId, provenanceHash,
+  );
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'reviewed', updated_at = NOW() WHERE id = $1",
+    concurrentApprovalGateId,
+  );
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
+    concurrentApprovalGateId,
+  );
+  // Hold both transactions open until both have reached the write point;
+  // this forces a real overlap instead of relying on scheduler timing.
+  let approvalTransactionsReady = 0;
+  let releaseApprovalTransactions;
+  const approvalStartBarrier = new Promise((resolve) => {
+    releaseApprovalTransactions = resolve;
+  });
+  const insertCompetingApproval = (decision) => prisma.$transaction(async (tx) => {
+    approvalTransactionsReady += 1;
+    if (approvalTransactionsReady === 2) releaseApprovalTransactions();
+    await approvalStartBarrier;
+    return tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_approvals
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())`,
+      randomUUID(), concurrentApprovalGateId, userId, decision, provenanceHash,
+    );
+  });
+  const competingApprovals = await Promise.allSettled([
+    insertCompetingApproval('approve'),
+    insertCompetingApproval('reject'),
+  ]);
+  assert.equal(approvalTransactionsReady, 2);
+  const successfulApprovals = competingApprovals.filter((result) => result.status === 'fulfilled');
+  const rejectedApprovals = competingApprovals.filter((result) => result.status === 'rejected');
+  assert.equal(successfulApprovals.length, 1);
+  assert.equal(rejectedApprovals.length, 1);
+  // The losing write must fail specifically because the gate already has an
+  // approval. A trigger/auth/state error must not masquerade as a concurrency pass.
+  assert.match(
+    String(rejectedApprovals[0].reason?.message ?? rejectedApprovals[0].reason),
+    /23505|unique constraint|duplicate key/i,
+  );
+  const committedApprovals = await prisma.$queryRawUnsafe(
+    'SELECT decision FROM public.human_gate_approvals WHERE human_gate_id = $1',
+    concurrentApprovalGateId,
+  );
+  assert.equal(committedApprovals.length, 1);
+  const committedDecision = committedApprovals[0].decision;
+  assert.ok(['approve', 'reject'].includes(committedDecision));
+  // The immutable winning decision determines the only legal terminal transition.
+  await prisma.$executeRawUnsafe(
+    'UPDATE public.human_gates SET status = $1, updated_at = NOW() WHERE id = $2',
+    committedDecision === 'approve' ? 'approved' : 'rejected',
+    concurrentApprovalGateId,
+  );
 
   // Two transactions contend for one row. SKIP LOCKED must yield one winner.
   const concurrentId = await insert();
