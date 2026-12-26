@@ -196,19 +196,28 @@ export default function PluginWriteActionPanel({
     }
   }
 
+  async function loadGateStatus(): Promise<Gate> {
+    if (!gate?.id) throw new Error('No HumanGate request is active.');
+    const response = await authenticatedFetch(`/api/human-gates/${encodeURIComponent(gate.id)}`, {
+      headers: { Accept: 'application/json' },
+    }, userId);
+    const result = await response.json() as { gate?: Gate; error?: string };
+    if (!response.ok || !result.gate) throw new Error(result.error || 'Approval status could not be refreshed.');
+    setGate(result.gate);
+    if (['completed', 'failed', 'rejected', 'blocked', 'expired', 'invalidated'].includes(result.gate.status)) {
+      setIdempotencyKey('');
+    }
+    return result.gate;
+  }
+
   async function refreshApproval() {
     if (!gate?.id || busy) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const response = await authenticatedFetch(`/api/human-gates/${encodeURIComponent(gate.id)}`, {
-        headers: { Accept: 'application/json' },
-      }, userId);
-      const result = await response.json() as { gate?: Gate; error?: string };
-      if (!response.ok || !result.gate) throw new Error(result.error || 'Approval status could not be refreshed.');
-      setGate(result.gate);
-      setNotice(`HumanGate status: ${result.gate.status.replaceAll('_', ' ')}.`);
+      const updated = await loadGateStatus();
+      setNotice(`HumanGate status: ${updated.status.replaceAll('_', ' ')}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Approval status could not be refreshed.');
     } finally {
@@ -241,11 +250,11 @@ export default function PluginWriteActionPanel({
       }, userId);
       const result = await response.json() as { success?: boolean; error?: string };
       if (!response.ok || result.success !== true) throw new Error(result.error || 'The approved provider action was not completed.');
-      setNotice('Provider action completed. Refreshing its terminal HumanGate outcome.');
-      await refreshApproval();
+      const terminal = await loadGateStatus();
+      setNotice(`Provider action completed. HumanGate outcome: ${terminal.status.replaceAll('_', ' ')}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Provider execution failed or has an unknown outcome. Refresh HumanGate before retrying.');
-      await refreshApproval();
+      try { await loadGateStatus(); } catch { /* Preserve the execution error; refresh remains available. */ }
     } finally {
       setBusy(false);
     }
