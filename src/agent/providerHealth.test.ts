@@ -277,7 +277,7 @@ describe('registered provider health probes', () => {
     const results = await probeConfiguredProviders(env, invoke);
 
     expect(results.map((item) => item.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
     expect(invoke).toHaveBeenCalledTimes(9);
