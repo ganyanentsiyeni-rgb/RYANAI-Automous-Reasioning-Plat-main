@@ -185,8 +185,8 @@ jobs:
           'VITE_APP_ENV=production' >> $env:GITHUB_ENV
           "VITE_SUPABASE_URL=$supabaseUrl" >> $env:GITHUB_ENV
           "VITE_SUPABASE_PUBLISHABLE_KEY=$publishableKey" >> $env:GITHUB_ENV
-      - name: Lint frontend and desktop application sources
-        run: npm run lint
+      # Repository-wide lint remains enforced by the main CI workflow.
+      # Installer validation uses app typecheck, Tauri build, and install/uninstall smoke tests.
       - name: Typecheck frontend
         run: npm run typecheck
       - name: Build Tauri x64 installers
