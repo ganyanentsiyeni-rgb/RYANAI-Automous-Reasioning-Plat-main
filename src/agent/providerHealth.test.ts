@@ -46,6 +46,8 @@ describe('registered provider health probes', () => {
       OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       GIGACHAT_EVAL_APPROVED: 'true',
+      ORCAROUTER_API_KEY: 'test-orca', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+      ORCA_SECURITY_RESEARCH_APPROVED: 'true', NODE_ENV: 'development',
       DEEPSEEK_API_KEY: 'must-not-be-probed', DEEPSEEK_MODEL_ALLOWLIST: 'deepseek-test-model',
       ANTHROPIC_API_KEY: 'must-not-be-probed', ANTHROPIC_MODEL_ALLOWLIST: 'claude-test-model',
     }, invoke, ['nvidia', 'qwen', 'ollama', 'gigachat', 'openai']);
@@ -257,7 +259,7 @@ describe('registered provider health probes', () => {
   });
 
 
-  it('probes all nine registered providers independently when configured', async () => {
+  it('probes all ten registered providers independently when configured', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       models: [{ name: 'ollama-test-model' }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
@@ -280,7 +282,7 @@ describe('registered provider health probes', () => {
       'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
-    expect(invoke).toHaveBeenCalledTimes(9);
+    expect(invoke).toHaveBeenCalledTimes(10);
   });
 
 
@@ -367,6 +369,22 @@ describe('registered provider health probes', () => {
     expect(JSON.stringify(results)).not.toContain('private-other-endpoint');
   });
 
+
+  it('never probes OrcaCyber without approval or from staging/production', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    const results = await probeConfiguredProviders({
+      NODE_ENV: 'production',
+      ORCAROUTER_API_KEY: 'orca-test',
+      ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+      ORCA_SECURITY_RESEARCH_APPROVED: 'true',
+    }, invoke, ['orca']);
+    expect(results[0]).toMatchObject({
+      providerId: 'orca',
+      status: 'DEGRADED',
+      lastError: expect.stringContaining('not approved'),
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
 
   it('never probes GigaChat in staging or production even when evaluation approval is set', async () => {
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
