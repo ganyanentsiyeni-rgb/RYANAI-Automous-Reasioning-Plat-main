@@ -225,6 +225,38 @@ export default function PluginWriteActionPanel({
     }
   }
 
+  async function recoverApproval() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const input = parsePayload();
+      const digest = await sha256(input);
+      const response = await authenticatedFetch('/api/human-gates?scope=plugin', {
+        headers: { Accept: 'application/json' },
+      }, userId);
+      const result = await response.json() as { gates?: Gate[]; error?: string };
+      if (!response.ok) throw new Error(result.error || 'Plugin approval queue could not be loaded.');
+      const recovered = (result.gates ?? []).find(item => {
+        const binding = item.binding ?? {};
+        return binding.provider_id === providerId
+          && binding.capability_id === capabilityId
+          && binding.connection_id === connectionId
+          && binding.payload_hash === digest
+          && !['completed', 'failed', 'rejected', 'blocked', 'expired', 'invalidated'].includes(item.status);
+      });
+      if (!recovered) throw new Error('No active HumanGate request matches this exact payload and connection.');
+      setGate(recovered);
+      setPayloadHash(digest);
+      setNotice(`Recovered HumanGate request: ${recovered.status.replaceAll('_', ' ')}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not recover the existing approval.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function executeApproved() {
     if (!gate?.id || gate.status !== 'approved' || busy) return;
     setBusy(true);
@@ -289,13 +321,14 @@ export default function PluginWriteActionPanel({
           <button type="button" onClick={() => void requestApproval()} disabled={busy || !enabled || !connectionId || !capabilityId} className="rounded-md border border-amber-300/25 px-3 py-2 text-xs text-amber-100 disabled:opacity-40">
             {busy ? 'Working…' : 'Request independent review'}
           </button>
+          <button type="button" onClick={() => void recoverApproval()} disabled={busy || !connectionId || !capabilityId} className="rounded-md border border-white/15 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">Find existing approval</button>
           {gate && <button type="button" onClick={() => void refreshApproval()} disabled={busy} className="rounded-md border border-white/15 px-3 py-2 text-xs text-slate-200 disabled:opacity-40">Refresh approval</button>}
           {gate?.status === 'approved' && <button type="button" onClick={() => void executeApproved()} disabled={busy} className="rounded-md border border-emerald-300/25 px-3 py-2 text-xs text-emerald-100 disabled:opacity-40">Execute approved action</button>}
         </div>
         {gate && <p className="break-all text-[10px] text-slate-400">HumanGate {gate.id} · {gate.status.replaceAll('_', ' ')}</p>}
         {notice && <p role="status" className="text-[11px] text-emerald-100">{notice}</p>}
         {error && <p role="alert" className="text-[11px] text-rose-200">{error}</p>}
-        <p className="text-[10px] leading-4 text-slate-500">The action payload remains in this panel while the approval is pending. If you reload or edit the payload, re-enter the exact approved JSON before execution.</p>
+        <p className="text-[10px] leading-4 text-slate-500">The action payload is hash-bound to the approval. After a reload, re-enter the exact JSON and use Find existing approval to recover its HumanGate status.</p>
       </div>
     </details>
   );
