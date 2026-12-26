@@ -49,7 +49,8 @@ describe('probeAuthenticatedProvider', () => {
         headers: expect.objectContaining({ Authorization: 'Bearer provider-token' }),
       }));
       if (item.header) {
-        expect(new Headers(fetchImpl.mock.calls[0]?.[1]?.headers).get(item.header)).toBe(item.value);
+        const requestInit = fetchImpl.mock.calls[0]?.[1] as RequestInit | undefined;
+        expect(new Headers(requestInit?.headers).get(item.header)).toBe(item.value);
       }
     }
   });
