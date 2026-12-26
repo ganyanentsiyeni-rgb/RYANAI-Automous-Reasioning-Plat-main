@@ -182,6 +182,10 @@ function providerEndpoint(providerId: ProviderId, env: ProviderEnvironment): str
 
 function providerModels(providerId: ProviderId, env: ProviderEnvironment): string[] {
   const definition = DEFINITIONS[providerId];
+  if (providerId === 'orca') {
+    return parseModels(env.ORCA_MODEL_ALLOWLIST, undefined, [])
+      .filter((model) => model === 'orca/orcacyber-zero-1.5');
+  }
   const roleModel = providerId === 'nvidia' ? env.PRIMARY_REASONING_MODEL
     : providerId === 'qwen' ? env.SECONDARY_REASONING_MODEL
       : providerId === 'openai' ? env.LOGIC_REASONING_MODEL
@@ -280,8 +284,8 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   }
 
   const hostname = parsed.hostname.toLowerCase();
-  if (providerId === 'orca' && hostname !== 'api.orcarouter.ai') {
-    throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host.');
+  if (providerId === 'orca' && (hostname !== 'api.orcarouter.ai' || !['/v1', '/v1/'].includes(parsed.pathname))) {
+    throw new Error('OrcaCyber provider endpoint must use the verified OrcaRouter API host and /v1 path.');
   }
   const loopback = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(hostname);
   const allowLoopback = DEFINITIONS[providerId].allowLoopbackHttp === true;
