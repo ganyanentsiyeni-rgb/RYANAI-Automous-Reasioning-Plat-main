@@ -117,6 +117,7 @@ async function providerJson(
       reader.releaseLock();
     }
   }
+  if (!reader) body = await response.text();
   if (bytesRead > 2_000_000 || body.length > 2_000_000) {
     throw new Error('Provider response exceeded the 2 MB read limit.');
   }
@@ -186,6 +187,7 @@ async function providerMutation(
       reader.releaseLock();
     }
   }
+  if (!reader) text = await response.text();
   if (bytesRead > 2_000_000 || text.length > 2_000_000) {
     throw new Error('Provider response exceeded the 2 MB read limit.');
   }
