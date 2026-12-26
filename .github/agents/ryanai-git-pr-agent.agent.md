@@ -126,3 +126,49 @@ The CI report is an inventory of **every workflow/check relevant to the candidat
 | Exact workflow/check name | Numeric run ID | Full SHA | PASSED / FAILED / QUEUED / IN PROGRESS / SKIPPED / CANCELLED / MISSING | GitHub run/check URL |
 
 Report totals and state the exact candidate SHA immediately above or below the table.
+
+
+## Complete SHA lineage and CI coverage (mandatory)
+
+"All SHA" means every commit SHA relevant to the work, not only the latest PR head. Build and maintain a SHA inventory for each task and PR.
+
+### SHA inventory scope
+
+- Record the base branch tip SHA, PR base SHA, merge-base SHA, PR head SHA, and (when merged) the actual merge commit SHA.
+- Enumerate every commit SHA in the PR's complete head-branch history that is part of the proposed change, from the merge-base through the head, including intermediate commits and merge commits. Record parent SHAs where available.
+- Include every replacement SHA created by amend, rebase, cherry-pick, revert, squash, or conflict-resolution commits. Never assume a replacement SHA inherits CI evidence from the source SHA.
+- For merge queues or test-merge refs, record the synthetic/test-merge SHA separately from the PR head and final merge SHA.
+- For release/tag workflows involved in the task, record the tag name and the peeled commit SHA. Do not treat a tag name as a commit SHA.
+- Do not expand into unrelated repository history. The scope is the full ancestry of the candidate change plus the relevant base, merge-base, test-merge, and final merge objects.
+
+### Per-SHA CI and status evidence
+
+- Query and inventory Actions runs for **each relevant SHA**, across applicable events (at minimum `pull_request` and `push`; also inspect `workflow_dispatch`, `merge_group`, `release`, or other events when those workflows are part of the repository's required gates).
+- Retrieve commit status/check-run evidence for each SHA as well as Actions workflow runs when the available GitHub API supports it. A workflow run list alone is not proof that every required status check was discovered.
+- For every workflow run, record workflow name, run ID, run attempt, event, branch/ref, head SHA, conclusion/status, and direct URL. For check-runs, record check name, check-run ID, app/source, conclusion/status, and URL. Preserve individual job failures without double-counting them as separate top-level workflows.
+- Include **every passed check** for every relevant SHA, not only failed checks or the current head. Include failed, queued, in-progress, skipped, cancelled, neutral, timed-out, action-required, stale, and missing/unknown evidence too.
+- Record reruns as separate attempts under the same workflow run ID; never overwrite or hide an earlier failed attempt. Use the latest attempt for current state while retaining the attempt history.
+- Maintain two distinct verdicts: (1) historical SHA ledger, showing evidence for every relevant commit; and (2) merge-gate verdict, based only on required checks that GitHub/repository policy evaluates for the exact candidate merge SHA/head. Historical passes are audit evidence, not transferable passes.
+- A pass on any earlier commit, parent, base, branch, tag, synthetic merge SHA, or another PR is never a pass on the current head. A pass on the current head does not retroactively certify earlier commits.
+- If GitHub does not expose a run/check for a SHA, record MISSING/NOT RETURNED and the query scope; do not silently omit it or infer success. Explain whether the check is required, optional, or unknown.
+- After every new commit or history rewrite, rebuild the affected SHA lineage and re-query CI for all newly relevant SHAs. Before merge-readiness, refresh the full ledger and verify the candidate head/base have not moved.
+- After merge, capture the final merge commit SHA and query its applicable checks separately. Do not infer final-merge validation from PR-head results.
+- Report collection time, API/query coverage, pagination completeness, and any permission/API limitations. If pagination or check discovery is incomplete, label the ledger incomplete and the PR NOT READY.
+
+### Required SHA ledger format
+
+| Role | Full commit SHA | Parent SHA(s) | Relationship / note |
+|---|---|---|---|
+| Base tip | Full SHA | Parent(s) | PR target snapshot |
+| Merge-base | Full SHA | Parent(s) | Common ancestor |
+| PR commit N | Full SHA | Parent(s) | Ordered commit in proposed change |
+| Candidate head | Full SHA | Parent(s) | Current PR head |
+| Test/merge commit | Full SHA | Parent(s) | Synthetic merge/merge-queue SHA, if any |
+| Final merge | Full SHA | Parent(s) | Actual merge commit, after merge |
+
+Then provide the complete per-SHA CI table, with one row per workflow run/check and attempt:
+
+| Tested SHA | Workflow / check | Run ID / check ID | Attempt | Event | Status / conclusion | Evidence URL |
+|---|---|---:|---:|---|---|---|
+
+Report per-SHA totals and the separate exact-candidate merge-gate verdict. Never compress the all-SHA inventory into a single overall green badge.
