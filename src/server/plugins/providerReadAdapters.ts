@@ -847,7 +847,9 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = fa
           ...(typeof result.id === 'string' ? { providerRequestId: result.id } : {}),
         };
       }
-      if (request.capabilityId !== 'messages.read') throw new Error('Unsupported Gmail capability.');
+      if (request.capabilityId !== 'messages.read') {
+        throw new Error('Unsupported Gmail capability.');
+      }
       const query = input.query === undefined ? '' : String(input.query).trim();
       if (query.length > 200) throw new Error('Gmail search query must be at most 200 characters.');
       const limit = boundedLimit(input.limit, 20, 25);
@@ -871,15 +873,15 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = fa
         const headers = Array.isArray(payload.headers) ? payload.headers as Array<Record<string, unknown>> : [];
         const header = (name: string) => headers.find((entry) =>
           typeof entry.name === 'string' && entry.name.toLowerCase() === name.toLowerCase())?.value;
+        const internalDate = typeof detail.internalDate === 'string' ? detail.internalDate : '';
         return {
           id: typeof detail.id === 'string' ? detail.id : String(ref.id),
           threadId: typeof detail.threadId === 'string' ? detail.threadId : null,
           from: typeof header('From') === 'string' ? header('From') : null,
           subject: typeof header('Subject') === 'string' ? header('Subject') : null,
           snippet: typeof detail.snippet === 'string' ? detail.snippet.slice(0, 500) : '',
-          receivedAt: typeof detail.internalDate === 'string' && /^\\d+$/.test(detail.internalDate)
-          receivedAt: typeof detail.internalDate === 'string' && /^\d+$/.test(detail.internalDate)
-            ? new Date(Number(detail.internalDate)).toISOString() : null,
+          receivedAt: /^[0-9]{1,16}$/.test(internalDate)
+            ? new Date(Number(internalDate)).toISOString() : null,
         };
       }));
       return { status: 'completed', output: { provider: 'gmail', query, messages } };
@@ -887,46 +889,8 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = fa
   };
 }
 
-/** Build isolated provider adapters; fetch injection keeps provider behavior testable without network access. */
-/** Validate mutating payloads before HumanGate consumption; adapters repeat validation at dispatch. */
-export function validateProviderWriteInput(
-  providerId: string,
-  capabilityId: string,
-  input: unknown,
-): void {
-  const value = record(input);
-  if ((providerId === 'google-calendar' || providerId === 'microsoft-365-calendar')
-    && capabilityId === 'events.write') {
-    calendarWritePayload(value, providerId);
-    return;
-  }
-  if (providerId === 'gmail' && (capabilityId === 'messages.draft' || capabilityId === 'messages.send')) {
-    gmailMessageRaw(value);
-    return;
-  }
-  if (providerId === 'github' && capabilityId === 'pull_requests.write') {
-    githubPullRequestInput(value);
-    return;
-  }
-  if (providerId === 'slack' && capabilityId === 'messages.post') {
-    slackMessageInput(value);
-    return;
-  }
-  if (providerId === 'asana' && capabilityId === 'tasks.write') {
-    asanaTaskMutation(value);
-    return;
-  }
-  if (providerId === 'linear' && capabilityId === 'issues.write') {
-    linearIssueMutation(value);
-    return;
-  }
-  if (providerId === 'notion' && capabilityId === 'pages.write') {
-    notionPageMutation(value);
-    return;
-  }
-  throw new Error('Unsupported provider write capability.');
-}
-
+ 
+/** Build the complete set of owner-scoped provider adapters, including HumanGate-governed writes. */
 export function createProviderAdapters(
   prisma: PrismaClient,
   fetcher: typeof fetch = fetch,
@@ -943,6 +907,12 @@ export function createProviderAdapters(
   ]);
 }
 
+/** Register each provider exactly once; adapters expose only manifest-declared capabilities. */
+export function registerProviderAdapters(prisma: PrismaClient): void {
+  for (const adapter of createProviderAdapters(prisma)) {
+    if (!pluginRegistry.hasAdapter(adapter.providerId)) {
+      pluginRegistry.registerAdapter(adapter);
+    }
 export function registerProviderAdapters(prisma: PrismaClient): void {
   for (const adapter of createProviderAdapters(prisma)) {
     pluginRegistry.registerAdapter(adapter);
