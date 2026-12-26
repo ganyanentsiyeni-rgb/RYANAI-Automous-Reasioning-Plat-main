@@ -894,7 +894,6 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapte
   };
 }
 
-/** Build isolated provider adapters; fetch injection keeps provider behavior testable without network access. */
 /** Validate mutating payloads before HumanGate consumption; adapters repeat validation at dispatch. */
 export function validateProviderWriteInput(
   providerId: string,
