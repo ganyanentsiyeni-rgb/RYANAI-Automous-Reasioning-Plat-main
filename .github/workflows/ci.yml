@@ -1010,6 +1010,8 @@ jobs:
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218150000_durable_human_gate/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
+            -f prisma/migrations/20261226130000_human_gate_reviewer_assignment/migration.sql
+          psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
       - name: Generate Prisma clients for Comms integration
         run: npm run db:generate
