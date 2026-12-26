@@ -111,6 +111,71 @@ describe('agent operations routes', () => {
     });
   });
 
+  it('validates provider candidates server-side without activating or persisting them', async () => {
+    const denied = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'user-1' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'test-model' },
+    });
+    expect(denied.statusCode).toBe(403);
+
+    vi.stubEnv('NVIDIA_API_KEY', 'validation-secret-must-not-leak');
+    const valid = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'candidate-model' },
+    });
+    expect(valid.statusCode).toBe(200);
+    expect(valid.json()).toMatchObject({ valid: true, activation: 'not_activated', brain: 'primary', provider: 'nvidia', credentialConfigured: true });
+    expect(JSON.stringify(valid.json())).not.toContain('validation-secret-must-not-leak');
+
+    const unsupported = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'deepseek', endpoint: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    });
+    expect(unsupported.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(unsupported.json().reasons.join(' ')).toMatch(/not supported/i);
+
+    const malformed = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'not a URL', model: 'candidate-model' },
+    });
+    expect(malformed.json().valid).toBe(false);
+
+    const insecureRemote = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'http://models.example.test/v1', model: 'candidate-model' },
+    });
+    expect(insecureRemote.json().reasons.join(' ')).toMatch(/HTTPS/i);
+
+    const credentialInUrl = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://user:secret@models.example.test/v1', model: 'candidate-model' },
+    });
+    expect(credentialInUrl.json().valid).toBe(false);
+    expect(JSON.stringify(credentialInUrl.json())).not.toContain('secret');
+
+    const credentialBody = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'primary', provider: 'nvidia', endpoint: 'https://integrate.api.nvidia.com/v1', model: 'candidate-model', apiKey: 'do-not-accept' },
+    });
+    expect(credentialBody.json()).toMatchObject({ valid: false, activation: 'not_activated' });
+    expect(JSON.stringify(credentialBody.json())).not.toContain('do-not-accept');
+
+    const ollamaWrongPort = await app.inject({
+      method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
+      headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
+      payload: { brain: 'secondary', provider: 'ollama', endpoint: 'http://host.docker.internal:11435/v1', model: 'qwen3:8b' },
+    });
+    expect(ollamaWrongPort.json().valid).toBe(false);
+    expect(database.systemTelemetry.create).not.toHaveBeenCalled();
+  });
+
   it('restricts live provider inference probes to administrators', async () => {
     const denied = await app.inject({
       method: 'POST', url: '/api/agent/ops/providers/probe',
