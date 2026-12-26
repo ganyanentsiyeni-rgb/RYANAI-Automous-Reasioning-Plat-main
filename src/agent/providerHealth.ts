@@ -214,6 +214,19 @@ export interface BrainRoleHealthResult {
  * A registry provider can be healthy while a brain is not: endpoint/model
  * mismatches are reported as degraded rather than borrowing unrelated health.
  */
+function sameProviderEndpoint(left: string, right: string): boolean {
+  try {
+    const normalize = (value: string) => {
+      const url = new URL(value);
+      url.pathname = url.pathname.replace(/\\/+$/, '') || '/';
+      return url.toString().replace(/\\/$/, '');
+    };
+    return normalize(left) === normalize(right);
+  } catch {
+    return false;
+  }
+}
+
 export async function probeConfiguredBrainRoles(
   env: ProviderEnvironment = process.env,
   invoke?: (request: ProviderInvocationRequest, signal: AbortSignal) => Promise<{ response: string }>,
@@ -234,7 +247,7 @@ export async function probeConfiguredBrainRoles(
           : brain === 'primary' ? 'nvidia'
             : brain === 'secondary' ? 'qwen' : 'openai';
       const registryEntry = listProviderRegistry(env).find((entry) => entry.providerId === providerId);
-      if (!config.model || !registryEntry || registryEntry.endpoint !== config.endpoint) {
+      if (!config.model || !registryEntry || !sameProviderEndpoint(registryEntry.endpoint, config.endpoint)) {
         return {
           brain, providerId, model: config.model || null, status: 'DEGRADED',
           latencyMs: null, checkedAt,
