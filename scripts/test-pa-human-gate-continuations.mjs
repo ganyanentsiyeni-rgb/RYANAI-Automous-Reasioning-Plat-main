@@ -292,20 +292,29 @@ try {
     "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
     concurrentApprovalGateId,
   );
+  // Hold both transactions open until both have reached the write point;
+  // this forces a real overlap instead of relying on scheduler timing.
+  let approvalTransactionsReady = 0;
+  let releaseApprovalTransactions;
+  const approvalStartBarrier = new Promise((resolve) => {
+    releaseApprovalTransactions = resolve;
+  });
+  const insertCompetingApproval = (decision) => prisma.$transaction(async (tx) => {
+    approvalTransactionsReady += 1;
+    if (approvalTransactionsReady === 2) releaseApprovalTransactions();
+    await approvalStartBarrier;
+    return tx.$executeRawUnsafe(
+      `INSERT INTO public.human_gate_approvals
+        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
+       VALUES ($1, $2, $3, $4, $5, NOW())`,
+      randomUUID(), concurrentApprovalGateId, userId, decision, provenanceHash,
+    );
+  });
   const competingApprovals = await Promise.allSettled([
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_approvals
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'approve', $4, NOW())`,
-      randomUUID(), concurrentApprovalGateId, userId, provenanceHash,
-    )),
-    prisma.$transaction((tx) => tx.$executeRawUnsafe(
-      `INSERT INTO public.human_gate_approvals
-        (id, human_gate_id, actor_user_id, decision, session_provenance_hash, created_at)
-       VALUES ($1, $2, $3, 'reject', $4, NOW())`,
-      randomUUID(), concurrentApprovalGateId, userId, provenanceHash,
-    )),
+    insertCompetingApproval('approve'),
+    insertCompetingApproval('reject'),
   ]);
+  assert.equal(approvalTransactionsReady, 2);
   const successfulApprovals = competingApprovals.filter((result) => result.status === 'fulfilled');
   const rejectedApprovals = competingApprovals.filter((result) => result.status === 'rejected');
   assert.equal(successfulApprovals.length, 1);
