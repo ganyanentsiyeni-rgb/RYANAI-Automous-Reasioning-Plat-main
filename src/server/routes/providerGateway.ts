@@ -46,13 +46,10 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
               properties: {
                 type: { type: 'string', enum: ['function'] },
                 function: {
-                  type: 'object', required: ['name', 'parameters'], additionalProperties: false,
-                  properties: {
-                    name: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}
                   type: 'object', required: ['name', 'description', 'parameters'], additionalProperties: false,
                   properties: {
                     name: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' },
-                    description: { type: 'string', maxLength: 2000 },
+                    description: { type: 'string', minLength: 1, maxLength: 2000 },
                     parameters: { type: 'object' },
                   },
                 },
@@ -162,6 +159,9 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
     }
     if (!configured.modelAllowlist.includes(request.body.model)) {
       return reply.code(400).send({ success: false, error: 'The requested model is not allowlisted for this provider.' });
+    }
+    if (request.body.tools?.length && (configured.adapter === 'anthropic-messages' || configured.adapter === 'gigachat-oauth')) {
+      return reply.code(400).send({ success: false, error: 'Function tools are not supported by the selected provider adapter.' });
     }
     if (request.body.tools?.length && (configured.adapter === 'anthropic-messages' || configured.adapter === 'gigachat-oauth')) {
       return reply.code(400).send({ success: false, error: 'Function tools are not supported by the selected provider adapter.' });
@@ -314,6 +314,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
         providerId: request.body.providerId,
         model: request.body.model,
         response: result.response,
+        ...(result.toolCalls?.length ? { toolCalls: result.toolCalls } : {}),
         usage: result.usage,
         ...(result.citations?.length ? { citations: result.citations } : {}),
         policyDecision: policy.decision,
