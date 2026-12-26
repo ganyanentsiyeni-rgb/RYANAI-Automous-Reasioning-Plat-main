@@ -40,10 +40,10 @@ describe('API-owned provider registry', () => {
       model: 'orca/orcacyber-zero-1.5',
       credential: 'orca-only-secret',
     });
-    expect(resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
-      ORCA_API_KEY: 'orca-compat-secret',
+    expect(() => resolveProviderRuntime('orca', 'orca/orcacyber-zero-1.5', {
+      RYANAI_MODEL_PROVIDER: 'orca', RYANAI_DEV_MODEL_KEY: 'generic-key',
       ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
-    }).credential).toBe('orca-compat-secret');
+    })).toThrow(/unconfigured/);
   });
 
   it('rejects custom Orca endpoints to prevent credential exfiltration', () => {
