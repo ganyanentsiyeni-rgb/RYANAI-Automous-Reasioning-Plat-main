@@ -79,7 +79,7 @@ OrcaCyber is a separately governed security-analysis specialist, **not a fourth 
 - Use only synthetic findings or code from repositories and systems you own or are authorized to assess. Keep active testing inside an isolated lab; no production target scanning or autonomous exploit execution is enabled.
 - OrcaRouter lists Zero 1.5 as access-gated to its Security Research tier. RyanAI configuration does not grant that vendor entitlement. A live test remains blocked until the account has been approved and a server-side key is privately provisioned.
 
-The provider's advertised benchmarks and 1M context are vendor claims; they are not RyanAI certification. The listed rate is USD $3/M input and $7.50/M output, so live evaluation must be deliberately budgeted. Do not enable paid usage by merely adding the model ID to source control.
+The provider's advertised benchmarks and 1M context are vendor claims; they are not RyanAI certification. The listed rate is USD $3/M input and $7.50/M output, so live evaluation must be deliberately budgeted. Do not enable paid usage by merely adding the model ID to source control. Until OrcaRouter's Zero Data Retention setting and applicable contractual terms are verified for the account, send only synthetic findings or non-sensitive source excerpts. The prompt scrubber is pattern-based, not a complete data-loss-prevention system. Use a provider API key with a low spending limit.
 
 ## 4. GigaChat — evaluation only
 
