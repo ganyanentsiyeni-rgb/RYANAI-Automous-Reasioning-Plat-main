@@ -22,18 +22,20 @@ async function assertHumanGateDispatchAuthorization(
   // Lock both authority rows at the reservation boundary. This closes the
   // time-of-check/time-of-use gap between worker revalidation and approval
   // consumption: invalidation/expiry or lease loss wins before any reservation.
+  // Both persisted IDs are TEXT in the canonical migrations; keep comparisons
+  // text-typed rather than casting UUID-shaped strings to PostgreSQL UUID.
   const rows = await tx.$queryRawUnsafe<Array<{ id: string }>>(
     `SELECT g.id
        FROM public.human_gates AS g
        JOIN public.pa_human_gate_continuations AS c
          ON c.human_gate_id = g.id
-      WHERE g.id = $1::uuid
+      WHERE g.id = $1::text
         AND g.owner_user_id = $2
         AND g.status = 'approved'
         AND g.invalidated_at IS NULL
         AND g.expires_at > clock_timestamp()
         AND g.binding_hash = $3
-        AND c.id = $4::uuid
+        AND c.id = $4::text
         AND c.owner_user_id = $2
         AND c.binding_hash = $3
         AND c.decision = 'approve'
