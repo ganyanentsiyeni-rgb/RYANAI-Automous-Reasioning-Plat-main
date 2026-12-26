@@ -28,6 +28,8 @@ type ProviderConfig = {
   acceptedTokenTypes?: readonly string[];
   refreshTokenRequired?: boolean;
   includeScopeOnRefresh?: boolean;
+  omitClientSecretOnExchange?: boolean;
+  omitClientSecretOnRefresh?: boolean;
 };
 
 type OAuthTokenResponse = {
@@ -175,6 +177,8 @@ function providerConfig(providerId: string): ProviderConfig | null {
       acceptedTokenTypes: ['bot'],
       refreshTokenRequired: true,
       includeScopeOnRefresh: false,
+      omitClientSecretOnExchange: true,
+      omitClientSecretOnRefresh: true,
     };
   }
 
@@ -202,7 +206,7 @@ async function exchangeAuthorizationCode(
     grant_type: 'authorization_code',
     code,
     client_id: config.policy.clientId,
-    client_secret: config.policy.clientSecret,
+    ...(config.omitClientSecretOnExchange ? {} : { client_secret: config.policy.clientSecret }),
     redirect_uri: config.policy.redirectUri,
     code_verifier: codeVerifier,
   });
@@ -251,7 +255,7 @@ async function refreshProviderToken(
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
     client_id: config.policy.clientId,
-    client_secret: config.policy.clientSecret,
+    ...(config.omitClientSecretOnRefresh ? {} : { client_secret: config.policy.clientSecret }),
     ...(config.includeScopeOnRefresh === false ? {} : { scope: config.requestedScopes.join(' ') }),
   });
   const response = await fetch(endpoint, {
