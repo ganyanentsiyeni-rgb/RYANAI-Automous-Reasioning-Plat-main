@@ -1,7 +1,9 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAgentRunsByIds, listBrainHealth, probeAllBrains, publishAgentRunLifecycleEvent } from '../../agent/operations.js';
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
-import { probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
+import { probeConfiguredBrainRoles, probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
+import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
+import { listProviderRegistry } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -191,6 +193,156 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     return { approvals: runs };
   });
 
+  // Safe, read-only view of the exact three-brain runtime configuration.
+  // Never serialize provider credentials or mutate environment configuration.
+  fastify.get('/api/agent/ops/brains/configuration', async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+    const roles = (['primary', 'secondary', 'logic'] as const).map((brain) => {
+      try {
+        const config = resolveBrainProviderConfig(brain);
+        const selectedProvider = brain === 'primary'
+          ? process.env.PRIMARY_REASONING_PROVIDER || process.env.NVIDIA_PROVIDER
+          : brain === 'secondary'
+            ? process.env.SECONDARY_REASONING_PROVIDER || process.env.QWEN_PROVIDER
+            : process.env.LOGIC_REASONING_PROVIDER || process.env.LOGIC_PROVIDER;
+        return {
+          brain,
+          provider: config.adapter === 'ollama' ? 'ollama' : selectedProvider?.trim().toLowerCase() || config.role,
+          adapter: config.adapter,
+          endpoint: config.endpoint,
+          model: config.model || null,
+          credentialConfigured: config.credential,
+          configurationStatus: config.model && config.credential ? 'configured' : 'incomplete',
+        };
+      } catch {
+        return {
+          brain,
+          provider: brain === 'primary' ? 'nvidia' : brain === 'secondary' ? 'qwen' : 'logic',
+          adapter: null,
+          endpoint: null,
+          model: null,
+          credentialConfigured: false,
+          configurationStatus: 'invalid',
+        };
+      }
+    });
+    return {
+      roles,
+      policy: {
+        automaticFallback: false,
+        logicIsIndependentRole: true,
+        gigachat: 'evaluation_only',
+      },
+      checkedAt: new Date().toISOString(),
+    };
+  });
+
+  // Validate proposed non-secret settings against the same resolver used by runtime.
+  // This endpoint is deliberately read-only: it cannot persist settings or credentials.
+  fastify.post('/api/agent/ops/brains/configuration/validate', async (request, reply) => {
+    if (!request.authUser) return reply.code(401).send({ error: 'Sign in to continue.' });
+    if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
+
+    const body = request.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return reply.code(400).send({ error: 'A configuration object is required.' });
+    }
+    const allowedKeys = new Set(['brain', 'provider', 'endpoint', 'model']);
+    const unexpected = Object.keys(body).filter((key) => !allowedKeys.has(key));
+    if (unexpected.length) {
+      return reply.code(400).send({
+        valid: false,
+        activation: 'not_activated',
+        reasons: ['Only brain, provider, endpoint and model are accepted. Credentials and other fields must be configured through authorized Netlify secret management.'],
+      });
+    }
+
+    const brain = body.brain;
+    const provider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : '';
+    const endpoint = typeof body.endpoint === 'string' ? body.endpoint.trim() : '';
+    const model = typeof body.model === 'string' ? body.model.trim() : '';
+    const reasons: string[] = [];
+    if (!['primary', 'secondary', 'logic'].includes(String(brain))) reasons.push('brain must be primary, secondary or logic.');
+    if (['primary', 'secondary', 'logic'].includes(String(brain))
+      && !isSupportedBrainProviderSelection(brain as 'primary' | 'secondary' | 'logic', provider)) {
+      reasons.push('The selected provider is not supported by this brain role.');
+    }
+    if (!endpoint) reasons.push('An inference endpoint is required.');
+    if (!model || model.length > 200 || /[\\u0000-\\u001f\\u007f]/.test(model)) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
+
+    if (reasons.length) {
+      return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
+    }
+
+    const candidateEnv: Record<string, string | undefined> = { ...process.env };
+    delete candidateEnv.PRIMARY_REASONING_PROVIDER;
+    delete candidateEnv.NVIDIA_PROVIDER;
+    delete candidateEnv.SECONDARY_REASONING_PROVIDER;
+    delete candidateEnv.QWEN_PROVIDER;
+    delete candidateEnv.LOGIC_REASONING_PROVIDER;
+    delete candidateEnv.LOGIC_PROVIDER;
+    if (brain === 'primary') {
+      candidateEnv.PRIMARY_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.OLLAMA_MODEL = model; }
+      else { candidateEnv.NVIDIA_API_ENDPOINT = endpoint; candidateEnv.PRIMARY_REASONING_MODEL = model; }
+    } else if (brain === 'secondary') {
+      candidateEnv.SECONDARY_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.OLLAMA_MODEL = model; }
+      else { candidateEnv.QWEN_API_ENDPOINT = endpoint; candidateEnv.SECONDARY_REASONING_MODEL = model; }
+    } else {
+      candidateEnv.LOGIC_REASONING_PROVIDER = provider;
+      if (provider === 'ollama') { candidateEnv.OLLAMA_BASE_URL = endpoint; candidateEnv.LOGIC_REASONING_MODEL = model; }
+      else if (provider === 'grok' || provider === 'xai') { candidateEnv.GROK_API_ENDPOINT = endpoint; candidateEnv.GROK_MODEL = model; }
+      else { candidateEnv.LOGIC_API_ENDPOINT = endpoint; candidateEnv.LOGIC_REASONING_MODEL = model; }
+    }
+
+    try {
+      const config = resolveBrainProviderConfig(brain as 'primary' | 'secondary' | 'logic', candidateEnv);
+      if (config.adapter === 'ollama' && provider !== 'ollama') reasons.push('The selected provider and resolved adapter do not match.');
+      if (config.adapter !== 'ollama' && provider === 'ollama') reasons.push('Ollama selection did not resolve to the Ollama adapter.');
+      if (config.endpoint !== endpoint) reasons.push('The runtime resolver selected a different endpoint; the proposed endpoint cannot become active as submitted.');
+      if (config.model !== model) reasons.push('The runtime resolver selected a different model; the proposed model cannot become active as submitted.');
+      const registryProvider = provider === 'grok' || provider === 'xai' ? 'xai'
+        : provider === 'ollama' ? 'ollama'
+          : brain === 'primary' ? 'nvidia'
+            : brain === 'secondary' ? 'qwen' : 'openai';
+      const registryEntry = listProviderRegistry(candidateEnv)
+        .find((entry) => entry.providerId === registryProvider);
+      if (!registryEntry || registryEntry.endpoint !== endpoint) {
+        reasons.push('The selected endpoint does not match the API provider registry configuration.');
+      } else if (!registryEntry.modelAllowlist.includes(model)) {
+        reasons.push('The selected model is not in the API provider registry allowlist. Configure the matching provider model allowlist before activation.');
+      }
+      if (reasons.length) return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
+      return {
+        valid: true,
+        activation: 'not_activated',
+        brain,
+        provider,
+        adapter: config.adapter,
+        endpoint: config.endpoint,
+        model: config.model,
+        credentialConfigured: config.credential,
+        readyForActivation: config.credential,
+        reasons: config.credential ? [] : ['No matching runtime credential is currently configured. Add or update it through authorized Netlify secret management, then redeploy before activation.'],
+        note: 'Validation does not save, activate, probe or persist this configuration.',
+      };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Provider configuration is invalid.';
+      return {
+        valid: false,
+        activation: 'not_activated',
+        credentialConfigured: false,
+        reasons: [message.includes('Unsupported provider selection')
+          ? 'The provider is not supported for the selected brain role.'
+          : message.includes('must use HTTPS')
+            ? 'Endpoint policy rejected this URL: use HTTPS for remote providers; HTTP is limited to approved local inference endpoints.'
+            : 'The endpoint or provider configuration is invalid. Check the URL format and provider-specific endpoint policy.'],
+      };
+    }
+  });
+
   // Live inference health for every provider in the API-owned registry. Admin-only because this sends billable probes.
   fastify.post('/api/agent/ops/providers/probe', {
     config: { rateLimit: { max: 2, timeWindow: '5 minutes' } },
@@ -199,6 +351,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
     if (request.authUser.role !== 'admin') return reply.code(403).send({ error: 'Administrator access is required.' });
     try {
       const providers = await probeConfiguredProviders(process.env, undefined, RYANAI_PROVIDER_PROBE_IDS);
+      const brainRoles = await probeConfiguredBrainRoles(process.env);
       const deferredProviders: Array<{ providerId: string; status: string; reason: string }> = [];
 
       // Durable probe evidence is opt-in until the operator explicitly enables writes
@@ -226,6 +379,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       }
       return {
         providers,
+        brainRoles,
         deferredProviders,
         summary: {
           total: providers.length + deferredProviders.length,
