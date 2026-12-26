@@ -13,7 +13,7 @@ const defaultResponse = {
 };
 
 beforeEach(() => {
-  vi.stubEnv("EXPO_PUBLIC_RYAN_API_URL", "https://api.example.test");
+  vi.stubEnv("EXPO_PUBLIC_RYANAI_API_URL", "https://api.example.test");
   vi.stubGlobal("fetch", vi.fn());
 });
 afterEach(() => {
@@ -79,7 +79,7 @@ describe("MobileApiClient authenticated reasoning", () => {
   });
 
   it("requires HTTPS for remote API origins", async () => {
-    vi.stubEnv("EXPO_PUBLIC_RYAN_API_URL", "http://api.example.test");
+    vi.stubEnv("EXPO_PUBLIC_RYANAI_API_URL", "http://api.example.test");
 
     await expect(
       MobileApiClient.executeObjective("inspect the service", "mobile-session-token"),
@@ -88,7 +88,7 @@ describe("MobileApiClient authenticated reasoning", () => {
   });
 
   it("allows HTTP only for a loopback development API", async () => {
-    vi.stubEnv("EXPO_PUBLIC_RYAN_API_URL", "http://127.0.0.1:3002");
+    vi.stubEnv("EXPO_PUBLIC_RYANAI_API_URL", "http://127.0.0.1:3002");
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(defaultResponse));
 
     await MobileApiClient.executeObjective("inspect the service", "mobile-session-token");
