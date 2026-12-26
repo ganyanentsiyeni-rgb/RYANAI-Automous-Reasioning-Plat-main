@@ -303,11 +303,16 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       if (config.adapter !== 'ollama' && provider === 'ollama') reasons.push('Ollama selection did not resolve to the Ollama adapter.');
       if (config.endpoint !== endpoint) reasons.push('The runtime resolver selected a different endpoint; the proposed endpoint cannot become active as submitted.');
       if (config.model !== model) reasons.push('The runtime resolver selected a different model; the proposed model cannot become active as submitted.');
-      if (brain === 'logic' && (provider === 'grok' || provider === 'xai')) {
-        const registryEntry = listProviderRegistry(candidateEnv).find((entry) => entry.providerId === 'xai');
-        if (!registryEntry || registryEntry.endpoint !== endpoint || !registryEntry.modelAllowlist.includes(model)) {
-          reasons.push('The xAI/Grok model or endpoint does not match the provider registry allowlist; configure GROK_MODEL_ALLOWLIST or the matching model before activation.');
-        }
+      const registryProvider = provider === 'grok' || provider === 'xai' ? 'xai'
+        : provider === 'ollama' ? 'ollama'
+          : brain === 'primary' ? 'nvidia'
+            : brain === 'secondary' ? 'qwen' : 'openai';
+      const registryEntry = listProviderRegistry(candidateEnv)
+        .find((entry) => entry.providerId === registryProvider);
+      if (!registryEntry || registryEntry.endpoint !== endpoint) {
+        reasons.push('The selected endpoint does not match the API provider registry configuration.');
+      } else if (!registryEntry.modelAllowlist.includes(model)) {
+        reasons.push('The selected model is not in the API provider registry allowlist. Configure the matching provider model allowlist before activation.');
       }
       if (reasons.length) return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
       return {
