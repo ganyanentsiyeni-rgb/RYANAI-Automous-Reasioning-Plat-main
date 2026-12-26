@@ -53,10 +53,12 @@ jobs:
             head="$(jq -r '.head.sha // empty' evidence/pr.json)"
             merge="$(jq -r '.merge_commit_sha // empty' evidence/pr.json)"
             merge_base="$(gh api "repos/$GH_REPO/compare/$base...$head" --jq '.merge_base_commit.sha // empty')"
+            synthetic_merge="$(git ls-remote "https://github.com/$GH_REPO.git" "refs/pull/$pr/merge" 2>/dev/null | awk 'NR == 1 {print $1}' || true)"
             gh api --paginate "repos/$GH_REPO/pulls/$pr/commits?per_page=100" --jq '.[].sha' > evidence/pr-commits.txt
             add_sha "$base"
             add_sha "$merge_base"
             add_sha "$head"
+            add_sha "$synthetic_merge"
             add_sha "$merge"
             while IFS= read -r sha; do add_sha "$sha"; done < evidence/pr-commits.txt
             {
@@ -65,6 +67,7 @@ jobs:
               echo "merge_base_sha=$merge_base"
               echo "head_sha=$head"
               echo "merge_sha=$merge"
+              echo "synthetic_merge_sha=$synthetic_merge"
             } >> "$GITHUB_OUTPUT"
           else
             add_sha "$EVENT_SHA"
@@ -131,7 +134,8 @@ jobs:
             echo "- Base SHA: ${{ steps.lineage.outputs.base_sha || 'not applicable' }}"
             echo "- Merge-base SHA: ${{ steps.lineage.outputs.merge_base_sha || 'not applicable' }}"
             echo "- Candidate head SHA: ${{ steps.lineage.outputs.head_sha }}"
-            echo "- Merge SHA: ${{ steps.lineage.outputs.merge_sha || 'not available (PR may be open)' }}"
+            echo "- Synthetic PR merge SHA: ${{ steps.lineage.outputs.synthetic_merge_sha || 'not returned by GitHub' }}"
+            echo "- Final merge SHA: ${{ steps.lineage.outputs.merge_sha || 'not available (PR may be open)' }}"
             echo "- SHA count including discovered parents: ${{ steps.lineage.outputs.sha_count }}"
             echo "- Collection time (UTC): $(date -u +%FT%TZ)"
             echo
