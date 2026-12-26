@@ -135,8 +135,8 @@ Source: `src/agent/workerRegistry.ts`, which declares `RYANAI_WORKER_COUNT = 10`
 | PA Agent (delegation) | `src/agent/paJarvisHandshake.ts`, `src/agent/agentRunExecution.ts` (`PA_WORKER_IMPLEMENTED_CAPABILITIES`) | `agentRunExecution` tests | Implements four capabilities: `repository.inspect`, `diagnostics.run`, `ai-inspector.inspect`, `comms.task.create` (12-20 report §5). Broader capabilities are not implemented and must stay disabled. | `SOURCE` |
 | Gen-X (authorization) | `src/security/genxPolicy.ts`, `src/security/genxSecurityAgent.ts`, `src/server/engineering/studioGenXPolicy.ts` | Present. | Side-effect coverage not verified. | `SOURCE` |
 | HumanGate (approval) | `src/server/routes/humanGates.ts`, `src/server/comms/paHumanGate*.ts`, migrations `20261218150000` through `20261226140000` | `src/server/routes/humanGates.test.ts`, `src/server/comms/paHumanGate*.test.ts`. `scripts/test-pa-human-gate-continuations.mjs` is the PostgreSQL integration test. | That integration test has never been executed against PostgreSQL in any recorded environment. Six zero-review merges (#2399, #2401, #2402, #2403, #2404, #2405) are recorded as governance exceptions in `docs/governance/MAIN_BRANCH_REVIEW_AND_CI_ENFORCEMENT.md`. PR #2408 itself merged with zero reviews and is not yet in that record. | `SOURCE`; E2E `NOT VERIFIED` |
-| AgentRun (durable execution) | `src/agent/operations.ts`, `src/agent/agentRunLease.ts`, `src/agent/agentRunPersistence.ts`, `netlify/functions/agent-run-background.mjs`, `agent-run-recovery.mjs` | `src/agent/agentRunDatabaseStores.test.ts`, `src/server/comms/agentRuns.test.ts`, `scripts/agent-run-approval-contract.node-test.mjs` | The approval-contract test regex repair is on PR #2409. Worker runtime behaviour not verified live. Netlify worker flag `RYANAI_NETLIFY_WORKERS_ENABLED` is read as enabled only when `'true'` (`src/server/launcher.ts` line 1265). It is blank in `.env.example` and not set in `netlify.toml`, so it is disabled by default, not by explicit configuration. | `SOURCE`; live `NOT VERIFIED` |
-| MCP (governed tools) | `mcp-server/`, `src/mcp/canonical-tool-registry.json`, `src/server/routes/mcpDelegation.ts`, `governance/agent-governance-policy.json` | `scripts/agent-governance.node-test.mjs`, `scripts/validate-agent-governance.mjs` | On `main`, the governance validator reports `openai_web_search` missing from the policy. PR #2409 adds the declaration, and that entry needs owner decision. | `SOURCE`; `BLOCKED` on `main` until #2409 is decided |
+| AgentRun (durable execution) | `src/agent/operations.ts`, `src/agent/agentRunLease.ts`, `src/agent/agentRunPersistence.ts`, `netlify/functions/agent-run-background.mjs`, `agent-run-recovery.mjs` | `src/agent/agentRunDatabaseStores.test.ts`, `src/server/comms/agentRuns.test.ts`, `scripts/agent-run-approval-contract.node-test.mjs` | The approval-contract test regex repair merged to `main` in #2409. Worker runtime behaviour not verified live. Netlify worker flag `RYANAI_NETLIFY_WORKERS_ENABLED` is read as enabled only when `'true'` (`src/server/launcher.ts` line 1265). It is blank in `.env.example` and not set in `netlify.toml`, so it is disabled by default, not by explicit configuration. | `SOURCE`; live `NOT VERIFIED` |
+| MCP (governed tools) | `mcp-server/`, `src/mcp/canonical-tool-registry.json`, `src/server/routes/mcpDelegation.ts`, `governance/agent-governance-policy.json` | `scripts/agent-governance.node-test.mjs`, `scripts/validate-agent-governance.mjs` | PR #2409 merged to `main` on 26 Dec at 05:18:14Z (`563ee5f`) with zero recorded reviews. It declares `openai_web_search` with decision `ALLOW_IF_OPERATOR_ALLOWLISTED_AND_DELEGATED`. The owner has not confirmed that posture in a review. | `SOURCE`; posture needs owner confirmation |
 | Comms (SMS, WhatsApp, email, voice) | `src/server/comms/` (Twilio SMS, httpSMS, Resend email, governed dispatch, delivery receipts) | Many `*.test.ts` files, including `index.postgres.integration.test.ts` | No live provider receipt recorded. Open decision: an inbound voice turn is persisted before the `RYANAI_COMMS_TEST_AUTHORIZED` gate, and the test says it must not be (12-20 report §6). | `SOURCE`; delivery `NOT VERIFIED`; `BLOCKED` by the open decision |
 | PhoneLink | `src/server/routes/phoneLink.ts`, `src/server/phoneLink/fcm.ts` | As §3 | As §3 | `SOURCE`; `BLOCKED` (Android build) |
 | Memory Vault | `src/server/routes/memory.ts`, `src/agent/memoryContext.ts` | Present. | Provenance coverage incomplete per recap; not verified here. | `SOURCE` |
@@ -168,8 +168,8 @@ Source: `src/agent/workerRegistry.ts`, which declares `RYANAI_WORKER_COUNT = 10`
 | Ten shared worker definitions | `SOURCE` | §6 | None for definitions. |
 | Ten workers running and reporting heartbeats | `NOT VERIFIED` | §6 | Fresh persisted heartbeats per worker. |
 | AgentRun and queue recovery | `SOURCE`; live DB and worker not verified | §7 | Durable claim, lease, retry and recovery run on a live database. |
-| HumanGate | `SOURCE`. PostgreSQL E2E never run. Seven zero-review merges on `main` (six recorded; #2408 not yet). | §7 | PostgreSQL E2E run; independent review of the recorded merges. |
-| Full MCP verification | `SOURCE`. Governance validator fails on `main` until #2409 is decided. | §7 | Decision on `openai_web_search`; live tool coverage. |
+| HumanGate | `SOURCE`. PostgreSQL E2E never run. Six HumanGate zero-review merges are recorded as exceptions. #2408 and #2409 merged with zero reviews and are not yet recorded. | §7 | PostgreSQL E2E run; independent review of the recorded merges. |
+| Full MCP verification | `SOURCE`. The governance declaration reached `main` through #2409 with zero reviews; its posture needs owner confirmation. | §7 | Owner confirmation of the `openai_web_search` posture (or a revert, which is an owner decision); live tool coverage. |
 | Comms live delivery | `SOURCE`. No live receipt recorded. | §7 | Provider receipts, distinct from provider acceptance. |
 | Frontend and mobile E2E | **Not green.** Android APK build failed at `56df47f4` (TS7016). Desktop Tauri build succeeded on `bfab9ec` (15 Dec). Frontend functional checks not run. | §3, `docs/status/ryanai-ci-verification-2026-12-15.md` §2 | Android re-run on current head; frontend and device checks. |
 | Netlify production readiness | `NOT VERIFIED`. Netlify-only boundary checks passed on `bfab9ec` (15 Dec). `RYANAI_REQUIRE_THREE_DATABASES=true` is set for production, so MongoDB `schemaReady` blocks readiness. | §2, 20 Dec report §6 | Schema inventory for MongoDB; exact-SHA CI; runtime probe. |
@@ -197,8 +197,8 @@ Source: `src/agent/workerRegistry.ts`, which declares `RYANAI_WORKER_COUNT = 10`
 | 7 | Recap statement: Atlas M0 auto-paused on 21 Dec. Not in repo docs. | §2, §8 | Attach the dated source or drop the claim. |
 | 8 | Recap statement: Firebase project had no Android app registered. Not in repo docs. | §3 | Attach the dated source or drop the claim. |
 | 9 | `FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64` is named in the recap but absent from `.env.example`. | §3 | Add the name to `.env.example` if it is required. |
-| 10 | PR #2408 merged to `main` with zero reviews and is not in the governance exception record. | §7 | Add it to the record, with a retrospective review request. |
-| 11 | Governance validator fails on `main` (`openai_web_search` missing). | §7 | Decision on PR #2409. |
+| 10 | PR #2408 and PR #2409 merged to `main` with zero reviews and are not in the governance exception record. | §7 | Add both to the record, with retrospective review requests (separate docs PR). |
+| 11 | The `openai_web_search` posture on `main` (from #2409, merged with zero reviews) is not confirmed by the owner. | §7 | Owner confirms, amends or reverts it. Revert is an owner decision. |
 
 ---
 
@@ -206,11 +206,11 @@ Source: `src/agent/workerRegistry.ts`, which declares `RYANAI_WORKER_COUNT = 10`
 
 1. Authoritative module-agent count (12 or 13), and the matching spec update.
 2. Whether audiobook PostgreSQL and MongoDB start by default, and the single topology statement.
-3. The `openai_web_search` policy entry on PR #2409.
+3. The `openai_web_search` policy entry, now on `main` through #2409: confirm the posture or change it.
 4. Whether an unauthorized inbound voice call may write a message record before the test-authorization gate (12-20 report §6).
 5. MongoDB `schemaReady`: a real schema inventory is required. The flag must not be flipped to pass readiness.
 6. Whether the certification YAML should gate provider runtime.
-7. Independent reviewers for the six recorded merges and for #2408. Reverts remain an owner decision; none were made.
+7. Independent reviewers for the six recorded merges and for #2408 and #2409. Reverts remain an owner decision; none were made.
 8. Root cause of the `pr-human-approval-gate.yml` and `triage.yml` `startup_failure` runs.
 
 ---
