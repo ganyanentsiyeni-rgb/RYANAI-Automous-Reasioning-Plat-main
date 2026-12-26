@@ -157,7 +157,6 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialEnv: 'ORCAROUTER_API_KEY',
     credentialFallbackEnv: 'ORCA_API_KEY',
     modelEnv: 'ORCA_MODEL_ALLOWLIST',
-    modelFallbackEnv: 'ORCA_MODEL',
     // No default model: Security Research access and an explicit model allowlist are required.
     defaultModels: [],
   },
@@ -314,7 +313,8 @@ export function listProviderRegistry(
     const modelAllowlist = providerModels(providerId, env);
     const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
     const selectedCredential = providerCredential(providerId, endpoint, env);
-    const genericKeySelected = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
+    const genericKeySelected = providerId !== 'orca'
+      && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
       && Boolean(env[genericKeyName]?.trim());
     const configured = providerId === 'ollama'
       ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
@@ -364,7 +364,7 @@ export function resolveProviderRuntime(
 
   const endpoint = providerEndpoint(providerId, env);
   const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
-  const genericKey = env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
+  const genericKey = providerId !== 'orca' && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
     ? env[genericKeyName]?.trim() || null
     : null;
   const selectedCredential = providerCredential(providerId, endpoint, env);
