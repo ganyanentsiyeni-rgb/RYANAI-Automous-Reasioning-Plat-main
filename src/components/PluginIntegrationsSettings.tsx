@@ -8,9 +8,10 @@ type Preferences = Record<string, PluginPreference>;
 type RegistryCapability = { id: string; risk: 'read' | 'write' | 'outbound' | 'destructive'; requiresHumanApproval: boolean };
 type RegistryProvider = { id: string; adapterStatus: 'adapter_required' | 'adapter_registered'; adapterCapabilities?: string[]; capabilities?: RegistryCapability[] };
 type GitHubIntegrationStatus = { status: string; connected?: boolean; account?: { login?: string }; repository?: { fullName?: string }; message?: string };
-type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer: string | null };
+type CalendarEvent = { id: string | null; title: string; start: string | null; end: string | null; location: string | null; organizer?: string | null };
 type GmailMessage = { id: string; threadId: string | null; snippet: string; receivedAt: string | null; from: string | null; subject: string | null };
 type ProviderConnection = {
+  id: string;
   providerId: string;
   status: string;
   connectionState: string;
@@ -437,16 +438,36 @@ function PluginIntegrationsSettingsContent({
   async function loadCalendarEvents(pluginId: string) {
     const providerId = OAUTH_PROVIDER_IDS[pluginId];
     if (!providerId || calendarLoadingId) return;
+    const connection = connections.find(item => item.providerId === providerId && item.connectionState === 'connected');
+    if (!connection?.id) {
+      setCalendarErrors(current => ({ ...current, [pluginId]: 'A connected provider account is required. Refresh connection status and reconnect if needed.' }));
+      return;
+    }
     setCalendarLoadingId(pluginId);
     setCalendarErrors(current => ({ ...current, [pluginId]: '' }));
     try {
       const start = new Date();
       const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const params = new URLSearchParams({ start: start.toISOString(), end: end.toISOString(), limit: '50' });
-      const response = await authenticatedFetch('/api/plugins/' + encodeURIComponent(providerId) + '/events?' + params.toString(), { headers: { Accept: 'application/json' } }, userId);
-      const payload = await response.json().catch(() => ({})) as { events?: CalendarEvent[]; error?: string };
-      if (!response.ok || !Array.isArray(payload.events)) throw new Error(payload.error || 'Calendar events could not be loaded.');
-      setCalendarEvents(current => ({ ...current, [pluginId]: payload.events! }));
+      const response = await authenticatedFetch('/api/plugins/execute', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId,
+          capabilityId: 'events.read',
+          connectionRef: connection.id,
+          input: { start: start.toISOString(), end: end.toISOString(), limit: 50 },
+        }),
+      }, userId);
+      const payload = await response.json().catch(() => ({})) as {
+        success?: boolean;
+        result?: { status?: string; output?: { events?: CalendarEvent[] } };
+        error?: string;
+      };
+      const events = payload.result?.output?.events;
+      if (!response.ok || payload.success !== true || payload.result?.status !== 'completed' || !Array.isArray(events)) {
+        throw new Error(payload.error || 'Calendar events could not be loaded through the governed plugin gateway.');
+      }
+      setCalendarEvents(current => ({ ...current, [pluginId]: events }));
     } catch (cause) {
       setCalendarErrors(current => ({ ...current, [pluginId]: cause instanceof Error ? cause.message : 'Calendar events could not be loaded.' }));
     } finally {
@@ -455,17 +476,34 @@ function PluginIntegrationsSettingsContent({
   }
   async function loadGmailMessages() {
     if (gmailLoading) return;
+    const connection = connections.find(item => item.providerId === 'gmail' && item.connectionState === 'connected');
+    if (!connection?.id) {
+      setGmailError('A connected Gmail account is required. Refresh connection status and reconnect if needed.');
+      return;
+    }
     setGmailLoading(true);
     setGmailError('');
     try {
-      const params = new URLSearchParams({ limit: '20' });
-      if (gmailQuery.trim()) params.set('q', gmailQuery.trim());
-      const response = await authenticatedFetch('/api/plugins/gmail/messages?' + params.toString(), {
-        headers: { Accept: 'application/json' },
+      const response = await authenticatedFetch('/api/plugins/execute', {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          providerId: 'gmail',
+          capabilityId: 'messages.read',
+          connectionRef: connection.id,
+          input: { query: gmailQuery.trim(), limit: 20 },
+        }),
       }, userId);
-      const payload = await response.json().catch(() => ({})) as { messages?: GmailMessage[]; error?: string };
-      if (!response.ok || !Array.isArray(payload.messages)) throw new Error(payload.error || 'Gmail messages could not be loaded.');
-      setGmailMessages(payload.messages);
+      const payload = await response.json().catch(() => ({})) as {
+        success?: boolean;
+        result?: { status?: string; output?: { messages?: GmailMessage[] } };
+        error?: string;
+      };
+      const messages = payload.result?.output?.messages;
+      if (!response.ok || payload.success !== true || payload.result?.status !== 'completed' || !Array.isArray(messages)) {
+        throw new Error(payload.error || 'Gmail messages could not be loaded through the governed plugin gateway.');
+      }
+      setGmailMessages(messages);
       setGmailLoaded(true);
     } catch (cause) {
       setGmailError(cause instanceof Error ? cause.message : 'Gmail messages could not be loaded.');
