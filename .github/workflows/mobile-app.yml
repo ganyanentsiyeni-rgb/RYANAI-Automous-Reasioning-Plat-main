@@ -229,30 +229,70 @@ jobs:
           done
           echo "::error::Gradle release APK assembly failed after 3 attempts."
           exit 1
-      - name: Sign and verify standalone APK bundle
-        if: steps.firebase_config.outputs.available == 'true'
+      - name: Assemble installable Android debug APK
         working-directory: apps/mobile/android
         shell: bash
         run: |
           set -euo pipefail
+          ./gradlew --no-daemon --stacktrace assembleDebug
+      - name: Verify Android debug APK identity and signature
+        working-directory: apps/mobile/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='co.ryanganyane.ryanai'"
+          unzip -Z1 "$APK" | grep -Fx 'assets/index.android.bundle'
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          sha256sum "$APK" > "$APK.sha256"
+      - name: Upload installable Android debug APK and checksum
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ryanai-android-debug-apk-${{ github.sha }}
+          path: |
+            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Sign and verify standalone APK with persistent release key
+        id: release_signing
+        if: steps.firebase_config.outputs.available == 'true'
+        working-directory: apps/mobile/android
+        env:
+          ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          ANDROID_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          ANDROID_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          ANDROID_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          if [[ -z "${ANDROID_RELEASE_KEYSTORE_BASE64:-}" || -z "${ANDROID_RELEASE_KEYSTORE_PASSWORD:-}" || -z "${ANDROID_RELEASE_KEY_ALIAS:-}" || -z "${ANDROID_RELEASE_KEY_PASSWORD:-}" ]]; then
+            echo "::notice::A persistent Android release keystore is not configured; publishing only the installable debug APK."
+            exit 0
+          fi
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' -print -quit)"
           if [[ -z "$SOURCE_APK" ]]; then
             SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*-unsigned.apk' -print -quit)"
           fi
           test -n "$SOURCE_APK" && test -s "$SOURCE_APK"
+          KEYSTORE="$RUNNER_TEMP/ryanai-release.keystore"
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
           "$BUILD_TOOLS/zipalign" -f -p 4 "$SOURCE_APK" "$RUNNER_TEMP/ryanai-release-aligned.apk"
-          KEYSTORE="$RUNNER_TEMP/ryanai-ci-release.keystore"
-          KEYSTORE_PASSWORD="$(openssl rand -hex 24)"
-          keytool -genkeypair -v -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEYSTORE_PASSWORD" -alias ryanai-ci -dname "CN=RyanAI CI Release" -keyalg RSA -keysize 2048 -validity 10000
           APK=app/build/outputs/apk/release/ryanai-release.apk
-          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias ryanai-ci --ks-pass "pass:$KEYSTORE_PASSWORD" --key-pass "pass:$KEYSTORE_PASSWORD" --out "$APK" "$RUNNER_TEMP/ryanai-release-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$ANDROID_RELEASE_KEY_ALIAS" --ks-pass "env:ANDROID_RELEASE_KEYSTORE_PASSWORD" --key-pass "env:ANDROID_RELEASE_KEY_PASSWORD" --out "$APK" "$RUNNER_TEMP/ryanai-release-aligned.apk"
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='co.ryanganyane.ryanai'"
           unzip -Z1 "$APK" | grep -Fx 'assets/index.android.bundle'
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           sha256sum "$APK" > "$APK.sha256"
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Upload standalone RyanAI Android APK and checksum
-        if: steps.firebase_config.outputs.available == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: steps.firebase_config.outputs.available == 'true' && steps.release_signing.outputs.available == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: ryanai-android-standalone-apk-${{ github.sha }}
