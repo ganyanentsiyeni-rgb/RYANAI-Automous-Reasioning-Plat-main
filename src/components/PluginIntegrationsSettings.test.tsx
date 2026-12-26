@@ -440,8 +440,8 @@ describe('Plugin integrations centre', () => {
       ok: true,
       json: async () => url === '/api/plugins/registry' ? { providers: [] }
         : url === '/api/github/status' ? { status: 'not_connected', connected: false }
-          : url.includes('/events?') ? { events: [{ id: 'event-1', title: 'RyanAI planning', start: '2026-11-18T10:00:00Z', end: '2026-11-18T10:30:00Z', location: 'Johannesburg', organizer: null }] }
-            : { connections: [{ providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
+          : url === '/api/plugins/execute' ? { success: true, result: { status: 'completed', output: { events: [{ id: 'event-1', title: 'RyanAI planning', start: '2026-11-18T10:00:00Z', end: '2026-11-18T10:30:00Z', location: 'Johannesburg' }] } } }
+            : { connections: [{ id: '123e4567-e89b-42d3-a456-426614174000', providerId: 'google-calendar', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
     }));
     await mount({ initialPreferences: { 'google-calendar': { enabled: true, scopes: ['PA Agent', 'Scheduling workers'] } } });
     await vi.waitFor(() => expect(container.textContent).toContain('Connected · provider health not checked'));
@@ -449,8 +449,12 @@ describe('Plugin integrations centre', () => {
     await vi.waitFor(() => expect(container.textContent).toContain('RyanAI planning'));
     expect(container.textContent).toContain('Johannesburg');
     expect(container.textContent).toContain('Read-only calendar access');
-    const call = api.authenticatedFetch.mock.calls.find((args: unknown[]) => typeof args[0] === 'string' && args[0].includes('/api/plugins/google-calendar/events?'));
+    const call = api.authenticatedFetch.mock.calls.find((args: unknown[]) => args[0] === '/api/plugins/execute');
     expect(call).toBeTruthy();
+    expect(call?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse((call?.[1] as RequestInit).body as string)).toMatchObject({
+      providerId: 'google-calendar', capabilityId: 'events.read', connectionRef: '123e4567-e89b-42d3-a456-426614174000',
+    });
     expect(call?.[2]).toBe('user-a');
   });
 
@@ -460,12 +464,12 @@ describe('Plugin integrations centre', () => {
       ok: true,
       json: async () => url === '/api/plugins/registry' ? { providers: [] }
         : url === '/api/plugins/gmail/connect' ? { authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=test&scope=gmail.readonly' }
-          : url === '/api/plugins/gmail/messages?limit=20' ? { messages: [{
+          : url === '/api/plugins/execute' ? { success: true, result: { status: 'completed', output: { messages: [{
             id: 'message-1', threadId: 'thread-1', subject: 'RyanAI update',
             from: 'owner@example.test', snippet: 'Short preview only', receivedAt: '2026-11-17T10:00:00Z',
-          }] }
+          }] } } }
             : url === '/api/github/status' ? { status: 'not_connected', connected: false }
-              : { connections: [{ providerId: 'gmail', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
+              : { connections: [{ id: '223e4567-e89b-42d3-a456-426614174000', providerId: 'gmail', status: 'connected', connectionState: 'connected', credentialState: 'access_token_valid_or_expiry_unknown', healthState: 'not_probed', lastHealthCheckAt: null }] },
     }));
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined);
     await mount({ initialPreferences: { gmail: { enabled: true, scopes: ['Gmail read-only'] } } });
@@ -477,7 +481,12 @@ describe('Plugin integrations centre', () => {
     await vi.waitFor(() => expect(gmailCard.textContent).toContain('RyanAI update'));
     expect(gmailCard.textContent).toContain('Short preview only');
     expect(gmailCard.textContent).toContain('cannot read full message bodies, create drafts or send email');
-    expect(api.authenticatedFetch).toHaveBeenCalledWith('/api/plugins/gmail/messages?limit=20', { headers: { Accept: 'application/json' } }, 'user-a');
+    const executionCall = api.authenticatedFetch.mock.calls.find((args: unknown[]) => args[0] === '/api/plugins/execute');
+    expect(executionCall?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse((executionCall?.[1] as RequestInit).body as string)).toMatchObject({
+      providerId: 'gmail', capabilityId: 'messages.read', connectionRef: '223e4567-e89b-42d3-a456-426614174000',
+    });
+    expect(executionCall?.[2]).toBe('user-a');
     expect(assign).not.toHaveBeenCalled();
   });
 
