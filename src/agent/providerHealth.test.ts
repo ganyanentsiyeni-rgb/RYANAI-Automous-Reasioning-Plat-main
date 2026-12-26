@@ -437,4 +437,24 @@ describe('registered provider health probes', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
+  it('blocks OrcaCyber and GigaChat health probes when RYANAI_ENV is staging or production', async () => {
+    const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
+    for (const environment of ['staging', 'production'] as const) {
+      const orca = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        ORCAROUTER_API_KEY: 'orca-test', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+        ORCA_SECURITY_RESEARCH_APPROVED: 'true',
+      }, invoke, ['orca']);
+      expect(orca[0]).toMatchObject({ providerId: 'orca', status: 'DEGRADED' });
+
+      const gigachat = await probeConfiguredProviders({
+        NODE_ENV: 'development', RYANAI_ENV: environment,
+        GIGACHAT_AUTH_KEY: 'gigachat-test', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
+        GIGACHAT_EVAL_APPROVED: 'true',
+      }, invoke, ['gigachat']);
+      expect(gigachat[0]).toMatchObject({ providerId: 'gigachat', status: 'DEGRADED' });
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
 });
