@@ -43,19 +43,41 @@ describe('RyanAI Cockpit account boundary', () => {
     ));
   });
 
-  it('lets administrators trigger a real authenticated brain probe', async () => {
+  it('lets administrators trigger live registry-provider inference and renders honest per-provider outcomes', async () => {
+    api.mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).includes('/api/agent/ops/providers/probe')) {
+        return new Response(JSON.stringify({
+          providers: [
+            { providerId: 'nvidia', status: 'HEALTHY', model: 'nvidia-test', latencyMs: 125, checkedAt: '2026-12-26T10:00:00.000Z', lastError: null },
+            { providerId: 'qwen', status: 'UNCONFIGURED', model: null, latencyMs: null, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Provider credentials, local endpoint, or model allowlist are not configured.' },
+            { providerId: 'openai', status: 'DEGRADED', model: 'gpt-test', latencyMs: 300, checkedAt: '2026-12-26T10:00:00.000Z', lastError: 'Provider inference timed out.' },
+          ],
+          summary: { total: 3, healthy: 1, unconfigured: 1, degraded: 1, deferred: 0 },
+          note: 'HEALTHY requires a successful challenge inference.',
+        }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ brains: [], timestamp: '2026-12-26T10:00:00.000Z' }), { status: 200 });
+    });
     await act(async () => root.render(<RyanAICockpit userId="synthetic-admin" isAdmin />));
     const button = await vi.waitFor(() => {
-      const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Probe all brains'));
+      const found = Array.from(container.querySelectorAll('button')).find((item) => item.textContent?.includes('Probe all registered providers'));
       expect(found).toBeTruthy();
       return found as HTMLButtonElement;
     });
     await act(async () => { button.click(); });
     await vi.waitFor(() => expect(api).toHaveBeenCalledWith(
-      expect.stringContaining('/api/agent/ops/brains/probe'),
+      expect.stringContaining('/api/agent/ops/providers/probe'),
       expect.objectContaining({ method: 'POST' }),
       'synthetic-admin',
     ));
+    await vi.waitFor(() => expect(container.textContent).toContain('Live provider inference: 1/3 healthy'));
+    expect(container.textContent).toContain('nvidia');
+    expect(container.textContent).toContain('HEALTHY');
+    expect(container.textContent).toContain('qwen');
+    expect(container.textContent).toContain('UNCONFIGURED');
+    expect(container.textContent).toContain('openai');
+    expect(container.textContent).toContain('DEGRADED');
+    expect(container.textContent).toContain('Provider inference timed out.');
   });
 
   it('renders the API-owned three-brain configuration without exposing credentials', async () => {
