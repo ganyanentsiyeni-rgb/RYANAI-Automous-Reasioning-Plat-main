@@ -83,7 +83,7 @@ describe('provider authorization HTTP lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts Google Calendar OAuth using server configuration and least-privilege read-only scope', async () => {
+  it('starts Google Calendar OAuth using the scoped calendar event read/write grant', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_ID', 'synthetic-client');
     vi.stubEnv('RYANAI_PLUGIN_GOOGLE_CALENDAR_CLIENT_SECRET', 'synthetic-secret');
@@ -291,7 +291,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'connection-1', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: 'ciphertext', encryptedRefreshToken: 'ciphertext',
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['calendar.readonly'], connectedAt: new Date(),
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'], connectedAt: new Date(),
       connectionMetadata: {
         health: {
           status: 'healthy',
