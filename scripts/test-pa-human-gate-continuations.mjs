@@ -122,6 +122,10 @@ try {
     ),
     (error) => String(error?.message ?? '').includes('already has a reviewer decision'),
   );
+  await prisma.$executeRawUnsafe(
+    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
+    reviewerGateId,
+  );
   await assert.rejects(
     prisma.$executeRawUnsafe(
       `INSERT INTO public.human_gate_approvals
@@ -130,10 +134,6 @@ try {
       randomUUID(), reviewerGateId, reviewerUserId, provenanceHash,
     ),
     (error) => String(error?.message ?? '').includes('approval must be submitted by the request owner'),
-  );
-  await prisma.$executeRawUnsafe(
-    "UPDATE public.human_gates SET status = 'pending_approval', updated_at = NOW() WHERE id = $1",
-    reviewerGateId,
   );
   await prisma.$executeRawUnsafe(
     `INSERT INTO public.human_gate_approvals
