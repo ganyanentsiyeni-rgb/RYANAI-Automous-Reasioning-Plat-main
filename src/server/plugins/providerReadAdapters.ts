@@ -264,11 +264,12 @@ function calendarAdapter(
   prisma: PrismaClient,
   providerId: 'google-calendar' | 'microsoft-365-calendar',
   fetcher: typeof fetch,
+  readOnly = false,
 ): PluginAdapter {
   return {
     providerId,
     adapterVersion: '1.1.0',
-    capabilities: ['events.read', 'events.write'],
+    capabilities: readOnly ? ['events.read'] : ['events.read', 'events.write'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
       const input = record(request.input);
       const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
@@ -816,11 +817,11 @@ function gmailMessageRaw(input: Record<string, unknown>): string {
   return Buffer.from(`${header}\r\n\r\n${bodyText}`, 'utf8').toString('base64url');
 }
 
-function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch): PluginAdapter {
+function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = false): PluginAdapter {
   return {
     providerId: 'gmail',
     adapterVersion: '1.1.0',
-    capabilities: ['messages.read', 'messages.draft', 'messages.send'],
+    capabilities: readOnly ? ['messages.read'] : ['messages.read', 'messages.draft', 'messages.send'],
     async execute(request: PluginAdapterExecutionRequest, context: PluginAdapterExecutionContext) {
       const input = record(request.input);
       if (request.capabilityId === 'messages.draft' || request.capabilityId === 'messages.send') {
@@ -923,7 +924,11 @@ export function createReadOnlyProviderAdapters(
   prisma: PrismaClient,
   fetcher: typeof fetch = fetch,
 ): readonly PluginAdapter[] {
-  return createProviderAdapters(prisma, fetcher);
+  return Object.freeze([
+    calendarAdapter(prisma, 'google-calendar', fetcher, true),
+    calendarAdapter(prisma, 'microsoft-365-calendar', fetcher, true),
+    gmailAdapter(prisma, fetcher, true),
+  ]);
 }
 
 /** Compatibility registration retained for the existing server bootstrap contract. */
