@@ -89,6 +89,9 @@ export async function resolveProviderAccessCredential(
     throw new Error('Provider connection is not active; reconnect before execution.');
   }
   const now = input.now ?? new Date();
+  if (row.accessTokenExpiresAt
+    ? row.accessTokenExpiresAt.getTime() <= now.getTime()
+    : input.providerId !== 'notion') {
   if (input.providerId === 'notion') {
     if (row.accessTokenExpiresAt && row.accessTokenExpiresAt.getTime() <= now.getTime()) {
       throw new Error('Provider access token is expired; reconnect before execution.');
