@@ -111,7 +111,7 @@ export async function consumePluginHumanGateApproval(
     throw new Error('Plugin HumanGate approval does not match this provider, capability, connection and payload.');
   }
 
-  const review = gate.reviews[gate.reviews.length - 1];
+  const review = gate.reviews[0]; // query order is newest-first
   if (!gate.reviewerUserId || !review || review.decision !== 'accept_for_approval'
     || review.actorUserId !== gate.reviewerUserId || review.actorUserId === ownerUserId
     || !gate.approvals || gate.approvals.decision !== 'approve'
