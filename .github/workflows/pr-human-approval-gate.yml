@@ -1,7 +1,9 @@
 name: PR Human Approval Gate
 
 on:
-  pull_request_target:
+  # Safe for fork PRs: this workflow checks out only trusted base-branch code
+  # and has read-only token permissions. Never execute PR-head code here.
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   pull_request_review:
