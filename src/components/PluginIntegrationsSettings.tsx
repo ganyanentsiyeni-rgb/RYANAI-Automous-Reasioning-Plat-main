@@ -425,9 +425,16 @@ function PluginIntegrationsSettingsContent({
       setProviderHealth(current => ({ ...current, [providerId]: payload }));
       await loadConnections();
     } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Provider health could not be verified.';
+      // A failed fresh probe invalidates any earlier healthy result. Keep the
+      // failure visible instead of allowing stale success to look current.
+      setProviderHealth(current => ({
+        ...current,
+        [providerId]: { provider: providerId, healthStatus: 'unavailable', error: message },
+      }));
       setProviderHealthErrors(current => ({
         ...current,
-        [providerId]: cause instanceof Error ? cause.message : 'Provider health could not be verified.',
+        [providerId]: message,
       }));
     } finally {
       setHealthBusyId('');
