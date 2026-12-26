@@ -120,15 +120,13 @@ describe('read-only provider adapters', () => {
     const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ error: 'too many requests' }, 429));
     const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
-    await expect(adapter.execute(
+    const failure = await adapter.execute(
       { capabilityId: 'events.read', input: {} },
       context(),
-    )).rejects.toThrow('Provider rate limit reached');
-    try {
-      await adapter.execute({ capabilityId: 'events.read', input: {} }, context());
-    } catch (error) {
-      expect(String(error)).not.toContain('secret-provider-token');
-    }
+    ).catch((error: unknown) => error);
+    expect(String(failure)).toContain('Provider rate limit reached');
+    expect(String(failure)).not.toContain('secret-provider-token');
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it('reads only Gmail metadata and bounds the returned preview', async () => {
