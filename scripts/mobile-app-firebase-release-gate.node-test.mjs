@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const workflow = readFileSync(new URL('../.github/workflows/mobile-app.yml', import.meta.url), 'utf8');
+const mobileApiClient = readFileSync(new URL('../src/services/mobileApiClient.ts', import.meta.url), 'utf8');
+const mobileApiClientTests = readFileSync(new URL('../src/services/mobileApiClient.test.ts', import.meta.url), 'utf8');
 
 function step(name) {
   const marker = `      - name: ${name}\n`;
@@ -22,7 +24,7 @@ assert.match(firebaseConfig, /if \[\[ "\$GITHUB_EVENT_NAME" != "pull_request" \]
   'Trusted builds must take the strict Firebase validation path');
 assert.match(firebaseConfig, /A trusted Android build cannot use placeholder Firebase configuration/,
   'Trusted builds must fail closed rather than silently compile with fake Firebase metadata');
-assert.match(firebaseConfig, /validate-firebase-android-config\\.mjs/,
+assert.match(mobileApiClient, /process\.env\.EXPO_PUBLIC_RYANAI_API_URL/,\n  'The shared Agent Console API client must consume the canonical RyanAI mobile API variable');\nassert.doesNotMatch(mobileApiClient, /EXPO_PUBLIC_RYAN_API_URL/,\n  'The obsolete mobile API variable must not remain in the shared API client');\nassert.match(mobileApiClientTests, /EXPO_PUBLIC_RYANAI_API_URL/,\n  'The shared Agent Console API tests must exercise the canonical mobile API variable');\nassert.doesNotMatch(mobileApiClientTests, /EXPO_PUBLIC_RYAN_API_URL/,\n  'The shared Agent Console API tests must not rely on the obsolete variable');\n\nassert.match(firebaseConfig, /validate-firebase-android-config\\.mjs/,
   'Trusted builds must validate the actual Firebase Android client registration');
 
 assert.equal((workflow.match(/\.github\/workflows\/desktop-build\.yml/g) ?? []).length, 2,
