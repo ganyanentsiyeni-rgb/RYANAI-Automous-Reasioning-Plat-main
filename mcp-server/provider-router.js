@@ -58,8 +58,29 @@ export async function routeReasoning(prompt, providerId = 'openai', model, optio
     throw new Error('Remote RyanAI API endpoints must use HTTPS and a clean origin.');
   }
 
+  const fetchImpl = options.fetch || fetch;
+  if (hostedTools?.length) {
+    const authorization = await fetchImpl(new URL('/api/internal/mcp/authorize', base), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + delegatedToken,
+        'x-ryanai-service-token': serviceToken,
+      },
+      body: JSON.stringify({ scope: 'openai_web_search' }),
+      signal: options.signal
+        ? AbortSignal.any([options.signal, AbortSignal.timeout(5000)])
+        : AbortSignal.timeout(5000),
+    });
+    if (!authorization.ok) throw new Error('Gen-X denied the delegated OpenAI hosted web-search capability.');
+    const authorizationResult = await authorization.json();
+    if (authorizationResult?.allowed !== true || authorizationResult?.scope !== 'openai_web_search') {
+      throw new Error('RyanAI API did not confirm the delegated OpenAI hosted web-search capability.');
+    }
+  }
+
   const endpoint = new URL('/api/internal/mcp/reasoning', base);
-  const response = await (options.fetch || fetch)(endpoint, {
+  const response = await fetchImpl(endpoint, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
