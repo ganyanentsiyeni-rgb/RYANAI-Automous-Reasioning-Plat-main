@@ -56,7 +56,7 @@ describe('read-only provider adapters', () => {
   it('reads Google Calendar events only after resolving the owner-bound encrypted credential', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma, findUnique } = makePrisma();
-    const fetcher = vi.fn(async () => response({
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({
       items: [{
         id: 'event-1',
         summary: 'Planning',
@@ -91,7 +91,7 @@ describe('read-only provider adapters', () => {
   it('fails closed when the owner has not enabled the integration', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
-    const fetcher = vi.fn(async () => response({ items: [] }));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ items: [] }));
     const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
@@ -117,7 +117,7 @@ describe('read-only provider adapters', () => {
   it('normalizes provider rate-limit errors without exposing the access token', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', KEY_HEX);
     const { prisma } = makePrisma();
-    const fetcher = vi.fn(async () => response({ error: 'too many requests' }, 429));
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response({ error: 'too many requests' }, 429));
     const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)[0];
 
     await expect(adapter.execute(
@@ -145,15 +145,17 @@ describe('read-only provider adapters', () => {
     };
     const findUnique = vi.fn(async () => gmailRow);
     const prisma = { pluginProviderConnection: { findUnique } } as unknown as PrismaClient;
-    const fetcher = vi.fn()
-      .mockResolvedValueOnce(response({ messages: [{ id: 'message-1' }] }))
-      .mockResolvedValueOnce(response({
+    const replies = [
+      response({ messages: [{ id: 'message-1' }] }),
+      response({
         id: 'message-1',
         threadId: 'thread-1',
         snippet: 'A short preview',
         internalDate: '1798376400000',
         payload: { headers: [{ name: 'From', value: 'sender@example.com' }, { name: 'Subject', value: 'Hello' }] },
-      }));
+      }),
+    ];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => replies.shift()!);
     const adapter = createReadOnlyProviderAdapters(prisma, fetcher as unknown as typeof fetch)
       .find((item) => item.providerId === 'gmail');
 
