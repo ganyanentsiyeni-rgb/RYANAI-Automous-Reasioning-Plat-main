@@ -203,6 +203,21 @@ test('rejects Astra web search authorization for a different delegated principal
   assert.equal(reasoningCalled, false);
 });
 
+test('rejects a malformed delegated token before sending Astra web search to the reasoning gateway', async () => {
+  let reasoningCalled = false;
+  await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
+    env, delegatedToken: 'malformed-token', hostedTools: ['web_search'],
+    fetch: async (url) => {
+      if (String(url).endsWith('/api/internal/mcp/authorize')) {
+        return new Response(JSON.stringify({ allowed: true, scope: 'openai_web_search', principalId: 'verified-user' }), { status: 200 });
+      }
+      reasoningCalled = true;
+      throw new Error('reasoning endpoint must not be called');
+    },
+  }), /cannot be bound to the hosted web-search authorization/);
+  assert.equal(reasoningCalled, false);
+});
+
 test('does not send Astra web search to the reasoning gateway when separate Gen-X authorization fails', async () => {
   let reasoningCalled = false;
   await assert.rejects(routeReasoning('Research this topic', 'openai', 'gpt-6.3-astra', {
