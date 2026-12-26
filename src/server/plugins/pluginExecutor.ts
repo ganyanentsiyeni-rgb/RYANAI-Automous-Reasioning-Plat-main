@@ -72,6 +72,11 @@ export async function executePluginCapability(
   if (!registry.hasAdapter(input.providerId)) {
     throw new Error(`Plugin ${input.providerId} is adapter_required; execution is unavailable.`);
   }
+  // Preflight the exact capability before authorization or consuming a HumanGate
+  // approval. A provider-level adapter flag is insufficient for partial adapters.
+  if (!manifest.adapterCapabilities.includes(input.request.capabilityId)) {
+    throw new Error(`Plugin ${input.providerId} adapter does not implement capability ${input.request.capabilityId}; execution is unavailable.`);
+  }
   if (input.signal.aborted) throw new Error('Plugin execution was cancelled before authorization.');
   if (!input.actorId.trim() || !input.connectionRef.trim() || !input.requestId.trim()) {
     throw new Error('Plugin execution requires actorId, connectionRef and requestId.');
