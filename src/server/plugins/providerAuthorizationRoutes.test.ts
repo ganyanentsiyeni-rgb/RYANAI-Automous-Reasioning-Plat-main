@@ -158,13 +158,11 @@ describe('provider authorization HTTP lifecycle', () => {
       url: `/api/plugins/oauth/google-calendar/callback?code=synthetic-code&state=${encodeURIComponent(state)}`,
     });
     while (!finishExchange) await new Promise((resolve) => setTimeout(resolve, 0));
-    // A disconnect with no prior connection writes a tombstone. The callback's
-    // create then loses the unique-key race and cannot resurrect the integration.
-    connectionRows.set(`${owner.id}:google-calendar`, {
-      id: 'connection-1', ownerUserId: owner.id, providerId: 'google-calendar',
-      status: 'revocation_pending', encryptedAccessToken: null, encryptedRefreshToken: null,
-      updatedAt: new Date(),
-    });
+    // Disconnect while the provider exchange is in flight. With no prior
+    // connection, the disconnect route must still persist a deny tombstone.
+    const disconnect = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/disconnect' });
+    expect(disconnect.statusCode).toBe(200);
+    expect(connectionRows.get(`${owner.id}:google-calendar`)?.status).toBe('revocation_pending');
     finishExchange(new Response(JSON.stringify({
       access_token: 'synthetic-access-token', token_type: 'Bearer',
       refresh_token: 'synthetic-refresh-token', expires_in: 3600,
