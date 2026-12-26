@@ -40,6 +40,7 @@ type OAuthTokenResponse = {
   refresh_token_expires_in?: unknown;
   scope?: unknown;
   error?: unknown;
+  ok?: unknown;
 };
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -709,7 +710,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const providerPreference = request.authUser?.pluginPreferences?.[preferenceId];
       if (providerPreference?.enabled !== true) return reply.code(403).send({ error: 'Enable this integration in Plugin & integrations settings before reading calendar events.' });
       const config = providerConfig(request.params.provider);
-      if (!config || !['google-calendar', 'microsoft-365-calendar'].includes(config.id)) {
+      if (!config || (config.id !== 'google-calendar' && config.id !== 'microsoft-365-calendar')) {
         return reply.code(404).send({ error: 'Read-only calendar access is not supported for this provider.' });
       }
 
@@ -734,7 +735,7 @@ export const providerAuthorizationRoutes: FastifyPluginAsync = async (fastify) =
       const required = config.id === 'google-calendar'
         ? 'https://www.googleapis.com/auth/calendar.events' : 'Calendars.ReadWrite';
       if (!granted.includes(required)) {
-        return reply.code(403).send({ error: 'The connected account has not granted the required read-only calendar scope.' });
+        return reply.code(403).send({ error: 'The connected account has not granted the required calendar event scope.' });
       }
       if (!authorizeAuthenticatedConnectionOwnerRead(ownerUserId, config.id, 'calendar.events.read', request.authUser?.actorType ?? 'service')) {
         return reply.code(403).send({ error: 'Gen-X denied this provider read request.' });
