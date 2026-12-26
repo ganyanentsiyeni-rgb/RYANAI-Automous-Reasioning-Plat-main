@@ -46,6 +46,9 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
               properties: {
                 type: { type: 'string', enum: ['function'] },
                 function: {
+                  type: 'object', required: ['name', 'parameters'], additionalProperties: false,
+                  properties: {
+                    name: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}
                   type: 'object', required: ['name', 'description', 'parameters'], additionalProperties: false,
                   properties: {
                     name: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' },

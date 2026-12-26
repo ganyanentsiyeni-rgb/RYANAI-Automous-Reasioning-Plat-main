@@ -598,6 +598,12 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('rejects function tools for GigaChat before OAuth or provider network dispatch', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('GIGACHAT_AUTH_KEY', 'gigachat-authorization-key');
+    vi.stubEnv('GIGACHAT_MODEL_ALLOWLIST', 'GigaChat');
+    vi.stubEnv('GIGACHAT_EVAL_APPROVED', 'true');
   it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
@@ -607,6 +613,11 @@ describe('governed provider gateway', () => {
     vi.stubGlobal('fetch', outbound);
     const app = await makeApp();
     const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning',
+      headers: { ...headers(), 'x-ryanai-eval-mode': 'true' },
+      payload: {
+        providerId: 'gigachat', model: 'GigaChat', prompt: 'hello',
+        tools: [{ type: 'function', function: { name: 'lookup', parameters: { type: 'object' } } }],
       method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
       payload: {
         providerId: 'anthropic', model: 'claude-test-model', prompt: 'hello',
