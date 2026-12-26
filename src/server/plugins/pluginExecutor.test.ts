@@ -113,7 +113,14 @@ describe('plugin execution boundary', () => {
     const registry = createPluginRegistry([manifest]);
     registry.registerAdapter(adapter);
     const humanApproval = { approvalId: 'approval-123', payloadHash: 'sha256:payload-abc' };
-    const authorizer = vi.fn(async () => ({ allowed: true, humanApproval }));
+    const authorizer = vi.fn(async () => ({ allowed: true }));
+    const humanApprovalVerifier = vi.fn(async () => ({
+      approvalId: humanApproval.approvalId,
+      payloadHash: humanApproval.payloadHash,
+      providerId: 'github',
+      capabilityId: 'pull_requests.write',
+      connectionId: 'conn-1',
+    }));
     await executePluginCapability(registry, authorizer, {
       providerId: 'github',
       request: { capabilityId: 'pull_requests.write', input: { number: 1 } },
@@ -122,7 +129,7 @@ describe('plugin execution boundary', () => {
       requestId: 'req-1',
       humanApproval,
       signal: new AbortController().signal,
-    });
+    }, humanApprovalVerifier);
     expect(authorizer).toHaveBeenCalledWith(expect.objectContaining({ humanApproval }));
     expect(adapter.execute).toHaveBeenCalledOnce();
   });
@@ -131,7 +138,14 @@ describe('plugin execution boundary', () => {
     const registry = createPluginRegistry([manifest]);
     registry.registerAdapter(adapter);
     const humanApproval = { approvalId: 'approval-123', payloadHash: 'sha256:approved-other-payload' };
-    const authorizer = vi.fn(async () => ({ allowed: true, humanApproval: { approvalId: 'approval-123', payloadHash: 'sha256:payload-abc' } }));
+    const authorizer = vi.fn(async () => ({ allowed: true }));
+    const humanApprovalVerifier = vi.fn(async () => ({
+      approvalId: humanApproval.approvalId,
+      payloadHash: 'sha256:payload-abc',
+      providerId: 'github',
+      capabilityId: 'pull_requests.write',
+      connectionId: 'conn-1',
+    }));
     await expect(executePluginCapability(registry, authorizer, {
       providerId: 'github',
       request: { capabilityId: 'pull_requests.write', input: { number: 1 } },
@@ -140,7 +154,7 @@ describe('plugin execution boundary', () => {
       requestId: 'req-1',
       humanApproval,
       signal: new AbortController().signal,
-    })).rejects.toThrow('payload-bound human approval');
+    }, humanApprovalVerifier)).rejects.toThrow('different action or connection');
     expect(adapter.execute).not.toHaveBeenCalled();
   });
 
