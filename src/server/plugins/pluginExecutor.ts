@@ -10,6 +10,8 @@ export interface PluginExecutionAuthorizationInput {
   readonly actorId: string;
   readonly workspaceId?: string;
   readonly requestId: string;
+  readonly connectionRef: string;
+  readonly payload: unknown;
 }
 
 export interface PluginExecutionAuthorization {
@@ -58,6 +60,8 @@ export async function executePluginCapability(
     actorId: input.actorId,
     workspaceId: input.workspaceId,
     requestId: input.requestId,
+    connectionRef: input.connectionRef,
+    payload: input.request.input,
     ...(input.humanApproval ? { humanApproval: input.humanApproval } : {}),
   });
   if (!authorization.allowed) {
