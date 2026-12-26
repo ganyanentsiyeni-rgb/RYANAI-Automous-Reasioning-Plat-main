@@ -94,7 +94,7 @@ describe('provider authorization HTTP lifecycle', () => {
     const result = response.json() as { authorizationUrl: string; expiresInSeconds: number };
     const url = new URL(result.authorizationUrl);
     expect(url.origin).toBe('https://accounts.google.com');
-    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.readonly');
+    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/calendar.events');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('access_type')).toBe('offline');
     expect(result.expiresInSeconds).toBe(600);
@@ -118,7 +118,7 @@ describe('provider authorization HTTP lifecycle', () => {
     const url = new URL((response.json() as { authorizationUrl: string }).authorizationUrl);
     expect(url.origin).toBe('https://login.microsoftonline.com');
     expect(url.searchParams.get('scope')).toContain('offline_access');
-    expect(url.searchParams.get('scope')).toContain('Calendars.Read');
+    expect(url.searchParams.get('scope')).toContain('Calendars.ReadWrite');
     await app.close();
   });
 
@@ -135,7 +135,7 @@ describe('provider authorization HTTP lifecycle', () => {
       token_type: 'Bearer',
       refresh_token: 'synthetic-refresh-token',
       expires_in: 3600,
-      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      scope: 'https://www.googleapis.com/auth/calendar.events',
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     const callback = await app.inject({
@@ -178,7 +178,7 @@ describe('provider authorization HTTP lifecycle', () => {
       token_type: 'Bearer',
       refresh_token: 'rotated-refresh-token',
       expires_in: 3600,
-      scope: 'https://www.googleapis.com/auth/calendar.readonly',
+      scope: 'https://www.googleapis.com/auth/calendar.events',
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
     const response = await app.inject({ method: 'POST', url: '/api/plugins/google-calendar/refresh' });
     expect(response.statusCode).toBe(200);
@@ -335,7 +335,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.origin).toBe('https://www.googleapis.com');
@@ -376,7 +376,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'ms-calendar-connection', ownerUserId: owner.id, providerId: 'microsoft-365-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['User.Read', 'Calendars.Read'],
+      grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
     });
     const fetchMock = vi.fn(async (url: URL, init: RequestInit) => {
       expect(url.origin).toBe('https://graph.microsoft.com');
@@ -413,7 +413,7 @@ describe('provider authorization HTTP lifecycle', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     await app.close();
   });
-  it('rejects Microsoft calendar reads when the owner has not granted Calendars.Read', async () => {
+  it('rejects Microsoft calendar reads when the owner has not granted Calendars.ReadWrite', async () => {
     vi.stubEnv('RYANAI_PLUGIN_TOKEN_ENCRYPTION_KEY', key);
     vi.stubEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_ID', 'synthetic-ms-client');
     vi.stubEnv('RYANAI_PLUGIN_MICROSOFT_365_CLIENT_SECRET', 'synthetic-ms-secret');
@@ -441,7 +441,7 @@ describe('provider authorization HTTP lifecycle', () => {
     connectionRows.set(`${owner.id}:microsoft-365-calendar`, {
       id: 'ms-calendar-connection', ownerUserId: owner.id, providerId: 'microsoft-365-calendar',
       status: 'connected', encryptedAccessToken: 'ciphertext',
-      accessTokenExpiresAt: new Date(Date.now() - 60_000), grantedScopes: ['User.Read', 'Calendars.Read'],
+      accessTokenExpiresAt: new Date(Date.now() - 60_000), grantedScopes: ['User.Read', 'Calendars.ReadWrite'],
     });
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -571,7 +571,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: authenticatedUser.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const policy = vi.spyOn(genxPolicy, 'evaluateGenXSecurityEvent').mockReturnValue({
       decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001', reason: 'Test allow', severity: 'LOW',
@@ -606,7 +606,7 @@ describe('provider authorization HTTP lifecycle', () => {
       id: 'calendar-connection', ownerUserId: owner.id, providerId: 'google-calendar',
       status: 'connected', encryptedAccessToken: encrypted,
       accessTokenExpiresAt: new Date(Date.now() + 60_000),
-      grantedScopes: ['https://www.googleapis.com/auth/calendar.readonly'],
+      grantedScopes: ['https://www.googleapis.com/auth/calendar.events'],
     });
     const policy = vi.spyOn(genxPolicy, 'evaluateGenXSecurityEvent').mockReturnValue({
       decision: 'DENY', ruleId: 'GX-TEST-DENY', reason: 'Test denial', severity: 'HIGH',
