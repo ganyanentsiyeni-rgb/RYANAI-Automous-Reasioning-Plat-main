@@ -17,6 +17,7 @@ describe('MCP delegation and canonical registry alignment', () => {
       platform_health: ['platform_health', 'platform.health.read'],
       ryanai_stack_manifest: ['ryanai_stack_manifest', 'platform.stack.read'],
       reasoning_request: ['reasoning_route', 'reasoning.request'],
+      openai_web_search: ['openai_web_search', 'reasoning.openai.web_search'],
     } as const;
 
     for (const [toolName, capability] of Object.values(expected)) {
@@ -26,7 +27,7 @@ describe('MCP delegation and canonical registry alignment', () => {
     }
     expect(Object.keys(expected)).toEqual(expect.arrayContaining([
       'tool_registry', 'repository_status', 'platform_health',
-      'ryanai_stack_manifest', 'reasoning_request',
+      'ryanai_stack_manifest', 'reasoning_request', 'openai_web_search',
     ]));
   });
 });
