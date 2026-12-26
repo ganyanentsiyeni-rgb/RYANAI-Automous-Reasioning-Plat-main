@@ -448,7 +448,7 @@ describe('Plugin integrations centre', () => {
     await click([...container.querySelectorAll('button')].find(button => button.textContent === 'Load next 7 days') ?? null);
     await vi.waitFor(() => expect(container.textContent).toContain('RyanAI planning'));
     expect(container.textContent).toContain('Johannesburg');
-    expect(container.textContent).toContain('Read-only calendar access');
+    expect(container.textContent).toContain('Calendar retrieval is read-only');
     const call = api.authenticatedFetch.mock.calls.find((args: unknown[]) => args[0] === '/api/plugins/execute');
     expect(call).toBeTruthy();
     expect(call?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
@@ -480,7 +480,7 @@ describe('Plugin integrations centre', () => {
     await click([...gmailCard.querySelectorAll('button')].find(button => button.textContent === 'Search mailbox') ?? null);
     await vi.waitFor(() => expect(gmailCard.textContent).toContain('RyanAI update'));
     expect(gmailCard.textContent).toContain('Short preview only');
-    expect(gmailCard.textContent).toContain('cannot read full message bodies, create drafts or send email');
+    expect(gmailCard.textContent).toContain('Draft creation and sending use the separate HumanGate-gated write panel');
     const executionCall = api.authenticatedFetch.mock.calls.find((args: unknown[]) => args[0] === '/api/plugins/execute');
     expect(executionCall?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
     expect(JSON.parse((executionCall?.[1] as RequestInit).body as string)).toMatchObject({
