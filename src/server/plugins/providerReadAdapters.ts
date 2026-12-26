@@ -889,6 +889,45 @@ function gmailAdapter(prisma: PrismaClient, fetcher: typeof fetch, readOnly = fa
   };
 }
 
+/** Validate mutating payloads before HumanGate consumption; adapters repeat validation at dispatch. */
+export function validateProviderWriteInput(
+  providerId: string,
+  capabilityId: string,
+  input: unknown,
+): void {
+  const value = record(input);
+  if ((providerId === 'google-calendar' || providerId === 'microsoft-365-calendar')
+    && capabilityId === 'events.write') {
+    calendarWritePayload(value, providerId);
+    return;
+  }
+  if (providerId === 'gmail' && (capabilityId === 'messages.draft' || capabilityId === 'messages.send')) {
+    gmailMessageRaw(value);
+    return;
+  }
+  if (providerId === 'github' && capabilityId === 'pull_requests.write') {
+    githubPullRequestInput(value);
+    return;
+  }
+  if (providerId === 'slack' && capabilityId === 'messages.post') {
+    slackMessageInput(value);
+    return;
+  }
+  if (providerId === 'asana' && capabilityId === 'tasks.write') {
+    asanaTaskMutation(value);
+    return;
+  }
+  if (providerId === 'linear' && capabilityId === 'issues.write') {
+    linearIssueMutation(value);
+    return;
+  }
+  if (providerId === 'notion' && capabilityId === 'pages.write') {
+    notionPageMutation(value);
+    return;
+  }
+  throw new Error('Unsupported provider write capability.');
+}
+
  
 /** Build the complete set of owner-scoped provider adapters, including HumanGate-governed writes. */
 export function createProviderAdapters(
@@ -934,6 +973,8 @@ export function createReadOnlyProviderAdapters(
 /** Compatibility registration retained for the existing server bootstrap contract. */
 export function registerReadOnlyProviderAdapters(prisma: PrismaClient): void {
   for (const adapter of createReadOnlyProviderAdapters(prisma)) {
-    pluginRegistry.registerAdapter(adapter);
+    if (!pluginRegistry.hasAdapter(adapter.providerId)) {
+      pluginRegistry.registerAdapter(adapter);
+    }
   }
 }

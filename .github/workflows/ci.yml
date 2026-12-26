@@ -1029,6 +1029,7 @@ jobs:
             -f prisma/migrations/20261218160000_pa_human_gate_continuations/migration.sql
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
             -f prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql
+          # Apply subsequent HumanGate guards only to this disposable CI database.
           # Apply subsequent HumanGate guards once, only to this disposable CI database.
           # These migrations are test-only here; never apply them to hosted databases from CI.
           psql "$DB_URL" -v ON_ERROR_STOP=1 \
