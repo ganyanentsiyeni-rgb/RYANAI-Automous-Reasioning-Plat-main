@@ -105,6 +105,13 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       event.action === 'NETWORK' && event.target === 'configured-approved-provider') {
     return { decision: 'ALLOW', ruleId: 'GX-HUMAN-REASONING-001', reason: 'Verified user requested reasoning through the configured provider policy.', severity: 'LOW' };
   }
+  // Hosted web search is a separate external-network capability. Only an
+  // authenticated human request for the fixed Astra web_search tool is allowed;
+  // ordinary reasoning permission and agent/service identity never imply consent.
+  if (event.actorType === 'human' && event.toolName === 'api_openai_hosted_web_search' &&
+      event.action === 'NETWORK' && event.target === 'openai-hosted:web_search:gpt-6.3-astra') {
+    return { decision: 'ALLOW', ruleId: 'GX-HUMAN-OPENAI-WEB-SEARCH-001', reason: 'Verified human explicitly requested the fixed OpenAI Astra hosted web-search capability.', severity: 'MEDIUM' };
+  }
   // An approved, owner-bound AgentRun may invoke only the configured reasoning
   // provider through the API-owned gateway. The worker sets approvedAgentRun only
   // after loading the approved run and validating its live lease.

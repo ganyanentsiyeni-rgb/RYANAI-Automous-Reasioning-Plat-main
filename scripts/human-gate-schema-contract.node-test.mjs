@@ -91,3 +91,19 @@ test('HumanGate continuation wake-ups are supplementary to durable rows', () => 
   assert.ok(continuationMigration.includes('lease_token'));
   assert.ok(continuationMigration.includes('lease_expires_at'));
 });
+
+const independentReviewerMigration = await readFile(new URL('../prisma/migrations/20261225100000_human_gate_independent_reviewer/migration.sql', import.meta.url), 'utf8');
+const singleDecisionMigration = await readFile(new URL('../prisma/migrations/20261226120000_human_gate_single_decision_guard/migration.sql', import.meta.url), 'utf8');
+
+test('database guard serializes one unexpired reviewer decision and gates approval on the latest accepted review', () => {
+  assert.match(independentReviewerMigration, /CREATE TRIGGER human_gate_reviews_assigned_reviewer_guard[\s\S]*?BEFORE INSERT ON public\.human_gate_reviews/);
+  assert.match(independentReviewerMigration, /CREATE TRIGGER human_gate_approvals_owner_guard[\s\S]*?BEFORE INSERT ON public\.human_gate_approvals/);
+  assert.match(singleDecisionMigration, /FROM public\.human_gates[\s\S]*?FOR UPDATE/);
+  assert.match(singleDecisionMigration, /gate_expires_at <= now\(\)/);
+  assert.match(singleDecisionMigration, /gate_status IS DISTINCT FROM 'pending_review'/);
+  assert.match(singleDecisionMigration, /actor_user_id IS DISTINCT FROM assigned_reviewer/);
+  assert.match(singleDecisionMigration, /WHERE r\.human_gate_id = NEW\.human_gate_id[\s\S]*?\)/);
+  assert.match(singleDecisionMigration, /ORDER BY r\.created_at DESC, r\.id DESC/);
+  assert.match(singleDecisionMigration, /latest_review_decision IS DISTINCT FROM 'accept_for_approval'/);
+  assert.match(singleDecisionMigration, /gate_status IS DISTINCT FROM 'pending_approval'/);
+});

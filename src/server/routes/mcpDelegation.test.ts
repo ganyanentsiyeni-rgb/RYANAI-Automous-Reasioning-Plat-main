@@ -101,6 +101,30 @@ describe('API MCP delegation endpoint', () => {
     expect(verifyMcpDelegationToken(response.json().token, signingSecret).scope).toEqual(['reasoning_request']);
   });
 
+  it('issues a distinct OpenAI web-search scope only to verified human requests', async () => {
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/delegation',
+      headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer supabase-access-token' },
+      payload: { scopes: ['reasoning_request', 'openai_web_search'] },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(verifyMcpDelegationToken(response.json().token, signingSecret).scope)
+      .toEqual(['reasoning_request', 'openai_web_search']);
+
+    for (const actorType of ['agent', 'service'] as const) {
+      getUser.mockResolvedValue({
+        data: { user: { id: 'verified-user-id', email: 'member@example.test', app_metadata: { actor_type: actorType }, user_metadata: {}, is_anonymous: false } },
+        error: null,
+      });
+      const denied = await app.inject({
+        method: 'POST', url: '/api/internal/mcp/delegation',
+        headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer supabase-access-token' },
+        payload: { scopes: ['reasoning_request', 'openai_web_search'] },
+      });
+      expect(denied.statusCode).toBe(403);
+    }
+  });
+
   it('denies reasoning delegation for explicit agent and service app-metadata actors', async () => {
     for (const actorType of ['agent', 'service'] as const) {
       getUser.mockResolvedValue({
@@ -141,6 +165,31 @@ describe('API MCP delegation endpoint', () => {
     expect(response.json()).toMatchObject({
       allowed: true, scope: 'platform_health', principalId: 'verified-user-id', decision: 'ALLOW',
     });
+  });
+
+  it('reauthorizes OpenAI web search as a distinct human-only Gen-X capability', async () => {
+    const human = issueMcpDelegationToken({
+      subject: 'verified-user-id', role: 'user', actorType: 'human',
+      scopes: ['reasoning_request', 'openai_web_search'], secret: signingSecret,
+    });
+    const allowed = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/authorize',
+      headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer ' + human.token },
+      payload: { scope: 'openai_web_search' },
+    });
+    expect(allowed.statusCode, allowed.body).toBe(200);
+    expect(allowed.json()).toMatchObject({ allowed: true, scope: 'openai_web_search', decision: 'ALLOW' });
+
+    const agent = issueMcpDelegationToken({
+      subject: 'agent-user-id', role: 'user', actorType: 'agent',
+      scopes: ['reasoning_request', 'openai_web_search'], secret: signingSecret,
+    });
+    const denied = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/authorize',
+      headers: { 'x-ryanai-service-token': serviceToken, authorization: 'Bearer ' + agent.token },
+      payload: { scope: 'openai_web_search' },
+    });
+    expect(denied.statusCode).toBe(403);
   });
 
   it('rejects an execution scope outside the delegated token', async () => {
