@@ -17,6 +17,8 @@ const debugUpload = step('Upload installable Android debug APK and checksum');
 const signing = step('Sign and verify standalone APK with persistent release key');
 const releaseUpload = step('Upload standalone RyanAI Android APK and checksum');
 
+assert.equal((workflow.match(/\.github\/workflows\/desktop-build\.yml/g) ?? []).length, 2,
+  'Android validation must also run when desktop installer workflow changes so both package families are checked on the same main SHA');
 assert.match(workflow, /run: node \.\.\/\.\.\/scripts\/mobile-app-firebase-release-gate\.node-test\.mjs/,
   'Android release gate contract test must resolve from the apps/mobile working directory');
 assert.match(debugBuild, /assembleDebug/,
