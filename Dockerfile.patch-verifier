@@ -1,0 +1,9 @@
+# Trusted offline verifier image for the isolated RyanAI patch runner.
+# The workflow captures the resulting immutable local image ID and the verifier
+# refuses mutable tags. Runtime containers receive no network, credentials, or Docker socket.
+FROM node:24-alpine AS patch-verifier
+WORKDIR /opt/patch-deps
+ENV PUPPETEER_SKIP_DOWNLOAD=true
+COPY package.json package-lock.json ./
+RUN npm ci --include=dev --legacy-peer-deps     && npm cache clean --force     && chmod -R a+rX /opt/patch-deps
+USER 65534:65534
