@@ -146,6 +146,7 @@ export const providerHealthRoutes: FastifyPluginAsync = async (fastify) => {
 
       return {
         provider: providerId,
+        connectionStatus: connection.status,
         healthStatus: result.status,
         lastHealthCheckAt: result.checkedAt,
         latencyMs: result.latencyMs,
