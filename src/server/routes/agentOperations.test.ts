@@ -143,6 +143,7 @@ describe('agent operations routes', () => {
 
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'qwen3:8b');
     // An unrelated provider's invalid URL must not prevent Ollama candidate validation.
+    const previousAnthropicEndpoint = process.env.ANTHROPIC_API_ENDPOINT;
     vi.stubEnv('ANTHROPIC_API_ENDPOINT', 'not-a-valid-url');
     const localOllama = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
@@ -151,6 +152,7 @@ describe('agent operations routes', () => {
     });
     expect(localOllama.json().valid, `Ollama candidate validation rejected the proposal: ${JSON.stringify(localOllama.json())}`).toBe(true);
     expect(localOllama.json()).toMatchObject({ provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
+    vi.stubEnv('ANTHROPIC_API_ENDPOINT', previousAnthropicEndpoint ?? '');
     const controlCharacterModel = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
