@@ -106,7 +106,7 @@ export function useRealtimeEvents(
     } catch {
       // Browser storage is optional; durable replay remains authoritative.
     }
-  }, [storageKey]);
+  }, [storageKey, channel, scopeId]);
 
   const subscribe = useCallback((socket: WebSocket, afterSequence: string) => {
     socket.send(JSON.stringify({
