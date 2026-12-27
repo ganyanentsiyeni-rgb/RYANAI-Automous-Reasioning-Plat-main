@@ -349,3 +349,16 @@ test('Netlify production runtime sync carries Ollama credentials and provider ro
   assert.ok(syncStep.includes('netlify env:set "$key" "$value" --context production --scope functions --secret'), 'provider configuration must be stored in Functions scope without plaintext downgrade');
   assert.equal(syncStep.includes('GIGACHAT_AUTH_KEY'), false, 'GigaChat remains evaluation-only and is not copied into production');
 });
+
+
+test('Netlify AgentRun recovery runtime modules are explicit TypeScript build roots', async () => {
+  const serverTsconfig = JSON.parse(await read('tsconfig.server.json'));
+  assert.ok(
+    serverTsconfig.files.includes('src/agent/netlifyQueueRecovery.ts'),
+    'the dynamically imported recovery counter must be emitted into dist/server/agent',
+  );
+  assert.ok(
+    serverTsconfig.files.includes('src/agent/queueNotifications.ts'),
+    'the dynamically imported queue dispatcher must be emitted into dist/server/agent',
+  );
+});
