@@ -49,9 +49,14 @@ export default function NotificationApprovalDesk({ userId }: { userId: string })
   }, []);
 
   useEffect(() => {
-    setItems([]);
-    setNotice('');
-    void refresh();
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setItems([]);
+      setNotice('');
+      void refresh();
+    });
+    return () => { active = false; };
   }, [userId, refresh]);
 
   async function decide(item: NotificationApproval, decision: 'approve' | 'reject') {

@@ -60,14 +60,17 @@ export default function AboutModal({ open, onClose }: AboutModalProps) {
   useEffect(() => {
     if (!open) return;
     let active = true;
-    setGithubStatus('checking');
-    void authenticatedFetch('/api/github/status', { headers: { Accept: 'application/json' } })
+    queueMicrotask(() => {
+      if (!active) return;
+      setGithubStatus('checking');
+      void authenticatedFetch('/api/github/status', { headers: { Accept: 'application/json' } })
       .then(async response => {
         const payload = await response.json().catch(() => ({})) as { status?: string };
         if (!response.ok || typeof payload.status !== 'string') throw new Error('GitHub status unavailable');
         if (active) setGithubStatus(payload.status as typeof githubStatus);
       })
       .catch(() => { if (active) setGithubStatus('unverified'); });
+    });
     return () => { active = false; };
   }, [open]);
 

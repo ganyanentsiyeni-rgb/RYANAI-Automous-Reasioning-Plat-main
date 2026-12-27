@@ -230,7 +230,8 @@ export default function App() {
     if (!callbackError) return;
     storeOAuthCallbackError(callbackError);
     window.history.replaceState(null, '', `${window.location.pathname}#/signin`);
-    setRoute(routeFromHash());
+    // Notify the route listener after the clean OAuth callback URL is installed.
+    window.dispatchEvent(new Event('hashchange'));
   }, []);
 
   useEffect(() => installRyanAiUiObserver(), []);

@@ -63,9 +63,14 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
   }, [filter]);
 
   useEffect(() => {
-    setGates([]);
-    setNotice('');
-    void refresh();
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      setGates([]);
+      setNotice('');
+      void refresh();
+    });
+    return () => { active = false; };
   }, [userId, refresh]);
 
   async function decide(gate: HumanGate, phase: 'review' | 'approval', decision: 'accept' | 'request_changes' | 'approve' | 'reject') {

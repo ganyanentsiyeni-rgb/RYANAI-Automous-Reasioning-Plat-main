@@ -55,7 +55,8 @@ export default function PhoneLinkRoute() {
   }, []);
 
   useEffect(() => {
-    void sync();
+    let active = true;
+    queueMicrotask(() => { if (active) void sync(); });
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') void sync();
     }, 30_000);
@@ -71,7 +72,7 @@ export default function PhoneLinkRoute() {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') void sync();
     });
-    return () => { clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); pushTokenSubscription.remove(); };
+    return () => { active = false; clearInterval(timer); subscription.remove(); notificationSubscription.remove(); responseSubscription.remove(); pushTokenSubscription.remove(); };
   }, [sync]);
 
   useFocusEffect(useCallback(() => {

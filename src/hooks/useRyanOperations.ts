@@ -213,8 +213,12 @@ export function useRyanOperations() {
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
-    void refresh(controller.signal, false);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void refresh(controller.signal, false);
+    });
     return () => {
+      active = false;
       mounted.current = false;
       controller.abort();
       requestSequence.current += 1;
