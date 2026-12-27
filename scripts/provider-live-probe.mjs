@@ -67,12 +67,25 @@ const brain = process.env.RYANAI_PROBE_BRAIN;
 if (brain !== 'primary' && brain !== 'secondary' && brain !== 'logic') {
   throw new Error('RYANAI_PROBE_BRAIN must be primary, secondary, or logic.');
 }
-const { apiKey, model, endpoint } = resolveProviderProbeConfig(brain);
+let apiKey = '';
+let model = 'unconfigured';
+let endpoint = '';
+let resolutionFailed = false;
 const prisma = new PrismaClient();
 const started = Date.now();
 let record;
 
 try {
+  try {
+    const resolved = resolveProviderProbeConfig(brain);
+    apiKey = resolved.apiKey;
+    model = resolved.model;
+    endpoint = resolved.endpoint;
+  } catch {
+    resolutionFailed = true;
+    throw new Error('Provider runtime configuration is invalid or unsupported.');
+  }
+
   if (!apiKey) {
     throw new Error('Provider credential is not configured.');
   }
@@ -96,9 +109,11 @@ try {
     lastSuccessAt: new Date(), lastError: null,
   };
 } catch (error) {
-  const safeMessage = !apiKey
-    ? 'Credential missing; no provider request made.'
-    : safeProviderFailureDiagnostic(error);
+  const safeMessage = resolutionFailed
+    ? 'Provider runtime configuration is invalid or unsupported; no provider request made.'
+    : !apiKey
+      ? 'Credential missing; no provider request made.'
+      : safeProviderFailureDiagnostic(error);
   record = {
     brain, model,
     status: normalizeProviderHealthStatus({
