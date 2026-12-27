@@ -453,4 +453,49 @@ describe('API-owned provider invocation adapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+
+  it('uses the native Anthropic Messages API with the selected model and bounded output budget', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-fable-5-2');
+    let outbound: Record<string, unknown> | undefined;
+    let requestHeaders: Headers | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      expect(String(url)).toBe('https://api.anthropic.com/v1/messages');
+      requestHeaders = new Headers(init.headers);
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Frontier reasoning response.' }],
+        usage: { input_tokens: 123, output_tokens: 45 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const result = await invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-fable-5-2',
+      systemPrompt: 'You are RyanAI Logic.', prompt: 'Analyze the bounded task.',
+      maxOutputTokens: 16_000,
+    }, AbortSignal.timeout(5_000));
+    expect(requestHeaders?.get('x-api-key')).toBe('anthropic-test-key');
+    expect(requestHeaders?.get('anthropic-version')).toBe('2023-06-01');
+    expect(outbound).toMatchObject({
+      model: 'claude-fable-5-2', max_tokens: 16_000,
+      system: 'You are RyanAI Logic.',
+      messages: [{ role: 'user', content: 'Analyze the bounded task.' }],
+    });
+    expect(result).toMatchObject({
+      response: 'Frontier reasoning response.',
+      usage: { inputTokens: 123, outputTokens: 45 },
+    });
+  });
+
+  it('rejects an out-of-range Anthropic output budget before provider network access', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-fable-5-2');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-fable-5-2',
+      prompt: 'bounded task', maxOutputTokens: 128_001,
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/maxOutputTokens/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
 });
