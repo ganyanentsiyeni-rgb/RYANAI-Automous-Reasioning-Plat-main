@@ -53,6 +53,20 @@ test('CI workflows coalesce stale pending runs without interrupting main validat
   }
 });
 
+test('queued-run cleanup preserves current main while pruning superseded main pushes', () => {
+  const source = read('.github/workflows/prune-obsolete-queued-pr-workflows.yml');
+  assert.ok(source.includes('actions/runs?status=queued'));
+  assert.ok(source.includes('commits/main'));
+  assert.ok(source.includes('.event == "push"'));
+  assert.ok(source.includes('.head_branch == "main"'));
+  assert.ok(source.includes('.head_sha != $main_sha'));
+  assert.ok(source.includes('.event == "pull_request"'));
+  assert.ok(source.includes('head_repository.full_name'));
+  assert.ok(source.includes('open_heads'));
+  assert.ok(source.includes('($now - 1800)'));
+  assert.ok(source.includes('all in-progress runs are preserved'));
+});
+
 test('Netlify boundary keeps an active main check and only the newest pending branch check', () => {
   const source = read('.github/workflows/netlify-hosting-contract.yml');
   assert.ok(source.includes('github.ref'));
