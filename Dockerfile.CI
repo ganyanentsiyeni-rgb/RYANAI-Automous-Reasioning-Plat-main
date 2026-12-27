@@ -34,6 +34,11 @@ RUN npm ci --legacy-peer-deps
 
 COPY . .
 
+# The root validation script typechecks a shared React Native screen. The Expo app
+# is intentionally not a root npm workspace, so install its own dependency graph.
+RUN npm install --prefix apps/mobile --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund \
+    && npm ci --prefix apps/mobile --legacy-peer-deps --no-audit --no-fund
+
 RUN if [ -f mcp-server/package-lock.json ]; then npm ci --prefix mcp-server --include=dev; fi \
     && python3 -m venv /opt/ryanai-ci-venv \
     && /opt/ryanai-ci-venv/bin/pip install --no-cache-dir 'requests>=2.34.2'
