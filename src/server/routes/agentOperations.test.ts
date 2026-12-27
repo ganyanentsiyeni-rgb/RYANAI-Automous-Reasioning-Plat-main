@@ -122,6 +122,7 @@ describe('agent operations routes', () => {
     expect(denied.statusCode).toBe(403);
 
     vi.stubEnv('NVIDIA_API_KEY', 'validation-secret-must-not-leak');
+    vi.stubEnv('NVIDIA_MODEL_ALLOWLIST', 'candidate-model');
     const valid = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
@@ -131,6 +132,7 @@ describe('agent operations routes', () => {
     expect(valid.json()).toMatchObject({ valid: true, activation: 'not_activated', brain: 'primary', provider: 'nvidia', credentialConfigured: true });
     expect(JSON.stringify(valid.json())).not.toContain('validation-secret-must-not-leak');
 
+    vi.stubEnv('QWEN_MODEL_ALLOWLIST', 'qwen-candidate');
     const missingCredential = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
@@ -139,6 +141,7 @@ describe('agent operations routes', () => {
     expect(missingCredential.json()).toMatchObject({ valid: true, activation: 'not_activated', credentialConfigured: false, readyForActivation: false });
     expect(missingCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
 
+    vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'qwen3:8b');
     const localOllama = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
@@ -170,6 +173,7 @@ describe('agent operations routes', () => {
     expect(evaluationOnlyProvider.json()).toMatchObject({ valid: false, activation: 'not_activated' });
     expect(evaluationOnlyProvider.json().reasons.join(' ')).toMatch(/not supported/i);
 
+    vi.stubEnv('OPENAI_MODEL_ALLOWLIST', 'candidate-logic-model');
     const supportedLogicAlias = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },

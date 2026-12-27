@@ -160,7 +160,8 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
             where: { email: { equals: reviewerEmail, mode: 'insensitive' } },
             select: { id: true },
           });
-          if (!reviewer || reviewer.id === actor.userId) throw new Error('reviewer_unavailable');
+          if (!reviewer) throw new Error('reviewer_unavailable');
+          if (reviewer.id === actor.userId) throw new Error('reviewer_is_owner');
           const authorization = evaluateGenXHumanGateDecision({
             phase: 'assign_reviewer', actorType: 'human', actorUserId: actor.userId,
             ownerUserId: current.ownerUserId, reviewerUserId: reviewer.id,
@@ -185,6 +186,7 @@ export const humanGateRoutes: FastifyPluginAsync = async (fastify) => {
         const reason = error instanceof Error ? error.message : '';
         if (reason === 'not_found') return reply.code(404).send({ error: 'HumanGate not found.' });
         if (reason === 'reviewer_unavailable') return reply.code(400).send({ error: 'That account cannot be assigned as an independent reviewer.' });
+        if (reason === 'reviewer_is_owner') return reply.code(409).send({ error: 'The request owner cannot review their own HumanGate.' });
         return reply.code(409).send({ error: 'Reviewer assignment is unavailable after review starts, expiry, or a prior decision.' });
       }
     },
