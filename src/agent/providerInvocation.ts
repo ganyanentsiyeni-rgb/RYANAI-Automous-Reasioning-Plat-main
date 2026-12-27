@@ -162,6 +162,9 @@ function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string
     } else converted.push({ role, content });
   };
   const flushToolResults = () => {
+    if (precedingToolUseIds.size !== pendingToolResults.length) {
+      throw new Error('Anthropic assistant tool-use turn is missing one or more tool results.');
+    }
     if (pendingToolResults.length) {
       append('user', pendingToolResults.splice(0));
       precedingToolUseIds.clear();
