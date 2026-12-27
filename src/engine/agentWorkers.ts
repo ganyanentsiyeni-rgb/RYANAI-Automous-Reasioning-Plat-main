@@ -1,7 +1,7 @@
 // src/engine/agentWorkers.ts
 import { secondaryBrain, logicBrain } from '../config/brains';
 import { HumanMessage, SystemMessage } from '@langchain/core/messages';
-import { runGenXSecurityAgent } from './genxSecurityAgent.js';
+import { runGenXSecurityAgent } from '../security/genxSecurityAgent.js';
 import { evaluateGenXSecurityEvent, type GenXSecurityEvent } from '../security/genxPolicy.js';
 import { runGovernmentProcurementAgent, type GovernmentProcurementRequest } from '../agents/governmentProcurementAgent.js';
 
