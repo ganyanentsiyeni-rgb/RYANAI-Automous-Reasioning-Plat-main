@@ -87,7 +87,7 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     credentialEnv: 'ANTHROPIC_API_KEY',
     modelEnv: 'ANTHROPIC_MODEL_ALLOWLIST',
     modelFallbackEnv: 'ANTHROPIC_DEFAULT_MODEL',
-    defaultModels: [],
+    defaultModels: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2'],
   },
   openrouter: {
     adapter: 'openai-compatible',

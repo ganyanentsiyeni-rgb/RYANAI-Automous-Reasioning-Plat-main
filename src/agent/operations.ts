@@ -119,7 +119,7 @@ async function invokeWithRecovery(
     if (selectedModel) { attemptProvider = selectedModel.providerId; attemptModel = selectedModel.model; }
     if (selectedModel) {
       if (!run || run.approval_status !== 'approved' || !run.user_id) {
-        throw new Error('An OpenRouter Logic override requires an approved, owner-bound AgentRun. No provider request was made.');
+        throw new Error('An external-provider Logic override requires an approved, owner-bound AgentRun. No provider request was made.');
       }
       await assertAgentRunLeaseActive(
         { id: run.id, workerId: run.worker_id, attempts: run.attempts },
