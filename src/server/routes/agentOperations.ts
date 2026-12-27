@@ -3,7 +3,7 @@ import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAg
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredBrainRoles, probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
-import { listProviderRegistry } from '../../agent/providerRegistry.js';
+import { getProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -308,8 +308,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         : provider === 'ollama' ? 'ollama'
           : brain === 'primary' ? 'nvidia'
             : brain === 'secondary' ? 'qwen' : 'openai';
-      const registryEntry = listProviderRegistry(candidateEnv)
-        .find((entry) => entry.providerId === registryProvider);
+      const registryEntry = getProviderRegistryEntry(registryProvider, candidateEnv);
       if (!registryEntry || registryEntry.endpoint !== endpoint) {
         reasons.push('The selected endpoint does not match the API provider registry configuration.');
       } else if (!registryEntry.modelAllowlist.includes(model)) {
