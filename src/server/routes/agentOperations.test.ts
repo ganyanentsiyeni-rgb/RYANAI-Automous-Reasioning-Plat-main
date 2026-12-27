@@ -147,7 +147,8 @@ describe('agent operations routes', () => {
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
       payload: { brain: 'secondary', provider: 'ollama', endpoint: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' },
     });
-    expect(localOllama.json()).toMatchObject({ valid: true, provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
+    expect(localOllama.json().valid, `Ollama candidate validation rejected the proposal: ${JSON.stringify(localOllama.json())}`).toBe(true);
+    expect(localOllama.json()).toMatchObject({ provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
 
     const queryUrl = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
