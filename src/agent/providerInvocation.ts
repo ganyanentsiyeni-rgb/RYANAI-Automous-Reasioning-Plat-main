@@ -149,6 +149,47 @@ function sanitizeChatMessages(messages: ProviderChatMessage[]): ProviderChatMess
 }
 
 
+function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string; messages: Array<Record<string, unknown>> } {
+  const system = messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n\n');
+  const converted: Array<Record<string, unknown>> = [];
+  for (const message of messages) {
+    if (message.role === 'system') continue;
+    if (message.role === 'user') { converted.push({ role: 'user', content: message.content }); continue; }
+    if (message.role === 'assistant') {
+      const content = [
+        ...(message.content ? [{ type: 'text', text: message.content }] : []),
+        ...(message.tool_calls ?? []).map((call) => ({ type: 'tool_use', id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) as Record<string, unknown> })),
+      ];
+      converted.push({ role: 'assistant', content: content.length === 1 && content[0].type === 'text' ? message.content : content });
+      continue;
+    }
+    const toolResult = { type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content };
+    const previous = converted[converted.length - 1];
+    if (previous?.role === 'user' && Array.isArray(previous.content) && previous.content.every((part: unknown) => Boolean(part) && typeof part === 'object' && (part as Record<string, unknown>).type === 'tool_result')) {
+      (previous.content as Array<Record<string, unknown>>).push(toolResult);
+    } else converted.push({ role: 'user', content: [toolResult] });
+  }
+  if (converted.length === 0) throw new Error('Anthropic chat history must contain at least one user or assistant message.');
+  return { ...(system ? { system } : {}), messages: converted };
+}
+
+function parseAnthropicToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 8) throw new Error('Anthropic returned an invalid content-block list.');
+  const allowed = new Set((allowedTools ?? []).map((tool) => tool.function.name));
+  const ids = new Set<string>();
+  return value.filter((item) => item && typeof item === 'object' && (item as Record<string, unknown>).type === 'tool_use').map((item) => {
+    const block = item as Record<string, unknown>;
+    if (typeof block.id !== 'string' || !block.id.trim() || block.id.length > 200 || typeof block.name !== 'string' || !allowed.has(block.name) || !block.input || typeof block.input !== 'object' || Array.isArray(block.input)) throw new Error('Anthropic returned a tool call outside the declared tool allowlist.');
+    if (ids.has(block.id)) throw new Error('Anthropic returned duplicate tool-call identities.');
+    ids.add(block.id);
+    const safeArguments = sanitizeProviderPrompt(JSON.stringify(block.input));
+    let args: unknown;
+    try { args = JSON.parse(safeArguments); } catch { throw new Error('Anthropic returned malformed tool arguments.'); }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Anthropic tool arguments must be a JSON object.');
+    return { id: block.id, name: block.name, args: args as Record<string, unknown> };
+  });
+}
 function parseResponsesToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 8) throw new Error('Provider returned an invalid tool-call list.');
@@ -289,12 +330,17 @@ export async function invokeConfiguredProvider(
     url = new URL('messages', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
     headers['anthropic-version'] = '2023-06-01';
     if (runtime.credential) headers['x-api-key'] = runtime.credential;
+    const conversation = safeMessages ? toAnthropicMessages(safeMessages) : {
+      ...(safeSystemPrompt ? { system: safeSystemPrompt } : {}),
+      messages: [{ role: 'user', content: safePrompt }],
+    };
     payload = {
       model: runtime.model,
       max_tokens: body.maxOutputTokens ?? 8192,
-      ...(safeSystemPrompt ? { system: safeSystemPrompt } : {}),
-      messages: [{ role: 'user', content: safePrompt }],
+      ...(conversation.system ? { system: conversation.system } : {}),
+      messages: conversation.messages,
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
+      ...(body.tools?.length ? { tools: body.tools.map((tool) => ({ name: tool.function.name, description: tool.function.description, input_schema: tool.function.parameters })), tool_choice: { type: 'auto' } } : {}),
     };
   } else if (body.providerId === 'openai' && runtime.model === 'gpt-6.3-astra') {
     url = new URL('responses', runtime.endpoint.endsWith('/') ? runtime.endpoint : runtime.endpoint + '/');
@@ -360,7 +406,9 @@ export async function invokeConfiguredProvider(
   const choiceMessage = result.choices?.[0]?.message;
   const isResponses = body.providerId === 'openai' && runtime.model === 'gpt-6.3-astra';
   if (isResponses && result.status !== 'completed') throw new Error('OpenAI Responses API did not complete the requested inference.');
-  const toolCalls = isResponses ? parseResponsesToolCalls(result.output, body.tools) : parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
+  const toolCalls = isResponses ? parseResponsesToolCalls(result.output, body.tools)
+    : runtime.adapter === 'anthropic-messages' ? parseAnthropicToolCalls(result.content, body.tools)
+      : parseProviderToolCalls(choiceMessage?.tool_calls, body.tools);
   const responsesText = isResponses ? result.output?.filter((item) => item.type === 'message').flatMap((item) => item.content ?? []).filter((item) => item.type === 'output_text').map((item) => item.text ?? '').join('') : undefined;
   const text = isResponses ? (result.output_text ?? responsesText) : runtime.adapter === 'anthropic-messages'
     ? result.content?.filter((item) => item.type === 'text').map((item) => item.text ?? '').join('')
