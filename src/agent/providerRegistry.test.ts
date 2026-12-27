@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isOllamaModelAvailable, listProviderRegistry, resolveProviderRuntime } from './providerRegistry.js';
+import { getProviderRegistryEntry, isOllamaModelAvailable, listProviderRegistry, resolveProviderRuntime } from './providerRegistry.js';
 
 describe('API-owned provider registry', () => {
   it('matches Ollama untagged model names to the server-reported :latest tag only', () => {
@@ -23,6 +23,21 @@ describe('API-owned provider registry', () => {
     expect(registry.find((entry) => entry.providerId === 'anthropic')?.adapter).toBe('anthropic-messages');
     expect(registry.find((entry) => entry.providerId === 'openai')?.endpoint).toBe('https://api.openai.com/v1');
     expect(registry.find((entry) => entry.providerId === 'openrouter')?.endpoint).toBe('https://openrouter.ai/api/v1');
+  });
+
+  it('resolves one provider independently of invalid configuration for unrelated providers', () => {
+    const env = {
+      OLLAMA_MODEL_ALLOWLIST: 'qwen3:8b',
+      OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      ANTHROPIC_API_ENDPOINT: 'not-a-valid-url',
+    };
+    expect(getProviderRegistryEntry('ollama', env)).toMatchObject({
+      providerId: 'ollama',
+      endpoint: 'http://127.0.0.1:11434/v1',
+      configured: true,
+      modelAllowlist: ['qwen3:8b'],
+    });
+    expect(() => listProviderRegistry(env)).toThrow();
   });
 
   it('requires Ezkielyna credentials and an explicit model allowlist without borrowing another provider key', () => {
