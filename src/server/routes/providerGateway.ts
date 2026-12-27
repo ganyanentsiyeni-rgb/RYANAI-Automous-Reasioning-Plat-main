@@ -1,6 +1,6 @@
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import { evaluateGenXSecurityEvent } from '../../security/genxPolicy.js';
-import { listProviderRegistry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
+import { getProviderRegistryEntry, type ProviderId, type ProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { hasValidMcpServiceToken, verifyMcpDelegationToken } from '../security/mcpDelegation.js';
 import { invokeConfiguredProvider, type OpenAIHostedTool, type ProviderToolDefinition } from '../../agent/providerInvocation.js';
 import { getProviderAdapterCapabilities } from '../../agent/providerAdapterCapabilities.js';
@@ -150,7 +150,7 @@ export const providerGatewayRoutes: FastifyPluginAsync = async (fastify) => {
 
     let configured: ProviderRegistryEntry | undefined;
     try {
-      configured = listProviderRegistry().find((entry) => entry.providerId === request.body.providerId);
+      configured = getProviderRegistryEntry(request.body.providerId);
     } catch {
       return reply.code(503).send({ success: false, error: 'Provider configuration is invalid.' });
     }

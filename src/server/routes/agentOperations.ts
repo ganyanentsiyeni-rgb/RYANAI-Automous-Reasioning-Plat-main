@@ -3,7 +3,7 @@ import { dispatchAutonomousTask, getAgentTaskWorkerStatus, listAgentRuns, listAg
 import { publishAgentTaskNotification } from '../../agent/queueNotifications.js';
 import { probeConfiguredBrainRoles, probeConfiguredProviders, RYANAI_PROVIDER_PROBE_IDS } from '../../agent/providerHealth.js';
 import { isSupportedBrainProviderSelection, resolveBrainProviderConfig } from '../../agent/providerConfig.js';
-import { listProviderRegistry } from '../../agent/providerRegistry.js';
+import { getProviderRegistryEntry } from '../../agent/providerRegistry.js';
 import { getAgentPAStatus } from '../../skills/agentPAScript.js';
 import { buildUserAwarenessSnapshot } from '../../agent/awareness/operationalAwarenessService.js';
 import { listBrainKnowledge, publishBrainKnowledge } from '../../agent/knowledgeAgent.js';
@@ -270,7 +270,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       reasons.push('The selected provider is not supported by this brain role.');
     }
     if (!endpoint) reasons.push('An inference endpoint is required.');
-    if (!model || model.length > 200 || /[\u0000-\u001f\u007f]/.test(model)) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
+    if (!model || model.length > 200 || [...model].some((character) => { const code = character.charCodeAt(0); return code <= 0x1f || code === 0x7f; })) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
 
     if (reasons.length) {
       return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
@@ -308,8 +308,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
         : provider === 'ollama' ? 'ollama'
           : brain === 'primary' ? 'nvidia'
             : brain === 'secondary' ? 'qwen' : 'openai';
-      const registryEntry = listProviderRegistry(candidateEnv)
-        .find((entry) => entry.providerId === registryProvider);
+      const registryEntry = getProviderRegistryEntry(registryProvider, candidateEnv);
       if (!registryEntry || registryEntry.endpoint !== endpoint) {
         reasons.push('The selected endpoint does not match the API provider registry configuration.');
       } else if (!registryEntry.modelAllowlist.includes(model)) {
