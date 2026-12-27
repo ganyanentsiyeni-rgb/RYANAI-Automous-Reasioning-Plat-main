@@ -326,39 +326,45 @@ function validateEndpoint(providerId: ProviderId, endpoint: string): string {
   return parsed.toString().replace(/\/$/, '');
 }
 
+export function getProviderRegistryEntry(
+  providerId: ProviderId,
+  env: ProviderEnvironment = process.env,
+): ProviderRegistryEntry {
+  const definition = DEFINITIONS[providerId];
+  const endpoint = providerEndpoint(providerId, env);
+  const modelAllowlist = providerModels(providerId, env);
+  const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
+  const selectedCredential = providerCredential(providerId, endpoint, env);
+  const genericKeySelected = providerId !== 'orca'
+    && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
+    && Boolean(env[genericKeyName]?.trim());
+  const configured = providerId === 'ollama'
+    ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
+    : providerId === 'orca' || providerId === 'ezkielyna'
+      ? modelAllowlist.length > 0 && Boolean(selectedCredential.value)
+      : Boolean(selectedCredential.value || genericKeySelected);
+
+  return {
+    providerId,
+    adapter: definition.adapter,
+    endpoint,
+    credentialRef: selectedCredential.value
+      ? selectedCredential.ref
+      : genericKeySelected
+        ? genericKeyName
+        : providerId === 'ollama' && isLocalOllamaEndpoint(endpoint)
+          ? null
+          : selectedCredential.ref,
+    configured,
+    modelAllowlist,
+  };
+}
+
 export function listProviderRegistry(
   env: ProviderEnvironment = process.env,
 ): ProviderRegistryEntry[] {
-  return (Object.keys(DEFINITIONS) as ProviderId[]).map((providerId) => {
-    const definition = DEFINITIONS[providerId];
-    const endpoint = providerEndpoint(providerId, env);
-    const modelAllowlist = providerModels(providerId, env);
-    const genericKeyName = env.NODE_ENV === 'production' ? 'RYANAI_PROD_MODEL_KEY' : 'RYANAI_DEV_MODEL_KEY';
-    const selectedCredential = providerCredential(providerId, endpoint, env);
-    const genericKeySelected = providerId !== 'orca'
-      && env.RYANAI_MODEL_PROVIDER?.trim().toLowerCase() === providerId
-      && Boolean(env[genericKeyName]?.trim());
-    const configured = providerId === 'ollama'
-      ? modelAllowlist.length > 0 && (isLocalOllamaEndpoint(endpoint) || Boolean(selectedCredential.value))
-      : providerId === 'orca' || providerId === 'ezkielyna'
-        ? modelAllowlist.length > 0 && Boolean(selectedCredential.value)
-        : Boolean(selectedCredential.value || genericKeySelected);
-
-    return {
-      providerId,
-      adapter: definition.adapter,
-      endpoint,
-      credentialRef: selectedCredential.value
-        ? selectedCredential.ref
-        : genericKeySelected
-          ? genericKeyName
-          : providerId === 'ollama' && isLocalOllamaEndpoint(endpoint)
-            ? null
-            : selectedCredential.ref,
-      configured,
-      modelAllowlist,
-    };
-  });
+  return (Object.keys(DEFINITIONS) as ProviderId[])
+    .map((providerId) => getProviderRegistryEntry(providerId, env));
 }
 
 export interface ResolvedProviderRuntime {
