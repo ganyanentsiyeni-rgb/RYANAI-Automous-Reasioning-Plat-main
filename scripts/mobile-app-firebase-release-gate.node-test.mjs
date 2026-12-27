@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { validateFirebaseAndroidConfig } from './validate-firebase-android-config.mjs';
 
 const workflow = readFileSync(new URL('../.github/workflows/mobile-app.yml', import.meta.url), 'utf8');
 const mobileEnv = readFileSync(new URL('../apps/mobile/.env.example', import.meta.url), 'utf8');
@@ -8,6 +9,27 @@ const mobileApiClientTests = readFileSync(new URL('../src/services/mobileApiClie
 const mobileEnvExample = readFileSync(new URL('../apps/mobile/.env.example', import.meta.url), 'utf8');
 const installationGuide = readFileSync(new URL('../docs/INSTALLATION.md', import.meta.url), 'utf8');
 const mobileTsConfig = JSON.parse(readFileSync(new URL('../apps/mobile/tsconfig.json', import.meta.url), 'utf8'));
+
+const firebaseFixture = {
+  project_info: { project_number: '840424993373', project_id: 'ryanai-5f5fc' },
+  client: [{
+    client_info: {
+      mobilesdk_app_id: '1:840424993373:android:0123456789abcdef',
+      android_client_info: { package_name: 'co.ryanganyane.ryanai' }
+    }
+  }]
+};
+const firebaseEncoded = Buffer.from(JSON.stringify(firebaseFixture), 'utf8').toString('base64');
+assert.deepEqual(
+  validateFirebaseAndroidConfig({ raw: 'stale-invalid-secret-value', encoded: firebaseEncoded }),
+  firebaseFixture,
+  'A valid dedicated base64 secret must be used when the legacy raw JSON secret is malformed'
+);
+assert.throws(
+  () => validateFirebaseAndroidConfig({ raw: 'stale-invalid-secret-value', encoded: 'not-base64!' }),
+  /FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid/,
+  'Invalid raw and base64 secrets must still fail closed'
+);
 
 function step(name) {
   const marker = `      - name: ${name}\n`;
