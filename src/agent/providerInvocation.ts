@@ -152,27 +152,38 @@ function sanitizeChatMessages(messages: ProviderChatMessage[]): ProviderChatMess
 function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string; messages: Array<Record<string, unknown>> } {
   const system = messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n\n');
   const converted: Array<Record<string, unknown>> = [];
+  const append = (role: 'user' | 'assistant', content: unknown) => {
+    const previous = converted[converted.length - 1];
+    if (previous?.role === role) {
+      const asBlocks = (value: unknown): unknown[] => typeof value === 'string' ? [{ type: 'text', text: value }] : Array.isArray(value) ? value : [value];
+      previous.content = [...asBlocks(previous.content), ...asBlocks(content)];
+    } else converted.push({ role, content });
+  };
   for (const message of messages) {
     if (message.role === 'system') continue;
-    if (message.role === 'user') { converted.push({ role: 'user', content: message.content }); continue; }
+    if (message.role === 'user') { append('user', message.content); continue; }
     if (message.role === 'assistant') {
       const content = [
         ...(message.content ? [{ type: 'text', text: message.content }] : []),
         ...(message.tool_calls ?? []).map((call) => ({ type: 'tool_use', id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) as Record<string, unknown> })),
       ];
-      converted.push({ role: 'assistant', content: content.length === 1 && content[0].type === 'text' ? message.content : content });
+      if (content.length) append('assistant', content.length === 1 && content[0].type === 'text' ? message.content : content);
       continue;
     }
-    const toolResult = { type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content };
     const previous = converted[converted.length - 1];
-    if (previous?.role === 'user' && Array.isArray(previous.content) && previous.content.every((part: unknown) => Boolean(part) && typeof part === 'object' && (part as Record<string, unknown>).type === 'tool_result')) {
-      (previous.content as Array<Record<string, unknown>>).push(toolResult);
-    } else converted.push({ role: 'user', content: [toolResult] });
+    const hasMatchingToolUse = previous?.role === 'assistant' && Array.isArray(previous.content)
+      && previous.content.some((part: unknown) => Boolean(part) && typeof part === 'object'
+        && (part as Record<string, unknown>).type === 'tool_use'
+        && (part as Record<string, unknown>).id === message.tool_call_id);
+    if (!hasMatchingToolUse) throw new Error('Anthropic tool result does not match a preceding assistant tool-use block.');
+    append('user', [{ type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content }]);
   }
-  if (converted.length === 0) throw new Error('Anthropic chat history must contain at least one user or assistant message.');
+  if (converted.length === 0 || converted[0].role !== 'user') throw new Error('Anthropic chat history must begin with a user message.');
+  for (let index = 1; index < converted.length; index += 1) {
+    if (converted[index].role === converted[index - 1].role) throw new Error('Anthropic chat history roles could not be normalized.');
+  }
   return { ...(system ? { system } : {}), messages: converted };
 }
-
 function parseAnthropicToolCalls(value: unknown, allowedTools: ProviderToolDefinition[] | undefined): ProviderToolCall[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value) || value.length > 8) throw new Error('Anthropic returned an invalid content-block list.');
