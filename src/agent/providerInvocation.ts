@@ -25,6 +25,8 @@ export interface ProviderInvocationRequest {
   hostedTools?: OpenAIHostedTool[];
   responseFormat?: 'text' | 'json_object';
   temperature?: number;
+  /** Bounded maximum generated tokens; Anthropic defaults to 8K when omitted. */
+  maxOutputTokens?: number;
 }
 export interface ProviderInvocationResult {
   response: string;
@@ -216,6 +218,9 @@ export async function invokeConfiguredProvider(
     throw new Error('Provider invocation requires exactly one of prompt or chat messages.');
   }
   if (body.messages && body.systemPrompt) throw new Error('Use a system message in chat history instead of a separate systemPrompt.');
+  if (body.maxOutputTokens !== undefined && (!Number.isInteger(body.maxOutputTokens) || body.maxOutputTokens < 1 || body.maxOutputTokens > 128_000)) {
+    throw new Error('Provider maxOutputTokens must be an integer between 1 and 128000.');
+  }
   const safePrompt = body.prompt === undefined ? undefined : sanitizeProviderPrompt(body.prompt);
   const safeSystemPrompt = body.systemPrompt?.trim() ? sanitizeProviderPrompt(body.systemPrompt) : undefined;
   const safeMessages = body.messages ? sanitizeChatMessages(body.messages) : undefined;
@@ -286,7 +291,7 @@ export async function invokeConfiguredProvider(
     if (runtime.credential) headers['x-api-key'] = runtime.credential;
     payload = {
       model: runtime.model,
-      max_tokens: 1024,
+      max_tokens: body.maxOutputTokens ?? 8192,
       ...(safeSystemPrompt ? { system: safeSystemPrompt } : {}),
       messages: [{ role: 'user', content: safePrompt }],
       ...(body.temperature === undefined ? {} : { temperature: body.temperature }),
