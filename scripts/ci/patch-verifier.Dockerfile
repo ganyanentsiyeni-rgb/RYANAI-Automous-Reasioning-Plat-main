@@ -2,6 +2,9 @@
 # It contains only the repository's locked dependency tree; no source, .env files,
 # provider credentials, Docker socket, or runtime network access are included.
 FROM node:24-bookworm-slim AS dependencies
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 make g++ \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/patch-deps
 COPY package.json package-lock.json ./
 RUN npm ci --legacy-peer-deps
