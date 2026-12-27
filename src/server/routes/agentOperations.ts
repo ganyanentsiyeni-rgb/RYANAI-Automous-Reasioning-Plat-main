@@ -270,7 +270,7 @@ export const agentOperationsRoutes: FastifyPluginAsync = async (fastify) => {
       reasons.push('The selected provider is not supported by this brain role.');
     }
     if (!endpoint) reasons.push('An inference endpoint is required.');
-    if (!model || model.length > 200 || /[\u0000-\u001f\u007f]/.test(model)) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
+    if (!model || model.length > 200 || [...model].some((character) => { const code = character.charCodeAt(0); return code <= 0x1f || code === 0x7f; })) reasons.push('Model must be a non-empty identifier of at most 200 characters without control characters.');
 
     if (reasons.length) {
       return { valid: false, activation: 'not_activated', credentialConfigured: false, reasons };
