@@ -152,6 +152,8 @@ function sanitizeChatMessages(messages: ProviderChatMessage[]): ProviderChatMess
 function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string; messages: Array<Record<string, unknown>> } {
   const system = messages.filter((message) => message.role === 'system').map((message) => message.content).join('\n\n');
   const converted: Array<Record<string, unknown>> = [];
+  const pendingToolResults: Array<Record<string, unknown>> = [];
+  const precedingToolUseIds = new Set<string>();
   const append = (role: 'user' | 'assistant', content: unknown) => {
     const previous = converted[converted.length - 1];
     if (previous?.role === role) {
@@ -159,25 +161,43 @@ function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string
       previous.content = [...asBlocks(previous.content), ...asBlocks(content)];
     } else converted.push({ role, content });
   };
+  const flushToolResults = () => {
+    if (precedingToolUseIds.size !== pendingToolResults.length) {
+      throw new Error('Anthropic assistant tool-use turn is missing one or more tool results.');
+    }
+    if (pendingToolResults.length) {
+      append('user', pendingToolResults.splice(0));
+      precedingToolUseIds.clear();
+    }
+  };
   for (const message of messages) {
     if (message.role === 'system') continue;
-    if (message.role === 'user') { append('user', message.content); continue; }
+    if (message.role === 'user') {
+      flushToolResults();
+      precedingToolUseIds.clear();
+      append('user', message.content);
+      continue;
+    }
     if (message.role === 'assistant') {
+      flushToolResults();
+      precedingToolUseIds.clear();
       const content = [
         ...(message.content ? [{ type: 'text', text: message.content }] : []),
         ...(message.tool_calls ?? []).map((call) => ({ type: 'tool_use', id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) as Record<string, unknown> })),
       ];
-      if (content.length) append('assistant', content.length === 1 && content[0].type === 'text' ? message.content : content);
+      if (content.length) {
+        append('assistant', content.length === 1 && content[0].type === 'text' ? message.content : content);
+        for (const call of message.tool_calls ?? []) precedingToolUseIds.add(call.id);
+      }
       continue;
     }
-    const previous = converted[converted.length - 1];
-    const hasMatchingToolUse = previous?.role === 'assistant' && Array.isArray(previous.content)
-      && previous.content.some((part: unknown) => Boolean(part) && typeof part === 'object'
-        && (part as Record<string, unknown>).type === 'tool_use'
-        && (part as Record<string, unknown>).id === message.tool_call_id);
-    if (!hasMatchingToolUse) throw new Error('Anthropic tool result does not match a preceding assistant tool-use block.');
-    append('user', [{ type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content }]);
+    if (!precedingToolUseIds.has(message.tool_call_id)
+        || pendingToolResults.some((result) => result.tool_use_id === message.tool_call_id)) {
+      throw new Error('Anthropic tool result does not match a preceding assistant tool-use block.');
+    }
+    pendingToolResults.push({ type: 'tool_result', tool_use_id: message.tool_call_id, content: message.content });
   }
+  flushToolResults();
   if (converted.length === 0 || converted[0].role !== 'user') throw new Error('Anthropic chat history must begin with a user message.');
   for (let index = 1; index < converted.length; index += 1) {
     if (converted[index].role === converted[index - 1].role) throw new Error('Anthropic chat history roles could not be normalized.');
