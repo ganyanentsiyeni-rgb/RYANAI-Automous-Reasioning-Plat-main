@@ -588,10 +588,11 @@ describe('API-owned provider invocation adapter', () => {
       } }],
     }, AbortSignal.timeout(5_000));
     const messages = outbound?.messages as Array<{ role: string; content: unknown }>;
-    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user', 'user']);
+    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user']);
     expect(messages[2].content).toEqual([
       { type: 'tool_result', tool_use_id: 'lookup_one', content: 'First record.' },
       { type: 'tool_result', tool_use_id: 'lookup_two', content: 'Second record.' },
+      { type: 'text', text: 'Summarize both.' },
     ]);
   });
 
