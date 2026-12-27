@@ -68,6 +68,10 @@ function handoffLabel(value: string) {
 }
 
 export default function OperatorConsole({ userId }: { userId: string }) {
+  return <OperatorConsoleContent key={userId} userId={userId} />;
+}
+
+function OperatorConsoleContent({ userId }: { userId: string }) {
   const [objective, setObjective] = useState('');
   const [tasks, setTasks] = useState<OperatorTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -121,24 +125,6 @@ export default function OperatorConsole({ userId }: { userId: string }) {
       subscription.unsubscribe();
     };
   }, []);
-
-  useEffect(() => {
-    // Do not carry task history or an outbox snapshot across an authenticated app-account switch.
-    refreshRequestId.current += 1;
-    outboxRequestId.current += 1;
-    ownerIdRef.current = null;
-    syncingRef.current = false;
-    setOwnerId(null);
-    setTasks([]);
-    setSelectedId('');
-    setOutboxTasks([]);
-    setOutboxError('');
-    setError('');
-    setNotice('');
-    setRefreshedAt(null);
-    setLoading(Boolean(userId));
-    setSyncing(false);
-  }, [userId]);
 
   const refresh = useCallback(async (): Promise<boolean> => {
     const requestId = ++refreshRequestId.current;
