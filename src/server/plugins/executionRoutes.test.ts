@@ -465,7 +465,7 @@ describe('plugin execution HTTP gateway', () => {
       }),
     });
     expect(response.statusCode).toBe(409);
-    expect(response.json()).toMatchObject({ error: expect.stringContaining('pull requests is paused by the current repository instruction') });
+    expect(response.json()).toMatchObject({ error: 'Creating new GitHub pull requests is paused by the current repository instruction.' });
     expect(state.execute).not.toHaveBeenCalled();
     expect(genxPolicy.evaluateGenXSecurityEvent).not.toHaveBeenCalled();
     await app.close();
