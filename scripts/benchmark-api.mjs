@@ -1,3 +1,5 @@
+import { isAllowedNetlifyHealthUrl } from "./benchmark-api-target.mjs";
+
 const target = process.env.BENCHMARK_URL;
 const concurrency = Number(process.env.BENCHMARK_CONCURRENCY ?? "10");
 const durationSeconds = Number(process.env.BENCHMARK_DURATION ?? "10");
@@ -14,8 +16,8 @@ try {
   throw new Error("BENCHMARK_URL must be an absolute HTTP(S) URL.");
 }
 
-if (!["http:", "https:"].includes(endpoint.protocol)) {
-  throw new Error("BENCHMARK_URL must use HTTP or HTTPS.");
+if (!isAllowedNetlifyHealthUrl(target)) {
+  throw new Error("BENCHMARK_URL must be the canonical HTTPS https://ryanai.netlify.app/api/health endpoint without credentials, query, or fragment.");
 }
 if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 50) {
   throw new Error("BENCHMARK_CONCURRENCY must be an integer from 1 to 50.");
