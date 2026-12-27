@@ -89,7 +89,7 @@ export const providerHealthRoutes: FastifyPluginAsync = async (fastify) => {
           error: 'This provider has no manifest-declared read capability for an authenticated health probe.',
         });
       }
-      const capabilityId = `${providerId}.${readCapability.id}`;
+      const capabilityId = readCapability.id;
       const genx = evaluateGenXSecurityEvent({
         agentId: 'ryanai-api',
         principal: ownerUserId,
