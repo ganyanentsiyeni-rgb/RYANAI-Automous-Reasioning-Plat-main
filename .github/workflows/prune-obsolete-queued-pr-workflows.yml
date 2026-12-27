@@ -15,11 +15,11 @@ concurrency:
 
 jobs:
   prune:
-    name: Cancel only stale queued runs for closed PRs
+    name: Cancel stale PR runs and superseded main-push runs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Cancel obsolete queued pull-request runs
+      - name: Cancel obsolete queued PR and superseded main runs
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -36,21 +36,40 @@ jobs:
             ]
           ' <<< "$open_prs")"
 
+          # A queued main push is obsolete only when its exact SHA is no longer
+          # the current main tip. Preserve the current SHA and all manual dispatches.
+          main_sha="$(gh api "repos/${REPOSITORY}/commits/main" --jq '.sha')"
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Could not resolve the current main SHA safely."
+            exit 1
+          }
+
           queued_runs="$(gh api --paginate "repos/${REPOSITORY}/actions/runs?status=queued&per_page=100" | jq -s 'add')"
           now="$(date -u +%s)"
 
           stale_ids="$(jq -r \
             --argjson open "$open_heads" \
-            --argjson now "$now" '
+            --argjson now "$now" \
+            --arg main_sha "$main_sha" '
               .[]
-              | select(.event == "pull_request")
-              | select(.head_repository.full_name != null)
-              | select(
-                  (.head_repository.full_name + ":" + .head_branch) as $key
-                  | ($open | any(.[]; (.repo + ":" + .branch) == $key))
-                  | not
-                )
               | select((.created_at | fromdateiso8601) <= ($now - 1800))
+              | select(
+                  (
+                    .event == "pull_request"
+                    and .head_repository.full_name != null
+                    and (
+                      (.head_repository.full_name + ":" + .head_branch) as $key
+                      | ($open | any(.[]; (.repo + ":" + .branch) == $key))
+                      | not
+                    )
+                  )
+                  or
+                  (
+                    .event == "push"
+                    and .head_branch == "main"
+                    and .head_sha != $main_sha
+                  )
+                )
               | .id
             ' <<< "$queued_runs")"
 
@@ -59,8 +78,8 @@ jobs:
             [[ -n "$run_id" ]] || continue
             gh api --method POST "repos/${REPOSITORY}/actions/runs/${run_id}/cancel"
             cancelled=$((cancelled + 1))
-            echo "Cancelled stale queued PR workflow run ${run_id}."
+            echo "Cancelled obsolete queued workflow run ${run_id}."
           done <<< "$stale_ids"
 
           echo "Completed stale-run cleanup. Cancelled ${cancelled} queued runs."
-          echo "Policy: queued pull_request runs only; open PR heads are preserved; runs younger than 30 minutes and all in-progress/main-push runs are untouched."
+          echo "Policy: only queued runs older than 30 minutes; closed-PR heads and superseded main-push SHAs are eligible. Open PR heads, the current main SHA, feature-branch pushes, manual dispatches, and all in-progress runs are preserved."
