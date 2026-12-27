@@ -6,7 +6,7 @@
       "label": "OpenAI",
       "adapter": "openai-compatible",
       "authentication": "api_key",
-      "credentialRef": "OPENAI_API_KEY",
+      "credentialRef": "LOGIC_API_KEY",
       "modelIds": [
         "gpt-6.3-astra",
         "gpt-4o-mini",
