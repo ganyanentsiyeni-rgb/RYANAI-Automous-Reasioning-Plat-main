@@ -317,6 +317,7 @@ function calendarAdapter(
         endpoint.searchParams.set('$top', String(limit));
         endpoint.searchParams.set('$orderby', 'start/dateTime');
       }
+      const token = await accessToken(prisma, providerId, context, CALENDAR_SCOPES[providerId]);
       const payload = await providerJson(fetcher, endpoint, token, context.signal);
       const items = (providerId === 'google-calendar' ? payload.items : payload.value);
       const events = (Array.isArray(items) ? items : []).slice(0, limit).map((value) => {
