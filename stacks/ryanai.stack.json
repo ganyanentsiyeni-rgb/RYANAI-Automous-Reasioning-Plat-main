@@ -192,8 +192,7 @@
   ],
   "deploymentTargets": {
     "dockerCompose": "docker-compose.yml",
-    "netlify": "netlify.toml",
-    "kubernetes": []
+    "netlify": "netlify.toml"
   },
   "integrations": {
     "jarvis": {

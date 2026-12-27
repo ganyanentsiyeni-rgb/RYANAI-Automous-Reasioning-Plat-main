@@ -198,7 +198,6 @@ if (manifest !== undefined) {
     const targets = [
       manifest.deploymentTargets?.dockerCompose,
       manifest.deploymentTargets?.netlify,
-      ...(Array.isArray(manifest.deploymentTargets?.kubernetes) ? manifest.deploymentTargets.kubernetes : []),
     ];
     for (const target of targets) {
       const targetPath = resolveRepoPath(target);
