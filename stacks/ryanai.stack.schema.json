@@ -109,8 +109,7 @@
       "type": "object",
       "required": [
         "dockerCompose",
-        "netlify",
-        "kubernetes"
+        "netlify"
       ],
       "properties": {
         "dockerCompose": {
@@ -118,12 +117,6 @@
         },
         "netlify": {
           "type": "string"
-        },
-        "kubernetes": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         }
       },
       "additionalProperties": false
