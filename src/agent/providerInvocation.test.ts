@@ -513,8 +513,9 @@ describe('API-owned provider invocation adapter', () => {
       messages: [
         { role: 'system', content: 'You are RyanAI Jarvis.' },
         { role: 'user', content: 'Find record abc-123.' },
-        { role: 'assistant', content: 'Checking the record.' },
+        { role: 'assistant', content: 'Checking the record.', tool_calls: [{ id: 'prior_tool', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"abc-123"}' } }] },
         { role: 'tool', tool_call_id: 'prior_tool', content: 'Prior lookup completed.' },
+        { role: 'user', content: 'Now summarize the record.' },
       ],
       tools: [{ type: 'function', function: {
         name: 'lookup_record', description: 'Read-only record lookup.',
@@ -538,6 +539,26 @@ describe('API-owned provider invocation adapter', () => {
     });
   });
 
+  it('merges adjacent same-role Anthropic turns and rejects orphaned tool results', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    const fetchMock = vi.fn(async (_url, init) => {
+      const body = JSON.parse(String(init.body)) as { messages: Array<{ role: string; content: unknown }> };
+      expect(body.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+      expect(body.messages[0].content).toEqual([{ type: 'text', text: 'First user turn.' }, { type: 'text', text: 'Additional user context.' }]);
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await invokeConfiguredProvider({ providerId: 'anthropic', model: 'claude-opus-5-6', messages: [
+      { role: 'user', content: 'First user turn.' },
+      { role: 'user', content: 'Additional user context.' },
+    ] }, AbortSignal.timeout(5_000));
+    await expect(invokeConfiguredProvider({ providerId: 'anthropic', model: 'claude-opus-5-6', messages: [
+      { role: 'user', content: 'Find something.' },
+      { role: 'tool', tool_call_id: 'missing-call', content: 'Unmatched result.' },
+    ] }, AbortSignal.timeout(5_000))).rejects.toThrow(/does not match a preceding assistant tool-use/i);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it('rejects Anthropic tool calls outside the declared request allowlist', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
