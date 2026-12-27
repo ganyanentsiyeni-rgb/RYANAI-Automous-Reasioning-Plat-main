@@ -326,6 +326,21 @@ describe('API-owned provider registry', () => {
     })).toThrow(/unconfigured/);
   });
 
+  it('prefers the dedicated Logic credential across the shared provider gateway', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      LOGIC_API_KEY: 'logic-preferred-key',
+      OPENAI_API_KEY: 'openai-compatibility-key',
+    });
+    expect(runtime.credential).toBe('logic-preferred-key');
+  });
+
+  it('uses OPENAI_API_KEY only as the Logic credential compatibility fallback', () => {
+    const runtime = resolveProviderRuntime('openai', 'gpt-4o-mini', {
+      OPENAI_API_KEY: 'openai-compatibility-key',
+    });
+    expect(runtime.credential).toBe('openai-compatibility-key');
+  });
+
   it('rejects embedded credentials, query strings and fragments', () => {
     expect(() => listProviderRegistry({
       OPENAI_API_ENDPOINT: 'https://user:pass@example.com/v1',
