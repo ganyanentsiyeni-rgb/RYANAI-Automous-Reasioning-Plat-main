@@ -191,10 +191,6 @@ export default defineConfig(({ mode }) => {
         'scripts/ci/pr-human-approval-gate-contract.test.mjs',
         'src/engineering/openFrogNanoEvalAdapter.test.mjs',
       ],
-      env: {
-        RYAN_PATCH_VERIFIER_IMAGE:
-          'ryanai/verifier@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      },
     },
     server: {
       host: '0.0.0.0',
