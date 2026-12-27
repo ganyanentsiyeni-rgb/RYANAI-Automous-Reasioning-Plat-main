@@ -47,6 +47,17 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
 
+      # The shared AgentConsoleScreen is typechecked by the root validation script.
+      # Install the standalone Expo app dependencies in this runner as well; root npm ci
+      # does not install apps/mobile because it is not a root npm workspace.
+      - name: Install mobile dependencies for shared screen typecheck
+        working-directory: apps/mobile
+        run: |
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm ls react-native --depth=0
+          node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
+
       - name: Build immutable local patch-verifier image
         shell: bash
         run: |
