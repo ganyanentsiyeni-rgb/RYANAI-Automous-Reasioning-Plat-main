@@ -149,7 +149,8 @@ export function evaluateGenXSecurityEvent(event: GenXSecurityEvent): GenXPolicyR
       event.toolName === 'plugin_provider_read' && event.action === 'NETWORK' &&
       (/^plugin-provider:(google-calendar|microsoft-365-calendar):(events\.read|calendar\.events\.read)$/.test(event.target ?? '') ||
        /^plugin-provider:gmail:(messages\.read|gmail\.messages\.read)$/.test(event.target ?? '') ||
-       /^plugin-provider:(google-calendar|microsoft-365-calendar|gmail|github|slack|notion|asana|linear):provider\.health$/.test(event.target ?? ''))) {
+        /^plugin-provider:(google-calendar|microsoft-365-calendar|gmail|github|slack|notion|asana|linear):provider\.health$/.test(event.target ?? '') ||
+        /^plugin-provider:notion:pages\.read$/.test(event.target ?? ''))) {
     return { decision: 'ALLOW', ruleId: 'GX-OWNER-PLUGIN-READ-001', reason: 'Verified owner may read data through an explicitly approved, owner-bound, read-only provider connection.', severity: 'LOW' };
   }
   // PA may create an internal Comms task only after the authenticated owner
