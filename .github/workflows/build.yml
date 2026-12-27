@@ -25,6 +25,14 @@ jobs:
       - name: Install root dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Install mobile dependencies for shared screen typecheck
+        working-directory: apps/mobile
+        run: |
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts --no-audit --no-fund
+          npm ci --legacy-peer-deps --no-audit --no-fund
+          npm ls react-native --depth=0
+          node -e "console.log('react-native resolved to', require.resolve('react-native/package.json'))"
+
       - name: Validate and build root application
         run: npm run validate
 
