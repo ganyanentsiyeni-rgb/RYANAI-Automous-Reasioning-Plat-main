@@ -596,6 +596,29 @@ describe('API-owned provider invocation adapter', () => {
     ]);
   });
 
+  it('rejects incomplete Anthropic tool-result batches before provider dispatch', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-opus-5-6',
+      messages: [
+        { role: 'user', content: 'Run both lookups.' },
+        { role: 'assistant', content: '', tool_calls: [
+          { id: 'lookup_one', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"one"}' } },
+          { id: 'lookup_two', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"two"}' } },
+        ] },
+        { role: 'tool', tool_call_id: 'lookup_one', content: 'First record.' },
+        { role: 'user', content: 'Summarize both.' },
+      ],
+      tools: [{ type: 'function', function: {
+        name: 'lookup_record', description: 'Read-only record lookup.', parameters: { type: 'object' },
+      } }],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/missing one or more tool results/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects Anthropic tool calls outside the declared request allowlist', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
