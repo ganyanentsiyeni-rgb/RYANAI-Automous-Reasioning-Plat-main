@@ -55,7 +55,7 @@ assert.match(mobileEnv, /^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$/m,
   'The mobile environment template must expose the public Supabase publishable key');
 assert.doesNotMatch(mobileEnv, /^EXPO_PUBLIC_RYAN_API_URL=/m,
   'The obsolete API variable alias must not be presented as the supported mobile setting');
-assert.match(workflow, /EXPO_PUBLIC_RYANAI_API_URL=\$\{health\.origin\\n/s,
+assert.match(workflow, /EXPO_PUBLIC_RYANAI_API_URL=\$\{health\.origin\}/s,
   'The Android build must inject the API origin under the variable consumed by PhoneLink');
 assert.equal(mobileTsConfig.compilerOptions.moduleResolution, 'bundler',
   'React Native declarations must resolve using the package export map');
