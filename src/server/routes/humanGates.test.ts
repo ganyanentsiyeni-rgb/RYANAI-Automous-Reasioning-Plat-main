@@ -115,7 +115,15 @@ describe('HumanGate independent reviewer authorization', () => {
     });
 
     expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({ error: 'The request owner cannot review their own HumanGate.' });
+    expect(database.humanGate.findFirst).toHaveBeenCalledOnce();
+    expect(database.user.findFirst).toHaveBeenCalledOnce();
     expect(database.humanGate.update).not.toHaveBeenCalled();
+    expect(database.humanGate.create).not.toHaveBeenCalled();
+    expect(database.humanGateEvent.create).not.toHaveBeenCalled();
+    expect(database.humanGateReview.create).not.toHaveBeenCalled();
+    expect(database.humanGateApproval.create).not.toHaveBeenCalled();
+    expect(database.paHumanGateContinuation.create).not.toHaveBeenCalled();
   });
 
   it('allows only the assigned reviewer to submit the review', async () => {
