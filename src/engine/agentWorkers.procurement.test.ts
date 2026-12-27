@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../config/brains', () => ({ secondaryBrain: {}, logicBrain: {} }));
-vi.mock('./genxSecurityAgent.js', () => ({ runGenXSecurityAgent: vi.fn() }));
+vi.mock('../security/genxSecurityAgent.js', () => ({ runGenXSecurityAgent: vi.fn() }));
 
 import { RyanAIAgentWorkers } from './agentWorkers';
 
