@@ -33,7 +33,11 @@
       "adapter": "anthropic-messages",
       "authentication": "api_key",
       "credentialRef": "ANTHROPIC_API_KEY",
-      "modelIds": [],
+      "modelIds": [
+        "claude-opus-5-6",
+        "claude-sonnet-5-6",
+        "claude-fable-5-2"
+      ],
       "discovery": "explicit_allowlist_only",
       "status": "configured_unverified"
     },
@@ -185,6 +189,27 @@
       "label": "GigaChat",
       "provider": "GigaChat",
       "description": "Explicitly allowlisted GigaChat model using the provider's OAuth token-exchange authentication. Runtime availability remains unverified."
+    },
+    {
+      "id": "claude-opus-5-6",
+      "label": "Claude Opus 5.6",
+      "provider": "Anthropic",
+      "description": "Native Anthropic Messages API model; 1M context and 128K max output. Explicitly allowlisted; availability requires an Anthropic API credential.",
+      "contextWindow": 1000000
+    },
+    {
+      "id": "claude-sonnet-5-6",
+      "label": "Claude Sonnet 5.6",
+      "provider": "Anthropic",
+      "description": "Native Anthropic Messages API model for balanced reasoning. Explicitly allowlisted; availability requires an Anthropic API credential.",
+      "contextWindow": 1000000
+    },
+    {
+      "id": "claude-fable-5-2",
+      "label": "Claude Fable 5.2",
+      "provider": "Anthropic",
+      "description": "Native Anthropic Messages API frontier model for demanding reasoning and long-horizon agentic work. Explicitly allowlisted; availability requires an Anthropic API credential.",
+      "contextWindow": 1000000
     }
   ]
 }
