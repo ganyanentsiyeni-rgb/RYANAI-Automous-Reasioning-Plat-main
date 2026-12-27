@@ -63,18 +63,24 @@ function validateParsedConfig(parsed) {
 
 export function validateFirebaseAndroidConfig({ raw = '', encoded = '' } = {}) {
   let parsed;
+  let rawError;
+
+  // Prefer the raw JSON secret. If it is malformed, try the dedicated
+  // base64 secret before failing; this supports deployments that retain an
+  // obsolete raw secret while migrating to the base64 secret.
   if (typeof raw === 'string' && raw.trim()) {
     try {
       parsed = parseJsonConfig(raw);
     } catch {
       try {
         parsed = parseJsonConfig(decodeFirebaseAndroidConfigBase64(raw));
-      } catch (decodeError) {
-        throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is invalid: ' + (decodeError instanceof Error ? decodeError.message : 'invalid configuration.'));
+      } catch (error) {
+        rawError = error instanceof Error ? error.message : 'invalid configuration.';
       }
     }
-    return validateParsedConfig(parsed);
+    if (parsed) return validateParsedConfig(parsed);
   }
+
   if (typeof encoded === 'string' && encoded.trim()) {
     try {
       parsed = parseJsonConfig(decodeFirebaseAndroidConfigBase64(encoded));
@@ -82,6 +88,10 @@ export function validateFirebaseAndroidConfig({ raw = '', encoded = '' } = {}) {
       throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON_BASE64 is invalid: ' + (error instanceof Error ? error.message : 'invalid configuration.'));
     }
     return validateParsedConfig(parsed);
+  }
+
+  if (rawError) {
+    throw new Error('FIREBASE_ANDROID_GOOGLE_SERVICES_JSON is invalid: ' + rawError);
   }
   throw new Error('No Firebase Android app configuration was supplied. Register Android package ' + EXPECTED_ANDROID_PACKAGE + ' in Firebase project ' + EXPECTED_PROJECT_ID + ' and supply its generated google-services.json.');
 }
