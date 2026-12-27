@@ -47,6 +47,20 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
 
+      - name: Build immutable local patch-verifier image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --file scripts/ci/patch-verifier.Dockerfile --tag ryanai/patch-verifier:ci .
+          image_id="$(docker image inspect --format '{{.Id}}' ryanai/patch-verifier:ci)"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf 'RYAN_PATCH_VERIFIER_IMAGE=%s\n' "$image_id" >> "$GITHUB_ENV"
+
+      - name: Execute real Docker patch-verifier integration tests
+        env:
+          RYAN_PATCH_DOCKER_TEST: "1"
+        run: npx vitest run src/utils/verifyPatch.docker.test.ts
+
       - name: Validate Docker Compose configuration with ephemeral credentials
         shell: bash
         run: |
