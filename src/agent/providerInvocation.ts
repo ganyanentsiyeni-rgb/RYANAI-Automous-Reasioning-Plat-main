@@ -181,6 +181,13 @@ function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string
     if (message.role === 'assistant') {
       flushToolResults();
       precedingToolUseIds.clear();
+      const turnToolIds = new Set<string>();
+      for (const call of message.tool_calls ?? []) {
+        if (turnToolIds.has(call.id)) {
+          throw new Error('Anthropic assistant history contains duplicate tool-call identities.');
+        }
+        turnToolIds.add(call.id);
+      }
       const content = [
         ...(message.content ? [{ type: 'text', text: message.content }] : []),
         ...(message.tool_calls ?? []).map((call) => ({ type: 'tool_use', id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) as Record<string, unknown> })),
