@@ -9,7 +9,8 @@ export interface ProviderToolDefinition {
 }
 export interface ProviderToolCall { id: string; name: string; args: Record<string, unknown>; }
 export type ProviderChatMessage =
-  | { role: 'system' | 'user'; content: string }
+  | { role: 'system'; content: string }
+  | { role: 'user'; content: string }
   | { role: 'assistant'; content: string; tool_calls?: Array<{ id: string; type: 'function'; function: { name: string; arguments: string } }> }
   | { role: 'tool'; content: string; tool_call_id: string; name?: string };
 
