@@ -12,7 +12,7 @@ policies:
     matchers:
       - name: severity
         value: critical
-        operator: =
+        operator: "="
       - name: pagerduty
         value: enabled
-        operator: =
+        operator: "="
