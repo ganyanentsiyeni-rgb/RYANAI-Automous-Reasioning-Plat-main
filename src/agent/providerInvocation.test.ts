@@ -619,6 +619,29 @@ describe('API-owned provider invocation adapter', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('rejects duplicate tool identities in Anthropic conversation history before dispatch', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-opus-5-6',
+      messages: [
+        { role: 'user', content: 'Look up two records.' },
+        { role: 'assistant', content: '', tool_calls: [
+          { id: 'duplicate_id', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"one"}' } },
+          { id: 'duplicate_id', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"two"}' } },
+        ] },
+        { role: 'tool', tool_call_id: 'duplicate_id', content: 'Lookup result.' },
+      ],
+      tools: [{ type: 'function', function: {
+        name: 'lookup_record', description: 'Read-only record lookup.',
+        parameters: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'] },
+      } }],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/duplicate tool-call identities/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects Anthropic tool calls outside the declared request allowlist', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
