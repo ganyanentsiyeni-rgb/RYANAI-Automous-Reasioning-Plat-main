@@ -37,9 +37,6 @@ function fixture(t) {
   put('Dockerfile.ryanai_artifact', 'FROM scratch AS artifact-export\nCOPY --from=artifact-packager /bundle/ /ryanai-artifact-bundle/\nCOPY --from=artifact-packager /out/bundle-ready.txt /bundle-ready.txt\nCOPY Caddyfile /bundle/topology/Caddyfile\nCOPY Dockerfile.Environment_secrets /bundle/topology/Dockerfile.Environment_secrets\n');
   put('netlify.toml');
   put('mcp-server/Dockerfile');
-  put('k8s/kustomization.yaml');
-  put('k8s/ryanai-apps.yaml');
-  put('k8s/ryanai-databases.yaml');
   put('docker-compose.yml', [
     'services:',
     '  postgres:',
@@ -93,7 +90,7 @@ test('declares the full Compose service topology and both isolated migration job
     assert.ok(sourceManifest.services.find((item) => item.name === 'api')?.dependsOn.includes(dependency));
     assert.ok(sourceManifest.services.find((item) => item.name === 'comms')?.dependsOn.includes(dependency));
   }
-  assert.deepEqual(Object.keys(sourceManifest.deploymentTargets).sort(), ['dockerCompose', 'kubernetes', 'netlify']);
+  assert.deepEqual(Object.keys(sourceManifest.deploymentTargets).sort(), ['dockerCompose', 'netlify']);
 });
 
 test('accepts the repository stack manifest and schema', (t) => {
@@ -172,7 +169,7 @@ test('rejects absolute and traversal deployment targets', (t) => {
   const unsafeTargets = ['../outside.yaml', '/tmp/outside.yaml', 'C:\\outside.yaml'];
   for (const target of unsafeTargets) {
     const f = fixture(t);
-    f.manifest.deploymentTargets.kubernetes[0] = target;
+    f.manifest.deploymentTargets.netlify = target;
     f.saveManifest(f.manifest);
 
     const result = validate(f.dir);

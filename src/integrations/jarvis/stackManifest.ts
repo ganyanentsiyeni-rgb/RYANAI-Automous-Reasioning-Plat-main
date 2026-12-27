@@ -49,7 +49,6 @@ interface StackTemplate {
   deploymentTargets: {
     dockerCompose: string;
     netlify: string;
-    kubernetes: string[];
   };
   deploymentDefaults: {
     frontend: 'netlify';
