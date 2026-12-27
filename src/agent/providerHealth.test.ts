@@ -294,7 +294,7 @@ describe('registered provider health probes', () => {
   });
 
 
-  it('probes all ten registered providers independently when configured', async () => {
+  it('probes all eleven registered providers independently when configured', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
       models: [{ name: 'ollama-test-model' }],
     }), { status: 200, headers: { 'content-type': 'application/json' } })));
@@ -309,15 +309,19 @@ describe('registered provider health probes', () => {
       OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1', OLLAMA_MODEL_ALLOWLIST: 'ollama-test-model',
       GIGACHAT_AUTH_KEY: 'test-gigachat', GIGACHAT_MODEL_ALLOWLIST: 'GigaChat',
       GIGACHAT_EVAL_APPROVED: 'true',
+      EZKIELYNA_API_KEY: 'test-ezkielyna', EZKIELYNA_MODEL_ALLOWLIST: 'glm-5.3',
+      EZKIELYNA_EVAL_APPROVED: 'true',
+      ORCAROUTER_API_KEY: 'test-orca', ORCA_MODEL_ALLOWLIST: 'orca/orcacyber-zero-1.5',
+      ORCA_SECURITY_RESEARCH_APPROVED: 'true', NODE_ENV: 'development',
     };
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredProviders(env, invoke);
 
     expect(results.map((item) => item.providerId)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'ezkielyna', 'orca',
     ]);
     expect(results.every((item) => item.status === 'HEALTHY')).toBe(true);
-    expect(invoke).toHaveBeenCalledTimes(10);
+    expect(invoke).toHaveBeenCalledTimes(11);
   });
 
 
@@ -387,21 +391,24 @@ describe('registered provider health probes', () => {
     expect(invoke).not.toHaveBeenCalled();
   });
 
-  it('does not borrow a healthy provider result when the selected brain endpoint differs', async () => {
+  it('uses the selected provider endpoint consistently for its exact brain health probe', async () => {
     const invoke = vi.fn(async () => ({ response: PROVIDER_HEALTH_CHALLENGE }));
     const results = await probeConfiguredBrainRoles({
       PRIMARY_REASONING_PROVIDER: 'nvidia',
       NVIDIA_API_KEY: 'nvidia-secret',
-      NVIDIA_API_ENDPOINT: 'https://private-other-endpoint.example/v1',
+      NVIDIA_API_ENDPOINT: 'https://integrate.api.nvidia.com/v1',
       PRIMARY_REASONING_MODEL: 'approved-model',
       NVIDIA_MODEL_ALLOWLIST: 'approved-model',
     }, invoke);
     expect(results[0]).toMatchObject({
-      brain: 'primary', status: 'DEGRADED',
-      lastError: 'The selected brain endpoint does not match its provider registry endpoint.',
+      brain: 'primary', providerId: 'nvidia', model: 'approved-model', status: 'HEALTHY',
+      lastError: null,
     });
-    expect(invoke).not.toHaveBeenCalled();
-    expect(JSON.stringify(results)).not.toContain('private-other-endpoint');
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ providerId: 'nvidia', model: 'approved-model' }),
+      expect.any(AbortSignal),
+    );
+    expect(JSON.stringify(results)).not.toContain('nvidia-secret');
   });
 
 

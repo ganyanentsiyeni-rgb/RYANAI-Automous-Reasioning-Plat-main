@@ -4,14 +4,15 @@ import { MODELS, PROVIDER_CATALOG } from './models.js';
 import { listProviderRegistry } from '../agent/providerRegistry.js';
 
 describe('model catalogue provider inventory', () => {
-  it('covers all ten API-owned providers without claiming runtime availability', () => {
+  it('covers all eleven API-owned providers without claiming runtime availability', () => {
     expect(PROVIDER_CATALOG.map((provider) => provider.id)).toEqual([
-      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'orca',
+      'openai', 'deepseek', 'anthropic', 'openrouter', 'nvidia', 'qwen', 'xai', 'ollama', 'gigachat', 'ezkielyna', 'orca',
     ]);
     expect(PROVIDER_CATALOG.every((provider) =>
       provider.status === 'configured_unverified' || provider.status === 'runtime_unverified' || provider.status === 'evaluation_only',
     )).toBe(true);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'gigachat')?.status).toBe('evaluation_only');
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'ezkielyna')?.status).toBe('evaluation_only');
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'orca')?.status).toBe('evaluation_only');
     expect(MODELS['orca/orcacyber-zero-1.5']).toBeUndefined();
   });

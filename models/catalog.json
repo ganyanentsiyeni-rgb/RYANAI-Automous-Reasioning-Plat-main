@@ -107,6 +107,16 @@
       "status": "evaluation_only"
     },
     {
+      "id": "ezkielyna",
+      "label": "Ezkielyna",
+      "adapter": "openai-compatible",
+      "authentication": "api_key",
+      "credentialRef": "EZKIELYNA_API_KEY",
+      "modelIds": [],
+      "discovery": "explicit_allowlist_only",
+      "status": "evaluation_only"
+    },
+    {
       "id": "orca",
       "label": "OrcaRouter · OrcaCyber",
       "adapter": "openai-compatible",

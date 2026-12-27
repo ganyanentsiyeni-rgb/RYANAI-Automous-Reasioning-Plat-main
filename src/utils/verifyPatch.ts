@@ -9,7 +9,11 @@ const execFileAsync = promisify(execFile);
 
 const DOCKER = "/usr/bin/docker";
 const DAEMON = "unix:///var/run/docker.sock";
+// Accept either a registry-qualified immutable manifest digest or Docker's
+// immutable local image ID. CI builds the verifier locally, then passes its
+// content-addressed image ID so no registry push or mutable tag is required.
 const IMAGE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._/:-]*@sha256:[a-f0-9]{64}$/;
+const LOCAL_IMAGE_ID_PATTERN = /^sha256:[a-f0-9]{64}$/;
 
 const VERIFY = `
 cp -R /input/. /work/
@@ -91,7 +95,7 @@ export async function runVerificationPipeline(
   testScript?: string,
 ): Promise<VerificationPipelineResult> {
   const image = process.env.RYAN_PATCH_VERIFIER_IMAGE;
-  if (!image || !IMAGE_PATTERN.test(image)) {
+  if (!image || (!IMAGE_PATTERN.test(image) && !LOCAL_IMAGE_ID_PATTERN.test(image))) {
     return {
       success: false,
       error: "A digest-pinned RYAN_PATCH_VERIFIER_IMAGE is required.",
