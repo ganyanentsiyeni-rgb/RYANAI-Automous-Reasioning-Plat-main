@@ -152,7 +152,11 @@ describe('agent operations routes', () => {
     });
     expect(localOllama.json().valid, `Ollama candidate validation rejected the proposal: ${JSON.stringify(localOllama.json())}`).toBe(true);
     expect(localOllama.json()).toMatchObject({ provider: 'ollama', adapter: 'ollama', endpoint: 'http://127.0.0.1:11434/v1' });
-    vi.stubEnv('ANTHROPIC_API_ENDPOINT', previousAnthropicEndpoint ?? '');
+    if (previousAnthropicEndpoint === undefined) {
+      delete process.env.ANTHROPIC_API_ENDPOINT;
+    } else {
+      vi.stubEnv('ANTHROPIC_API_ENDPOINT', previousAnthropicEndpoint);
+    }
     const controlCharacterModel = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
