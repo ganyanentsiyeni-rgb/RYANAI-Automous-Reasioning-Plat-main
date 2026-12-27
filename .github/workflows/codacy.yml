@@ -119,17 +119,19 @@ jobs:
 
       - name: Run Codacy security analysis and generate SARIF
         id: codacy_analysis
-        # Codacy exits 1 when findings exist. Continue long enough to validate and
-        # upload the SARIF evidence, then fail the job in the explicit gate below.
+        # Codacy exits 1 when findings or analyzer errors exist. Preserve the exact
+        # analyzer output so failures can be diagnosed without relying on SARIF notes.
         continue-on-error: true
-        run: >-
-          codacy-analysis analyze
-          --install-dependencies
-          --parallel-tools 4
-          --tool-timeout 900000
-          --output-format sarif
-          --output results.sarif
-          --log-level debug
+        shell: bash
+        run: |
+          set -o pipefail
+          codacy-analysis analyze \
+            --install-dependencies \
+            --parallel-tools 4 \
+            --tool-timeout 900000 \
+            --output-format sarif \
+            --output results.sarif \
+            --log-level debug 2>&1 | tee codacy-analysis.log
 
       # Records every analyzer error or configuration notification in the job summary.
       # Keep analyzer notifications visible even when Codacy exits non-zero for findings.
@@ -185,6 +187,36 @@ jobs:
           path: results.sarif
           if-no-files-found: warn
           retention-days: 14
+
+      # Keep full analyzer stdout/stderr as a separate, downloadable diagnostic
+      # artifact. SARIF alone omits several Codacy runtime errors and partial-scan details.
+      - name: Preserve Codacy analyzer diagnostics
+        if: always() && (hashFiles('codacy-analysis.log') != '' || hashFiles('results.sarif') != '')
+        uses: actions/upload-artifact@v7
+        with:
+          name: codacy-debug-diagnostics
+          path: |
+            codacy-analysis.log
+            results.sarif
+          if-no-files-found: warn
+          retention-days: 14
+
+      # A skipped malicious-package lookup is not a successful verification.
+      # Fail closed while preserving logs and SARIF for diagnosis.
+      - name: Enforce OSV malicious-package verification
+        if: always() && hashFiles('codacy-analysis.log') != ''
+        shell: bash
+        run: |
+          if grep -Fq 'Malicious package check skipped: fetch failed' codacy-analysis.log; then
+            {
+              echo '### OSV malicious-package verification'
+              echo
+              echo 'FAIL: Codacy skipped the malicious-package check because fetching OSV data failed. This is not treated as a clean result.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::OSV malicious-package verification was skipped after a fetch failure.'
+            exit 1
+          fi
+          echo 'OSV malicious-package check did not report a skipped fetch.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Split Codacy SARIF into uniquely categorized runs
         if: ${{ !cancelled() && hashFiles('results.sarif') != '' }}
