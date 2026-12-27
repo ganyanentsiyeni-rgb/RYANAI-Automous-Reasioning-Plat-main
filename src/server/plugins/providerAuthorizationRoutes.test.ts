@@ -947,10 +947,16 @@ describe('provider authorization HTTP lifecycle', () => {
       disconnected: true, localCredentialsPurged: true, remoteRevocation: 'confirmed',
     });
     expect(fetchMock).toHaveBeenCalledOnce();
-    const updateArgs = (prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.calls[0][0] as { data: Record<string, unknown> };
-    expect(updateArgs.data.encryptedAccessToken).toBeNull();
-    expect(updateArgs.data.encryptedRefreshToken).toBeNull();
-    expect(updateArgs.data.status).toBe('revoked');
+    const updateCalls = (prisma.pluginProviderConnection.update as ReturnType<typeof vi.fn>).mock.calls as Array<[{ data: Record<string, unknown> }]>;
+    expect(updateCalls).toHaveLength(2);
+    expect(updateCalls[0][0].data).toMatchObject({
+      status: 'revocation_pending',
+      encryptedAccessToken: null,
+      encryptedRefreshToken: null,
+      revokedAt: null,
+    });
+    expect(updateCalls[1][0].data).toMatchObject({ status: 'revoked' });
+    expect(updateCalls[1][0].data.revokedAt).toBeInstanceOf(Date);
     await app.close();
   });
 
