@@ -117,10 +117,13 @@ test('Android APK and Windows installer builds follow the Netlify release contra
   const releaseBuild = mobile.match(/- name: Assemble standalone RyanAI Android release APK[\s\S]*?(?=\n      - name:)/)?.[0] ?? '';
   assert.ok(releaseBuild.includes('assembleRelease'), 'Android distributable must use the release variant.');
   assert.ok(!releaseBuild.includes('assembleDebug'), 'the standalone release APK must not be assembled with the debug variant.');
-  assert.ok(mobile.includes('- name: Assemble installable Android debug APK'),
-    'a separately labelled debug APK may be built for CI installation checks.');
-  assert.ok(mobile.includes('Upload installable Android debug APK and checksum'),
-    'the CI debug artifact must remain separate from the standalone release APK.');
+  // The debug APK was removed from the distributable pipeline by
+  // "fix(android): remove debug APK from distributable pipeline" (#2491).
+  // This contract now enforces that decision instead of requiring the step.
+  assert.ok(!mobile.includes('- name: Assemble installable Android debug APK') && !mobile.includes('assembleDebug'),
+    'the distributable Android pipeline must not assemble a debug APK.');
+  assert.ok(!mobile.includes('ryanai-android-debug-apk') && !mobile.includes('Upload installable Android debug APK'),
+    'the distributable Android pipeline must not upload a debug APK artifact.');
   assert.ok(mobile.includes("assets/index.android.bundle"), 'release APK must contain the embedded React Native JavaScript bundle.');
   assert.ok(mobile.includes('apksigner" verify --verbose'), 'release APK signature must be verified.');
   assert.ok(mobile.includes('Upload standalone RyanAI Android APK and checksum'));
