@@ -59,8 +59,11 @@ const DEFINITIONS: Record<ProviderId, ProviderDefinition> = {
     endpointEnv: 'OPENAI_API_ENDPOINT',
     endpointFallbackEnv: 'OPENAI_BASE_URL',
     defaultEndpoint: 'https://api.openai.com/v1',
-    credentialEnv: 'OPENAI_API_KEY',
-    credentialFallbackEnv: 'LOGIC_API_KEY',
+    // The OpenAI provider ID is the canonical Logic brain target. Keep the
+    // shared registry precedence identical to resolveBrainApiKey(): dedicated
+    // Logic credentials win; OPENAI_API_KEY remains a compatibility fallback.
+    credentialEnv: 'LOGIC_API_KEY',
+    credentialFallbackEnv: 'OPENAI_API_KEY',
     modelEnv: 'OPENAI_MODEL_ALLOWLIST',
     modelFallbackEnv: 'OPENAI_MODEL',
     defaultModels: ['gpt-6.3-astra', 'gpt-4o-mini', 'gpt-4o'],
