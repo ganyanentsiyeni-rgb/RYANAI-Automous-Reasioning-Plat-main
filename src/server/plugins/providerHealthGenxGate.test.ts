@@ -76,7 +76,7 @@ describe('provider health Gen-X network gate', () => {
     expect(policy).toHaveBeenCalledWith(expect.objectContaining({
       toolName: 'plugin_provider_read',
       action: 'NETWORK',
-      target: 'plugin-provider:gmail:gmail.messages.read',
+      target: 'plugin-provider:gmail:messages.read',
       principal: owner.id,
       actorType: 'human',
       ownerAuthorized: true,
@@ -109,7 +109,7 @@ describe('provider health Gen-X network gate', () => {
     });
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(policy).toHaveBeenCalledWith(expect.objectContaining({
-      target: 'plugin-provider:gmail:gmail.messages.read',
+      target: 'plugin-provider:gmail:messages.read',
     }));
     await app.close();
   });
