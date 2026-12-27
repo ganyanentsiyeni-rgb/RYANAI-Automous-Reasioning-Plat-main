@@ -38,7 +38,7 @@ An earlier draft of this report incorrectly described the Studio artifact-storag
 
 ### Remaining verification and hardening
 
-1. The integration script requires a disposable Supabase instance and explicit test credentials. Its existence is not proof that it has passed on this SHA or that the migration is applied to any deployed environment.
+1. The CI workflow applies the complete Supabase migration chain to an isolated local Supabase stack, checks for migration version `20261108020000`, then runs the Studio artifact upload/signed-download/owner-isolation integration script. This is strong disposable-CI coverage, but the workflow result for the proposed PR SHA must be green before claiming it passed. It is not proof that the migration is applied to any deployed environment.
 2. The storage helper's admin upload path bypasses user RLS by design. Continue to require the owner/project/task checks in the metadata registration path and owner-scoped metadata lookup before downloads.
 3. Add/confirm a lifecycle policy for expiry, deletion, legal holds and orphan reconciliation for Studio artifacts. The helper exposes removal, but the inspected integration test does not establish a scheduled Studio-artifact retention workflow.
 4. Test idempotent retry behavior for identical bytes and conflicting bytes under the same logical idempotency key, including cleanup if object upload succeeds but metadata registration fails.
