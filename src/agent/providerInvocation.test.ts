@@ -559,6 +559,42 @@ describe('API-owned provider invocation adapter', () => {
     ] }, AbortSignal.timeout(5_000))).rejects.toThrow(/does not match a preceding assistant tool-use/i);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+  it('keeps multiple tool outputs together in Anthropic chat history', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    let outbound: Record<string, unknown> | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Both lookups completed.' }],
+        usage: { input_tokens: 2, output_tokens: 2 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    await invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-opus-5-6',
+      messages: [
+        { role: 'user', content: 'Look up both records.' },
+        { role: 'assistant', content: '', tool_calls: [
+          { id: 'lookup_one', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"one"}' } },
+          { id: 'lookup_two', type: 'function', function: { name: 'lookup_record', arguments: '{"recordId":"two"}' } },
+        ] },
+        { role: 'tool', tool_call_id: 'lookup_one', content: 'First record.' },
+        { role: 'tool', tool_call_id: 'lookup_two', content: 'Second record.' },
+        { role: 'user', content: 'Summarize both.' },
+      ],
+      tools: [{ type: 'function', function: {
+        name: 'lookup_record', description: 'Read-only record lookup.',
+        parameters: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'] },
+      } }],
+    }, AbortSignal.timeout(5_000));
+    const messages = outbound?.messages as Array<{ role: string; content: unknown }>;
+    expect(messages.map((message) => message.role)).toEqual(['user', 'assistant', 'user', 'user']);
+    expect(messages[2].content).toEqual([
+      { type: 'tool_result', tool_use_id: 'lookup_one', content: 'First record.' },
+      { type: 'tool_result', tool_use_id: 'lookup_two', content: 'Second record.' },
+    ]);
+  });
+
   it('rejects Anthropic tool calls outside the declared request allowlist', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
