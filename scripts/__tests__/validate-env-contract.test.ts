@@ -54,6 +54,16 @@ describe('names-only environment contract', () => {
     const missing = [...new Set(references)].filter((key) => !keys.has(key));
     expect(missing).toEqual([]);
   });
+  it('documents every provider verification workflow variable and secret', () => {
+    const contractPath = path.resolve(process.cwd(), '.env.example');
+    const workflowPath = path.resolve(process.cwd(), '.github/workflows/provider-verification.yml');
+    const keys = new Set(parseContractKeys(contractPath));
+    const workflow = fs.readFileSync(workflowPath, 'utf8');
+    const references = [...workflow.matchAll(/\\$\\{\\{\\s*(?:vars|secrets)\\.([A-Z][A-Z0-9_]*)/g)].map((match) => match[1]);
+    const missing = [...new Set(references)].filter((key) => !keys.has(key));
+    expect(missing).toEqual([]);
+  });
+
   it('documents every GitHub variable and secret referenced by the Netlify release workflow', () => {
     const contractPath = path.resolve(process.cwd(), '.env.example');
     const workflowPath = path.resolve(process.cwd(), '.github/workflows/deploy-platforms.yml');
