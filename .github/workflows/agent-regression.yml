@@ -83,6 +83,9 @@ jobs:
       MONGODB_URI: mongodb://127.0.0.1:27017/ryanai_regression?directConnection=true
       RYANAI_REQUIRE_THREE_DATABASES: 'true'
       OPENAI_API_KEY: ""
+      RUN_PA_DELEGATION_POSTGRES_INTEGRATION: "true"
+      RUN_COMMS_POSTGRES_INTEGRATION: "true"
+      RUN_AUDIOBOOK_POSTGRES_INTEGRATION: "true"
       API_BASE_URL: http://127.0.0.1:3000
       WEB_BASE_URL: http://127.0.0.1:9090
       MCP_URL: http://127.0.0.1:8765
@@ -124,6 +127,19 @@ jobs:
 
       - name: Install locked dependencies
         run: npm ci --legacy-peer-deps
+
+      - name: Build immutable local patch-verifier image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker build --file Dockerfile.patch-verifier --tag ryanai-patch-verifier:ci .
+          image_id="$(docker image inspect --format '{{.Id}}' ryanai-patch-verifier:ci)"
+          [[ "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]] || {
+            echo "::error::Patch verifier did not produce a content-addressed image ID."
+            exit 1
+          }
+          printf 'RYAN_PATCH_VERIFIER_IMAGE=%s\n' "$image_id" >> "$GITHUB_ENV"
+          printf 'RYAN_PATCH_DOCKER_TEST=1\n' >> "$GITHUB_ENV"
 
       - name: Verify isolated MongoDB application-contract fixture
         run: node scripts/mongodb-agent-contract-fixture.mjs
