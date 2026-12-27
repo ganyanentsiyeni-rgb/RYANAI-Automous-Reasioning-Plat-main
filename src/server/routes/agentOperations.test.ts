@@ -142,6 +142,8 @@ describe('agent operations routes', () => {
     expect(missingCredential.json().reasons.join(' ')).toMatch(/Netlify secret management/i);
 
     vi.stubEnv('OLLAMA_MODEL_ALLOWLIST', 'qwen3:8b');
+    // An unrelated provider's invalid URL must not prevent Ollama candidate validation.
+    vi.stubEnv('ANTHROPIC_API_ENDPOINT', 'not-a-valid-url');
     const localOllama = await app.inject({
       method: 'POST', url: '/api/agent/ops/brains/configuration/validate',
       headers: { 'x-test-user': 'admin-1', 'x-test-role': 'admin' },
