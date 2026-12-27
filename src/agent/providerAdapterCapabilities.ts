@@ -30,8 +30,8 @@ const OPENAI_COMPATIBLE_CAPABILITIES: ProviderAdapterCapabilities = {
 
 const ANTHROPIC_CAPABILITIES: ProviderAdapterCapabilities = {
   prompt: true,
-  chatMessages: false,
-  functionTools: false,
+  chatMessages: true,
+  functionTools: true,
   structuredJson: false,
   hostedWebSearch: false,
   streaming: false,
