@@ -80,8 +80,12 @@ export default function PluginCapabilityCatalog({ userId }: { userId: string }) 
 
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal, false);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) void refresh(controller.signal, false);
+    });
     return () => {
+      active = false;
       controller.abort();
       requestSequence.current += 1;
     };
