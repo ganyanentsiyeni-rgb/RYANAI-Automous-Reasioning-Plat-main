@@ -432,10 +432,6 @@ describe('API-owned provider invocation adapter', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(invokeConfiguredProvider({
-      providerId: 'anthropic', model: 'claude-test-model',
-      messages: [{ role: 'user', content: 'hello' }],
-    }, AbortSignal.timeout(5_000))).rejects.toThrow(/chat-message history is not supported/i);
 
     await expect(invokeConfiguredProvider({
       providerId: 'gigachat', model: 'GigaChat-2-Max', prompt: 'hello',
@@ -496,6 +492,63 @@ describe('API-owned provider invocation adapter', () => {
       prompt: 'bounded task', maxOutputTokens: 128_001,
     }, AbortSignal.timeout(5_000))).rejects.toThrow(/maxOutputTokens/);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('maps Anthropic conversation history and declared function tools to native Messages API blocks', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    let outbound: Record<string, unknown> | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => {
+      outbound = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return new Response(JSON.stringify({
+        content: [
+          { type: 'text', text: 'I will look that up.' },
+          { type: 'tool_use', id: 'toolu_123', name: 'lookup_record', input: { recordId: 'abc-123' } },
+        ],
+        stop_reason: 'tool_use', usage: { input_tokens: 31, output_tokens: 12 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const result = await invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-opus-5-6',
+      messages: [
+        { role: 'system', content: 'You are RyanAI Jarvis.' },
+        { role: 'user', content: 'Find record abc-123.' },
+        { role: 'assistant', content: 'Checking the record.' },
+        { role: 'tool', tool_call_id: 'prior_tool', content: 'Prior lookup completed.' },
+      ],
+      tools: [{ type: 'function', function: {
+        name: 'lookup_record', description: 'Read-only record lookup.',
+        parameters: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'] },
+      } }],
+    }, AbortSignal.timeout(5_000));
+    expect(outbound).toMatchObject({
+      model: 'claude-opus-5-6', system: 'You are RyanAI Jarvis.',
+      messages: [
+        { role: 'user', content: 'Find record abc-123.' },
+        { role: 'assistant', content: 'Checking the record.' },
+        { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'prior_tool', content: 'Prior lookup completed.' }] },
+      ],
+      tools: [{ name: 'lookup_record', description: 'Read-only record lookup.', input_schema: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'] } }],
+      tool_choice: { type: 'auto' },
+    });
+    expect(result).toMatchObject({
+      response: 'I will look that up.',
+      toolCalls: [{ id: 'toolu_123', name: 'lookup_record', args: { recordId: 'abc-123' } }],
+      usage: { inputTokens: 31, outputTokens: 12 },
+    });
+  });
+
+  it('rejects Anthropic tool calls outside the declared request allowlist', async () => {
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-test-key');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      content: [{ type: 'tool_use', id: 'toolu_bad', name: 'delete_everything', input: {} }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    await expect(invokeConfiguredProvider({
+      providerId: 'anthropic', model: 'claude-opus-5-6', prompt: 'run tool',
+      tools: [{ type: 'function', function: { name: 'safe_lookup', description: 'Read only.', parameters: { type: 'object' } } }],
+    }, AbortSignal.timeout(5_000))).rejects.toThrow(/outside the declared tool allowlist/i);
   });
 
 });
