@@ -177,6 +177,7 @@ function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string
     }
     if (message.role === 'assistant') {
       flushToolResults();
+      precedingToolUseIds.clear();
       const content = [
         ...(message.content ? [{ type: 'text', text: message.content }] : []),
         ...(message.tool_calls ?? []).map((call) => ({ type: 'tool_use', id: call.id, name: call.function.name, input: JSON.parse(call.function.arguments) as Record<string, unknown> })),
