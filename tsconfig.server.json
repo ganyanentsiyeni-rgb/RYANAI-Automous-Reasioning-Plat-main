@@ -46,7 +46,9 @@
     "src/server/comms/paHumanGateCommsResume.ts",
     "src/server/comms/deliveryReceipts.ts",
     "src/server/lib/prisma.ts",
-    "src/server/phoneLink/fcmDeliveryWorker.ts"
+    "src/server/phoneLink/fcmDeliveryWorker.ts",
+    "src/agent/netlifyQueueRecovery.ts",
+    "src/agent/queueNotifications.ts"
   ],
   "include": [],
   "exclude": [
