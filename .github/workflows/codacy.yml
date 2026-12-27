@@ -118,6 +118,10 @@ jobs:
         run: codacy-analysis init --auto Critical,High,Security
 
       - name: Run Codacy security analysis and generate SARIF
+        id: codacy_analysis
+        # Codacy exits 1 when findings exist. Continue long enough to validate and
+        # upload the SARIF evidence, then fail the job in the explicit gate below.
+        continue-on-error: true
         run: >-
           codacy-analysis analyze
           --install-dependencies
@@ -128,8 +132,7 @@ jobs:
           --log-level debug
 
       # Records every analyzer error or configuration notification in the job summary.
-      # The analysis step exits non-zero on any analyzer error, so this runs with always()
-      # to keep the failing analyzer's own message visible without changing the gate.
+      # Keep analyzer notifications visible even when Codacy exits non-zero for findings.
       - name: Summarize Codacy analyzer notifications
         if: always() && hashFiles('results.sarif') != ''
         shell: bash
@@ -236,3 +239,10 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: sarif-output/batch-3/
+
+      - name: Enforce Codacy analysis result after preserving SARIF
+        if: always() && steps.codacy_analysis.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "::error::Codacy analysis returned a non-zero result. Review the analyzer notifications and uploaded SARIF artifact; findings and analyzer execution errors remain blocking."
+          exit 1
