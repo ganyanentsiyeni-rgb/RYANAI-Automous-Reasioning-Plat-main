@@ -271,7 +271,11 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='co.ryanganyane.ryanai'"
           unzip -Z1 "$APK" | grep -Fx 'assets/index.android.bundle'
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
-          sha256sum "$APK" > "$APK.sha256"
+          (
+            cd "$(dirname "$APK")"
+            sha256sum "$(basename "$APK")" > "$(basename "$APK").sha256"
+            sha256sum --check "$(basename "$APK").sha256"
+          )
           echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Upload standalone RyanAI Android APK and checksum
         if: steps.firebase_config.outputs.available == 'true' && steps.release_signing.outputs.available == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
