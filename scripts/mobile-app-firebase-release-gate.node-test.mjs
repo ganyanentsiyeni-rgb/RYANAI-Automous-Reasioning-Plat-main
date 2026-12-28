@@ -59,8 +59,10 @@ assert.match(workflow, /EXPO_PUBLIC_RYANAI_API_URL=\$\{health\.origin\}/s,
   'The Android build must inject the API origin under the variable consumed by PhoneLink');
 assert.equal(mobileTsConfig.compilerOptions.moduleResolution, 'bundler',
   'React Native declarations must resolve using the package export map');
-assert.equal(mobileTsConfig.compilerOptions.paths?.['react-native'], undefined,
-  'The mobile TypeScript config must not override React Native package type resolution with a hard-coded path');
+assert.deepEqual(mobileTsConfig.compilerOptions.paths?.['react-native'], ['./node_modules/react-native'],
+  'Shared screens outside apps/mobile must resolve React Native from the mobile package dependency');
+assert.deepEqual(mobileTsConfig.compilerOptions.paths?.['react-native/*'], ['./node_modules/react-native/*'],
+  'Shared screens must resolve React Native subpath imports from the mobile package dependency');
 
 assert.match(mobileApiClient, /process\.env\.EXPO_PUBLIC_RYANAI_API_URL/,
   'The shared Agent Console API client must consume the canonical RyanAI mobile API variable');
