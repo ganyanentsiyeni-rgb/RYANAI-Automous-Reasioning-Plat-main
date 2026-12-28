@@ -19,6 +19,7 @@ type HumanGate = {
   approvals?: Array<{ decision: string; note?: string | null; createdAt: string }>;
   events?: Array<{ eventType: string; createdAt: string; payload?: Record<string, unknown> }>;
 };
+type GateScope = 'all' | 'engineering' | 'comms' | 'plugin';
 type GateFilter = 'all' | 'pending_review' | 'reviewed' | 'pending_approval' | 'approved' | 'rejected' | 'blocked' | 'expired' | 'invalidated' | 'completed' | 'failed';
 
 function label(value: string) {
@@ -34,6 +35,9 @@ function safeBinding(binding: Record<string, unknown>) {
 export default function HumanGateDesk({ userId }: { userId: string }) {
   const [gates, setGates] = useState<HumanGate[]>([]);
   const [filter, setFilter] = useState<GateFilter>('all');
+  const [scope, setScope] = useState<GateScope>('all');
+  const [searchText, setSearchText] = useState('');
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -82,10 +86,11 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
       const response = await authenticatedFetch(`/api/human-gates/${encodeURIComponent(gate.id)}/${phase}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, note: decisionNotes[gate.id]?.trim() || undefined }),
       });
       const payload = await response.json() as { error?: string };
       if (!response.ok) throw new Error(payload.error || 'The decision was not saved.');
+      setDecisionNotes((current) => ({ ...current, [gate.id]: '' }));
       setNotice(phase === 'review'
         ? decision === 'accept' ? 'Review accepted. A separate approval decision is still required.' : 'Changes requested. No action was approved or dispatched.'
         : decision === 'approve' ? 'Human approval recorded. Execution remains a separate gated step.' : 'Request rejected. No action was dispatched.');
@@ -179,6 +184,15 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
     }
   }
 
+  const normalizedSearch = searchText.trim().toLowerCase();
+  const visibleGates = gates.filter((gate) => {
+    if (scope !== 'all' && gate.scope !== scope) return false;
+    if (!normalizedSearch) return true;
+    return [gate.id, gate.action, gate.scope, gate.status, gate.ownerUserId,
+      gate.reviewerUserId ?? '', gate.requesterAgentRunId ?? '']
+      .some((value) => value.toLowerCase().includes(normalizedSearch));
+  });
+
   return (
     <section aria-label="Human Approval desk" className="space-y-4 rounded-xl border border-amber-300/20 bg-slate-950/70 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -194,14 +208,20 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
         <select id="human-gate-filter" value={filter} onChange={(event) => setFilter(event.target.value as GateFilter)} className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white">
           {(['all','pending_review','reviewed','pending_approval','approved','rejected','blocked','expired','invalidated','completed','failed'] as GateFilter[]).map((item) => <option key={item} value={item}>{item === 'all' ? 'All requests' : label(item)}</option>)}
         </select>
-        <span className="text-[11px] text-slate-500">{gates.length} owner/reviewer request{gates.length === 1 ? '' : 's'}</span>
+        <label className="text-xs text-slate-400" htmlFor="human-gate-scope">Scope</label>
+        <select id="human-gate-scope" value={scope} onChange={(event) => setScope(event.target.value as GateScope)} className="rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white">
+          {(['all', 'engineering', 'comms', 'plugin'] as GateScope[]).map((item) => <option key={item} value={item}>{item === 'all' ? 'All scopes' : label(item)}</option>)}
+        </select>
+        <label className="sr-only" htmlFor="human-gate-search">Search HumanGate requests</label>
+        <input id="human-gate-search" type="search" value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search action, owner, reviewer or AgentRun" className="min-w-[220px] flex-1 rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white" />
+        <span className="text-[11px] text-slate-500">{visibleGates.length} of {gates.length} request{gates.length === 1 ? '' : 's'}</span>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-xs text-rose-200">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-3 text-xs text-emerald-100">{notice}</p>}
       {loading && <p role="status" className="text-xs text-slate-400">Loading authenticated Human Approval requests…</p>}
-      {!loading && !error && gates.length === 0 && <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs text-slate-500">No requests in this queue. PA Agent requests and outbound Comms approvals will appear here when their request adapters are connected.</p>}
+      {!loading && !error && visibleGates.length === 0 && <p className="rounded-lg border border-dashed border-white/10 p-4 text-xs text-slate-500">No requests match this queue and search. Clear the filters or refresh to check for new requests.</p>}
       <div className="grid gap-3">
-        {gates.map((gate) => {
+        {visibleGates.map((gate) => {
           const active = gate.status === 'pending_review' || gate.status === 'reviewed';
           const expired = now === 0 || new Date(gate.expiresAt).getTime() <= now;
           const reviewed = gate.reviews?.some((item) => item.decision === 'accept_for_approval') === true;
@@ -255,6 +275,10 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <button type="button" onClick={() => void assignReviewer(gate)} disabled={Boolean(busyId) || !(reviewerEmails[gate.id] ?? '').trim()} className="rounded-lg border border-amber-200/30 px-3 py-2 text-xs text-amber-100 hover:bg-amber-200/10 disabled:opacity-50">Assign reviewer</button>
               </div>}
               {gate.reviewerUserId && <p className="text-[11px] text-slate-500">Independent reviewer assigned · {gate.reviewerUserId === userId ? 'You are the assigned reviewer.' : 'A separate human reviewer is assigned.'}</p>}
+              {((active && gate.status === 'pending_review' && gate.reviewerUserId === userId)
+                || (active && gate.status === 'reviewed' && reviewed && gate.ownerUserId === userId)) && !expired && <label className="block text-[11px] text-slate-400">Decision rationale (optional)
+                <textarea value={decisionNotes[gate.id] ?? ''} onChange={(event) => setDecisionNotes((current) => ({ ...current, [gate.id]: event.target.value }))} maxLength={4000} rows={2} placeholder="Add context for the audit record…" className="mt-1 w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white" />
+              </label>}
               {active && !expired && gate.status === 'pending_review' && gate.reviewerUserId === userId && <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void decide(gate, 'review', 'accept')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-300/25 px-3 py-2 text-xs text-emerald-100 hover:bg-emerald-300/10 disabled:opacity-50"><CheckCircle2 className="h-3.5 w-3.5" />Accept for approval</button>
                 <button type="button" onClick={() => void decide(gate, 'review', 'request_changes')} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 hover:bg-rose-300/10 disabled:opacity-50"><XCircle className="h-3.5 w-3.5" />Request changes</button>
@@ -268,7 +292,17 @@ export default function HumanGateDesk({ userId }: { userId: string }) {
                 <button type="button" onClick={() => void dispatchApprovedComms(gate)} disabled={Boolean(busyId)} className="inline-flex items-center gap-1 rounded-lg bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-200 disabled:opacity-50">Dispatch through Comms</button>
               </div>}
               {(expired || !active) && <p className="text-[11px] text-slate-500">{expired ? 'Expired request — decision controls are disabled.' : 'No decision controls are available for this state.'}</p>}
-              {gate.approvals?.map((decision, index) => <p key={index} className="text-[11px] text-slate-400">Approval decision: {label(decision.decision)} · {new Date(decision.createdAt).toLocaleString()}</p>)}
+              {gate.reviews?.map((decision, index) => <p key={`review-${index}`} className="text-[11px] text-slate-400">Review · {label(decision.decision)} · {new Date(decision.createdAt).toLocaleString()}{decision.note ? ` · ${decision.note}` : ''}</p>)}
+              {gate.approvals?.map((decision, index) => <p key={`approval-${index}`} className="text-[11px] text-slate-400">Approval · {label(decision.decision)} · {new Date(decision.createdAt).toLocaleString()}{decision.note ? ` · ${decision.note}` : ''}</p>)}
+              {gate.events && gate.events.length > 0 && <details className="rounded-md border border-white/10 p-3">
+                <summary className="cursor-pointer text-[11px] font-semibold text-slate-300">Full audit timeline ({gate.events.length} events)</summary>
+                <ol className="mt-2 space-y-2 border-l border-white/10 pl-3">
+                  {gate.events.map((event, index) => <li key={`${event.eventType}-${event.createdAt}-${index}`} className="text-[11px]">
+                    <p className="text-slate-200">{label(event.eventType)}</p>
+                    <p className="text-slate-500">{new Date(event.createdAt).toLocaleString()}</p>
+                  </li>)}
+                </ol>
+              </details>}
             </article>
           );
         })}
