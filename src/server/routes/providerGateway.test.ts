@@ -641,6 +641,7 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
+  it('dispatches declared function tools through the native Anthropic adapter', async () => {
 
 
   it('returns declared Anthropic function calls to the caller without executing them', async () => {
@@ -648,6 +649,12 @@ describe('governed provider gateway', () => {
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Ready.' }],
+        usage: { input_tokens: 2, output_tokens: 1 },
     let outbound: { url: string; body: Record<string, unknown> } | undefined;
     vi.stubGlobal('fetch', vi.fn(async (url, init) => {
       outbound = { url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> };
@@ -668,6 +675,9 @@ describe('governed provider gateway', () => {
       },
     });
     expect(response.statusCode).toBe(200);
+    expect(outbound.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound.body.tools).toEqual([{ name: 'lookup', description: 'Lookup data.', input_schema: { type: 'object' } }]);
+    expect(response.json().response).toBe('Ready.');
     expect(outbound?.url).toBe('https://api.anthropic.com/v1/messages');
     expect(outbound?.body.tools).toEqual([{
       name: 'lookup', description: 'Read-only lookup.',
