@@ -195,6 +195,34 @@ describe('HumanGate independent reviewer authorization', () => {
     });
   });
 
+  it('persists owner approval rationale separately from reviewer rationale', async () => {
+    database.humanGate.findFirst.mockResolvedValue({ ...gate, status: 'reviewed' });
+    database.humanGateReview.findFirst.mockResolvedValue({
+      id: 'review-1', humanGateId: gateId, actorUserId: reviewerId, decision: 'accept_for_approval',
+    });
+
+    const response = await requestAs(ownerId, 'POST', `/api/human-gates/${gateId}/approval`, {
+      decision: 'approve',
+      note: 'I approve this exact binding after reviewing the independent assessment.',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(database.humanGateApproval.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        humanGateId: gateId,
+        actorUserId: ownerId,
+        decision: 'approve',
+        note: 'I approve this exact binding after reviewing the independent assessment.',
+      }),
+    });
+    expect(database.humanGateEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        eventType: 'approval_decided',
+        payload: expect.objectContaining({ decision: 'approve', note: 'I approve this exact binding after reviewing the independent assessment.' }),
+      }),
+    }));
+  });
+
   it('does not let the assigned reviewer approve the same request', async () => {
     database.humanGate.findFirst.mockResolvedValue(null);
 
