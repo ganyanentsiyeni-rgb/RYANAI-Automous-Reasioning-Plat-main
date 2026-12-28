@@ -641,24 +641,42 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
-  it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
+
+
+  it('returns declared Anthropic function calls to the caller without executing them', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
-    const outbound = vi.fn();
-    vi.stubGlobal('fetch', outbound);
+    let outbound: { url: string; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        content: [{ type: 'tool_use', id: 'toolu_gateway_1', name: 'lookup', input: { query: 'safe' } }],
+        usage: { input_tokens: 5, output_tokens: 2 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
     const app = await makeApp();
     const response = await app.inject({
       method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
       payload: {
         providerId: 'anthropic', model: 'claude-test-model', prompt: 'hello',
-        tools: [{ type: 'function', function: { name: 'lookup', description: 'Lookup data.', parameters: { type: 'object' } } }],
+        tools: [{ type: 'function', function: {
+          name: 'lookup', description: 'Read-only lookup.',
+          parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+        } }],
       },
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toContain('not supported');
-    expect(outbound).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+    expect(outbound?.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound?.body.tools).toEqual([{
+      name: 'lookup', description: 'Read-only lookup.',
+      input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    }]);
+    expect(response.json().toolCalls).toEqual([
+      { id: 'toolu_gateway_1', name: 'lookup', args: { query: 'safe' } },
+    ]);
+    expect(response.body).not.toContain('anthropic-provider-secret');
     await app.close();
   });
 
