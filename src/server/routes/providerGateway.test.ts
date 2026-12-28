@@ -641,13 +641,19 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
-  it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
+  it('dispatches native Anthropic function tools through the Messages adapter', async () => {
     vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
     vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
     vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
-    const outbound = vi.fn();
-    vi.stubGlobal('fetch', outbound);
+    let outbound: { url: string; headers: Record<string, string>; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Anthropic gateway response' }],
+        usage: { input_tokens: 4, output_tokens: 2 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
     const app = await makeApp();
     const response = await app.inject({
       method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
@@ -656,9 +662,11 @@ describe('governed provider gateway', () => {
         tools: [{ type: 'function', function: { name: 'lookup', description: 'Lookup data.', parameters: { type: 'object' } } }],
       },
     });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toContain('not supported');
-    expect(outbound).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, response: 'Anthropic gateway response' });
+    expect(outbound?.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound?.headers['x-api-key']).toBe('anthropic-provider-secret');
+    expect(outbound?.body.tools).toEqual([{ name: 'lookup', description: 'Lookup data.', input_schema: { type: 'object' } }]);
     await app.close();
   });
 
