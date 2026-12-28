@@ -526,7 +526,10 @@ describe('API-owned provider invocation adapter', () => {
       model: 'claude-opus-5-6', system: 'You are RyanAI Jarvis.',
       messages: [
         { role: 'user', content: 'Find record abc-123.' },
-        { role: 'assistant', content: 'Checking the record.' },
+        { role: 'assistant', content: [
+          { type: 'text', text: 'Checking the record.' },
+          { type: 'tool_use', id: 'prior_tool', name: 'lookup_record', input: { recordId: 'abc-123' } },
+        ] },
         { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'prior_tool', content: 'Prior lookup completed.' }] },
       ],
       tools: [{ name: 'lookup_record', description: 'Read-only record lookup.', input_schema: { type: 'object', properties: { recordId: { type: 'string' } }, required: ['recordId'] } }],
@@ -544,7 +547,7 @@ describe('API-owned provider invocation adapter', () => {
     vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-opus-5-6');
     const fetchMock = vi.fn(async (_url, init) => {
       const body = JSON.parse(String(init.body)) as { messages: Array<{ role: string; content: unknown }> };
-      expect(body.messages.map((message) => message.role)).toEqual(['user', 'assistant']);
+      expect(body.messages.map((message) => message.role)).toEqual(['user']);
       expect(body.messages[0].content).toEqual([{ type: 'text', text: 'First user turn.' }, { type: 'text', text: 'Additional user context.' }]);
       return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
     });
