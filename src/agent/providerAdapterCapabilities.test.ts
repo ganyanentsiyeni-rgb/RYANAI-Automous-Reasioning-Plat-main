@@ -10,6 +10,7 @@ describe('provider adapter capability contract', () => {
   });
 
   it('advertises native Anthropic chat history and function-tool support', () => {
+  it('advertises implemented Anthropic chat and function-tool protocol support', () => {
     expect(getProviderAdapterCapabilities('anthropic', 'claude-model')).toMatchObject({
       prompt: true, chatMessages: true, functionTools: true, structuredJson: false,
       hostedWebSearch: false, streaming: false, vision: false, abortSignal: true,
