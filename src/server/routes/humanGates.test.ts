@@ -141,6 +141,31 @@ describe('HumanGate independent reviewer authorization', () => {
     });
   });
 
+  it('persists reviewer rationale as part of the immutable decision and audit event', async () => {
+    database.humanGate.findFirst.mockResolvedValue(gate);
+
+    const response = await requestAs(reviewerId, 'POST', `/api/human-gates/${gateId}/review`, {
+      decision: 'accept',
+      note: 'Verified the exact candidate SHA and evidence.',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(database.humanGateReview.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        humanGateId: gateId,
+        actorUserId: reviewerId,
+        decision: 'accept_for_approval',
+        note: 'Verified the exact candidate SHA and evidence.',
+      }),
+    });
+    expect(database.humanGateEvent.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        eventType: 'review_decided',
+        payload: expect.objectContaining({ decision: 'accept', note: 'Verified the exact candidate SHA and evidence.' }),
+      }),
+    }));
+  });
+
   it('does not let the owner review their own request', async () => {
     database.humanGate.findFirst.mockResolvedValue(null);
 
