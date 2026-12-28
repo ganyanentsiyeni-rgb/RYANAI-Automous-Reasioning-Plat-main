@@ -24,7 +24,7 @@ jobs:
   verify:
     name: CI execution completeness
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 15
     steps:
       - name: Resolve candidate SHA
         id: candidate
@@ -63,4 +63,4 @@ jobs:
           else
             catalog="scripts/ci/required-release-checks.json"
           fi
-          node scripts/ci/verify-ci-execution.mjs "$catalog" "$EXPECTED_SHA" 3600
+          node scripts/ci/verify-ci-execution.mjs "$catalog" "$EXPECTED_SHA" 600
