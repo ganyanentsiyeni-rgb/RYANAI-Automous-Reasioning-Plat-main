@@ -199,6 +199,9 @@ function toAnthropicMessages(messages: ProviderChatMessage[]): { system?: string
       }
       continue;
     }
+    if (message.role !== 'tool') {
+      throw new Error('Anthropic chat history contains an unsupported message role.');
+    }
     if (!precedingToolUseIds.has(message.tool_call_id)
         || pendingToolResults.some((result) => result.tool_use_id === message.tool_call_id)) {
       throw new Error('Anthropic tool result does not match a preceding assistant tool-use block.');
