@@ -530,6 +530,10 @@ describe('API-owned provider invocation adapter', () => {
           { type: 'text', text: 'Checking the record.' },
           { type: 'tool_use', id: 'prior_tool', name: 'lookup_record', input: { recordId: 'abc-123' } },
         ] },
+        { role: 'user', content: [
+          { type: 'tool_result', tool_use_id: 'prior_tool', content: 'Prior lookup completed.' },
+          { type: 'text', text: 'Now summarize the record.' },
+        ] },
         { role: 'assistant', content: [{ type: 'text', text: 'Checking the record.' }, { type: 'tool_use', id: 'prior_tool', name: 'lookup_record', input: { recordId: 'abc-123' } }] },
         { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'prior_tool', content: 'Prior lookup completed.' }] },
         { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'prior_tool', content: 'Prior lookup completed.' }, { type: 'text', text: 'Now summarize the record.' }] },
