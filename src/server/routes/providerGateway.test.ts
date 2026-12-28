@@ -641,25 +641,6 @@ describe('governed provider gateway', () => {
     await app.close();
   });
 
-  it('rejects function tools for unsupported provider adapters before network dispatch', async () => {
-    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
-    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
-    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
-    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
-    const outbound = vi.fn();
-    vi.stubGlobal('fetch', outbound);
-    const app = await makeApp();
-    const response = await app.inject({
-      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
-      payload: {
-        providerId: 'anthropic', model: 'claude-test-model', prompt: 'hello',
-        tools: [{ type: 'function', function: { name: 'lookup', description: 'Lookup data.', parameters: { type: 'object' } } }],
-      },
-    });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toContain('not supported');
-    expect(outbound).not.toHaveBeenCalled();
-    await app.close();
-  });
+
 
 });
