@@ -49,8 +49,10 @@ describe('model catalogue provider inventory', () => {
     });
   });
 
-  it('does not advertise undiscovered model IDs for providers without registry defaults', () => {
-    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'anthropic')?.modelIds).toEqual([]);
+  it('advertises only explicitly allowlisted model IDs for providers with registry defaults', () => {
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'anthropic')?.modelIds).toEqual([
+      'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2',
+    ]);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'xai')?.modelIds).toEqual([]);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'ollama')?.modelIds).toEqual([]);
   });
@@ -65,7 +67,9 @@ describe('model catalogue provider inventory', () => {
   });
 
   it('keeps runtime-discovered and non-allowlisted models out of the static catalogue', () => {
-    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'anthropic')?.modelIds).toEqual([]);
+    expect(PROVIDER_CATALOG.find((provider) => provider.id === 'anthropic')?.modelIds).toEqual([
+      'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-fable-5-2',
+    ]);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'xai')?.modelIds).toEqual([]);
     expect(PROVIDER_CATALOG.find((provider) => provider.id === 'ollama')?.modelIds).toEqual([]);
     expect(MODELS['claude-sonnet-4-5']).toBeUndefined();
