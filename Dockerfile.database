@@ -28,7 +28,7 @@ FROM supabase-postgres AS postgres
 # roles, or auth schema into the independent audiobook database.
 # Neon remains the hosted endpoint configured by AUDIOBOOK_DATABASE_URL;
 # this stage is a disposable local development/test counterpart, not a Neon server.
-FROM postgres:18 AS neon-postgres
+FROM postgres:19 AS neon-postgres
 LABEL org.opencontainers.image.title="RyanAI Neon-compatible PostgreSQL"
 COPY scripts/docker-healthchecks/postgres.sh /usr/local/bin/ryanai-postgres-healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-postgres-healthcheck"]
