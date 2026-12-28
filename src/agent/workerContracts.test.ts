@@ -195,7 +195,7 @@ describe('worker execution contracts', () => {
     expect(result.errors).toContain('A passed result cannot contain open error or critical findings.');
   });
 
-  it('requires completedAt only for terminal states', () =>
+  it('requires completedAt only for terminal states', () => {
     expect(validateWorkerTaskResult({ ...base, status: 'running', completedAt: undefined }).valid).toBe(true);
     expect(validateWorkerTaskResult({ ...base, status: 'running' }).errors).toContain('A non-terminal result cannot have completedAt.');
     expect(validateWorkerTaskResult({ ...base, status: 'failed', completedAt: undefined }).errors).toContain('A terminal result requires completedAt.');
