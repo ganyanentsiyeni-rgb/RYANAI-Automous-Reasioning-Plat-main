@@ -9,9 +9,9 @@ describe('provider adapter capability contract', () => {
     });
   });
 
-  it('limits native Anthropic to the implemented prompt-only text contract', () => {
+  it('advertises native Anthropic chat messages and function tools supported by the Messages adapter', () => {
     expect(getProviderAdapterCapabilities('anthropic', 'claude-model')).toMatchObject({
-      prompt: true, chatMessages: false, functionTools: false, structuredJson: false,
+      prompt: true, chatMessages: true, functionTools: true, structuredJson: false,
       hostedWebSearch: false, streaming: false, vision: false, abortSignal: true,
     });
   });
