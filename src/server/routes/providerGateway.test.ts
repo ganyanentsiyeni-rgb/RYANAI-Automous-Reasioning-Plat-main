@@ -642,5 +642,64 @@ describe('governed provider gateway', () => {
   });
 
 
+  it('dispatches native Anthropic function tools through the Messages adapter', async () => {
+  it('dispatches declared function tools through the native Anthropic adapter', async () => {
+
+
+  it('returns declared Anthropic function calls to the caller without executing them', async () => {
+    vi.stubEnv('RYANAI_MCP_SERVICE_TOKEN', serviceToken);
+    vi.stubEnv('RYANAI_MCP_DELEGATION_SECRET', signingSecret);
+    vi.stubEnv('ANTHROPIC_API_KEY', 'anthropic-provider-secret');
+    vi.stubEnv('ANTHROPIC_MODEL_ALLOWLIST', 'claude-test-model');
+    let outbound: { url: string; headers: Record<string, string>; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Anthropic gateway response' }],
+        usage: { input_tokens: 4, output_tokens: 2 },
+    let outbound;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) };
+      return new Response(JSON.stringify({
+        content: [{ type: 'text', text: 'Ready.' }],
+        usage: { input_tokens: 2, output_tokens: 1 },
+    let outbound: { url: string; body: Record<string, unknown> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+      outbound = { url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> };
+      return new Response(JSON.stringify({
+        content: [{ type: 'tool_use', id: 'toolu_gateway_1', name: 'lookup', input: { query: 'safe' } }],
+        usage: { input_tokens: 5, output_tokens: 2 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    const app = await makeApp();
+    const response = await app.inject({
+      method: 'POST', url: '/api/internal/mcp/reasoning', headers: headers(),
+      payload: {
+        providerId: 'anthropic', model: 'claude-test-model', prompt: 'hello',
+        tools: [{ type: 'function', function: {
+          name: 'lookup', description: 'Read-only lookup.',
+          parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+        } }],
+      },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ success: true, response: 'Anthropic gateway response' });
+    expect(outbound?.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound?.headers['x-api-key']).toBe('anthropic-provider-secret');
+    expect(outbound?.body.tools).toEqual([{ name: 'lookup', description: 'Lookup data.', input_schema: { type: 'object' } }]);
+    expect(outbound.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound.body.tools).toEqual([{ name: 'lookup', description: 'Lookup data.', input_schema: { type: 'object' } }]);
+    expect(response.json().response).toBe('Ready.');
+    expect(outbound?.url).toBe('https://api.anthropic.com/v1/messages');
+    expect(outbound?.body.tools).toEqual([{
+      name: 'lookup', description: 'Read-only lookup.',
+      input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+    }]);
+    expect(response.json().toolCalls).toEqual([
+      { id: 'toolu_gateway_1', name: 'lookup', args: { query: 'safe' } },
+    ]);
+    expect(response.body).not.toContain('anthropic-provider-secret');
+    await app.close();
+  });
 
 });

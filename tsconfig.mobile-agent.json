@@ -23,7 +23,10 @@
       "react-native/*": [
         "./apps/mobile/node_modules/react-native/*"
       ]
-    }
+    },
+    "customConditions": [
+      "react-native"
+    ]
   },
   "include": [
     "src/screens/AgentConsoleScreen.tsx",
