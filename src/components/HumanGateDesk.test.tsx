@@ -227,4 +227,67 @@ describe('Human Approval desk', () => {
     expect(container.textContent).toContain('Verified destination revoked.');
     expect(container.textContent).not.toContain('Comms dispatch accepted');
   });
+
+  it('filters the queue by scope and searchable AgentRun identity', async () => {
+    const engineering = { ...pending, id: 'gate-engineering', scope: 'engineering', action: 'engineering.merge' };
+    api.authenticatedFetch.mockResolvedValue(response({ gates: [pending, engineering] }));
+    await act(async () => root.render(<HumanGateDesk userId="owner-1" />));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('engineering.merge')));
+    const scope = container.querySelector('#human-gate-scope') as HTMLSelectElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(scope, 'engineering');
+      scope.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('engineering.merge');
+    expect(container.textContent).not.toContain('comms.outbound.send');
+    const all = container.querySelector('#human-gate-scope') as HTMLSelectElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+      setter?.call(all, 'all');
+      all.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const search = container.querySelector('#human-gate-search') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      setter?.call(search, 'run-0001');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+      search.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('comms.outbound.send');
+    expect(container.textContent).not.toContain('engineering.merge');
+  });
+
+  it('submits optional decision rationale and renders the audit timeline', async () => {
+    await render('reviewer-1');
+    const textarea = container.querySelector('textarea') as HTMLTextAreaElement;
+    expect(textarea).toBeTruthy();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+      setter?.call(textarea, 'Reviewed payload and destination evidence.');
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
+      textarea.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    api.authenticatedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).endsWith('/review')) {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          decision: 'accept',
+          note: 'Reviewed payload and destination evidence.',
+        });
+        return response({ gate: { ...pending, status: 'reviewed' } });
+      }
+      return response({ gates: [{
+        ...pending,
+        status: 'reviewed',
+        reviews: [{ decision: 'accept_for_approval', note: 'Reviewed payload and destination evidence.', createdAt: pending.createdAt }],
+        events: [{ eventType: 'review_decided', createdAt: pending.createdAt }],
+      }] });
+    });
+    const accept = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Accept for approval'));
+    await act(async () => accept?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.waitFor(() => expect(container.textContent).toContain('Review accepted.')));
+    expect(container.textContent).toContain('Reviewed payload and destination evidence.');
+    expect(container.textContent).toContain('Full audit timeline (1 events)');
+  });
+
 });
