@@ -1534,7 +1534,7 @@ async function start() {
 // Graceful shutdown hooks
 let stopScheduler: (() => void) | undefined;
 let stopBrainMonitor: (() => void) | undefined;
-let stopAgentWorker: (() => void) | undefined;
+let stopAgentWorker: (() => void | Promise<void>) | undefined;
 let stopAttachmentScanner: (() => void) | undefined;
 let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
@@ -1550,7 +1550,9 @@ const shutdown = (): Promise<void> => {
     console.log('\n📴 Shutting down gracefully...');
     stopScheduler?.();
     stopBrainMonitor?.();
-    stopAgentWorker?.();
+    // AgentRun work owns leases and shared database clients; wait for the
+    // worker's claim loop, active runs, and LISTEN session before disconnecting.
+    await stopAgentWorker?.();
     stopAttachmentScanner?.();
     stopAttachmentOrphanCleanup?.();
     stopAlerts?.();

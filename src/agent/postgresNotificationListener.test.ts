@@ -63,6 +63,35 @@ describe('PostgreSQL notification listener', () => {
     expect(listener.getStatus().state).toBe('stopped');
   });
 
+  it('awaits the active PostgreSQL client close during idempotent shutdown', async () => {
+    let releaseEnd!: () => void;
+    let ended = false;
+    class DelayedEndClient extends FakeClient {
+      override async end() {
+        await new Promise<void>((resolve) => { releaseEnd = resolve; });
+        ended = true;
+        this.emit('end');
+      }
+    }
+    const client = new DelayedEndClient();
+    const listener = startPostgresNotificationListener({
+      connectionString: 'postgresql://test.invalid/test',
+      channel: 'agent_task_queue',
+      clientFactory: () => client as never,
+      onNotification: () => undefined,
+    });
+    await waitFor(() => listener.getStatus().state === 'listening');
+    const firstStop = listener.stop();
+    const secondStop = listener.stop();
+    expect(firstStop).toBe(secondStop);
+    await Promise.resolve();
+    expect(ended).toBe(false);
+    releaseEnd();
+    await firstStop;
+    expect(ended).toBe(true);
+    expect(listener.getStatus().state).toBe('stopped');
+  });
+
   it('rejects unsafe channel identifiers', () => {
     expect(() => startPostgresNotificationListener({
       connectionString: 'postgresql://test.invalid/test',
