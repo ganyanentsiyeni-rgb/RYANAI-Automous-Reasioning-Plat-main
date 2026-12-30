@@ -19,6 +19,7 @@ const base: WorkerTaskResult = {
     pullRequestNumber: 309,
     workflowRunId: 44500000001,
     jobIds: [44500000002],
+    jobAssignments: [{ jobId: 44500000002, status: 'completed', conclusion: 'success', observedAt: '2026-11-19T16:01:00.000Z' }],
   },
   status: 'passed',
   summary: 'The exact-head checks completed successfully.',
@@ -114,7 +115,8 @@ describe('worker execution contracts', () => {
           jobId: 44500000002,
           runnerId: 12,
           runnerName: 'ubuntu-hosted-4',
-          status: 'in_progress',
+          status: 'completed',
+          conclusion: 'success',
           observedAt: '2026-11-19T16:00:30.000Z',
         }],
       },
@@ -193,6 +195,63 @@ describe('worker execution contracts', () => {
     expect(result.valid).toBe(false);
     expect(result.canClaimSuccess).toBe(false);
     expect(result.errors).toContain('A passed result cannot contain open error or critical findings.');
+  });
+
+
+  it('rejects passed results while required jobs are queued or unknown', () => {
+    for (const assignment of [
+      { jobId: 44500000002, status: 'queued' as const, observedAt: '2026-11-19T16:00:30.000Z' },
+      { jobId: 44500000002, status: 'unknown' as const, observedAt: '2026-11-19T16:00:30.000Z' },
+    ]) {
+      const result = validateWorkerTaskResult({
+        ...base,
+        task: { ...base.task, jobAssignments: [assignment] },
+      });
+      expect(result.valid).toBe(false);
+      expect(result.canClaimSuccess).toBe(false);
+      expect(result.errors).toContain('A passed result requires every required job to complete successfully: 44500000002');
+    }
+  });
+
+  it('rejects in-progress job assignments without runner identity', () => {
+    const result = validateWorkerTaskResult({
+      ...base,
+      status: 'running',
+      completedAt: undefined,
+      task: {
+        ...base.task,
+        jobAssignments: [{ jobId: 44500000002, status: 'in_progress', observedAt: '2026-11-19T16:00:30.000Z' }],
+      },
+    });
+    expect(result.errors).toContain('An in-progress job assignment requires runner identity.');
+  });
+
+  it('rejects passed results without complete required-job inventory', () => {
+    const missing = validateWorkerTaskResult({
+      ...base,
+      task: { ...base.task, jobAssignments: [] },
+    });
+    expect(missing.valid).toBe(false);
+    expect(missing.canClaimSuccess).toBe(false);
+    expect(missing.errors).toContain('A passed result requires an observation for every required job: 44500000002');
+
+    const noInventory = validateWorkerTaskResult({
+      ...base,
+      task: { ...base.task, jobIds: undefined, jobAssignments: undefined },
+    });
+    expect(noInventory.errors).toContain('A passed result requires an explicit required job inventory.');
+  });
+
+  it('rejects a completed required job without an explicit successful conclusion', () => {
+    const result = validateWorkerTaskResult({
+      ...base,
+      task: {
+        ...base.task,
+        jobAssignments: [{ jobId: 44500000002, status: 'completed', conclusion: 'failure', observedAt: '2026-11-19T16:01:00.000Z' }],
+      },
+    });
+    expect(result.canClaimSuccess).toBe(false);
+    expect(result.errors).toContain('A passed result requires every required job to complete successfully: 44500000002');
   });
 
   it('requires completedAt only for terminal states', () => {
