@@ -56,6 +56,48 @@ export async function recordRunEvidence(input: EvidenceEventInput) {
   return prisma.$transaction((tx) => appendRunEvidence(tx, input));
 }
 
+/**
+ * Append an evidence event once for a stable observation key.
+ *
+ * The owning AgentRun row is locked before checking the evidence stream, so
+ * concurrent webhook/poll deliveries serialize with the hash-chain append.
+ * The idempotency key is stored inside the immutable event payload; no schema
+ * migration or mutable projection is required.
+ */
+export async function appendRunEvidenceIdempotent(
+  tx: Prisma.TransactionClient,
+  input: EvidenceEventInput,
+  idempotencyKey: string,
+): Promise<{ created: boolean; event: { id: string; sequence: number; hash: string } }> {
+  const key = idempotencyKey.trim();
+  if (!key) throw new TypeError('Evidence idempotency key is required.');
+  if (input.payload.idempotencyKey !== undefined && input.payload.idempotencyKey !== key) {
+    throw new TypeError('Evidence payload idempotency key does not match the supplied key.');
+  }
+
+  const owners = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM public.agent_runs WHERE id = ${input.runId} FOR UPDATE
+  `;
+  if (owners.length !== 1) throw new Error('AgentRun was not found; evidence cannot be appended.');
+
+  const existing = await tx.$queryRaw<Array<{ id: string; sequence: number; hash: string }>>`
+    SELECT id, sequence, hash
+      FROM public.agent_run_evidence
+     WHERE run_id = ${input.runId}
+       AND event_type = ${input.eventType}
+       AND payload ->> 'idempotencyKey' = ${key}
+     ORDER BY sequence DESC
+     LIMIT 1
+  `;
+  if (existing[0]) return { created: false, event: existing[0] };
+
+  const event = await appendRunEvidence(tx, {
+    ...input,
+    payload: { ...input.payload, idempotencyKey: key },
+  });
+  return { created: true, event };
+}
+
 export interface EvidenceChainCheck {
   valid: boolean;
   eventCount: number;
