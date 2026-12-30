@@ -1341,42 +1341,52 @@ async function start() {
 
     if (runtimeRole === 'api') {
     const syncAgentWorker = (databaseHealthy: boolean) => {
-      // Provider probes depend on primary PostgreSQL/checkpointer readiness,
-      // not Redis. Keep them running after transient database recovery.
-      const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
-      if (canMonitorBrains && !stopBrainMonitor) {
-        stopBrainMonitor = startBrainHealthMonitor();
-        fastify.log.info('Brain health monitor started after database/checkpointer readiness.');
-      } else if (!canMonitorBrains && stopBrainMonitor) {
-        stopBrainMonitor();
-        stopBrainMonitor = undefined;
-        fastify.log.warn('Brain health monitor stopped because database/checkpointer readiness was lost.');
-      }
+      // Health probes can overlap. Serialize lifecycle transitions so recovery
+      // cannot start a replacement worker while the previous worker is draining.
+      agentWorkerSyncPromise = agentWorkerSyncPromise
+        .catch((error) => {
+          fastify.log.error({ err: error }, 'Previous AgentRun lifecycle transition failed.');
+        })
+        .then(async () => {
+          // Provider probes depend on primary PostgreSQL/checkpointer readiness,
+          // not Redis. Keep them running after transient database recovery.
+          const canMonitorBrains = !isNetlifyServerRuntime && databaseHealthy && serviceStatus.agentCheckpointer;
+          if (canMonitorBrains && !stopBrainMonitor) {
+            stopBrainMonitor = startBrainHealthMonitor();
+            fastify.log.info('Brain health monitor started after database/checkpointer readiness.');
+          } else if (!canMonitorBrains && stopBrainMonitor) {
+            stopBrainMonitor();
+            stopBrainMonitor = undefined;
+            fastify.log.warn('Brain health monitor stopped because database/checkpointer readiness was lost.');
+          }
 
-      // AgentRun is a PostgreSQL queue: LISTEN/NOTIFY is its wake-up path and the
-      // recovery sweep is authoritative. Redis is not a queue dependency.
-      const canRun = canMonitorBrains
-        && serviceStatus.agentQueueContract
-        && serviceStatus.paRuntime
-        && audiobookReady
-        && Boolean(audiobookPrisma)
-        && mongoConnected
-        && Boolean(mongoClient);
-      if (canRun && !stopAgentWorker) {
-        stopAgentWorker = startAgentTaskWorker({
-          connectionString: config.database.url,
-          databaseStores: {
-            primary: prisma,
-            audiobook: audiobookPrisma!,
-            documents: mongoClient!,
-          },
+          // AgentRun is a PostgreSQL queue: LISTEN/NOTIFY is its wake-up path and
+          // the recovery sweep is authoritative. Redis is not a queue dependency.
+          const canRun = canMonitorBrains
+            && serviceStatus.agentQueueContract
+            && serviceStatus.paRuntime
+            && audiobookReady
+            && Boolean(audiobookPrisma)
+            && mongoConnected
+            && Boolean(mongoClient);
+          if (canRun && !stopAgentWorker) {
+            stopAgentWorker = startAgentTaskWorker({
+              connectionString: config.database.url,
+              databaseStores: {
+                primary: prisma,
+                audiobook: audiobookPrisma!,
+                documents: mongoClient!,
+              },
+            });
+            fastify.log.info('Durable agent task worker started after dependency recovery.');
+          } else if (!canRun && stopAgentWorker) {
+            const workerToStop = stopAgentWorker;
+            await workerToStop();
+            if (stopAgentWorker === workerToStop) stopAgentWorker = undefined;
+            fastify.log.warn('Durable agent task worker stopped after required dependency loss and completed its drain.');
+          }
         });
-        fastify.log.info('Durable agent task worker started after dependency recovery.');
-      } else if (!canRun && stopAgentWorker) {
-        stopAgentWorker();
-        stopAgentWorker = undefined;
-        fastify.log.warn('Durable agent task worker stopped because a required dependency is unavailable.');
-      }
+      return agentWorkerSyncPromise;
     };
     syncAgentWorker(databaseReady);
 
@@ -1535,6 +1545,7 @@ async function start() {
 let stopScheduler: (() => void) | undefined;
 let stopBrainMonitor: (() => void) | undefined;
 let stopAgentWorker: (() => void | Promise<void>) | undefined;
+let agentWorkerSyncPromise: Promise<void> = Promise.resolve();
 let stopAttachmentScanner: (() => void) | undefined;
 let stopAttachmentOrphanCleanup: (() => void) | undefined;
 let stopAlerts: (() => void) | undefined;
@@ -1552,6 +1563,9 @@ const shutdown = (): Promise<void> => {
     stopBrainMonitor?.();
     // AgentRun work owns leases and shared database clients; wait for the
     // worker's claim loop, active runs, and LISTEN session before disconnecting.
+    await agentWorkerSyncPromise.catch((error) => {
+      console.error('[agent-worker] Lifecycle transition failed during shutdown:', error instanceof Error ? error.message : String(error));
+    });
     await stopAgentWorker?.();
     stopAttachmentScanner?.();
     stopAttachmentOrphanCleanup?.();
