@@ -423,16 +423,22 @@ async function processAgentRun(
     if (databaseStores) {
       const storeProbes = await probeAgentRunDatabaseStores(databaseStores);
       await assertExecutionLeaseActive();
+      const allStoresConnected = storeProbes.every((probe) => probe.status === 'connected');
       await recordRunEvidence({
         runId: run.id,
-        eventType: 'database.stores.worker_access_verified',
+        eventType: 'database.stores.worker_access_probed',
         payload: {
           stores: storeProbes,
+          allStoresConnected,
           execution: 'parallel_read_only_round_trip',
-          verifiedAt: new Date().toISOString(),
+          probedAt: new Date().toISOString(),
           dataAccess: 'connectivity_only_no_application_data_read_or_write',
         },
       });
+      if (!allStoresConnected) {
+        const unavailable = storeProbes.filter((probe) => probe.status !== 'connected').map((probe) => probe.store);
+        throw new Error('AgentRun requires all three database stores; unavailable: ' + unavailable.join(', ') + '.');
+      }
     }
     assertObjectiveIntegrity(run.objective, run.plan_hash);
     await recordRunEvidence({ runId: run.id, eventType: run.attempts > 1 ? 'execution.recovered' : 'execution.started', payload: { workerId: run.worker_id, attempt: run.attempts, approvalStatus: run.approval_status, planHash: run.approved_plan_hash, baseCommitSha: run.approved_commit_sha, proposedDiffHash: run.approved_diff_hash } });
