@@ -25,6 +25,7 @@ export interface WorkerJobAssignment {
   runnerName?: string;
   runnerGroupName?: string;
   status: 'queued' | 'in_progress' | 'completed' | 'unknown';
+  conclusion?: 'success' | 'failure' | 'cancelled' | 'skipped' | 'neutral' | 'timed_out' | 'action_required' | 'unknown';
   observedAt: string;
 }
 
@@ -121,6 +122,12 @@ export function validateWorkerTaskResult(result: WorkerTaskResult): WorkerResult
     if (assignmentIds.has(assignment.jobId)) errors.push('Job assignment IDs must be unique.');
     assignmentIds.add(assignment.jobId);
     if (task.jobIds && !task.jobIds.includes(assignment.jobId)) errors.push('Job assignment must reference a job ID attached to the task.');
+    if (assignment.status === 'in_progress' && assignment.runnerId === undefined && !assignment.runnerName?.trim()) {
+      errors.push('An in-progress job assignment requires runner identity.');
+    }
+    if (assignment.status === 'completed' && !assignment.conclusion) {
+      errors.push('A completed job assignment requires an explicit conclusion.');
+    }
     if (assignment.runnerId !== undefined && (!Number.isInteger(assignment.runnerId) || assignment.runnerId < 1)) {
       errors.push('Runner ID must be a positive integer.');
     }
@@ -159,6 +166,15 @@ export function validateWorkerTaskResult(result: WorkerTaskResult): WorkerResult
   }
 
   if (result.status === 'passed') {
+    if (!task.jobIds?.length) errors.push('A passed result requires an explicit required job inventory.');
+    const assignmentsById = new Map((task.jobAssignments ?? []).map((assignment) => [assignment.jobId, assignment]));
+    for (const jobId of task.jobIds ?? []) {
+      const assignment = assignmentsById.get(jobId);
+      if (!assignment) errors.push('A passed result requires an observation for every required job: ' + jobId);
+      else if (assignment.status !== 'completed' || assignment.conclusion !== 'success') {
+        errors.push('A passed result requires every required job to complete successfully: ' + jobId);
+      }
+    }
     if (result.evidence.length === 0) errors.push('A passed result requires evidence.');
     if (result.evidence.some((item) => !item.verified)) errors.push('A passed result cannot include unverified evidence.');
     if (result.findings.some((finding) => finding.severity === 'critical' || finding.severity === 'error')) {
