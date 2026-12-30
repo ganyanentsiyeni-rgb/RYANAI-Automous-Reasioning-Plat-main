@@ -40,7 +40,7 @@ FROM neon-postgres AS audiobook
 # Local MongoDB documents-store target; hosted environments use MONGODB_URI.
 # Keep the local major version aligned with the hosted Atlas 8.0 cluster.
 # Use the 8.0 patch stream so local tests receive compatible security fixes.
-FROM mongo:8.0 AS mongodb
+FROM mongo:9.0 AS mongodb
 LABEL org.opencontainers.image.title="RyanAI MongoDB documents store"
 COPY scripts/docker-healthchecks/mongodb.sh /usr/local/bin/ryanai-mongodb-healthcheck
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=5 CMD ["sh", "/usr/local/bin/ryanai-mongodb-healthcheck"]
