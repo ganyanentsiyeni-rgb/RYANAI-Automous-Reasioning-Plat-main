@@ -24,6 +24,17 @@ const base: GitHubWorkflowSnapshot = {
 };
 
 describe('GitHub workflow to AgentRun evidence reconciliation', () => {
+  it('accepts valid owner/name identifiers containing the letter s', () => {
+    expect(buildGitHubWorkflowEvidenceEvent(base).status).toBe('pending_no_job');
+  });
+
+  it('rejects whitespace in repository owner/name identifiers', () => {
+    expect(() => buildGitHubWorkflowEvidenceEvent({
+      ...base,
+      repository: 'owner name/repository',
+    })).toThrow('Repository must use owner/name form.');
+  });
+
   it('records pending runs without job records as non-terminal findings', () => {
     const event = buildGitHubWorkflowEvidenceEvent(base);
     expect(event.status).toBe('pending_no_job');
