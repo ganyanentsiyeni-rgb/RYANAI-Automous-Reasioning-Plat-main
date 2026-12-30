@@ -42,6 +42,19 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
   const createClient = options.clientFactory ?? (() => new Client({ connectionString: options.connectionString }) as unknown as NotificationClient);
   let currentClient: NotificationClient | undefined;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let connectPromise: Promise<void> | undefined;
+  let stopPromise: Promise<void> | undefined;
+  const closingClients = new Set<Promise<void>>();
+  const clientClosures = new WeakMap<NotificationClient, Promise<void>>();
+  const closeClient = (client: NotificationClient): Promise<void> => {
+    const existing = clientClosures.get(client);
+    if (existing) return existing;
+    let closing: Promise<void>;
+    closing = client.end().catch(() => undefined).finally(() => closingClients.delete(closing));
+    clientClosures.set(client, closing);
+    closingClients.add(closing);
+    return closing;
+  };
   let generation = 0;
   let consecutiveFailures = 0;
   let stopped = false;
@@ -72,10 +85,14 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
       lastErrorCode: safeErrorCode(error),
     };
     publishStatus();
-    if (failedClient) void failedClient.end().catch(() => undefined);
+    if (failedClient) void closeClient(failedClient);
     reconnectTimer = setTimeout(() => {
       reconnectTimer = undefined;
-      void connectListener();
+      if (!stopped) {
+        const pending = connectListener();
+        connectPromise = pending;
+        void pending.finally(() => { if (connectPromise === pending) connectPromise = undefined; });
+      }
     }, delay);
     reconnectTimer.unref?.();
   };
@@ -109,12 +126,12 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
     try {
       await candidate.connect();
       if (stopped || attemptGeneration !== generation) {
-        await candidate.end().catch(() => undefined);
+        await closeClient(candidate);
         return;
       }
       await candidate.query('LISTEN ' + options.channel);
       if (stopped || attemptGeneration !== generation) {
-        await candidate.end().catch(() => undefined);
+        await closeClient(candidate);
         return;
       }
       consecutiveFailures = 0;
@@ -128,11 +145,13 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
     }
   };
 
-  void connectListener();
+  const initialConnect = connectListener();
+  connectPromise = initialConnect;
+  void initialConnect.finally(() => { if (connectPromise === initialConnect) connectPromise = undefined; });
   return {
     getStatus: () => ({ ...status }),
     stop: () => {
-      if (stopped) return;
+      if (stopPromise) return stopPromise;
       stopped = true;
       generation += 1;
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -141,7 +160,12 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
       currentClient = undefined;
       status = { ...status, state: 'stopped', connected: false, subscribed: false, backoffMs: 0 };
       publishStatus();
-      if (activeClient) void activeClient.end().catch(() => undefined);
+      stopPromise = (async () => {
+        if (activeClient) await closeClient(activeClient);
+        await connectPromise?.catch(() => undefined);
+        await Promise.allSettled([...closingClients]);
+      })();
+      return stopPromise;
     },
   };
 }
