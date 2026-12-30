@@ -215,3 +215,31 @@ The review API returned an empty review list for each PR. The commit workflow-ru
 - **CI:** exact-SHA workflow/status evidence remains unavailable for these merge commits through the connected GitHub API.
 
 Authorization boundary: no ruleset change, workflow dispatch, deployment, secret change or production database write was made.
+
+## Governance exception: PR #2569 merged without recorded independent review (30 December 2026)
+
+AGENTS.md requires independent human review on every PR. PR #2569 was merged to `main` with no review this environment could verify. This record is an exception, not an approval. No review or approval is implied by this section.
+
+| PR | Title (at merge) | Merge commit | Merged (UTC) | Merged by | Recorded reviews |
+| --- | --- | --- | --- | --- | --- |
+| #2569 | chore(repo): remove stale root DB generator that overwrites src/database/db.ts | `5a68b69f53f396a1c175ce4d557bceb5963c763d` | 2026-12-30 04:35:24Z | owner account (squash) | Not verified |
+
+What happened, from git and the agent session:
+
+- The agent pushed branch `fix/remove-stale-root-db-generator-2026-12-30` at commit `f3bb31b`, committed 2026-12-30 04:32:00Z. The session had no PR tool and no working GitHub token, so the agent did not open a PR for it.
+- PR #2569 was squash-merged to `main` at 04:35:24Z as `5a68b69`, about three minutes after the branch commit. The agent did not open, mark ready or merge PR #2569. Who opened the PR is not verified from this environment.
+- The agent could not read the PR's review list, its checks, or the exact-SHA CI results for `5a68b69`. Its GitHub token was invalid. Recorded reviews are therefore not verified, and the record does not state zero.
+
+What the change does, for the retrospective reviewer:
+
+- Deletes `write-db.js` from the repository root. Nothing referenced it. If it were run, it would overwrite `src/database/db.ts` with an older, unguarded copy that defaults to a hard-coded localhost connection string.
+- Adds a guard test to `scripts/repo-root-artifacts.node-test.mjs`. It fails if a root-level script writes into `src/`, `scripts/` or `apps/`. On the branch the test was red before the deletion and green after (2/2 with `node --test`).
+
+Status of this record:
+
+- **Retrospective independent review:** requested by this record. No reviewer is assigned. The reviewer must be a human who did not author the change and is not the merging account. The agent cannot assign reviewers.
+- **Reverts:** none made. A revert is possible (`git revert 5a68b69`). Keeping or reverting is an owner decision.
+- **CI on `5a68b69`:** not verified.
+- **Branch:** `fix/remove-stale-root-db-generator-2026-12-30` remains on origin and was not deleted.
+
+Authorization boundary: no ruleset change, workflow dispatch, revert, deployment, secret change or production database write was made under this record.

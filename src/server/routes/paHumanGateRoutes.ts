@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { buildCommsActionPayload, hashCommsActionPayload } from '../comms/authorization.js';
-import { evaluateRyanAICommsAuthorization } from '../comms/authorizationPolicy.js';
+import { buildCommsActionPayload, hashCommsActionPayload, type CommsActionPayload } from '../comms/authorization.js';
+import { isCommunicationsEnabled, isCommunicationsTestAuthorized } from '../comms/featureFlags.js';
+import { dispatchOwnerReviewNotice, type OwnerReviewNoticeChannel } from '../comms/humanGateReviewNotificationDispatch.js';
+import { buildOwnerReviewNotificationBody, planOwnerReviewNotifications, REVIEW_NOTIFICATION_POLICY_RULE_ID } from '../comms/humanGateReviewNotifications.js';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Prisma } from '@prisma/client';
 import { verifyPAHandshake } from '../../agent/paDelegationService.js';
@@ -18,6 +20,12 @@ const digest = (value: string) => createHash('sha256').update(value, 'utf8').dig
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+type NoticeApproval = {
+  approvalId: string;
+  channel: OwnerReviewNoticeChannel;
+  payload: CommsActionPayload;
+};
 
 export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.post<{
@@ -97,7 +105,13 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
         if (existing) {
           if (existing.bindingHash !== bindingHash || existing.action !== body.action || existing.scope !== 'comms'
             || existing.requesterAgentRunId !== run.id) throw new Error('idempotency_conflict');
-          return { gate: existing, replayed: true };
+          // Both returns carry the same keys so the caller reads one shape. Literal
+          // booleans would widen here and break the notification fields.
+          return {
+            gate: existing, replayed: true,
+            notificationStatus: 'not_requested' as const,
+            notificationApprovals: [] as NoticeApproval[],
+          };
         }
         const gate = await tx.humanGate.create({ data: {
           ownerUserId: proof.ownerUserId,
@@ -123,13 +137,13 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
           hash: digest(canonical(envelope)), createdAt,
         } });
 
-        // PA may request owner notification drafts, never provider dispatch.
-        // Only the owner's already-verified phone destinations are eligible.
+        // Owner review notices are a fixed, non-approval message to the owner's own
+        // verified destination. They are created already approved under one narrow
+        // policy rule and dispatched once after commit. They approve nothing else.
         const requestedChannels = Array.isArray(binding.notification_channels)
-          ? [...new Set(binding.notification_channels.filter((value): value is 'whatsapp' | 'sms' | 'voice' =>
-              value === 'whatsapp' || value === 'sms' || value === 'voice'))]
+          ? binding.notification_channels
           : [];
-        const destinations = requestedChannels.length
+        const phoneRows = requestedChannels.some((value) => value === 'whatsapp' || value === 'sms')
           ? await tx.$queryRawUnsafe<Array<{ normalized_address: string }>>(
               `SELECT normalized_address FROM public.comms_verified_destinations
                 WHERE owner_user_id = $1 AND channel = 'phone'
@@ -138,40 +152,57 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
               proof.ownerUserId,
             )
           : [];
-        const notificationApprovals: Array<{ approvalId: string; channel: string; status: 'pending' }> = [];
-        for (const channel of requestedChannels) {
-          for (const destination of destinations.slice(0, 1)) {
-            const message = `RyanAI needs your review for a PA request. Request: ${gate.id}. Open the Communications Center to review; this notification is not an approval and no action has been executed.`;
-            const idempotencyKey = `hg-${gate.id}-notify-${channel}`;
-            const payload = buildCommsActionPayload({
-              channel,
-              recipient: destination.normalized_address,
-              body: addressOwnerMessage(message),
-              subject: 'RyanAI human review requested',
-              contentSid: channel === 'whatsapp' ? process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim() || null : null,
-              contentVariables: null,
-              idempotencyKey,
-              attachmentIds: [],
-            });
-            const payloadHash = hashCommsActionPayload(payload);
-            const policy = evaluateRyanAICommsAuthorization({
-              action: 'request', ownerId: proof.ownerUserId, ownerAuthenticated: true, destinationVerified: true,
-            });
-            if (policy.decision !== 'REQUIRE_APPROVAL') continue;
-            const approvalId = randomUUID();
-            await tx.$executeRawUnsafe(
-              `INSERT INTO public.comms_send_approvals
-                (id, owner_user_id, channel, recipient, payload_hash, payload, policy_rule_id, status, expires_at)
-               VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7, 'pending', NOW() + INTERVAL '10 minutes')
-               ON CONFLICT DO NOTHING`,
-              approvalId, proof.ownerUserId, channel, payload.recipient, payloadHash, JSON.stringify(payload), policy.ruleId,
-            );
-            notificationApprovals.push({ approvalId, channel, status: 'pending' });
-          }
+        const emailRows = requestedChannels.some((value) => value === 'email')
+          ? await tx.$queryRawUnsafe<Array<{ normalized_address: string }>>(
+              `SELECT normalized_address FROM public.comms_verified_destinations
+                WHERE owner_user_id = $1 AND channel = 'email'
+                  AND revoked_at IS NULL AND verified_at <= NOW()
+                ORDER BY verified_at DESC LIMIT 5`,
+              proof.ownerUserId,
+            )
+          : [];
+        const plan = planOwnerReviewNotifications({
+          requestedChannels: binding.notification_channels,
+          phoneDestinations: phoneRows.map((row) => row.normalized_address),
+          emailDestinations: emailRows.map((row) => row.normalized_address),
+          commsEnabled: isCommunicationsEnabled(),
+          testAuthorized: isCommunicationsTestAuthorized(),
+        });
+
+        const notificationApprovals: NoticeApproval[] = [];
+        for (const item of plan.plans) {
+          const payload = buildCommsActionPayload({
+            channel: item.channel,
+            recipient: item.recipient,
+            body: addressOwnerMessage(buildOwnerReviewNotificationBody(gate.id)),
+            subject: 'RyanAI human review requested',
+            contentSid: item.channel === 'whatsapp' ? process.env.TWILIO_WHATSAPP_CONTENT_SID?.trim() || null : null,
+            contentVariables: null,
+            idempotencyKey: `hg-${gate.id}-notify-${item.channel}`,
+            attachmentIds: [],
+          });
+          const payloadHash = hashCommsActionPayload(payload);
+          const approvalId = randomUUID();
+          await tx.$executeRawUnsafe(
+            `INSERT INTO public.comms_send_approvals
+              (id, owner_user_id, channel, recipient, payload_hash, payload, policy_rule_id, status, approved_at, expires_at)
+             VALUES ($1::uuid, $2, $3, $4, $5, $6::jsonb, $7, 'approved', NOW(), NOW() + INTERVAL '10 minutes')
+             ON CONFLICT DO NOTHING`,
+            approvalId, proof.ownerUserId, item.channel, payload.recipient, payloadHash,
+            JSON.stringify(payload), REVIEW_NOTIFICATION_POLICY_RULE_ID,
+          );
+          notificationApprovals.push({ approvalId, channel: item.channel, payload });
         }
         if (notificationApprovals.length) {
           const notificationCreatedAt = new Date();
-          const notificationPayload = { approvals: notificationApprovals };
+          const notificationPayload = {
+            approvals: notificationApprovals.map((item) => ({
+              approvalId: item.approvalId,
+              channel: item.channel,
+              status: 'approved',
+              policyRuleId: REVIEW_NOTIFICATION_POLICY_RULE_ID,
+            })),
+          };
           const notificationEnvelope = {
             gateId: gate.id,
             actorUserId: null,
@@ -190,11 +221,27 @@ export const paHumanGateRoutes: FastifyPluginAsync = async (fastify) => {
             createdAt: notificationCreatedAt,
           } });
         }
-        return { gate, replayed: false, notificationApprovals };
+        return { gate, replayed: false, notificationStatus: plan.status, notificationApprovals };
       });
-      return reply.code(result.replayed ? 200 : 201).send({
-        gate: result.gate, replayed: result.replayed,
-        notification: 'pending', dispatch: 'not_started',
+      if (result.replayed) {
+        return reply.code(200).send({
+          gate: result.gate, replayed: true,
+          notification: { status: 'not_repeated', channels: [] },
+        });
+      }
+      const channels = [];
+      for (const item of result.notificationApprovals) {
+        channels.push(await dispatchOwnerReviewNotice(fastify.prisma, {
+          ownerUserId: proof.ownerUserId,
+          agentRunId: run.id,
+          approvalId: item.approvalId,
+          channel: item.channel,
+          payload: item.payload,
+        }));
+      }
+      return reply.code(201).send({
+        gate: result.gate, replayed: false,
+        notification: { status: result.notificationStatus, channels },
       });
     } catch (error) {
       if (error instanceof Error && error.message === 'idempotency_conflict') {
