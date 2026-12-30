@@ -75,3 +75,7 @@ apps/mobile/google-services.json
 !scripts/ci/
 !scripts/ci/docker-image-pin-consistency.node-test.mjs
 !scripts/ci/required-context-contract.node-test.mjs
+
+# Owner review routing (decision 3, 2026-12-30): CODEOWNERS and its contract test.
+!.github/CODEOWNERS
+!scripts/codeowners-contract.node-test.mjs
