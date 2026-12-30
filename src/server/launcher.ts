@@ -1341,7 +1341,7 @@ async function start() {
     for (const [dependency, result] of startupDependencies) {
       if (result.status === 'rejected') {
         fastify.log.error(
-          { dependency, error: result.reason instanceof Error ? result.reason.message : 'Unexpected initialization rejection' },
+          { dependency, errorType: result.reason instanceof Error ? result.reason.name : 'NonErrorRejection' },
           'Startup dependency initialization rejected unexpectedly.',
         );
       }
