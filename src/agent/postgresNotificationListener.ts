@@ -45,9 +45,13 @@ export function startPostgresNotificationListener(options: PostgresNotificationL
   let connectPromise: Promise<void> | undefined;
   let stopPromise: Promise<void> | undefined;
   const closingClients = new Set<Promise<void>>();
+  const clientClosures = new WeakMap<NotificationClient, Promise<void>>();
   const closeClient = (client: NotificationClient): Promise<void> => {
+    const existing = clientClosures.get(client);
+    if (existing) return existing;
     let closing: Promise<void>;
     closing = client.end().catch(() => undefined).finally(() => closingClients.delete(closing));
+    clientClosures.set(client, closing);
     closingClients.add(closing);
     return closing;
   };
