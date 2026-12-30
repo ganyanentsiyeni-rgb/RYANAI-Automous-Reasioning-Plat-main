@@ -1,19 +1,32 @@
-export const WORKER_CONTRACT_VERSION = 1 as const;
+export const WORKER_CONTRACT_VERSION = 2 as const;
 
 export const WORKER_STATUSES = [
   'passed',
   'failed',
   'queued',
+  'pending_no_job',
+  'runner_unassigned',
   'running',
   'skipped',
   'cancelled',
   'missing',
+  'blocked',
   'provider_blocked',
   'awaiting_approval',
 ] as const;
 
 export type WorkerStatus = (typeof WORKER_STATUSES)[number];
 export type WorkerFindingSeverity = 'info' | 'warning' | 'error' | 'critical';
+export type WorkerRemediationStatus = 'open' | 'in_progress' | 'fixed' | 'verified' | 'wont_fix';
+
+export interface WorkerJobAssignment {
+  jobId: number;
+  runnerId?: number;
+  runnerName?: string;
+  runnerGroupName?: string;
+  status: 'queued' | 'in_progress' | 'completed' | 'unknown';
+  observedAt: string;
+}
 
 export interface WorkerExecutionContext {
   taskId: string;
@@ -24,7 +37,9 @@ export interface WorkerExecutionContext {
   commitSha: string;
   pullRequestNumber?: number;
   workflowRunId?: number;
+  workflowAttempt?: number;
   jobIds?: number[];
+  jobAssignments?: WorkerJobAssignment[];
 }
 
 export interface WorkerEvidence {
@@ -40,6 +55,10 @@ export interface WorkerFinding {
   severity: WorkerFindingSeverity;
   message: string;
   evidenceReferences: string[];
+  source?: { path: string; line?: number };
+  owner?: string;
+  retryable?: boolean;
+  remediationStatus?: WorkerRemediationStatus;
 }
 
 export interface WorkerTaskResult {
@@ -61,9 +80,14 @@ export interface WorkerResultValidation {
   canClaimSuccess: boolean;
 }
 
-/** Terminal states are not synonymous with success. */
+/** Queue/blocked states remain non-terminal until a real outcome is observed. */
 export function isTerminalWorkerStatus(status: WorkerStatus): boolean {
-  return status !== 'queued' && status !== 'running' && status !== 'awaiting_approval';
+  return status !== 'queued'
+    && status !== 'pending_no_job'
+    && status !== 'runner_unassigned'
+    && status !== 'blocked'
+    && status !== 'running'
+    && status !== 'awaiting_approval';
 }
 
 /**
@@ -88,6 +112,20 @@ export function validateWorkerTaskResult(result: WorkerTaskResult): WorkerResult
   if (task.workflowRunId !== undefined && (!Number.isInteger(task.workflowRunId) || task.workflowRunId < 1)) {
     errors.push('Workflow run ID must be a positive integer.');
   }
+  if (task.workflowAttempt !== undefined && (!Number.isInteger(task.workflowAttempt) || task.workflowAttempt < 1)) {
+    errors.push('Workflow attempt must be a positive integer.');
+  }
+  const assignmentIds = new Set<number>();
+  for (const assignment of task.jobAssignments ?? []) {
+    if (!Number.isInteger(assignment.jobId) || assignment.jobId < 1) errors.push('Job assignment ID must be a positive integer.');
+    if (assignmentIds.has(assignment.jobId)) errors.push('Job assignment IDs must be unique.');
+    assignmentIds.add(assignment.jobId);
+    if (task.jobIds && !task.jobIds.includes(assignment.jobId)) errors.push('Job assignment must reference a job ID attached to the task.');
+    if (assignment.runnerId !== undefined && (!Number.isInteger(assignment.runnerId) || assignment.runnerId < 1)) {
+      errors.push('Runner ID must be a positive integer.');
+    }
+    if (!Number.isFinite(Date.parse(assignment.observedAt))) errors.push('Job assignment observedAt must be a valid timestamp.');
+  }
   if (!WORKER_STATUSES.includes(result.status)) errors.push('Worker status is not recognized.');
   if (!result.summary.trim()) errors.push('A result summary is required.');
   if (!Number.isFinite(Date.parse(result.startedAt))) errors.push('A valid start timestamp is required.');
@@ -110,6 +148,11 @@ export function validateWorkerTaskResult(result: WorkerTaskResult): WorkerResult
 
   for (const finding of result.findings) {
     if (!finding.code.trim() || !finding.message.trim()) errors.push('Findings require a code and message.');
+    if (finding.source && (!finding.source.path.trim()
+      || (finding.source.line !== undefined && (!Number.isInteger(finding.source.line) || finding.source.line < 1)))) {
+      errors.push('Finding source requires a path and, when supplied, a positive line number.');
+    }
+    if (finding.owner !== undefined && !finding.owner.trim()) errors.push('Finding owner must not be empty when supplied.');
     for (const reference of finding.evidenceReferences) {
       if (!references.has(reference)) errors.push('Finding references evidence that is not attached to this result: ' + reference);
     }
@@ -118,6 +161,9 @@ export function validateWorkerTaskResult(result: WorkerTaskResult): WorkerResult
   if (result.status === 'passed') {
     if (result.evidence.length === 0) errors.push('A passed result requires evidence.');
     if (result.evidence.some((item) => !item.verified)) errors.push('A passed result cannot include unverified evidence.');
+    if (result.findings.some((finding) => finding.severity === 'critical' || finding.severity === 'error')) {
+      errors.push('A passed result cannot contain open error or critical findings.');
+    }
   }
 
   const valid = errors.length === 0;
