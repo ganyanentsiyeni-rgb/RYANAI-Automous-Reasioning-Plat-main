@@ -1320,6 +1320,10 @@ export function startAgentTaskWorker(options: {
   let polling = false;
   let pendingDrainTrigger: AgentTaskWorkerTrigger | null = null;
   let inFlight = 0;
+  const activeRuns = new Set<Promise<void>>();
+  let resolvePollingSettled: (() => void) | undefined;
+  let pollingSettled: Promise<void> = Promise.resolve();
+  let stopPromise: Promise<void> | undefined;
   const updateStatus = (patch: Partial<AgentTaskWorkerStatus>) => {
     agentTaskWorkerStatus = { ...agentTaskWorkerStatus, ...patch };
   };
@@ -1342,6 +1346,7 @@ export function startAgentTaskWorker(options: {
       return;
     }
     polling = true;
+    pollingSettled = new Promise<void>((resolve) => { resolvePollingSettled = resolve; });
     let activeTrigger = trigger;
     try {
       do {
@@ -1350,7 +1355,10 @@ export function startAgentTaskWorker(options: {
           updateStatus({ lastClaimAttemptAt: new Date().toISOString() });
           const run = await claimNextAgentRun(workerId, 30_000);
           updateStatus({ queueClaimState: 'ready', lastSuccessfulClaimAt: new Date().toISOString(), lastClaimError: null, lastClaimErrorCode: null });
-          if (!run) break;
+          // Shutdown may have started while PostgreSQL was resolving the claim.
+          // Leave a late claim fenced by its lease; normal recovery can reclaim it
+          // after expiry without starting new work during shutdown.
+          if (stopped || !run) break;
           const pendingTrigger = pendingDrainTrigger;
           const taskTrigger = pendingTrigger ?? activeTrigger;
           if (pendingTrigger) {
@@ -1360,7 +1368,7 @@ export function startAgentTaskWorker(options: {
           const claimedAt = new Date().toISOString();
           updateStatus({ lastClaimedTask: { runId: run.id, trigger: taskTrigger, claimedAt } });
           inFlight += 1;
-          void runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores)))
+          const activeRun = runWithQueueTraceContext(run.trace_context, () => withTelemetrySpan('agent.queue.process', { 'agent.operation': 'queue' }, async () => processAgentRun(run, options.testBrainInvoker, options.databaseStores)))
             .then(async () => {
               const persisted = await prisma.agentRun.findUnique({ where: { id: run.id }, select: { status: true } });
               updateStatus({
@@ -1374,9 +1382,11 @@ export function startAgentTaskWorker(options: {
               console.error('[agent-worker] Unexpected run failure:', error instanceof Error ? error.message : String(error));
             })
             .finally(() => {
+              activeRuns.delete(activeRun);
               inFlight -= 1;
-              void drain('task-completed');
+              if (!stopped) void drain('task-completed');
             });
+          activeRuns.add(activeRun);
         }
         if (pendingDrainTrigger) activeTrigger = pendingDrainTrigger;
       } while (pendingDrainTrigger && !stopped);
@@ -1388,6 +1398,8 @@ export function startAgentTaskWorker(options: {
       console.error('[agent-worker] Queue claim failed:', message);
     } finally {
       polling = false;
+      resolvePollingSettled?.();
+      resolvePollingSettled = undefined;
       if (pendingDrainTrigger && !stopped) {
         const nextTrigger = pendingDrainTrigger;
         pendingDrainTrigger = null;
@@ -1420,11 +1432,18 @@ export function startAgentTaskWorker(options: {
   recoveryTimer.unref?.();
   void drain('startup');
   return () => {
-    if (stopped) return;
+    if (stopPromise) return stopPromise;
     stopped = true;
     clearInterval(recoveryTimer);
-    listener.stop();
-    updateStatus({ state: 'stopped', listener: listener.getStatus() });
+    stopPromise = (async () => {
+      // Stop accepting claims, wait for any claim already in PostgreSQL, and
+      // then allow all runs that started before shutdown to settle.
+      await pollingSettled;
+      await listener.stop();
+      await Promise.allSettled([...activeRuns]);
+      updateStatus({ state: 'stopped', listener: listener.getStatus() });
+    })();
+    return stopPromise;
   };
 }
 
