@@ -8,7 +8,7 @@ import {
 
 const sha = 'a'.repeat(40);
 const base: WorkerTaskResult = {
-  contractVersion: 1,
+  contractVersion: 2,
   task: {
     taskId: 'task-123',
     agentId: 'github-module-agent',
@@ -94,6 +94,105 @@ describe('worker execution contracts', () => {
     expect(isTerminalWorkerStatus('awaiting_approval')).toBe(false);
     expect(isTerminalWorkerStatus('skipped')).toBe(true);
     expect(isTerminalWorkerStatus('cancelled')).toBe(true);
+  });
+
+  it('keeps pending-no-job, runner-unassigned and blocked work non-terminal', () => {
+    for (const status of ['pending_no_job', 'runner_unassigned', 'blocked'] as const) {
+      expect(normalizeWorkerStatus(status)).toBe(status);
+      expect(isTerminalWorkerStatus(status)).toBe(false);
+      expect(validateWorkerTaskResult({ ...base, status, completedAt: undefined }).valid).toBe(true);
+    }
+  });
+
+  it('validates workflow attempt and job-to-runner observations', () => {
+    const result = validateWorkerTaskResult({
+      ...base,
+      task: {
+        ...base.task,
+        workflowAttempt: 2,
+        jobAssignments: [{
+          jobId: 44500000002,
+          runnerId: 12,
+          runnerName: 'ubuntu-hosted-4',
+          status: 'in_progress',
+          observedAt: '2026-11-19T16:00:30.000Z',
+        }],
+      },
+    });
+    expect(result.valid).toBe(true);
+    expect(result.canClaimSuccess).toBe(true);
+  });
+
+  it('rejects job assignments detached from the task job inventory', () => {
+    const result = validateWorkerTaskResult({
+      ...base,
+      task: {
+        ...base.task,
+        workflowAttempt: 0,
+        jobAssignments: [{
+          jobId: 999,
+          runnerId: 0,
+          status: 'queued',
+          observedAt: 'not-a-date',
+        }],
+      },
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errors).toEqual(expect.arrayContaining([
+      'Workflow attempt must be a positive integer.',
+      'Job assignment must reference a job ID attached to the task.',
+      'Runner ID must be a positive integer.',
+      'Job assignment observedAt must be a valid timestamp.',
+    ]));
+  });
+
+  it('validates finding source, owner and remediation metadata without requiring it for legacy findings', () => {
+    const valid = validateWorkerTaskResult({
+      ...base,
+      findings: [{
+        code: 'CI-QUEUE-001',
+        severity: 'warning',
+        message: 'Workflow has no job records yet.',
+        evidenceReferences: ['run:44500000001'],
+        source: { path: '.github/workflows/ci.yml', line: 42 },
+        owner: 'ci-platform',
+        retryable: false,
+        remediationStatus: 'open',
+      }],
+    });
+    expect(valid.valid).toBe(true);
+
+    const invalid = validateWorkerTaskResult({
+      ...base,
+      findings: [{
+        code: 'CI-QUEUE-001',
+        severity: 'warning',
+        message: 'Workflow has no job records yet.',
+        evidenceReferences: ['run:44500000001'],
+        source: { path: '', line: 0 },
+        owner: ' ',
+      }],
+    });
+    expect(invalid.valid).toBe(false);
+    expect(invalid.errors).toEqual(expect.arrayContaining([
+      'Finding source requires a path and, when supplied, a positive line number.',
+      'Finding owner must not be empty when supplied.',
+    ]));
+  });
+
+  it('does not allow a passed result with unresolved error findings', () => {
+    const result = validateWorkerTaskResult({
+      ...base,
+      findings: [{
+        code: 'CI-FAIL-001',
+        severity: 'error',
+        message: 'A required check failed.',
+        evidenceReferences: ['run:44500000001'],
+      }],
+    });
+    expect(result.valid).toBe(false);
+    expect(result.canClaimSuccess).toBe(false);
+    expect(result.errors).toContain('A passed result cannot contain open error or critical findings.');
   });
 
   it('requires completedAt only for terminal states', () => {
