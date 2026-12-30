@@ -1309,13 +1309,43 @@ async function start() {
     // Production/staging startup is fail-closed: perform required dependency
     // probes before binding the HTTP listener. Local development retains the
     // existing degraded-start behavior.
-    const [databaseReady, runtimeStateReady] = await Promise.all([
+    // Probe every dependency concurrently, but retain each independent outcome.
+    // A single unexpected rejection must not hide the status of the other stores.
+    const startupResults = await Promise.allSettled([
       initializeDatabase(),
       verifyRuntimeStateStore(),
       verifyRedis(),
       initializeMongo(),
       initializeAudiobook(),
     ]);
+    const [databaseResult, runtimeStateResult, redisResult, mongoResult, audiobookResult] = startupResults;
+    const databaseReady = databaseResult.status === 'fulfilled' && databaseResult.value;
+    const runtimeStateReady = runtimeStateResult.status === 'fulfilled' && runtimeStateResult.value;
+    serviceStatus.database = databaseReady;
+    serviceStatus.runtimeStateStore = runtimeStateReady;
+    serviceStatus.redis = redisResult.status === 'fulfilled' && redisResult.value;
+    if (mongoResult.status === 'rejected') {
+      mongoConnected = false;
+      mongoStructureReady = false;
+      mongoSchemaReady = false;
+    }
+    if (audiobookResult.status === 'rejected') audiobookReady = false;
+
+    const startupDependencies = [
+      ['primary PostgreSQL', databaseResult],
+      ['durable runtime-state store', runtimeStateResult],
+      ['Redis', redisResult],
+      ['MongoDB documents store', mongoResult],
+      ['Neon audiobook store', audiobookResult],
+    ] as const;
+    for (const [dependency, result] of startupDependencies) {
+      if (result.status === 'rejected') {
+        fastify.log.error(
+          { dependency, errorType: result.reason instanceof Error ? result.reason.name : 'NonErrorRejection' },
+          'Startup dependency initialization rejected unexpectedly.',
+        );
+      }
+    }
 
     assertProductionDependencies(config.nodeEnv, {
       database: databaseReady,

@@ -34,8 +34,9 @@ try {
   if (JSON.stringify(observedStores) !== JSON.stringify(['mongodb', 'neon', 'supabase'])) {
     throw new Error('AgentRun worker database probe did not verify all three injected stores.');
   }
-  if (workerStoreProbes.some((probe) => !Number.isFinite(probe.latencyMs) || probe.latencyMs < 0)) {
-    throw new Error('AgentRun worker database probe returned an invalid latency measurement.');
+  if (workerStoreProbes.some((probe) => probe.status !== 'connected'
+    || !Number.isFinite(probe.latencyMs) || probe.latencyMs < 0 || probe.errorCode !== null)) {
+    throw new Error('AgentRun worker database probe did not verify every store with a valid latency measurement.');
   }
 
   // A terminal fixture is deliberately not eligible for queue claiming.

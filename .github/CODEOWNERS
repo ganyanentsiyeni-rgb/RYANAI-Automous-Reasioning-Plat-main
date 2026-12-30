@@ -1,0 +1,7 @@
+# Owner review routing (owner decision 3, 2026-12-30).
+# GitHub requests a review from the repository owner on every pull request.
+# Requesting a review does not enforce one. Enforcement needs the branch-protection
+# setting "Require review from Code Owners" on main.
+# The owner is also the account that merges, so this does not add an independent
+# reviewer. AGENTS.md requires review by someone other than the merging account.
+* @ganyanentsiyeni-rgb
