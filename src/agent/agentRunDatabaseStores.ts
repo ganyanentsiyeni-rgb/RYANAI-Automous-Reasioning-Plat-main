@@ -27,17 +27,20 @@ async function withProbeTimeout<T>(label: string, operation: Promise<T>, timeout
 
 export interface AgentRunDatabaseStoreProbe {
   store: 'supabase' | 'neon' | 'mongodb';
-  latencyMs: number;
+  status: 'connected' | 'unavailable';
+  latencyMs: number | null;
+  errorCode: string | null;
 }
 
 /**
  * Execute bounded, read-only round trips to all three configured stores in parallel.
- * This verifies worker-reachable clients, not application-level CRUD permissions.
+ * Individual failures are retained so diagnostics can report every store; callers
+ * must still fail closed unless every required store is connected.
  */
 export async function probeAgentRunDatabaseStores(
   stores: AgentRunDatabaseStores,
 ): Promise<AgentRunDatabaseStoreProbe[]> {
-  const probes = await Promise.all([
+  const probes = await Promise.allSettled([
     (async () => {
       const started = performance.now();
       await withProbeTimeout('Supabase', stores.primary.$queryRawUnsafe('SELECT 1'));
@@ -54,5 +57,15 @@ export async function probeAgentRunDatabaseStores(
       return { store: 'mongodb' as const, latencyMs: Math.round(performance.now() - started) };
     })(),
   ]);
-  return probes;
+  return probes.map((probe, index) => {
+    const store = (['supabase', 'neon', 'mongodb'] as const)[index];
+    if (probe.status === 'fulfilled') {
+      return { ...probe.value, status: 'connected' as const, errorCode: null };
+    }
+    const reason = probe.reason;
+    const code = reason && typeof reason === 'object' && 'code' in reason
+      && typeof (reason as { code?: unknown }).code === 'string'
+      ? (reason as { code: string }).code : 'PROBE_FAILED';
+    return { store, status: 'unavailable' as const, latencyMs: null, errorCode: code };
+  });
 }
