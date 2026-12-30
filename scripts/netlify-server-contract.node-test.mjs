@@ -181,6 +181,9 @@ test('Netlify scheduled recovery modules are importable and run on the documente
   assert.equal(typeof studioTaskRecoveryHandler, 'function');
   assert.equal(agentRunRecoveryConfig.schedule, '* * * * *');
   assert.equal(studioTaskRecoveryConfig.schedule, '* * * * *');
+  assert.match(agentRunRecovery, /Promise\.allSettled/);
+  assert.match(agentRunRecovery, /result\.status === 'fulfilled' && result\.value/);
+  assert.match(agentRunRecovery, /requested: dispatchCount, dispatched, failed/);
 });
 
 test('Netlify Studio recovery reports the committed lease-recovery result without an undefined variable', () => {
