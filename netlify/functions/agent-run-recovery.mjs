@@ -17,15 +17,18 @@ export default async function agentRunRecovery() {
 
   const { dispatchNetlifyAgentRunWakeup } = await import('../../dist/server/agent/queueNotifications.js');
   const dispatchCount = Math.min(4, pending);
-  const results = await Promise.all(
+  // One rejected invocation must not discard the outcomes of the other wake-ups.
+  // Successful dispatches remain accepted; the next scheduled sweep retries pending work.
+  const results = await Promise.allSettled(
     Array.from({ length: dispatchCount }, () => dispatchNetlifyAgentRunWakeup()),
   );
-  const dispatched = results.filter(Boolean).length;
-  if (dispatched !== dispatchCount) {
+  const dispatched = results.filter((result) => result.status === 'fulfilled' && result.value).length;
+  const failed = results.length - dispatched;
+  if (failed > 0) {
     console.error('[netlify-agent-recovery] Some worker invocations could not be dispatched.', {
-      pending, requested: dispatchCount, dispatched,
+      pending, requested: dispatchCount, dispatched, failed,
     });
-    return Response.json({ pending, requested: dispatchCount, dispatched }, { status: 503 });
+    return Response.json({ pending, requested: dispatchCount, dispatched, failed }, { status: 503 });
   }
   return Response.json({ pending, dispatched });
 }
