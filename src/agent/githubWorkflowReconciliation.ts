@@ -74,7 +74,7 @@ function validTimestamp(value: string, label: string): void {
 
 function validateSnapshot(snapshot: GitHubWorkflowSnapshot): void {
   requiredText(snapshot.agentRunId, 'AgentRun ID');
-  if (!/^[^/\\s]+\/[^/\\s]+$/.test(snapshot.repository)) {
+  if (!/^[^/\s]+\/[^/\s]+$/.test(snapshot.repository)) {
     throw new TypeError('Repository must use owner/name form.');
   }
   requiredText(snapshot.branch, 'Branch');
