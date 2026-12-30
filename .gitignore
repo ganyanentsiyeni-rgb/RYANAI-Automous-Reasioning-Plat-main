@@ -79,3 +79,12 @@ apps/mobile/google-services.json
 # Owner review routing (decision 3, 2026-12-30): CODEOWNERS and its contract test.
 !.github/CODEOWNERS
 !scripts/codeowners-contract.node-test.mjs
+# Owner review notifications (2026-12-30): new tracked planner, dispatch, contract tests and decision record.
+!src/server/
+!src/server/comms/
+!src/server/comms/humanGateReviewNotifications.ts
+!src/server/comms/humanGateReviewNotificationDispatch.ts
+!scripts/human-gate-review-notifications.node-test.mjs
+!scripts/human-gate-review-notification-route.node-test.mjs
+!docs/governance/
+!docs/governance/HUMAN_REVIEW_NOTIFICATION_DECISIONS_2026-12-30.md
